@@ -1,17 +1,17 @@
 ---
 ticket: T-011
 title: Màn Tạo dự án
-status: done                    # draft | approved | stopped | done
-version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
-risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
-risk_level: high             # low | medium | high
-token_estimate: 17.4M        # tổng token dự kiến, ví dụ 20M; số gợi ý: scripts/token-usage.py estimate (docs/ops/token-usage.md)
-blocking_points: [ads, analytics] # các điểm chặn bị chạm, ví dụ [ads, sdk]
+status: done                   # draft | approved | stopped | done
+version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
+risk_score: 1                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
+risk_level: low              # low | medium | high
+token_estimate: 5.0M         # tổng token dự kiến, ví dụ 20M; số gợi ý: scripts/token-usage.py estimate (docs/ops/token-usage.md)
+blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
 reviewer: Nhật             # người duyệt
-cross_reviewer: Nhật       # bắt buộc khi risk_level là high
-approved_at: 2026-11-27
-lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
+cross_reviewer:            # bắt buộc khi risk_level là high
+approved_at: 2026-11-30
+lane: quick                  # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
 # PLAN T-011: MÀN TẠO DỰ ÁN
@@ -19,6 +19,8 @@ lane:                        # để trống: phiên tự chạy; quick: đườ
 ## 1. Tóm tắt
 
 Thêm màn Tạo dự án (`NewProjectScreen`) vào `:feature:projects`: ô tên, ba nhóm chọn khung hình, độ phân giải, tốc độ khung, nhóm nền (ba màu cố định hay ảnh qua Photo Picker), nút "Create" ghim đáy, ô `new_project_native` trong phần cuộn và `create_inter` sau khi tạo từ dự án thứ 2. Dự án tạo bằng `ProjectRepository.create` của `:core:project`, ảnh nền được xoay theo EXIF và thu nhỏ tới 3840 điểm ảnh cạnh dài trước khi chép vào dự án, sự kiện `project_create` ghi khi tạo xong. Kiểm chứng bằng unit test ViewModel và kho, test Robolectric cho chuẩn bị ảnh, test giao diện, screenshot cùng tên ảnh thiết kế, test vỏ app cho điều hướng, và một kịch bản emulator cho luồng từ danh sách tới tạo dự án. Phần "mở ngay màn vẽ" do T-018 hoàn tất.
+
+**Phiên bản 2 (soạn ngày 2026-11-30 theo phản hồi `features/projects/feedback/FB-20261127-01-mo-man-tao-du-an-bi-dong.md`, đường làm nhanh, duyệt ngày 2026-11-30):** sửa lỗi app bị đóng khi mở màn Tạo dự án trên bản staging. `NewProjectViewModel` chờ cờ `PROJECTS` tắt bằng `first { !it }`; staging bật cờ tại chỗ nên `DefaultFeatureFlags.enabled` trả `flowOf(true)`, luồng kết thúc mà không có giá trị `false`, và `first` ném `NoSuchElementException` trong `viewModelScope`. Phiên bản 2 đổi sang `firstOrNull { !it }`: luồng kết thúc khi cờ còn bật thì màn ở lại, không đóng. Một unit test với luồng cờ đã kết thúc. Chỉ sửa `NewProjectViewModel.kt` và `NewProjectViewModelTest.kt`.
 
 ## 2. Hiểu yêu cầu
 
@@ -46,11 +48,15 @@ Ticket xử lý các kịch bản sau trong `features/projects/spec.md`:
 
 Thiết kế tham chiếu: `features/projects/design/README.md`, các ảnh trong `design/screens/`: `NewProjectScreen_default_light`, `NewProjectScreen_default_dark`; số liệu ở `design/context/NewProjectScreen_default_*.md`. Ô màu nền dùng ba màu cố định `ProjectBackgroundColors` (`#FFFFFF`, `#22262E`, `#2F6FE0`) cho cả sáng và tối, khác ảnh thiết kế (ô thứ hai trên ảnh là `#E3E6EA`), theo lời anh Nhật ngày 2026-11-22 (plan T-004, câu hỏi 1); ảnh so sánh sẽ lệch đúng ở ô này.
 
+Phiên bản 2: KB-13 (cờ projects tắt thì không vào được màn Tạo dự án) giữ nguyên. Thêm điều spec ngầm định: khi cờ đang bật, mở màn Tạo dự án không làm app dừng, kể cả khi luồng cờ kết thúc sau một giá trị (cờ bật tại chỗ trên staging, `StagingFeatureFlagsModule`). Lỗi so với spec: KB-3 ("New animation" mở màn Tạo dự án) không đạt trên staging.
+
 ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0003 (cờ là `Flow`), ADR-0019 (log), ADR-0020 (screenshot cùng tên thiết kế), ADR-0024 (không chế độ ngoại tuyến), ADR-0045 (quảng cáo qua `:core:ads`).
 
 ## 3. Giải pháp
 
 ### 3.1. Cách làm
+
+**Phiên bản 2: chờ cờ `PROJECTS` tắt mà không ném lỗi khi luồng kết thúc (FB-20261127-01).** Đường làm nhanh (ADR-0048), nhánh `claude/quick-T-011-co-ket-thuc` từ nhánh chính; phiên bản 1 đã merge ở PR #45. Trong `init` của `NewProjectViewModel`, coroutine theo dõi cờ projects đổi `featureFlags.enabled(FeatureFlag.PROJECTS).first { !it }` thành `featureFlags.enabled(FeatureFlag.PROJECTS).firstOrNull { !it } ?: return@launch`, thêm `import kotlinx.coroutines.flow.firstOrNull`, và một dòng chú thích tiếng Anh nói lý do (cờ bật tại chỗ là luồng kết thúc). Cờ tắt thì vẫn ghi log `Closed: projects off` và phát `Close` một lần như phiên bản 1. Luồng kết thúc khi chưa thấy `false`: coroutine kết thúc, không log, không hiệu ứng. Hai luồng cờ khác đã chịu được luồng kết thúc: `EDITOR` dùng `collect` (giữ giá trị cuối), `SETTINGS` dùng `first()` (luồng có một giá trị). Không sửa `DefaultFeatureFlags` (`:core:config`, điểm chặn 7 của đường làm nhanh); đã tìm `first {` trên luồng cờ ở mọi module ngoài test: chỉ có chỗ này. Mọi phần khác của phiên bản 1 giữ nguyên.
 
 Làm theo mẫu của màn danh sách trong cùng module (`ProjectsViewModel`, `ProjectsRoute`, `ProjectsScreen`, `DefaultProjectsRepository`, `ProjectsModule`) và bước "Viết một feature mới" của `CLAUDE.md`. Code mới nằm trong gói con `create`, kho trong `data`.
 
@@ -141,6 +147,21 @@ sealed interface NewProjectEffect {
 
 ### 3.2. Danh sách file
 
+Phiên bản 2: bảng này là ranh giới của task; cả hai tệp đã có trên nhánh chính (phiên bản 1, PR #45). Đường làm nhanh gộp mọi thứ vào một PR, nên ghi cả tài liệu.
+
+| Thao tác | Đường dẫn | Nội dung thay đổi |
+| --- | --- | --- |
+| Sửa | `feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/create/NewProjectViewModel.kt` | (Phiên bản 2) `firstOrNull { !it } ?: return@launch` cho cờ projects, import, chú thích (mục 3.1, phiên bản 2) |
+| Sửa | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/create/NewProjectViewModelTest.kt` | (Phiên bản 2) Thêm `projectsFlagFlowEnds_staysOpen` (mục 4, phiên bản 2); không đổi test có sẵn |
+| Sửa | `docs/features/projects/plans/T-011-man-tao-du-an.md` | (Phiên bản 2) Plan này: duyệt, nhật ký, `done` |
+| Sửa | `docs/features/projects/tickets/T-011-man-tao-du-an.md` | (Phiên bản 2) Trạng thái theo plan (`planned`, `approved`, `on-staging`) |
+| Sửa | `docs/features/projects/feedback/FB-20261127-01-mo-man-tao-du-an-bi-dong.md` | (Phiên bản 2) Phân loại, trạng thái `planned`, rồi `fixed` khi merge |
+| Sửa | `docs/features/projects/feedback/FB-20261123-01-thong-bao-khi-nhan-ban.md` | (Phiên bản 2) Trạng thái `fixed`: T-012 phiên bản 2 đã merge ở PR #43 (việc dọn kèm, chỉ tài liệu) |
+
+Không sửa: mọi tệp khác của phiên bản 1, `:core:config`, `StagingFeatureFlagsModule`, ảnh chuẩn, kịch bản emulator.
+
+Danh sách file của phiên bản 1 (đã merge ở PR #45, giữ để tra cứu, không phải ranh giới của phiên bản 2):
+
 | Thao tác | Đường dẫn | Nội dung thay đổi |
 | --- | --- | --- |
 | Sửa | `feature/projects/build.gradle.kts` | Thêm `implementation(project(":core:data"))` để đọc `DeviceSettingsRepository` (feature phụ thuộc core, đúng ADR-0001). (dự phòng) Khối `tasks.withType<Test>().configureEach { maxHeapSize = "2g" }`, chỉ khi `pr-check` hết bộ nhớ trong test của module (mục 3.4); khối đã có thì không thêm lần nữa |
@@ -179,6 +200,10 @@ Không sửa: `ProjectsScreen.kt`, `ProjectsViewModel.kt`, `ProjectsNavigation.k
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
+Phiên bản 2: không thêm cờ, vị trí quảng cáo, sự kiện, khóa dữ liệu, quyền hay thư viện. Chỉ đổi cách đọc cờ `PROJECTS` có sẵn (vẫn là `Flow`, ADR-0003).
+
+Phiên bản 1:
+
 - Cờ tính năng: không thêm cờ. Đọc `FeatureFlag.PROJECTS` (tắt thì đóng màn), `FeatureFlag.EDITOR` (tắt thì "Coming soon", không tạo), `FeatureFlag.SETTINGS` (tắt thì 9:16, 12), cả ba bằng `Flow`.
 - Quảng cáo: hai vị trí đã có trong spec mục 5 và trong `AdPlacement` (T-007): `new_project_native` (`NEW_PROJECT_NATIVE`, native medium, nhóm B, khóa `is_show_new_project_native` mặc định tắt, `keepSpaceWhenEmpty = true`, khai `InContentAds`) và `create_inter` (`CREATE_INTER`, interstitial, chỉ khi `createdCount` trước lần tạo từ 1 trở lên; khoảng cách `ads_interval` và combo `native_combo` do `:core:ads` lo). `ads_interval` mặc định là 45 giây trong `docs/remote-config-keys.md` (spec ghi 30), và quảng cáo mở app cũng tính vào khoảng cách này. Không thêm vị trí, không đổi định dạng.
 - Sự kiện phân tích: `project_create` với `ratio`, `size`, `fps`, `background`, `is_default` đúng spec mục 6. Không thêm sự kiện hay tham số.
@@ -188,6 +213,10 @@ Không sửa: `ProjectsScreen.kt`, `ProjectsViewModel.kt`, `ProjectsNavigation.k
 - **Thư viện và SDK:** Không thêm thư viện mới. `PickVisualMedia`, `rememberLauncherForActivityResult` thuộc `androidx-activity-compose` (phiên bản 1.10.1 trong `gradle/libs.versions.toml`), convention plugin `template.android.feature` đã thêm `implementation` cho mọi feature. `ExifInterface` dùng lớp của nền tảng `android.media.ExifInterface` (hàm dựng nhận `InputStream` từ API 24), không dùng bản AndroidX. `rememberAdSuppression`, `rememberShowFullScreenAd`, `NativeAdSlot`, `InContentAds` của `:core:ads`; `DeviceSettingsRepository` của `:core:data` (thêm phụ thuộc module, không phải thư viện ngoài); `ProjectRepository`, `ProjectThumbnails` của `:core:project` (đã có).
 
 ### 3.4. Phương án dự phòng
+
+Phiên bản 2: không có điểm chưa chắc. Bản sửa đã chạy thử trên code hiện tại (mục 4.1, phiên bản 2).
+
+Phiên bản 1:
 
 Hai điểm chưa chắc, mỗi điểm một cách làm thay.
 
@@ -205,6 +234,12 @@ Hai điểm chưa chắc, mỗi điểm một cách làm thay.
 
 ### 3.5. Hành vi đã có bị đổi
 
+Phiên bản 2: `scripts/existing-tests.py` trên plan này (2026-11-30, nhánh `claude/quick-T-011-co-ket-thuc`, `42e296d`); kết quả ở dòng cuối mục này. Hành vi duy nhất đổi: luồng cờ projects kết thúc khi chưa có `false` thì không còn ném lỗi. Không test có sẵn nào khẳng định hành vi cũ (ném lỗi); `NewProjectViewModelTest.projectsFlagOff_closes` và `NewProjectRouteTest.projectsFlagOff_callsOnClose` khẳng định cờ tắt thì đóng một lần, giữ nguyên, chạy lại sau khi sửa (đã qua khi chạy thử). Không câu khẳng định nào viết lại, không bỏ test.
+
+Kết quả `scripts/existing-tests.py` (2026-11-30, quét cả tệp của phiên bản 1 trong bảng mục 3.2): 33 test dùng tên của các file đó; "Cần xem trước" 0, "Nên xem" 0; plan đã nhắc 26 test, 7 test còn lại chỉ dùng tên lớp mà phiên bản 2 không đổi.
+
+Phiên bản 1:
+
 `scripts/existing-tests.py` liệt kê (xem kết quả dưới bảng). Hành vi bị đổi:
 
 | Hành vi cũ | Hành vi mới (câu của mục 3.1) | Test có sẵn khẳng định hành vi cũ | Giữ, hay câu khẳng định mới |
@@ -215,6 +250,18 @@ Hai điểm chưa chắc, mỗi điểm một cách làm thay.
 Kết quả `scripts/existing-tests.py` (2026-11-23): 3 test dùng tên của file plan sửa; "Cần xem trước" 0, "Nên xem" 0. Ba test còn lại (`--all`): `AppNavHostTest.recreate_keepsProjectsScreen` (giữ nguyên câu khẳng định, chỉ đổi bản giả như dòng đầu của bảng), `ScreenNameTest.reportedScreen_nullBeforeFirstEntryAndOnLoading` và `NetworkDialogControllerTest.sameScreenReportedAgain_keepsDialogAndRecordsNothing` (chỉ nhắc `AppNavHost` trong chú thích; cách báo màn cho popup mất mạng không đổi, route mới được báo như mọi route khác). Không test nào phải viết lại câu khẳng định.
 
 ## 4. Kiểm thử
+
+Phiên bản 2: test viết trước, dựng như các test có sẵn của `NewProjectViewModelTest` (`MainDispatcherRule`, `runTest`, `runCurrent()` theo L-005).
+
+| Kịch bản | Loại test | Test và câu khẳng định |
+| --- | --- | --- |
+| FB-20261127-01: cờ projects bật tại chỗ (luồng kết thúc) thì mở màn không lỗi | Unit test | `NewProjectViewModelTest.projectsFlagFlowEnds_staysOpen`: `FeatureFlags` riêng trong test trả `flowOf(true)` cho mọi cờ; dựng ViewModel, `runCurrent()`; không có hiệu ứng nào (`effects` rỗng), `uiState` là `Ready`, không có ngoại lệ chưa bắt (runTest báo lỗi nếu có). Đối chứng trong cùng test: `onCreate()` rồi `runCurrent()` thì có đúng một `ProjectCreated` (cờ màn vẽ từ luồng kết thúc vẫn được coi là bật) |
+| KB-13: cờ projects tắt thì đóng màn | Unit test và Compose UI test có sẵn | `NewProjectViewModelTest.projectsFlagOff_closes`, `NewProjectRouteTest.projectsFlagOff_callsOnClose`: giữ nguyên, phải qua sau khi sửa |
+| FB-20261127-01 trên bản staging | Kịch bản emulator có sẵn | `app/src/deviceScenarios/T-011-tao-du-an.txt` qua ở `device-session.yml` chạy tay sau khi merge; không crash |
+
+Số đo trên code hiện tại (mục 4.1, phiên bản 2): test mới đỏ với `java.util.NoSuchElementException: Expected at least one element matching the predicate` tại `NewProjectViewModel.kt:69`, đúng dấu vết của phản hồi.
+
+Phiên bản 1:
 
 Các test ViewModel dùng `MainDispatcherRule`, `RecordingAppLogger` và hai bản giả có sẵn trong `feature/projects/src/test/.../FakeProjectsRepository.kt`: `FakeFeatureFlags` (cờ đổi được qua `set`) và `NoAnalytics` (ghi lại các sự kiện vào `events`); không viết bản giả mới cho cờ hay phân tích. Theo bài học L-005: luồng thu trong `backgroundScope` (theo dõi cờ, `uiState`, hiệu ứng) chờ bằng `runCurrent()`, không dùng `advanceUntilIdle()`.
 
@@ -313,11 +360,34 @@ shot projects_after_create
 
 ### 4.1. Chạy thử
 
+Phiên bản 2:
+
+- **Đã chạy thử:** 2026-11-30, trên `42e296d` (nhánh chính), worktree của nhánh làm nhanh: thêm `projectsFlagFlowEnds_staysOpen` (chưa commit), `./gradlew :feature:projects:testDebugUnitTest --tests '*NewProjectViewModelTest*'`.
+- **Kết quả trên code hiện tại:** 27 test, 1 lỗi: `projectsFlagFlowEnds_staysOpen`, `java.util.NoSuchElementException: Expected at least one element matching the predicate` tại `NewProjectViewModel$2.invokeSuspend(NewProjectViewModel.kt:69)`.
+- **Kết quả với bản sửa của mục 3.1 (thử rồi trả lại):** 27 test, 0 lỗi.
+
+Phiên bản 1:
+
 - **Đã chạy thử:** 2026-11-23, trên `fd811d0` (nhánh chính), test tạm `TmpPhotoTrialTest` trong `feature/projects/src/test` (Robolectric `NATIVE`, sdk 35), không commit, đã xóa. Test dựng JPEG 40 × 20 (nửa trái đỏ, nửa phải xanh), ghi EXIF hướng 6 bằng `android.media.ExifInterface.saveAttributes`, đọc lại hướng qua `ContentResolver.openInputStream` của uri `file://` bằng `ExifInterface(InputStream)`, giải mã bằng `BitmapFactory.decodeStream`, xoay 90 bằng `Matrix`; gọi `ActivityResultContracts.PickVisualMedia().createIntent(context, PickVisualMediaRequest(ImageOnly))`.
 - **Lệnh:** `./gradlew :feature:projects:testDebugUnitTest --tests '*TmpPhotoTrialTest*'`, rồi `scripts/check.sh` (2026-11-23, cùng test tạm). Dòng cuối của `check.sh`: `== Cổng chất lượng: QUA` (Test JVM 2922 test, 0 lỗi; `TmpPhotoTrialTest` 1 test, 0 lỗi, in cùng các giá trị dưới).
 - **Kết quả:** qua. Hướng đọc được là 6; ảnh giải mã 40 × 20, sau khi xoay 20 × 40; điểm (10, 5) là `#FE0000` (đỏ), điểm (10, 35) là `#0000FE` (xanh), đúng chiều xoay của mục 3.1 và đủ cho câu khẳng định của `PhotoPreparerTest.prepare_rotatesByExif` (sai số 40 mỗi kênh). `PickVisualMedia().createIntent` trên Robolectric sdk 35 trả action `android.provider.action.PICK_IMAGES`, type `image/*`, không có lớp nào thiếu trên classpath test của `:feature:projects`. Phương án dự phòng ở mục 3.4 chưa cần thử. Chưa chạy thử: đọc EXIF của PNG, thu nhỏ 8000 × 2000, `ActivityResultRegistry` giả.
 
 ## 5. Chấm rủi ro
+
+Phiên bản 2:
+
+**Điểm chặn bị chạm:** Không có. Không chạm quảng cáo, sự kiện, quyền, SDK, `:core:*`, cấu hình build hay CI; hai vị trí quảng cáo và sự kiện của phiên bản 1 không đổi.
+
+| Tiêu chí | Điểm (0 đến 3) | Lý do |
+| --- | --- | --- |
+| A. Phạm vi thay đổi | 1 | Hai tệp trong một module feature (code và test), không đổi giao diện công khai |
+| B. Độ rõ của yêu cầu | 0 | Spec đã xác nhận (KB-3, KB-13); lỗi có dấu vết và nguyên nhân rõ |
+| C. Khả năng kiểm chứng tự động | 0 | Unit test tái hiện đúng lỗi; kịch bản emulator có sẵn kiểm lại trên bản staging |
+| D. Ảnh hưởng chéo | 0 | Chỉ chạm tệp của `:feature:projects` |
+| E. Độ mới của kỹ thuật | 0 | `firstOrNull` của Flow, mẫu phổ biến |
+| **Tổng** | 1 | **Mức: Thấp** |
+
+Phiên bản 1:
 
 **Điểm chặn bị chạm:** 1 (quảng cáo: thêm hai vị trí `new_project_native`, `create_inter` vào màn hình), 4 (thu thập dữ liệu: thêm sự kiện `project_create`). Rủi ro Cao, cần duyệt chéo; người phụ trách sản phẩm biết trước khi duyệt (risk-scoring.md, mục 3). Bảng điểm dưới chỉ để tham khảo. Thêm `implementation(project(":core:data"))` vào `feature/projects/build.gradle.kts` không chạm điểm chặn 7 (cấu hình build): chỉ là phụ thuộc giữa hai module có sẵn, không đổi plugin, phiên bản hay cấu hình dùng chung, giống cách T-009 xử lý `build.gradle.kts` của module (câu hỏi 9 của T-009). Khối `maxHeapSize` dự phòng cũng chỉ ở tệp của module này.
 
@@ -332,6 +402,10 @@ shot projects_after_create
 
 ## 6. Ảnh hưởng chéo
 
+Phiên bản 2: không chạm file dùng chung. Không danh sách chạy nào đang `draft` hay `approved` chưa chạy; plan T-013 (PR #48, nháp) không sửa `NewProjectViewModel.kt`. Chỗ gốc của lỗi nằm ở hợp đồng của `FeatureFlags` (luồng có thể kết thúc): ghi vào bài học đề xuất, không sửa ở task này (mục 8, câu 15).
+
+Phiên bản 1:
+
 - Script dùng chung của dự án mẫu bị chạm: `scripts/device-scenario.py`, `scripts/device-session.sh`, `docs/ops/test-sessions.md`, chỉ đổi mặc định của `DEVICE_SCENARIOS_BUDGET` (600 thành 800). Không cần đề xuất về dự án mẫu: đây là giá trị riêng của app, đã có trong bảng của `docs/ops/to-app.md`, mục 6 (giá trị riêng của app nằm trong file của dự án mẫu, đặt lại sau mỗi lần đồng bộ). Mô tả PR ghi "giá trị chỉ app cần, không đề xuất về dự án mẫu" và nhắc đặt lại 800 sau mỗi lần lấy bản mẫu.
 - File hoặc thành phần dùng chung bị chạm: `app/.../AppNavHost.kt` và `AppNavHostTest.kt` (đổi kiểu `AppScreens.projects`); `feature/projects/build.gradle.kts`; `ProjectsModule.kt`; `strings.xml` hai ngôn ngữ của `:feature:projects`. Dùng mà không sửa: `ProjectRepository`, `ProjectThumbnails`, `ProjectBackgroundColors`, `DeviceSettingsRepository`, `NativeAdSlot`, `rememberShowFullScreenAd`, `rememberAdSuppression`, `InContentAds`.
 - Task khác có thể xung đột:
@@ -340,6 +414,10 @@ shot projects_after_create
 - Đề xuất thứ tự chạy: T-010 và T-011 chạy được theo thứ tự bất kỳ, không cùng file; nếu cùng danh sách chạy thì đề xuất T-010 trước (nhỏ hơn, chỉ ở màn danh sách), T-011 sau. T-011 chạy trước các ticket khác cùng sửa `AppNavHost.kt` (T-013, T-016, T-018), xếp tuần tự.
 
 ## 7. Điều kiện dừng riêng
+
+Phiên bản 2: dừng nếu bản sửa cần đổi `:core:config` hay `StagingFeatureFlagsModule`; dừng nếu test có sẵn nào khác đỏ.
+
+Phiên bản 1:
 
 - Dừng nếu cần đổi `ProjectRepository`, `NewProject`, `NewBackground` hay `BackgroundDecoder` của `:core:project` (hợp đồng với T-002, T-004).
 - Dừng nếu cần thêm khai báo vào `AndroidManifest.xml` để bộ chọn ảnh chạy.
@@ -364,13 +442,26 @@ Các đề xuất dưới đây chờ người phụ trách sản phẩm trả l
 11. **Tăng heap của test khi CI hết bộ nhớ.** Đề xuất: dùng cùng dự phòng đã duyệt ở T-009, T-012 (mục 3.4).
 12. **`scripts/check.sh` của phần chạy thử:** đã chạy ngày 2026-11-23 cùng test tạm, kết quả `== Cổng chất lượng: QUA` (mục 4.1). Không cần người làm gì thêm.
 
+13. **(Phiên bản 2) Phân loại FB-20261127-01.** Đề xuất: lỗi so với spec (KB-3 không đạt trên staging), mức chặn, sửa bằng plan phiên bản 2 này. Chủ feature quyết theo `docs/CLAUDE.md`, mục Khi xử lý phản hồi; lời duyệt plan xác nhận phân loại.
+14. **(Phiên bản 2) Đường làm nhanh với ticket cỡ M.** Ticket T-011 cỡ M, đường làm nhanh cần dev đồng ý khi ticket cỡ M; phần việc của phiên bản 2 cỡ S (hai tệp). Đề xuất: đồng ý làm nhanh. Ticket chuyển `on-staging` → `planned` cùng plan nháp, `approved` khi duyệt, `on-staging` khi merge (như T-012 phiên bản 2).
+15. **(Phiên bản 2) Chỗ gốc ở `:core:config`.** `DefaultFeatureFlags` trả luồng kết thúc cho cờ bật tại chỗ, nên mọi chỗ chờ một giá trị khác bằng `first { ... }` sẽ lỗi. Đề xuất: không sửa `:core:config` ở task này (ngoài đường làm nhanh); ghi một bài học phạm vi chung đề xuất về dự án mẫu (hoặc cho luồng cờ không bao giờ kết thúc, hoặc test giả của cờ dùng luồng kết thúc), làm ở PR tài liệu sau.
+16. **(Phiên bản 2) Kiểm tra sau merge.** Đề xuất: AI chạy tay `device-session.yml`; kịch bản T-011 qua và không crash thì chạy `staging.yml` để phát bản staging mà phiên RUN-20261123-02 đã không phát.
+
 ## 9. Quyết định duyệt
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). Plan `lane: quick`: ghi "Duyệt trong phiên làm nhanh" kèm lời đồng ý. -->
 
+Phiên bản 1:
+
 - **Quyết định:** Duyệt
 - **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev, theo risk-scoring.md mục 3)
 - **Ghi chú:** Duyệt cả đợt 20261123-03 ngày 2026-11-27, trong phiên, lời đồng ý nguyên văn: "Duyệt đợt 20261123-03: plan T-012 phiên bản 2, T-010, T-011, T-056 và danh sách RUN-20261123-02, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của bốn plan, kể cả chọn (a) cho FB-20261123-01. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." Câu trả lời cho mục 8: đồng ý mọi đề xuất (câu 1 tới 12), kể cả dòng cho người phụ trách sản phẩm.
+
+Phiên bản 2:
+
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật (chủ ticket)
+- **Ghi chú:** Duyệt trong phiên làm nhanh ngày 2026-11-30, lời đồng ý nguyên văn: "Duyệt plan T-011 phiên bản 2, đường làm nhanh; đồng ý câu 13 tới 16 ở mục 8." Câu trả lời cho mục 8: FB-20261127-01 là lỗi so với spec, mức chặn (13); làm nhanh dù ticket cỡ M (14); không sửa `:core:config` ở task này, ghi bài học đề xuất về dự án mẫu (15); chạy tay `device-session.yml` rồi `staging.yml` sau khi merge (16).
 
 ## 10. Nhật ký thực hiện
 
@@ -387,3 +478,15 @@ Các đề xuất dưới đây chờ người phụ trách sản phẩm trả l
 - **Lệch so với plan:** ngoài mục 3.2: `docs/features/projects/design/review/` (`summary.md`, `NewProjectScreen_default_{light,dark}_compare.png`, tài liệu, auto-run.md bước 7). Bước 4 (chi tiết test), sửa file test sau commit test: `NewProjectRouteTest` dùng chung một lambda nội dung cho `show()` và `recreate()` qua `setContent` của activity, `recreate()` thêm `beforeContent` (khóa của `rememberSaveable` theo vị trí lambda; trước: `recreatedWhileAdPending_opensOnce` đỏ với cơ chế của plan, sau: 20/20 qua; không câu nào đổi hay nới); `newAnimation_opensNewProject` tách hai (`newAnimation_twiceFast_oneEntry`); "ViewModel giả" của `NewProjectRouteTest` là ViewModel thật trên kho giả, đo qua `OrderLogger` và `prepare:<uri>`. Không dùng phương án dự phòng. Không câu khẳng định cũ viết lại, không bỏ test.
 - **Việc còn lại:** kiểm trên máy thật (Photo Picker hệ thống, EXIF ảnh camera thật, `create_inter` thật); kịch bản emulator ở `device-session` cuối phiên.
 - **Cần người xem:** 5 ảnh chuẩn mới `feature/projects/src/test/screenshots/NewProjectScreen_{default_light,default_dark,default_small,photo_light,default_unfolded}.png`; ảnh so sánh `docs/features/projects/design/review/NewProjectScreen_default_*_compare.png`; nút "Create" 52 dp.
+
+### Làm nhanh 2026-11-30, phiên bản plan 2
+
+- **Kết quả:** merge bằng PR này.
+- **Nhánh, PR:** `claude/quick-T-011-co-ket-thuc`, PR này. Commit: `0b42a32` (plan, duyệt trong phiên), `8cbb208` (test), `56d39c8` (code).
+- **Đã làm:** `NewProjectViewModel` chờ cờ `PROJECTS` tắt bằng `firstOrNull { !it }`; luồng cờ kết thúc khi cờ còn bật thì màn ở lại (FB-20261127-01). FB-20261123-01 chuyển `fixed` (T-012 phiên bản 2, PR #43).
+- **Test viết trước:** 1 test, `projectsFlagFlowEnds_staysOpen`, đỏ trên code cũ với `NoSuchElementException` tại `NewProjectViewModel.kt:69` (mục 4.1, phiên bản 2), qua sau khi sửa.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 4 ghi chú. Đã sửa theo rà soát: ba ghi chú về chữ trạng thái trong plan, ticket, phản hồi. Ghi chú còn lại: bài học về luồng cờ kết thúc ở `DefaultFeatureFlags` làm ở PR tài liệu sau (mục 8, câu 15).
+- **Kết quả CI:** `scripts/check.sh` trên máy: QUA, 3052 test JVM, 0 lỗi, 128 ảnh. CI của PR này.
+- **Lệch so với plan:** Không có.
+- **Việc còn lại:** chạy tay `device-session.yml`, rồi `staging.yml` khi kịch bản T-011 qua (mục 8, câu 16); bài học về `DefaultFeatureFlags`.
+- **Cần người xem:** Không có ảnh chuẩn đổi.

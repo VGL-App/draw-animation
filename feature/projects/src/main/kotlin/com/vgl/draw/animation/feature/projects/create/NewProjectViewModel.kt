@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -66,7 +67,8 @@ class NewProjectViewModel @Inject constructor(
     init {
         viewModelScope.launch { featureFlags.enabled(FeatureFlag.EDITOR).collect { editorEnabled = it } }
         viewModelScope.launch {
-            featureFlags.enabled(FeatureFlag.PROJECTS).first { !it }
+            // A flag turned on locally (staging) is a flow that completes after one value: stay open then.
+            featureFlags.enabled(FeatureFlag.PROJECTS).firstOrNull { !it } ?: return@launch
             logger.info(LOG_TAG, "Closed: projects off")
             effectChannel.trySend(NewProjectEffect.Close)
         }

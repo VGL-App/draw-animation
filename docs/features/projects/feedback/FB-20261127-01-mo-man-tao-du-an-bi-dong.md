@@ -7,7 +7,7 @@ build: staging debug từ commit d423d80 (device-session.yml, lần chạy 45970
 feature: projects
 ticket: T-011
 severity: chan
-status: new
+status: fixed  
 created: 2026-11-27
 ---
 
@@ -54,7 +54,9 @@ Hướng sửa đề xuất: chờ cờ tắt bằng `firstOrNull { !it } ?: ret
 
 <!-- Chủ feature điền, có thể nhờ AI đề xuất. -->
 
-- **Loại:** lỗi so với spec (đề xuất của AI)
-- **Xử lý:** sửa trước khi phát staging (đề xuất của AI)
+- **Loại:** lỗi so với spec (chủ feature xác nhận khi duyệt plan T-011 phiên bản 2, 2026-11-30)
+- **Xử lý:** sửa trước khi phát staging, đường làm nhanh
 - **Lý do:** app bị đóng ở luồng chính tạo dự án, không dùng được feature
-- **Liên kết:** T-011, PR #45
+- **Liên kết:** T-011, PR #45; sửa bằng `features/projects/plans/T-011-man-tao-du-an.md`, phiên bản 2 (đường làm nhanh, soạn ngày 2026-11-30)
+
+Đã sửa: plan T-011 phiên bản 2, đường làm nhanh, merge ngày 2026-11-30 (PR làm nhanh `claude/quick-T-011-co-ket-thuc`).
