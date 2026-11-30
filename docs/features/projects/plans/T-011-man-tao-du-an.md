@@ -1,7 +1,7 @@
 ---
 ticket: T-011
 title: Màn Tạo dự án
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 1                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: low              # low | medium | high
@@ -20,7 +20,7 @@ lane: quick                  # để trống: phiên tự chạy; quick: đườ
 
 Thêm màn Tạo dự án (`NewProjectScreen`) vào `:feature:projects`: ô tên, ba nhóm chọn khung hình, độ phân giải, tốc độ khung, nhóm nền (ba màu cố định hay ảnh qua Photo Picker), nút "Create" ghim đáy, ô `new_project_native` trong phần cuộn và `create_inter` sau khi tạo từ dự án thứ 2. Dự án tạo bằng `ProjectRepository.create` của `:core:project`, ảnh nền được xoay theo EXIF và thu nhỏ tới 3840 điểm ảnh cạnh dài trước khi chép vào dự án, sự kiện `project_create` ghi khi tạo xong. Kiểm chứng bằng unit test ViewModel và kho, test Robolectric cho chuẩn bị ảnh, test giao diện, screenshot cùng tên ảnh thiết kế, test vỏ app cho điều hướng, và một kịch bản emulator cho luồng từ danh sách tới tạo dự án. Phần "mở ngay màn vẽ" do T-018 hoàn tất.
 
-**Phiên bản 2 (soạn ngày 2026-11-30 theo phản hồi `features/projects/feedback/FB-20261127-01-mo-man-tao-du-an-bi-dong.md`, `draft`, đường làm nhanh, chờ người duyệt):** sửa lỗi app bị đóng khi mở màn Tạo dự án trên bản staging. `NewProjectViewModel` chờ cờ `PROJECTS` tắt bằng `first { !it }`; staging bật cờ tại chỗ nên `DefaultFeatureFlags.enabled` trả `flowOf(true)`, luồng kết thúc mà không có giá trị `false`, và `first` ném `NoSuchElementException` trong `viewModelScope`. Phiên bản 2 đổi sang `firstOrNull { !it }`: luồng kết thúc khi cờ còn bật thì màn ở lại, không đóng. Một unit test với luồng cờ đã kết thúc. Chỉ sửa `NewProjectViewModel.kt` và `NewProjectViewModelTest.kt`.
+**Phiên bản 2 (soạn ngày 2026-11-30 theo phản hồi `features/projects/feedback/FB-20261127-01-mo-man-tao-du-an-bi-dong.md`, đường làm nhanh, duyệt ngày 2026-11-30):** sửa lỗi app bị đóng khi mở màn Tạo dự án trên bản staging. `NewProjectViewModel` chờ cờ `PROJECTS` tắt bằng `first { !it }`; staging bật cờ tại chỗ nên `DefaultFeatureFlags.enabled` trả `flowOf(true)`, luồng kết thúc mà không có giá trị `false`, và `first` ném `NoSuchElementException` trong `viewModelScope`. Phiên bản 2 đổi sang `firstOrNull { !it }`: luồng kết thúc khi cờ còn bật thì màn ở lại, không đóng. Một unit test với luồng cờ đã kết thúc. Chỉ sửa `NewProjectViewModel.kt` và `NewProjectViewModelTest.kt`.
 
 ## 2. Hiểu yêu cầu
 
@@ -478,3 +478,15 @@ Phiên bản 2:
 - **Lệch so với plan:** ngoài mục 3.2: `docs/features/projects/design/review/` (`summary.md`, `NewProjectScreen_default_{light,dark}_compare.png`, tài liệu, auto-run.md bước 7). Bước 4 (chi tiết test), sửa file test sau commit test: `NewProjectRouteTest` dùng chung một lambda nội dung cho `show()` và `recreate()` qua `setContent` của activity, `recreate()` thêm `beforeContent` (khóa của `rememberSaveable` theo vị trí lambda; trước: `recreatedWhileAdPending_opensOnce` đỏ với cơ chế của plan, sau: 20/20 qua; không câu nào đổi hay nới); `newAnimation_opensNewProject` tách hai (`newAnimation_twiceFast_oneEntry`); "ViewModel giả" của `NewProjectRouteTest` là ViewModel thật trên kho giả, đo qua `OrderLogger` và `prepare:<uri>`. Không dùng phương án dự phòng. Không câu khẳng định cũ viết lại, không bỏ test.
 - **Việc còn lại:** kiểm trên máy thật (Photo Picker hệ thống, EXIF ảnh camera thật, `create_inter` thật); kịch bản emulator ở `device-session` cuối phiên.
 - **Cần người xem:** 5 ảnh chuẩn mới `feature/projects/src/test/screenshots/NewProjectScreen_{default_light,default_dark,default_small,photo_light,default_unfolded}.png`; ảnh so sánh `docs/features/projects/design/review/NewProjectScreen_default_*_compare.png`; nút "Create" 52 dp.
+
+### Làm nhanh 2026-11-30, phiên bản plan 2
+
+- **Kết quả:** merge bằng PR này.
+- **Nhánh, PR:** `claude/quick-T-011-co-ket-thuc`, PR này. Commit: `0b42a32` (plan, duyệt trong phiên), `8cbb208` (test), `56d39c8` (code).
+- **Đã làm:** `NewProjectViewModel` chờ cờ `PROJECTS` tắt bằng `firstOrNull { !it }`; luồng cờ kết thúc khi cờ còn bật thì màn ở lại (FB-20261127-01). FB-20261123-01 chuyển `fixed` (T-012 phiên bản 2, PR #43).
+- **Test viết trước:** 1 test, `projectsFlagFlowEnds_staysOpen`, đỏ trên code cũ với `NoSuchElementException` tại `NewProjectViewModel.kt:69` (mục 4.1, phiên bản 2), qua sau khi sửa.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 4 ghi chú. Đã sửa theo rà soát: ba ghi chú về chữ trạng thái trong plan, ticket, phản hồi. Ghi chú còn lại: bài học về luồng cờ kết thúc ở `DefaultFeatureFlags` làm ở PR tài liệu sau (mục 8, câu 15).
+- **Kết quả CI:** `scripts/check.sh` trên máy: QUA, 3052 test JVM, 0 lỗi, 128 ảnh. CI của PR này.
+- **Lệch so với plan:** Không có.
+- **Việc còn lại:** chạy tay `device-session.yml`, rồi `staging.yml` khi kịch bản T-011 qua (mục 8, câu 16); bài học về `DefaultFeatureFlags`.
+- **Cần người xem:** Không có ảnh chuẩn đổi.
