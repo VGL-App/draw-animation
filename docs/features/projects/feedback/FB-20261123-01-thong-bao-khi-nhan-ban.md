@@ -7,7 +7,7 @@ build: 0.1.0-staging.5 (5)
 feature: projects
 ticket: T-012                # nếu biết
 severity: nhe                # chan | nang | nhe | gop-y
-status: planned              # new | triaged | planned | fixed | wontfix
+status: fixed                # new | triaged | planned | fixed | wontfix
 created: 2026-11-23
 ---
 
@@ -59,3 +59,5 @@ Không có. Bằng chứng là số đo của test tạm ở trên và mục "C�
 - **Xử lý:** sửa trong sprint này, bằng plan T-012 phiên bản 2: "Duplicating…" dùng một `SnackbarHost` riêng, chính là phương án dự phòng đã duyệt ở mục 3.4 của phiên bản 1; thông báo khác trở lại cách của T-009 (ẩn thông báo đang hiện rồi hiện ngay).
 - **Lý do:** báo cáo phiên RUN-20261123-01 chỉ liệt kê ba phương án, không đề xuất: (a) plan mới với host riêng, (b) trả cách ẩn mọi thông báo của T-009 cho host chung, (c) chấp nhận. Ngày 2026-11-23 anh Nhật nói "Duyệt mọi đề xuất của AI", rồi AI tự chọn (a). (b) một mình không đủ: "Duplicating…" vẫn ở host chung thì thông báo khác ẩn nó và vòng lặp lại xếp hàng chung. Lựa chọn này chờ chủ feature xác nhận khi duyệt plan phiên bản 2 (câu hỏi 14 của plan).
 - **Liên kết:** `features/projects/plans/T-012-menu-du-an.md`, phiên bản 2; ticket `features/projects/tickets/T-012-menu-du-an-mo-doi-ten-nhan.md`.
+
+Đã sửa: T-012 phiên bản 2 merge ở PR #43 (commit `ee8f026`, RUN-20261123-02, 2026-11-27); chưa có trên bản staging vì phiên đó không phát staging (FB-20261127-01).

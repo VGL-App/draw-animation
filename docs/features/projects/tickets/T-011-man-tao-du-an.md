@@ -5,7 +5,7 @@ feature: projects
 spec: features/projects/spec.md
 scenarios: [KB-3]
 owner: Nhật
-status: on-staging
+status: approved
 risk: high
 size: M
 depends_on: [T-005, T-007, T-009]
@@ -44,3 +44,7 @@ Quảng cáo, sự kiện phân tích (điểm chặn 1, 4).
 - [ ] CI qua toàn bộ, đã merge vào nhánh chính.
 - [ ] Có trong bản staging, đúng với thiết kế đã duyệt.
 - [ ] Đã được nghiệm thu chéo và nghiệm thu cuối.
+
+## Ghi chú trạng thái
+
+Phiên bản 1 của plan đã merge (PR #45) nhưng chưa lên bản staging: `device-session` cuối phiên RUN-20261123-02 thấy app bị đóng khi mở màn Tạo dự án (FB-20261127-01), nên phiên không phát staging. Ticket chuyển lại `planned` ngày 2026-11-30 vì plan phiên bản 2 (đường làm nhanh) sửa lỗi này.
