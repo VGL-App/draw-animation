@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.projects.create
 import androidx.compose.ui.graphics.ImageBitmap
 import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
+import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.AspectRatio
 import com.vgl.draw.animation.core.project.model.BackgroundColor
@@ -21,6 +22,8 @@ import com.vgl.draw.animation.feature.projects.data.PreparedPhoto
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -497,6 +500,23 @@ class NewProjectViewModelTest {
         flags[FeatureFlag.PROJECTS] = false
         runCurrent()
         assertEquals(listOf<NewProjectEffect>(NewProjectEffect.Close), effects)
+    }
+
+    @Test
+    fun projectsFlagFlowEnds_staysOpen() = runTest {
+        // Staging turns flags on locally: DefaultFeatureFlags then returns flowOf(true), a flow that completes.
+        val endedFlags = object : FeatureFlags {
+            override fun enabled(flag: FeatureFlag): Flow<Boolean> = flowOf(true)
+        }
+        val viewModel = NewProjectViewModel(repository, endedFlags, analytics, logger)
+        backgroundScope.launch { viewModel.effects.collect { effects += it } }
+        runCurrent()
+        assertEquals(emptyList<NewProjectEffect>(), effects)
+        assertTrue(viewModel.uiState.value.toString(), viewModel.uiState.value is NewProjectUiState.Ready)
+        // Control: the editor flag from the same ended flow still counts as on, so Create creates.
+        viewModel.onCreate()
+        runCurrent()
+        assertEquals(1, createdEffects().size)
     }
 
     private fun assertNoName(event: AnalyticsEvent) {
