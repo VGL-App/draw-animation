@@ -119,7 +119,8 @@ class ProjectsUnfoldedTest {
 
     @Test
     fun newButton_inTopBar() {
-        show(list(8))
+        // 20 projects: with 8 the whole list fits on the unfolded window, so scrolling to the end would not move it.
+        show(list(20))
         composeRule.onAllNodesWithTag(ProjectsTestTags.NEW).assertCountEquals(1)
         val newButton = rectOf(composeRule.onNodeWithTag(ProjectsTestTags.NEW))
         val grid = rectOf(composeRule.onNodeWithTag(ProjectsTestTags.GRID))

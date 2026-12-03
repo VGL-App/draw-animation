@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
@@ -51,6 +53,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,6 +76,9 @@ private val ButtonMinHeight = 52.dp
 private val ButtonCorner = 16.dp
 private val ButtonIcon = 18.dp
 private val EmptyAdTopPadding = 24.dp
+
+// The phone frame of the design: on a wide window the empty state keeps one column this wide (spec question 21).
+private val EmptyMaxWidth = 411.dp
 
 /**
  * Stateful entry point used by navigation. A null callback means its destination does not exist yet: the screen
@@ -180,6 +186,8 @@ private val ProjectsMessage.textRes: Int
  * [snackbarHostState] has no message, so other messages show at once over it. [nowMillis] and [zone] give the menu's
  * "edited <when>". [privacyOptionsButton] is shown in place of the settings button when the Settings flag is off. The
  * default renders only where the consent law requires the privacy options entry; tests pass a fake (plan T-056).
+ * On a wide window ([isWideWindow], plan T-014) the list has three columns and "New animation" in the top bar, and
+ * the empty state keeps one centred column.
  */
 @Composable
 fun ProjectsScreen(
@@ -211,6 +219,7 @@ fun ProjectsScreen(
 ) {
     // Outside the state switch, so a running "Duplicating…" is kept when the screen moves between List and Empty.
     val duplicatingHostState = remember { SnackbarHostState() }
+    val wide = isWideWindow()
     InContentAds(projectsInContentAds()) {
         Box(
             modifier = modifier
@@ -222,12 +231,14 @@ fun ProjectsScreen(
                 ProjectsUiState.Loading, ProjectsUiState.Disabled -> Unit
                 is ProjectsUiState.Empty -> Column(Modifier.fillMaxSize()) {
                     ProjectsTopBar(
+                        wide = wide,
                         showSettingsButton = uiState.showSettingsButton,
                         onImport = onImport,
                         onOpenSettings = onOpenSettings,
                         privacyOptionsButton = privacyOptionsButton,
                     )
                     EmptyContent(
+                        wide = wide,
                         showLessonButton = uiState.showLessonButton,
                         onNewProject = onNewProject,
                         onOpenLessons = onOpenLessons,
@@ -237,10 +248,12 @@ fun ProjectsScreen(
                 }
                 is ProjectsUiState.List -> Column(Modifier.fillMaxSize()) {
                     ProjectsTopBar(
+                        wide = wide,
                         showSettingsButton = uiState.showSettingsButton,
                         onImport = onImport,
                         onOpenSettings = onOpenSettings,
                         privacyOptionsButton = privacyOptionsButton,
+                        onNewProject = if (wide) onNewProject else null,
                     )
                     // Inside the List branch: leaving it (last project deleted) destroys the grid's ads.
                     val gridAds = adSlots.rememberGridAds()
@@ -256,6 +269,7 @@ fun ProjectsScreen(
                                 onThumbnailNeeded = onThumbnailNeeded,
                                 gridAds = gridAds,
                                 bottomPadding = padding.calculateBottomPadding(),
+                                wide = wide,
                             )
                             // Over the bar, never over the ad.
                             ProjectsSnackbars(
@@ -369,29 +383,51 @@ private fun ProjectOverlay(
     }
 }
 
+/**
+ * Wordmark, import, then settings or the privacy button. When [wide] (design ProjectsScreen_list_*_unfolded): no dot
+ * (the navigation rail has it), "New animation" before import when [onNewProject] is given, and the wordmark takes
+ * the space left on one line, cut with "…": with large fonts the wordmark gives way, the buttons keep their size.
+ */
 @Composable
 private fun ProjectsTopBar(
+    wide: Boolean,
     showSettingsButton: Boolean,
     onImport: () -> Unit,
     onOpenSettings: () -> Unit,
     privacyOptionsButton: @Composable (Modifier) -> Unit,
+    onNewProject: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             // At least the design's height; taller with large fonts, so the privacy button's text is never cut.
             .heightIn(min = TopBarHeight)
-            .padding(start = TopBarStartPadding, end = Spacing.xs),
+            .padding(
+                start = if (wide) Spacing.lg else TopBarStartPadding,
+                end = if (wide) Spacing.sm else Spacing.xs,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(WordmarkDot).background(MaterialTheme.colorScheme.primary, CircleShape))
-        Spacer(Modifier.width(Spacing.sm))
-        Text(
-            text = stringResource(R.string.projects_wordmark),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.weight(1f))
+        if (wide) {
+            Text(
+                text = stringResource(R.string.projects_wordmark),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = Spacing.sm),
+            )
+            if (onNewProject != null) NewAnimationButton(onClick = onNewProject)
+        } else {
+            Box(Modifier.size(WordmarkDot).background(MaterialTheme.colorScheme.primary, CircleShape))
+            Spacer(Modifier.width(Spacing.sm))
+            Text(
+                text = stringResource(R.string.projects_wordmark),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Spacer(Modifier.weight(1f))
+        }
         IconButton(onClick = onImport, modifier = Modifier.testTag(ProjectsTestTags.IMPORT)) {
             Icon(
                 painter = painterResource(R.drawable.ic_upload_file),
@@ -415,10 +451,11 @@ private fun ProjectsTopBar(
 
 /**
  * No project yet: picture, title, text, "New animation", "Try a free lesson", then [emptyAd] under the last button.
- * Scrolls on short screens.
+ * Scrolls on short screens. When [wide], one centred column no wider than the phone frame (spec question 21).
  */
 @Composable
 private fun EmptyContent(
+    wide: Boolean,
     showLessonButton: Boolean,
     onNewProject: () -> Unit,
     onOpenLessons: () -> Unit,
@@ -429,6 +466,7 @@ private fun EmptyContent(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .then(if (wide) Modifier.wrapContentWidth().widthIn(max = EmptyMaxWidth) else Modifier)
             .testTag(ProjectsTestTags.EMPTY)
             .padding(start = Spacing.lg, end = Spacing.lg, top = EmptyTopPadding, bottom = Spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,

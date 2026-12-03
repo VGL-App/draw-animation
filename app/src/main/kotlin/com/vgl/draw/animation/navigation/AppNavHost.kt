@@ -1,8 +1,12 @@
 package com.vgl.draw.animation.navigation
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -22,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import com.vgl.draw.animation.R
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.loading.navigation.loadingScreen
+import com.vgl.draw.animation.feature.projects.isWideWindow
 import com.vgl.draw.animation.feature.projects.navigation.NewProjectDestination
 import com.vgl.draw.animation.feature.projects.navigation.ProjectsDestination
 import com.vgl.draw.animation.feature.projects.navigation.newProjectScreen
@@ -41,7 +46,9 @@ import kotlinx.coroutines.launch
  * Loading leads to the project list; with the projects flag off, the list hands over to the sample screen once
  * (spec projects, KB-13). "New animation" on the list opens the Create screen, which goes back to the list when
  * closed and, while there is no drawing screen (T-018), after creating. The bottom bar shows on the list when [lessonsEnabled]; it takes the system navigation bar
- * inset itself, so the content consumes the bar's padding before its own safe drawing padding.
+ * inset itself, so the content consumes the bar's padding before its own safe drawing padding. On a wide window
+ * ([isWideWindow], plan T-014) a navigation rail at the start replaces the bar; it takes the start inset, which the
+ * content then consumes.
  * [screens] is replaced by tests with fake destinations; the default is the real feature screens.
  */
 @Composable
@@ -61,59 +68,69 @@ fun AppNavHost(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val comingSoon = stringResource(R.string.app_coming_soon)
-    Scaffold(
-        modifier = modifier,
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            if (showsNavigationBar(route, lessonsEnabled)) {
-                AppNavigationBar(
-                    selected = TopLevelTab.Projects,
-                    onSelect = { tab ->
-                        // No Lessons destination yet (T-050).
-                        if (tab == TopLevelTab.Lessons) {
-                            scope.launch {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                snackbarHostState.showSnackbar(comingSoon)
-                            }
-                        }
-                    },
-                )
+    val onSelectTab: (TopLevelTab) -> Unit = { tab ->
+        // No Lessons destination yet (T-050).
+        if (tab == TopLevelTab.Lessons) {
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(comingSoon)
             }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = LoadingDestination,
-            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).safeDrawingPadding(),
-        ) {
-            screens.loading(this) {
-                // Loading leaves the back stack: Back on the start screen closes the app (spec loading, KB-1).
-                navController.navigate(ProjectsDestination) {
-                    popUpTo<LoadingDestination> { inclusive = true }
+        }
+    }
+    val showsNavigation = showsNavigationBar(route, lessonsEnabled)
+    val wide = isWideWindow()
+    val showsRail = showsNavigation && wide
+    // One Row in both layouts, so the NavHost keeps its place in the composition when the phone folds or unfolds.
+    Row(modifier) {
+        if (showsRail) AppNavigationRail(selected = TopLevelTab.Projects, onSelect = onSelectTab)
+        Scaffold(
+            // The rail already takes the start inset.
+            modifier = Modifier.weight(1f).then(
+                if (showsRail) {
+                    Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                } else {
+                    Modifier
+                },
+            ),
+            contentWindowInsets = WindowInsets(0),
+            bottomBar = {
+                if (showsNavigation && !wide) AppNavigationBar(selected = TopLevelTab.Projects, onSelect = onSelectTab)
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = LoadingDestination,
+                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).safeDrawingPadding(),
+            ) {
+                screens.loading(this) {
+                    // Loading leaves the back stack: Back on the start screen closes the app (spec loading, KB-1).
+                    navController.navigate(ProjectsDestination) {
+                        popUpTo<LoadingDestination> { inclusive = true }
+                    }
                 }
+                screens.projects(
+                    this,
+                    ProjectsCallbacks(
+                        onFeatureDisabled = {
+                            // Called once from the list's LaunchedEffect, on the main thread. The sample screen does not
+                            // watch the flag: the user stays there until the next start (plan T-009, question 7).
+                            navController.navigate(SampleDestination) {
+                                popUpTo<ProjectsDestination> { inclusive = true }
+                            }
+                        },
+                        // Two quick taps open one Create screen.
+                        onNewProject = { navController.navigate(NewProjectDestination) { launchSingleTop = true } },
+                    ),
+                )
+                screens.newProject(
+                    this,
+                    NewProjectCallbacks(
+                        onClose = { navController.popBackStack(NewProjectDestination, inclusive = true) },
+                    ),
+                )
+                screens.sample(this)
             }
-            screens.projects(
-                this,
-                ProjectsCallbacks(
-                    onFeatureDisabled = {
-                        // Called once from the list's LaunchedEffect, on the main thread. The sample screen does not
-                        // watch the flag: the user stays there until the next start (plan T-009, question 7).
-                        navController.navigate(SampleDestination) {
-                            popUpTo<ProjectsDestination> { inclusive = true }
-                        }
-                    },
-                    // Two quick taps open one Create screen.
-                    onNewProject = { navController.navigate(NewProjectDestination) { launchSingleTop = true } },
-                ),
-            )
-            screens.newProject(
-                this,
-                NewProjectCallbacks(
-                    onClose = { navController.popBackStack(NewProjectDestination, inclusive = true) },
-                ),
-            )
-            screens.sample(this)
         }
     }
 }
