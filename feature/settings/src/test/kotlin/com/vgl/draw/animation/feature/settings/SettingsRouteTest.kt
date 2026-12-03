@@ -210,7 +210,9 @@ class SettingsRouteTest {
     fun backButton_callsOnBack() {
         show()
         assertEquals(0, backCalls)
-        tap(SettingsTestTags.BACK)
+        // The top bar does not scroll: a plain click.
+        composeRule.onNodeWithTag(SettingsTestTags.BACK).performClick()
+        composeRule.waitForIdle()
         assertEquals(1, backCalls)
     }
 

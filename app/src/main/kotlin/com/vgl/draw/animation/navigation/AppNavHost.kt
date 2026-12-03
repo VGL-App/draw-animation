@@ -33,6 +33,7 @@ import com.vgl.draw.animation.feature.projects.navigation.newProjectScreen
 import com.vgl.draw.animation.feature.projects.navigation.projectsScreen
 import com.vgl.draw.animation.feature.sample.navigation.SampleDestination
 import com.vgl.draw.animation.feature.sample.navigation.sampleScreen
+import com.vgl.draw.animation.feature.settings.navigation.SettingsDestination
 import com.vgl.draw.animation.feature.settings.navigation.settingsScreen
 import com.vgl.draw.animation.network.reportedScreenOf
 import com.vgl.draw.animation.network.reportsScreen
@@ -46,7 +47,8 @@ import kotlinx.coroutines.launch
  *
  * Loading leads to the project list; with the projects flag off, the list hands over to the sample screen once
  * (spec projects, KB-13). "New animation" on the list opens the Create screen, which goes back to the list when
- * closed and, while there is no drawing screen (T-018), after creating. The bottom bar shows on the list when [lessonsEnabled]; it takes the system navigation bar
+ * closed and, while there is no drawing screen (T-018), after creating. The settings button on the list opens the
+ * Settings screen, which goes back to the list (spec settings, KB-1). The bottom bar shows on the list when [lessonsEnabled]; it takes the system navigation bar
  * inset itself, so the content consumes the bar's padding before its own safe drawing padding. On a wide window
  * ([isWideWindow], plan T-014) a navigation rail at the start replaces the bar; it takes the start inset, which the
  * content then consumes.
@@ -122,8 +124,8 @@ fun AppNavHost(
                         },
                         // Two quick taps open one Create screen.
                         onNewProject = { navController.navigate(NewProjectDestination) { launchSingleTop = true } },
-                        // Skeleton for the tests written first (plan T-016, step 3).
-                        onOpenSettings = {},
+                        // Two quick taps open one Settings screen.
+                        onOpenSettings = { navController.navigate(SettingsDestination) { launchSingleTop = true } },
                     ),
                 )
                 screens.newProject(
@@ -131,6 +133,11 @@ fun AppNavHost(
                     NewProjectCallbacks(
                         onClose = { navController.popBackStack(NewProjectDestination, inclusive = true) },
                     ),
+                )
+                screens.settings(
+                    this,
+                    // Popping the Settings entry itself: a second call never leaves more than one screen.
+                    SettingsCallbacks(onBack = { navController.popBackStack(SettingsDestination, inclusive = true) }),
                 )
                 screens.sample(this)
             }
@@ -155,13 +162,13 @@ data class NewProjectCallbacks(val onClose: () -> Unit)
 data class AppScreens(
     val loading: NavGraphBuilder.(onFinished: () -> Unit) -> Unit = { loadingScreen(it) },
     val projects: NavGraphBuilder.(ProjectsCallbacks) -> Unit = {
-        // Destinations not built yet (editor T-018, lessons T-050, settings T-016):
+        // Destinations not built yet (editor T-018, lessons T-050):
         // null callbacks show "Coming soon".
         projectsScreen(
             onNewProject = it.onNewProject,
             onOpenProject = null,
             onOpenLessons = null,
-            onOpenSettings = null,
+            onOpenSettings = it.onOpenSettings,
             onFeatureDisabled = it.onFeatureDisabled,
         )
     },
