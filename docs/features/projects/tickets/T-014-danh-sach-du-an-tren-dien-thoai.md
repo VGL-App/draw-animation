@@ -5,12 +5,12 @@ feature: projects
 spec: features/projects/spec.md
 scenarios: [KB-12]
 owner: Nhật
-status: backlog
-risk: low
+status: planned
+risk: high
 size: S
 depends_on: [T-010]
 sprint:
-plan:
+plan: features/projects/plans/T-014-danh-sach-gap-mo.md
 auto_run:
 created: 2026-11-22
 ---
@@ -24,6 +24,7 @@ Khung 673 × 841: lưới ba cột, thanh điều hướng thành thanh bên, th
 ## Phạm vi
 
 - Screenshot test cùng tên ảnh `_unfolded`; ô quảng cáo vẫn sau mỗi 6 dự án.
+- Trạng thái trống một cột, căn giữa (spec câu hỏi 21), tùy câu trả lời cho câu hỏi 3 của plan.
 
 **Không bao gồm:**
 
@@ -31,7 +32,7 @@ Khung 673 × 841: lưới ba cột, thanh điều hướng thành thanh bên, th
 
 ## Rủi ro sơ bộ
 
-Không chạm điểm chặn.
+Không chạm điểm chặn. Plan chấm 9 điểm, mức Cao.
 
 ## Định nghĩa hoàn thành
 
