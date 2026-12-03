@@ -5,7 +5,7 @@ feature: settings
 spec: features/settings/spec.md
 scenarios: [KB-5, KB-6]
 owner: Nhật
-status: approved
+status: on-staging
 risk: high
 size: M
 depends_on: [T-013, T-016]
