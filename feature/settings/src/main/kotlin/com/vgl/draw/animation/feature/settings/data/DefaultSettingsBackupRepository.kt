@@ -1,23 +1,30 @@
 package com.vgl.draw.animation.feature.settings.data
 
-import com.vgl.draw.animation.core.project.backup.BackupExportFailure
+import android.net.Uri
 import com.vgl.draw.animation.core.project.backup.BackupExportResult
+import com.vgl.draw.animation.core.project.backup.BackupFileNames
 import com.vgl.draw.animation.core.project.backup.ProjectBackup
+import com.vgl.draw.animation.core.project.repository.ProjectListItem
 import com.vgl.draw.animation.core.project.repository.ProjectRepository
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
-/** Skeleton of plan T-017, step 3: the bodies come with the code commit. */
+/**
+ * The backup of every project over `:core:project`. A project that cannot be read is not backed up
+ * (`ProjectBackup.exportAll` skips it), so it does not count for [hasProjects]. [today] gives the date of the
+ * suggested file name.
+ */
 internal class DefaultSettingsBackupRepository(
     private val backup: ProjectBackup,
-    private val projects: ProjectRepository,
+    projects: ProjectRepository,
     private val today: () -> LocalDate,
 ) : SettingsBackupRepository {
-    override val hasProjects: Flow<Boolean> = flowOf(false)
+    override val hasProjects: Flow<Boolean> =
+        projects.projects.map { list -> list.any { it is ProjectListItem.Readable } }.distinctUntilChanged()
 
-    override fun suggestedFileName(): String = ""
+    override fun suggestedFileName(): String = BackupFileNames.forAll(today())
 
-    override suspend fun backUpAll(target: String): BackupExportResult =
-        BackupExportResult.Failure(BackupExportFailure.WRITE_FAILED)
+    override suspend fun backUpAll(target: String): BackupExportResult = backup.exportAll(Uri.parse(target))
 }

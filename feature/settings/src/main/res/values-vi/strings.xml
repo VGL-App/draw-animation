@@ -21,7 +21,16 @@
     <string name="settings_rate">Đánh giá Frameloop</string>
     <string name="settings_version">Phiên bản</string>
     <string name="settings_cancel">Hủy</string>
-    <string name="settings_coming_soon">Sắp ra mắt</string>
+    <string name="settings_backup_no_projects">Chưa có dự án</string>
+    <plurals name="settings_backup_done">
+        <item quantity="other">Đã sao lưu %1$d dự án</item>
+    </plurals>
+    <string name="settings_backup_failed">Không lưu được bản sao lưu. Hãy thử lại.</string>
+    <string name="settings_backup_retry">Thử lại</string>
+    <string name="settings_backup_too_large">Các dự án của bạn quá lớn để sao lưu.</string>
+    <string name="settings_backup_running">Chờ sao lưu xong đã.</string>
+    <string name="settings_picker_unavailable">Không mở được trình chọn tệp.</string>
+    <string name="settings_restore_failed">Không khôi phục được bản sao lưu. Hãy thử lại.</string>
     <string name="settings_save_failed">Không lưu được. Hãy thử lại.</string>
     <string name="settings_link_failed">Không mở được trang.</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -20,21 +21,27 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +67,12 @@ private val RowMinHeight = 56.dp
 private val IconSize = 24.dp
 private val IconButtonSize = 48.dp
 
+// design/context/SettingsScreen_backing-up_*.md: the spinner is 24 dp (IconSize) with a 3 dp stroke.
+private val ProgressStrokeWidth = 3.dp
+
+// design/context/SettingsScreen_no-projects_*.md: layer opacity of the row.
+private const val DISABLED_ALPHA = 0.38f
+
 // The widest value at twice the font size still leaves "Version" on one line (plan T-016, section 4.1).
 private val ValueMaxWidth = 132.dp
 
@@ -68,6 +81,12 @@ private val ValueMaxWidth = 132.dp
  * back button and the Settings flag turned off. [privacyOptions] gives the action of "Ad privacy choices", null where
  * the form is not required (no row then); [bottomBar] draws `settings_bottom`; [onLeftApp] is called after a link
  * opened another app, so coming back shows no resume ad. Tests pass fakes for the three.
+ *
+ * Backup and restore (KB-5, KB-6): [filePickers] gives the two system file pickers (tests answer by hand).
+ * [onRestoreFile] takes the uri chosen with "Restore from a file" to the shell, which goes back to the project list;
+ * false when the list is gone, and a message then says the restore failed. While the backup is written, Back (system
+ * and top bar) does not leave and asks to wait. A failed backup shows in a host of its own until it is answered, so
+ * another message does not take away its "Retry".
  */
 @Composable
 internal fun SettingsRoute(
@@ -87,7 +106,11 @@ internal fun SettingsRoute(
     ) -> SettingsFilePickers = { a, b, c -> rememberSettingsFilePickers(a, b, c) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Not through uiState: while a file picker covers the screen for more than 5 s the state stops, and coming back
+    // it waits for the project list before it says the backup runs. Back must be held from the picker's result on.
+    val backupState by viewModel.backupState.collectAsState()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val versionName = remember(context) { appVersionName(context) }
     val scope = rememberCoroutineScope()
     // A new message replaces the one on screen, as on the project list.
@@ -97,33 +120,64 @@ internal fun SettingsRoute(
             snackbarHostState.showSnackbar(message)
         }
     }
-    val comingSoon = stringResource(R.string.settings_coming_soon)
     val saveFailed = stringResource(R.string.settings_save_failed)
     val linkFailed = stringResource(R.string.settings_link_failed)
+    val backupRunning = stringResource(R.string.settings_backup_running)
+    val pickerUnavailable = stringResource(R.string.settings_picker_unavailable)
+    val restoreFailed = stringResource(R.string.settings_restore_failed)
+    val pickers = filePickers(
+        viewModel::onBackupFileChosen,
+        viewModel::onRestoreFileChosen,
+        viewModel::onPickerUnavailable,
+    )
     val currentOnBack by rememberUpdatedState(onBack)
+    val currentOnRestoreFile by rememberUpdatedState(onRestoreFile)
     val currentShow by rememberUpdatedState(show)
+    val currentPickers by rememberUpdatedState(pickers)
+    val currentResources by rememberUpdatedState(resources)
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 SettingsEffect.SaveFailed -> currentShow(saveFailed)
                 SettingsEffect.Close -> currentOnBack()
-                // Skeleton of plan T-017, step 3: handled with the code commit.
-                else -> Unit
+                is SettingsEffect.PickBackupFile -> currentPickers.createBackupFile(effect.suggestedName)
+                SettingsEffect.PickRestoreFile -> currentPickers.openBackupFile()
+                // The shell goes back to the project list, which restores the file. False: the list is gone.
+                is SettingsEffect.RestoreFile -> if (!currentOnRestoreFile(effect.uri)) currentShow(restoreFailed)
+                is SettingsEffect.BackupDone -> currentShow(
+                    currentResources.getQuantityString(
+                        R.plurals.settings_backup_done,
+                        effect.projectCount,
+                        effect.projectCount,
+                    ),
+                )
+                SettingsEffect.BackupRunning -> currentShow(backupRunning)
+                SettingsEffect.PickerUnavailable -> currentShow(pickerUnavailable)
             }
         }
     }
+    // Leaving would stop the write. Already on while a picker is open, so it holds when the picker's result comes.
+    val leave: () -> Unit = { if (viewModel.onBack()) onBack() }
+    BackHandler(enabled = backupState.running || backupState.pickerOpen, onBack = leave)
+    val backupHostState = remember { SnackbarHostState() }
+    BackupErrorMessage(
+        error = (uiState as? SettingsUiState.Ready)?.backupError,
+        hostState = backupHostState,
+        onRetry = viewModel::onBackupRetry,
+        onDismissed = viewModel::onBackupErrorDismissed,
+    )
     val openLinkOrReport: (Boolean) -> Unit = { opened -> if (opened) onLeftApp() else show(linkFailed) }
     SettingsScreen(
         uiState = uiState,
         versionName = versionName,
         snackbarHostState = snackbarHostState,
-        onBack = onBack,
+        backupHostState = backupHostState,
+        onBack = leave,
         onFrameRateClick = viewModel::onFrameRateClick,
         onCanvasClick = viewModel::onCanvasClick,
         onStylusPressureChange = viewModel::onStylusPressureChange,
-        // Back up and restore come with T-017.
-        onBackupClick = { show(comingSoon) },
-        onRestoreClick = { show(comingSoon) },
+        onBackupClick = viewModel::onBackupClick,
+        onRestoreClick = viewModel::onRestoreClick,
         onAdPrivacyClick = privacyOptions(),
         onPrivacyPolicyClick = { openLinkOrReport(openLink(context, PRIVACY_POLICY_URL)) },
         onRateClick = { openLinkOrReport(openRatePage(context)) },
@@ -135,10 +189,51 @@ internal fun SettingsRoute(
 }
 
 /**
+ * The message of a failed backup (KB-5): it never hides by itself, has "Retry" when writing again can help, and a
+ * close button. A new failure ([BackupError.attempt]) shows again even right after "Retry".
+ */
+@Composable
+private fun BackupErrorMessage(
+    error: BackupError?,
+    hostState: SnackbarHostState,
+    onRetry: () -> Unit,
+    onDismissed: () -> Unit,
+) {
+    if (error == null) return
+    val text = stringResource(
+        when (error.kind) {
+            BackupErrorKind.WRITE_FAILED -> R.string.settings_backup_failed
+            BackupErrorKind.TOO_LARGE -> R.string.settings_backup_too_large
+        },
+    )
+    val retry = if (error.kind == BackupErrorKind.WRITE_FAILED) {
+        stringResource(R.string.settings_backup_retry)
+    } else {
+        null
+    }
+    val currentRetry by rememberUpdatedState(onRetry)
+    val currentDismissed by rememberUpdatedState(onDismissed)
+    LaunchedEffect(error, text) {
+        val result = hostState.showSnackbar(
+            message = text,
+            actionLabel = retry,
+            withDismissAction = true,
+            duration = SnackbarDuration.Indefinite,
+        )
+        when (result) {
+            SnackbarResult.ActionPerformed -> currentRetry()
+            SnackbarResult.Dismissed -> currentDismissed()
+        }
+    }
+}
+
+/**
  * Stateless screen (design SettingsScreen_default_*): a fixed top bar, then the three groups in a scrolling column
  * above [bottomBar]. The column ends where the bar starts, so no row is ever under the bar; it keeps at its end the
  * largest space the bar has taken, so the rows do not move when the ad fails and the bar shrinks (spec KB-9).
  * "Ad privacy choices" shows only when [onAdPrivacyClick] is not null. [scrollState] is a parameter for tests.
+ * [backupHostState] shows the failed backup; it is drawn only while [snackbarHostState] shows nothing, so a short
+ * message covers it and it is back when that message hides.
  */
 @Composable
 fun SettingsScreen(
@@ -162,6 +257,7 @@ fun SettingsScreen(
         BottomAdBarScaffold(AdPlacement.SETTINGS_BOTTOM, content = it)
     },
     scrollState: ScrollState = rememberScrollState(),
+    backupHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val ready = uiState as? SettingsUiState.Ready
     Column(
@@ -199,6 +295,9 @@ fun SettingsScreen(
                                 onRateClick = onRateClick,
                             )
                             Spacer(Modifier.height(kept.value - bar))
+                        }
+                        if (snackbarHostState.currentSnackbarData == null) {
+                            SnackbarHost(backupHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = bar))
                         }
                         SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = bar))
                     }
@@ -298,9 +397,31 @@ private fun Rows(
     SettingRow(
         icon = R.drawable.ic_save_alt,
         title = stringResource(R.string.settings_backup),
-        value = stringResource(R.string.settings_backup_value),
+        value = when (state.backup) {
+            BackupRow.AVAILABLE -> stringResource(R.string.settings_backup_value)
+            BackupRow.NO_PROJECTS -> stringResource(R.string.settings_backup_no_projects)
+            BackupRow.RUNNING -> null
+        },
         tag = SettingsTestTags.BACKUP,
-        action = Modifier.clickable(role = Role.Button, onClick = onBackupClick),
+        action = Modifier.clickable(
+            enabled = state.backup == BackupRow.AVAILABLE,
+            role = Role.Button,
+            onClick = onBackupClick,
+        ),
+        // Design no-projects: the whole row is dimmed. Design backing-up: not dimmed, a progress indicator where
+        // the value is.
+        enabled = state.backup != BackupRow.NO_PROJECTS,
+        trailing = if (state.backup == BackupRow.RUNNING) {
+            {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(IconSize).testTag(SettingsTestTags.BACKUP_PROGRESS),
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = ProgressStrokeWidth,
+                )
+            }
+        } else {
+            null
+        },
     )
     SettingRow(
         icon = R.drawable.ic_settings_upload_file,
@@ -369,15 +490,26 @@ private fun SectionHeader(text: String) {
 /**
  * A row of the list: 24 dp icon, title taking the rest, value on the right ([ValueMaxWidth] at most), at least
  * [RowMinHeight] high and taller with large text. [action] makes it a button, a switch, or a view-only row.
+ * [trailing] is drawn in place of the value when given. [enabled] false dims the whole row ([DISABLED_ALPHA]); whether
+ * it takes a tap is said by [action].
  */
 @Composable
-private fun SettingRow(@DrawableRes icon: Int, title: String, value: String?, tag: String, action: Modifier) {
+private fun SettingRow(
+    @DrawableRes icon: Int,
+    title: String,
+    value: String?,
+    tag: String,
+    action: Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .then(action)
             .testTag(tag)
+            .then(if (enabled) Modifier else Modifier.alpha(DISABLED_ALPHA))
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
@@ -394,7 +526,9 @@ private fun SettingRow(@DrawableRes icon: Int, title: String, value: String?, ta
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        if (value != null) {
+        if (trailing != null) {
+            trailing()
+        } else if (value != null) {
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium,
