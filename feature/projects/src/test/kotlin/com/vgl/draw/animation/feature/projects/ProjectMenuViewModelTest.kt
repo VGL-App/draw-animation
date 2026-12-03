@@ -396,6 +396,41 @@ class ProjectMenuViewModelTest {
     }
 
     @Test
+    fun delete_whileDuplicating_blocked() = runTest {
+        repository.projects.value = listOf(walkItem, ballItem)
+        val viewModel = started()
+        val gate = CompletableDeferred<Unit>()
+        repository.duplicateGate = gate
+        repository.duplicateResult = ProjectResult.Failure(ProjectFailure.NO_SPACE)
+        openMenu(viewModel, WALK)
+        viewModel.onMenuDuplicate()
+        runCurrent()
+
+        openMenu(viewModel, WALK)
+        viewModel.onMenuDelete()
+        runCurrent()
+        assertEquals(ProjectsOverlay.None, viewModel.overlay())
+        viewModel.onDeleteConfirm()
+        runCurrent()
+        assertEquals(emptyList<ProjectId>(), repository.deleteCalls)
+
+        // Another project can be deleted meanwhile.
+        openDelete(viewModel, BALL)
+        viewModel.onDeleteConfirm()
+        runCurrent()
+        assertEquals(listOf(BALL), repository.deleteCalls)
+
+        // The copy failed: the original is still there, and can be deleted again.
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(viewModel.cards().any { it.id == WALK })
+        openDelete(viewModel, WALK)
+        viewModel.onDeleteConfirm()
+        runCurrent()
+        assertEquals(listOf(BALL, WALK), repository.deleteCalls)
+    }
+
+    @Test
     fun menuDelete_opensConfirm() = runTest {
         repository.projects.value = listOf(walkItem)
         val viewModel = started()

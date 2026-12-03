@@ -581,6 +581,24 @@ class ProjectMenuTest {
     }
 
     @Test
+    fun duplicating_disablesDeleteOfThatProject() {
+        val state = showScreen(
+            ProjectsMenuState(
+                overlay = ProjectsOverlay.Menu(walk),
+                duplicatingId = walk.id,
+                duplicatingName = "Walk cycle",
+            ),
+        )
+        waitForMenu()
+        composeRule.onNodeWithTag(ProjectsTestTags.MENU_DELETE).assertIsNotEnabled()
+
+        // Control: another project is being copied.
+        state.value = state.value.copy(duplicatingId = BROKEN)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ProjectsTestTags.MENU_DELETE).assertIsEnabled()
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun duplicating_twoMessagesInARow_bothShowAtOnce() {
         val repository = FakeProjectsRepository()
