@@ -191,13 +191,13 @@ class ProjectsViewModel @Inject constructor(
         val card = menuCard() ?: return
         _menuState.update { it.copy(overlay = ProjectsOverlay.None) }
         if (_menuState.value.duplicatingName != null || !card.readable) return
-        _menuState.update { it.copy(duplicatingName = card.name.orEmpty()) }
+        _menuState.update { it.copy(duplicatingId = card.id, duplicatingName = card.name.orEmpty()) }
         logger.info(LOG_TAG, "Duplicate started")
         viewModelScope.launch {
             try {
                 val result = repository.duplicate(card.id)
                 // The "Duplicating…" message goes away before any result message shows.
-                _menuState.update { it.copy(duplicatingName = null) }
+                _menuState.update { it.copy(duplicatingId = null, duplicatingName = null) }
                 when (result) {
                     is ProjectResult.Success -> {
                         logger.info(LOG_TAG, "Duplicate done")
@@ -218,13 +218,13 @@ class ProjectsViewModel @Inject constructor(
                     }
                 }
             } finally {
-                _menuState.update { it.copy(duplicatingName = null) }
+                _menuState.update { it.copy(duplicatingId = null, duplicatingName = null) }
             }
         }
     }
 
     /**
-     * Asks before deleting (KB-7), also for an unreadable project. While this project's backup is open the item is off;
+     * Asks before deleting (KB-7), also for an unreadable project. While this project is copied or its backup is open the item is off;
      * a call anyway only closes the menu, as "Back up to a file" does when a backup is open.
      */
     fun onMenuDelete() {
@@ -339,14 +339,18 @@ class ProjectsViewModel @Inject constructor(
     // Grows with each failed write, so a retry that fails at once is a new state (BackupUi.Failed.attempt).
     private var backupFailures = 0
 
-    /** Core skips files that are gone and still reports success: no project file may go while its backup is open. */
+    /**
+     * A project being copied stays: if the duplicate or the backup then fails, the original is all the user has.
+     */
     private fun deleteBlocked(id: ProjectId): Boolean {
-        val blocked = when (val backup = _menuState.value.backup) {
+        val state = _menuState.value
+        val backingUp = when (val backup = state.backup) {
             BackupUi.None -> false
             is BackupUi.Writing -> backup.id == id
             is BackupUi.Failed -> backup.id == id
         }
-        if (blocked) logger.info(LOG_TAG, "Delete blocked: backup open")
+        val blocked = backingUp || state.duplicatingId == id
+        if (blocked) logger.info(LOG_TAG, "Delete blocked: ${if (backingUp) "backup open" else "duplicate running"}")
         return blocked
     }
 

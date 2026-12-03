@@ -1043,6 +1043,51 @@ class DefaultProjectBackupTest {
     }
 
     @Test
+    fun export_projectDeletedMidway_fails() = runTest {
+        val store = store()
+        val kept = project(name = "Dog")
+        val deleted = project(name = "Cat", frames = 3)
+        listOf(kept, deleted).forEach { writeWithCells(store, it) }
+        var reads = 0
+        val deleting = object : ProjectStore by store {
+            override suspend fun readFile(id: ProjectId, file: ProjectFile): ByteArray? {
+                if (id == deleted.id && file == deleted.cell(1, 0)) {
+                    reads++
+                    store.delete(id)
+                }
+                return store.readFile(id, file)
+            }
+        }
+
+        val result = backup(deleting).export(uri("cut.frameloop"), listOf(kept.id, deleted.id))
+
+        assertEquals(1, reads)
+        assertEquals(BackupExportResult.Failure(BackupExportFailure.WRITE_FAILED), result)
+        assertRestoreFails("cut", backup(store), uri("cut.frameloop"), RestoreFailure.NOT_A_BACKUP, store)
+    }
+
+    @Test
+    fun export_projectDeletedAfterItsFiles_succeeds() = runTest {
+        val store = store()
+        val first = project(name = "Cat", frames = 3)
+        val second = project(name = "Dog")
+        listOf(first, second).forEach { writeWithCells(store, it) }
+        val deleting = object : ProjectStore by store {
+            override suspend fun readFile(id: ProjectId, file: ProjectFile): ByteArray? {
+                if (id == second.id) store.delete(first.id)
+                return store.readFile(id, file)
+            }
+        }
+
+        val result = backup(deleting).export(uri("all.frameloop"), listOf(first.id, second.id))
+
+        assertEquals(BackupExportResult.Success(2), result)
+        val restored = backup(store).restore(uri("all.frameloop")) {} as RestoreResult.Success
+        val cat = (store.read(restored.projectIds.first()) as ProjectReadResult.Ok).project
+        assertEquals(3, cat.frames.indices.count { store.readFile(cat.id, cat.cell(it, 0)) != null })
+    }
+
+    @Test
     fun export_neverWritesToProjects() = runTest {
         val store = store()
         val cat = project("Cat", frames = 2)
