@@ -1,7 +1,7 @@
 ---
 ticket: T-018
 title: Màn vẽ: bố cục, mở dự án, cờ
-status: approved                # draft | approved | stopped | done
+status: done                    # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -396,3 +396,20 @@ Câu 3 và 6 cần người quyết. Các câu còn lại là lựa chọn của
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). -->
+
+### RUN-20261203-03, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit a56d054 trên nhánh chính, 2026-12-03 19:08 UTC).
+- **Nhánh, PR:** `claude/T-018-man-ve-bo-cuc`, PR #67.
+- **Đã làm:** mọi file của mục 3.2 (51 file): module `:feature:editor` (kho chỉ đọc, ViewModel, màn vẽ với thanh tiêu đề, 8 công cụ, cột tùy chọn, canvas, chip onion, dòng thời gian), 18 icon, chữ `values` và `values-vi`, `AppNavHost` mở màn vẽ từ thẻ dự án và từ "Create", kịch bản `T-011-tao-du-an.txt`, 4 ảnh chuẩn, `design/review/`. Cả hai cột "đã merge" của bảng T-015, T-017 ở mục 3.1 áp dụng.
+- **Test viết trước:** commit 78d7332: `EditorViewModelTest` 15, `DefaultEditorRepositoryTest` 2, `EditorScreenTest` 16, `EditorRouteTest` 5, screenshot 4, `AppNavHostTest` thêm 7. 45 test thất bại đúng lý do trên khung rỗng; 4 screenshot test qua vì chưa có ảnh chuẩn (ngoại lệ ảnh chuẩn của mục 4). Một lần thất bại sai lý do được sửa trước commit test: `frameFails_dropsOldImageAndReports` ném `NullPointerException` vì `ImageBitmap(4, 4)` không tạo được ở đồ họa mặc định của Robolectric; thêm `@GraphicsMode(NATIVE)` thì thất bại với "expected Ready, was Loading". Test JVM mọi module lúc đó: chỉ đỏ đúng 45 test mới. 0 test viết chặt thêm. Không file test nào đổi sau commit test. Đối chứng sau code: bỏ `ensureActive()` và điều kiện `frameIndex == index` thì `twoQuickFrames_lastWins` đỏ; bỏ dấu `opened` thì `restored_doesNotLogAgain` đỏ; bỏ kiểm `hasRoute<EditorDestination>()` thì `editor_twoQuickOpens_firstWins` đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 9 ghi chú (mô tả PR #67 và báo cáo phiên). Không sửa gì sau rà soát.
+- **Kết quả CI:** `scripts/check.sh` trên cây cuối: QUA, 3376 test JVM, 0 lỗi, 164 ảnh; `./gradlew :app:assembleStagingRelease` qua. `pr-check` của 260f836 xanh ở vòng đầu. `main-guard` của commit merge: ghi ở báo cáo phiên.
+- **Lệch so với plan:**
+  - Bước 4 (chi tiết test): `everyControl_reachable`, `canvas916_withStripSpace_sameSize`, `currentFrame_visible`, `small_exportIsIconWithLabel` đo trong một `Box` cỡ cửa sổ thay cho nhiều `@Config` (màn chỉ đọc `BoxWithConstraints`); thêm `EditorRouteTest.frameFailed_showsMessage`, `back_callsOnBack` và vài câu chặt hơn. Rà soát: mọi câu của mục 4 còn đủ, không nới.
+  - ADR-0032/L5: `EditorViewModelTest` và `EditorRouteTest` chạy bằng Robolectric với đồ họa `NATIVE`, vì kho giả phát `ImageBitmap` thật.
+  - Chi tiết plan để mở, rà soát xét không phải lệch: `savedState["frame"]` giữ mã khung; log lỗi vẽ khung chỉ ghi tên lớp ngoại lệ; ô màu là vòng 36 dp với chấm 28 dp theo `design/context`.
+  - Quy trình: phiên con hai lần sửa file code (`AppNavHost.kt` lúc dựng khung rỗng, một dòng log của `EditorViewModel.kt`) bằng `perl -pi` trong shell thay cho công cụ sửa tệp, trái ý 4 của mục Làm tiếp T-015 trong danh sách chạy. Lệnh không bị môi trường từ chối; nội dung đã xem lại bằng `git diff` và qua rà soát.
+  - Không có file ngoài mục 3.2; không test cũ nào bỏ hay viết lại.
+- **Việc còn lại:** không có.
+- **Cần người xem:** 4 ảnh chuẩn mới; bản dịch tiếng Việt ("Opacity" là "Độ đậm"); dòng kiểm tay của mục 4 (dự án nền "Photo"); chú thích cũ ở `feature/projects` còn nói "no drawing screen yet (T-018)"; chạm "New animation" hay Cài đặt trong lúc danh sách mờ dần đặt màn đó lên trên màn vẽ (ghi chú 1 của rà soát).
