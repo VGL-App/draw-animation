@@ -242,6 +242,35 @@ class ProjectsViewModel @Inject constructor(
         effectChannel.trySend(ProjectsEffect.BackUpProject(card.id, name))
     }
 
+    /** The user chose where to write the backup of [id] (KB-8). */
+    fun onBackupFileChosen(id: ProjectId, name: String, uri: String) = Unit
+
+    /** "Retry" of a failed backup: writes the same file again. */
+    fun onBackupRetry() = Unit
+
+    /** The close button of a failed backup's message. */
+    fun onBackupErrorDismissed() = Unit
+
+    /** The system file picker could not be opened. */
+    fun onPickerUnavailable() = Unit
+
+    private val _restoreState = MutableStateFlow<RestoreUi>(RestoreUi.None)
+
+    /** The restore dialogs (KB-9, KB-10). */
+    val restoreState: StateFlow<RestoreUi> = _restoreState.asStateFlow()
+
+    /** Restores the file at [source] (a picker uri) as new projects. */
+    fun startRestore(source: String, origin: RestoreSource) = Unit
+
+    /** "Cancel" or Back of the restoring dialog. */
+    fun onRestoreCancel() = Unit
+
+    /** "Close" of the restore error. */
+    fun onRestoreErrorClose() = Unit
+
+    /** "Choose another file" of the restore error. */
+    fun onRestoreChooseAnother() = Unit
+
     /** Back, a tap outside, a swipe down or "Cancel". Ignored while a rename or delete is written. */
     fun dismissOverlay() {
         if (_menuState.value.busy) return
@@ -350,5 +379,11 @@ class ProjectsViewModel @Inject constructor(
         const val THUMBNAIL_CACHE_SIZE = 40
         const val LOG_TAG = "Projects"
         const val SCROLL_WAIT_MILLIS = 2_000L
+        const val EVENT_BACKUP_EXPORT = "backup_export"
+        const val EVENT_BACKUP_RESTORE = "backup_restore"
+        const val PARAM_SOURCE = "source"
+        const val PARAM_PROJECT_COUNT = "project_count"
+        const val SOURCE_PROJECTS = "projects"
+        const val SOURCE_SETTINGS = "settings"
     }
 }

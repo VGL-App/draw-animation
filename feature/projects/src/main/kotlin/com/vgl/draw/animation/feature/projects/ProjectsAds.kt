@@ -30,6 +30,10 @@ interface ProjectsAdSlots {
     /** The grid's ads, remembered at the screen level, outside the grid. */
     @Composable
     fun rememberGridAds(): ProjectsGridAds
+
+    /** The MREC of the restoring dialog, last in its scrolling part (`restore_mrec`). */
+    @Composable
+    fun RestoreAd(modifier: Modifier)
 }
 
 /** Adds the project cards to the grid of [columns] columns, with the grid's ads between them. */
@@ -60,6 +64,9 @@ object DefaultProjectsAdSlots : ProjectsAdSlots {
         val ads = rememberInListAds(AdPlacement.PROJECTS_GRID)
         return remember(ads) { InListProjectsGridAds(ads) }
     }
+
+    @Composable
+    override fun RestoreAd(modifier: Modifier) = Unit
 }
 
 private class InListProjectsGridAds(private val ads: InListAds) : ProjectsGridAds {

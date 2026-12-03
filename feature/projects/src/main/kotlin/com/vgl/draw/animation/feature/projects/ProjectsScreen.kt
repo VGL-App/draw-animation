@@ -93,12 +93,19 @@ internal fun ProjectsRoute(
     onOpenProject: ((ProjectId) -> Unit)?,
     onOpenLessons: (() -> Unit)?,
     onOpenSettings: (() -> Unit)?,
-    onImport: (() -> Unit)?,
     onFeatureDisabled: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onBackUpProject: ((ProjectId, String) -> Unit)? = null,
     gridState: LazyGridState = rememberLazyGridState(),
     privacyOptionsButton: @Composable (Modifier) -> Unit = { PrivacyOptionsButton(it) },
+    filePickers: @Composable (
+        onBackupFileCreated: (String?) -> Unit,
+        onBackupFileOpened: (String?) -> Unit,
+        onPickerUnavailable: () -> Unit,
+    ) -> ProjectsFilePickers = { created, opened, unavailable ->
+        rememberSystemFilePickers(created, opened, unavailable)
+    },
+    restoreRequest: String? = null,
+    onRestoreRequestConsumed: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val thumbnails by viewModel.thumbnails.collectAsStateWithLifecycle()
@@ -116,7 +123,6 @@ internal fun ProjectsRoute(
         }
     }
     val currentOpenProject by rememberUpdatedState(onOpenProject)
-    val currentBackUpProject by rememberUpdatedState(onBackUpProject)
     val currentGridState by rememberUpdatedState(gridState)
     val currentMessages by rememberUpdatedState(messages)
     LaunchedEffect(viewModel) {
@@ -126,8 +132,8 @@ internal fun ProjectsRoute(
                 ProjectsEffect.ShowCannotOpen -> show(cannotOpen)
                 ProjectsEffect.ShowComingSoon -> show(comingSoon)
                 is ProjectsEffect.ShowMessage -> show(currentMessages.getValue(effect.message))
-                is ProjectsEffect.BackUpProject ->
-                    currentBackUpProject?.invoke(effect.id, effect.name) ?: show(comingSoon)
+                is ProjectsEffect.BackUpProject -> Unit
+                is ProjectsEffect.PickRestoreFile -> Unit
                 ProjectsEffect.ScrollToTop -> scope.launch { currentGridState.animateScrollToItem(0) }
             }
         }
@@ -150,7 +156,7 @@ internal fun ProjectsRoute(
         onProjectClick = viewModel::onProjectClick,
         onOpenLessons = { onOpenLessons?.invoke() ?: show(comingSoon) },
         onOpenSettings = { onOpenSettings?.invoke() ?: show(comingSoon) },
-        onImport = { onImport?.invoke() ?: show(comingSoon) },
+        onImport = {},
         onThumbnailNeeded = viewModel::onThumbnailNeeded,
         gridState = gridState,
         menuState = menuState,
@@ -174,6 +180,11 @@ private val ProjectsMessage.textRes: Int
         ProjectsMessage.DELETE_FAILED -> R.string.projects_message_delete_failed
         ProjectsMessage.DUPLICATE_FAILED -> R.string.projects_message_duplicate_failed
         ProjectsMessage.NO_SPACE -> R.string.projects_message_no_space
+        ProjectsMessage.BACKUP_SAVED,
+        ProjectsMessage.BACKUP_NOT_SAVED,
+        ProjectsMessage.BACKUP_RUNNING,
+        ProjectsMessage.PICKER_UNAVAILABLE,
+        -> R.string.projects_coming_soon
     }
 
 /**
@@ -216,6 +227,12 @@ fun ProjectsScreen(
     onDismissOverlay: () -> Unit = {},
     adSlots: ProjectsAdSlots = DefaultProjectsAdSlots,
     privacyOptionsButton: @Composable (Modifier) -> Unit = { PrivacyOptionsButton(it) },
+    onBackupRetry: () -> Unit = {},
+    onBackupErrorDismissed: () -> Unit = {},
+    restoreState: RestoreUi = RestoreUi.None,
+    onRestoreCancel: () -> Unit = {},
+    onRestoreErrorClose: () -> Unit = {},
+    onRestoreChooseAnother: () -> Unit = {},
 ) {
     // Outside the state switch, so a running "Duplicating…" is kept when the screen moves between List and Empty.
     val duplicatingHostState = remember { SnackbarHostState() }

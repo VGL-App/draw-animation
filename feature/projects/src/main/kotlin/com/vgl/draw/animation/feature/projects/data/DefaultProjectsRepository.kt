@@ -3,6 +3,10 @@ package com.vgl.draw.animation.feature.projects.data
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.vgl.draw.animation.core.project.backup.BackupExportResult
+import com.vgl.draw.animation.core.project.backup.ProjectBackup
+import com.vgl.draw.animation.core.project.backup.RestoreProgress
+import com.vgl.draw.animation.core.project.backup.RestoreResult
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.render.ProjectThumbnails
@@ -23,6 +27,7 @@ internal class DefaultProjectsRepository @Inject constructor(
     private val projectRepository: ProjectRepository,
     private val store: ProjectStore,
     private val thumbnails: ProjectThumbnails,
+    private val backup: ProjectBackup,
     @ProjectsIoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ProjectsRepository {
     override val items: Flow<List<ProjectListItem>> get() = projectRepository.projects
@@ -43,6 +48,10 @@ internal class DefaultProjectsRepository @Inject constructor(
     override suspend fun duplicate(id: ProjectId): ProjectResult<Project> = projectRepository.duplicate(id)
 
     override suspend fun delete(id: ProjectId): ProjectResult<Unit> = projectRepository.delete(id)
+
+    override suspend fun backUp(id: ProjectId, target: String): BackupExportResult = TODO()
+
+    override suspend fun restore(source: String, onProgress: suspend (RestoreProgress) -> Unit): RestoreResult = TODO()
 
     /** A project just created has no thumbnail until the drawing screen is left: draw it once, then read it again. */
     private suspend fun drawMissing(id: ProjectId): ByteArray? {

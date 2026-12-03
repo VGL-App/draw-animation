@@ -80,6 +80,8 @@ internal fun ProjectMenuContent(
     onDuplicate: () -> Unit,
     onBackUp: () -> Unit,
     onDelete: () -> Unit,
+    backUpEnabled: Boolean = true,
+    deleteEnabled: Boolean = true,
 ) {
     Column(
         modifier = Modifier
@@ -152,6 +154,8 @@ internal fun ProjectMenuSheet(
     onDuplicate: () -> Unit,
     onBackUp: () -> Unit,
     onDelete: () -> Unit,
+    backUpEnabled: Boolean = true,
+    deleteEnabled: Boolean = true,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
