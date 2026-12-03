@@ -104,7 +104,7 @@ Tiêu chí chấp nhận:
 - [ ] Khi bấm "Next" mà quảng cáo của trang sau chưa có thì app sang trang ngay, không chờ; quảng cáo hiện khi nạp xong.
 - [ ] Khi đổi trang thì nút ở đáy đứng yên cùng một chỗ trên màn hình ở cả 4 trang, có hay không có quảng cáo, đang chờ hay đã có quảng cáo.
 - [ ] Khi cỡ chữ của máy lớn nhất thì thẻ có thể cao thêm, nhưng nút vẫn cách thẻ ít nhất 24 dp, không bị thẻ che hay đẩy ra khỏi màn hình.
-- [ ] Khi người dùng không đồng ý quảng cáo, vị trí bị tắt từ xa, hay không phải lần mở đầu thì không có thẻ quảng cáo; không có khung giữ chỗ, nội dung trang dùng phần chỗ đó, nút vẫn ghim đáy cùng chỗ. Khi vị trí được phép mà quảng cáo đang nạp hay nạp lỗi thì khung cao bằng thẻ vẫn giữ chỗ và hiện khung chờ (câu hỏi 3); khi mọi nguồn quảng cáo đều trống thì khung vẫn giữ chỗ nhưng để trống (câu hỏi 12).
+- [ ] Khi người dùng không đồng ý quảng cáo, vị trí bị tắt từ xa, hay không phải lần mở đầu thì không có thẻ quảng cáo; không có khung giữ chỗ, nội dung trang dùng phần chỗ đó, nút vẫn ghim đáy cùng chỗ. Khi vị trí được phép mà quảng cáo đang nạp hay nạp lỗi thì khung cao bằng thẻ vẫn giữ chỗ và hiện khung chờ (câu hỏi 3); khi mọi nguồn quảng cáo đều trống thì khung vẫn giữ chỗ nhưng để trống.
 - [ ] Khi ở onboarding thì không có quảng cáo nào khác (không thanh quảng cáo ở đáy, không quảng cáo toàn màn hình khi bấm nút).
 
 ### KB-5. Đã xong onboarding, mở lại app
@@ -231,9 +231,6 @@ Không có. Hình minh họa của 4 trang vẽ trong app theo số liệu thi�
    - Trả lời: Giữ nguyên đích và chữ, theo đề xuất của AI.
 11. **Bỏ luật "trước nét vẽ đầu tiên"** (yêu cầu thay đổi của anh Nhật ngày 2026-11-22: "Việc thiết lập quảng cáo sẽ cần linh hoạt tuỳ theo kịch bản kinh doanh"). Luật này chỉ cho vài vị trí hiện tới khi người dùng vẽ nét đầu tiên. Bỏ luật thì mỗi vị trí chỉ theo khóa `is_show_<mã>` và các tham số Remote Config, luật kinh doanh sẵn có. Onboarding không đổi vì chỉ có `native_onboarding`.
    - Trả lời: Bỏ hẳn luật, giữ mốc nét vẽ đầu tiên làm dữ liệu dự phòng (anh Nhật, 2026-11-22, trong phiên).
-12. **Khung của thẻ khi mọi nguồn quảng cáo đều trống.** Câu hỏi 3 yêu cầu khung chờ khi nạp lỗi, nhưng thẻ của `:core:ads` không vẽ gì trong trường hợp này.
-   - Đề xuất của AI: khung giữ chỗ và để trống, để nút không nhảy; không sửa `:core:ads`.
-   - Trả lời:
 
 ## 10. Lịch sử
 
@@ -246,4 +243,4 @@ Không có. Hình minh họa của 4 trang vẽ trong app theo số liệu thi�
 | 2026-11-21 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "xác nhận 6 spec" |
 | 2026-11-22 | AI | Bỏ luật quảng cáo trước nét vẽ đầu tiên: sửa ghi chú ở mục 5, thêm câu hỏi 11; chuyển `changed`. Theo lời anh Nhật trong phiên: bỏ luật trước nét vẽ đầu tiên, giữ mốc làm dữ liệu dự phòng; chờ xác nhận lại |
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
-| 2026-12-03 | AI | Thêm ngoại lệ "khung để trống khi mọi nguồn quảng cáo đều trống" vào KB-4 và câu hỏi 12, theo plan T-015; chuyển `changed`, chờ xác nhận lại |
+| 2026-12-03 | AI | Thêm ngoại lệ "khung để trống khi mọi nguồn quảng cáo đều trống" vào KB-4, theo plan T-015 (câu hỏi 5 của plan); chuyển `changed`, chờ xác nhận lại |
