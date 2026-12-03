@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_page_1_title">Vẽ từng khung hình</string>
+    <string name="onboarding_page_1_description">Phác từng khoảnh khắc, rồi lật qua các khung hình để thấy nó chuyển động.</string>
+    <string name="onboarding_page_2_title">Xem khung hình trước và sau</string>
+    <string name="onboarding_page_2_description">Onion skin hiện các khung hình trước màu đỏ và các khung hình sau màu xanh dương, để chuyển động luôn mượt.</string>
+    <string name="onboarding_page_3_title">Thêm âm thanh, chia sẻ video</string>
+    <string name="onboarding_page_3_description">Nhập nhạc, ghi âm giọng nói và xuất MP4 hoặc GIF chỉ với vài lần chạm.</string>
+    <string name="onboarding_page_4_title">Không bao giờ mất bài vẽ</string>
+    <string name="onboarding_page_4_description">Frameloop tự lưu khi bạn vẽ và sao lưu cả dự án vào một tệp.</string>
+    <string name="onboarding_next">Tiếp</string>
+    <string name="onboarding_start">Bắt đầu vẽ</string>
+</resources>

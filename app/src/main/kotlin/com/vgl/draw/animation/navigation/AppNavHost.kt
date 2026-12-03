@@ -47,8 +47,9 @@ import kotlinx.coroutines.launch
  * KB-1), also after the system recreates the activity and restores the back stack. Nothing is reported while the
  * back stack has no entry yet, so a recreation never looks like a passage through loading ([reportsScreen]).
  *
- * Loading leads to the project list; with the projects flag off, the list hands over to the sample screen once
- * (spec projects, KB-13). "New animation" on the list opens the Create screen, which goes back to the list when
+ * Loading leads to onboarding, which hands over to the project list at once when its flag is off or it was completed
+ * before, and after "Start drawing" otherwise (spec onboarding, KB-1, KB-5, KB-7). With the projects flag off, the
+ * list hands over to the sample screen once (spec projects, KB-13). "New animation" on the list opens the Create screen, which goes back to the list when
  * closed and, while there is no drawing screen (T-018), after creating. The settings button on the list opens the
  * Settings screen, which goes back to the list (spec settings, KB-1). The bottom bar shows on the list when [lessonsEnabled]; it takes the system navigation bar
  * inset itself, so the content consumes the bar's padding before its own safe drawing padding. On a wide window
@@ -110,7 +111,7 @@ fun AppNavHost(
             ) {
                 screens.loading(this) {
                     // Loading leaves the back stack: Back on the start screen closes the app (spec loading, KB-1).
-                    navController.navigate(ProjectsDestination) {
+                    navController.navigate(OnboardingDestination) {
                         popUpTo<LoadingDestination> { inclusive = true }
                     }
                 }
@@ -118,6 +119,9 @@ fun AppNavHost(
                     this,
                     OnboardingCallbacks(
                         onFinished = {
+                            // Called from the route's LaunchedEffect, on the main thread. Onboarding leaves the back
+                            // stack: Back on the list closes the app (spec onboarding, KB-1). A second call opens
+                            // no second list.
                             navController.navigate(ProjectsDestination) {
                                 popUpTo<OnboardingDestination> { inclusive = true }
                                 launchSingleTop = true
