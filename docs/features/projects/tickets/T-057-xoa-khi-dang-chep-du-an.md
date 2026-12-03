@@ -19,10 +19,11 @@ created: 2026-12-03
 
 ## Mô tả
 
-Kho dự án cho xóa một dự án khi đang chép nó. Bản sao hay file sao lưu khi đó thiếu khung mà app vẫn báo xong. Sau ticket này, xóa chờ nhân bản xong; sao lưu một dự án vừa bị xóa thì báo lỗi.
+Kho dự án cho xóa một dự án khi đang chép nó. Bản sao hay file sao lưu khi đó thiếu khung mà app vẫn báo xong. Sau ticket này, không xóa được dự án đang nhân bản; sao lưu một dự án vừa bị xóa thì báo lỗi.
 
 ## Phạm vi
 
+- `:feature:projects`: mục "Delete" tắt với dự án đang nhân bản, như khi đang sao lưu.
 - `:core:project`: `delete` chờ khóa của dự án; `ProjectBackup` báo lỗi khi dự án bị xóa giữa lúc ghi (FB-20261203-01 và ghi chú của danh sách RUN-20261203-01).
 
 **Không bao gồm:**

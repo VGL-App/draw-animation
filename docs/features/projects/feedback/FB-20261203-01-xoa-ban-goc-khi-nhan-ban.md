@@ -41,6 +41,6 @@ Không có.
 <!-- Chủ feature điền, có thể nhờ AI đề xuất. -->
 
 - **Loại:** lỗi so với spec (đề xuất của AI)
-- **Xử lý:** sửa trong sprint này, bằng ticket mới T-057 ở `:core:project` (xóa chờ nhân bản xong). Plan còn chờ duyệt
+- **Xử lý:** sửa trong sprint này, bằng ticket mới T-057 ở `:core:project` (không xóa được dự án đang nhân bản). Plan còn chờ duyệt
 - **Lý do:** có thể mất bài của người dùng, dù cần bấm xóa đúng lúc đang nhân bản
 - **Liên kết:** `features/projects/plans/T-057-xoa-khi-dang-chep-du-an.md`; `features/projects/plans/T-013-sao-luu-khoi-phuc.md` (cùng kiểu lỗi ở phần sao lưu)

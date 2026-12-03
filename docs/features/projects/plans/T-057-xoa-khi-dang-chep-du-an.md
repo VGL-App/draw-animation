@@ -18,13 +18,13 @@ lane:                        # để trống: phiên tự chạy; quick: đườ
 
 ## 1. Tóm tắt
 
-Trong `:core:project`, `delete` lấy cùng khóa theo dự án mà `duplicate` đang giữ, nên xóa chờ nhân bản xong. `DefaultProjectBackup` đọc lại dự án sau khi ghi các tệp của nó: dự án không còn thì việc sao lưu báo lỗi, không báo xong với file thiếu khung. Code và test đã chạy thử, ghi nguyên văn trong plan.
+Màn danh sách tắt mục "Delete" của dự án đang nhân bản, như T-013 làm khi đang sao lưu. Trong `:core:project`, `delete` lấy cùng khóa theo dự án mà `duplicate` đang giữ, làm lớp bảo vệ thứ hai. `DefaultProjectBackup` đọc lại dự án sau khi ghi các tệp của nó: dự án không còn thì việc sao lưu báo lỗi, không báo xong với file thiếu khung. Code và test đã chạy thử, ghi nguyên văn trong plan.
 
 ## 2. Hiểu yêu cầu
 
 | Kịch bản | Tiêu chí chấp nhận | Cách hiểu của AI |
 | --- | --- | --- |
-| KB-6 | Bản sao có cùng khung, layer, âm thanh với dự án gốc | Đúng cả khi người dùng xóa dự án gốc giữa lúc nhân bản: bản sao đủ, rồi dự án gốc mới bị xóa (FB-20261203-01) |
+| KB-6 | Bản sao có cùng khung, layer, âm thanh với dự án gốc | Không xóa được dự án gốc tới khi nhân bản xong, nên nhân bản hỏng (ví dụ hết chỗ) thì dự án gốc vẫn còn (FB-20261203-01) |
 | KB-8 | Khôi phục file vừa sao lưu thì được dự án giống hệt | App chỉ báo "đã sao lưu" khi file có đủ dự án. Dự án bị xóa giữa lúc ghi thì báo lỗi ghi (`WRITE_FAILED`) |
 
 Thiết kế tham chiếu: Không có thiết kế riêng (không đổi giao diện; docs/ops/design-workflow.md)
@@ -37,6 +37,7 @@ ADR liên quan: ADR-0001, ADR-0019.
 
 Ô vẽ trống không có tệp, nên kho bỏ qua tệp thiếu là đúng và giữ nguyên. Lỗi nằm ở chỗ dự án bị xóa trong lúc đang chép:
 
+- `ProjectsMenuState` thêm `duplicatingId`, đặt và xóa cùng lúc với `duplicatingName`. `deleteBlocked` trả `true` cả với dự án đó, và menu tắt mục "Delete" của nó. Dự án khác vẫn xóa được. Chỉ khóa ở core thì chưa đủ: lệnh xóa đang chờ vẫn chạy sau khi nhân bản hỏng, và người dùng mất cả dự án.
 - `DefaultProjectRepository.delete` bọc trong `withProjectLock(id)`. `duplicate` giữ khóa này suốt lúc chép. Không hàm nào gọi `delete` của kho khi đang giữ khóa (`writeFailure` gọi `store.delete`), nên không tự khóa.
 - `DefaultProjectBackup.writeEntries`: sau khi ghi các tệp của một dự án, `store.read` trả `NotFound` thì ném `IOException`. Đường lỗi có sẵn đổi thành `Failure(WRITE_FAILED)` và bỏ file dở. `FileProjectStore.delete` đổi tên cả thư mục trước khi xóa, nên tệp chỉ mất vì xóa khi dự án cũng không còn đọc được. Xóa sau khi đã ghi hết tệp của dự án đó thì file vẫn đủ và việc sao lưu vẫn thành công.
 
@@ -57,10 +58,21 @@ index be84299..b082b90 100644
          }
          currentCoroutineContext().ensureActive()
 diff --git a/core/project/src/main/kotlin/com/vgl/draw/animation/core/project/repository/DefaultProjectRepository.kt b/core/project/src/main/kotlin/com/vgl/draw/animation/core/project/repository/DefaultProjectRepository.kt
-index 7c66796..3f47022 100644
+index 7c66796..6f5d803 100644
 --- a/core/project/src/main/kotlin/com/vgl/draw/animation/core/project/repository/DefaultProjectRepository.kt
 +++ b/core/project/src/main/kotlin/com/vgl/draw/animation/core/project/repository/DefaultProjectRepository.kt
-@@ -131,13 +131,16 @@ internal class DefaultProjectRepository(
+@@ -24,8 +24,8 @@ import kotlinx.coroutines.sync.withLock
+  *
+  * Locks: [writeLock] serializes create, duplicate and the one-time clean-up, so two duplicates get distinct names and
+  * the clean-up never deletes the folder of a create in progress. A lock per project serializes save, rename (read
+- * then write) and reading the source of a duplicate, so a rename never overwrites a save made meanwhile. [writeLock]
+- * is always taken before a project lock.
++ * then write), delete and reading the source of a duplicate, so a rename never overwrites a save made meanwhile and a
++ * copy never loses files it has not read yet. [writeLock] is always taken before a project lock.
+  *
+  * Logs never hold a project name, id or exception message (which may hold a path with the id): only the failure kind
+  * and the exception class.
+@@ -131,13 +131,15 @@ internal class DefaultProjectRepository(
          withProjectLock(id) { duplicateLocked(id, existingNames) }
      }
  
@@ -71,7 +83,6 @@ index 7c66796..3f47022 100644
 -        ProjectResult.Success(Unit)
 -    } catch (e: IOException) {
 -        writeFailure("Project not deleted", e, removeOnFailure = null)
-+    // Waits for a duplicate, save or rename of the same project: a copy never loses files it has not read yet.
 +    override suspend fun delete(id: ProjectId): ProjectResult<Unit> = withProjectLock(id) {
 +        try {
 +            store.delete(id)
@@ -84,9 +95,110 @@ index 7c66796..3f47022 100644
      }
  
      override fun refresh() {
+diff --git a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuSheet.kt b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuSheet.kt
+index 545540c..c8ebf28 100644
+--- a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuSheet.kt
++++ b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuSheet.kt
+@@ -65,7 +65,7 @@ private const val MENU_SCRIM_ALPHA = 0.55f
+  * The menu of one project (spec projects, KB-4), without a window: handle, header (thumbnail, name, "<n> frames ·
+  * <fps> fps · edited <when>") and the items. An unreadable project has only "Delete" and no meta line (KB-2). The
+  * bottom padding is 16 dp plus [bottomInset], the system bar height read by the screen (the sheet adds no inset).
+- * [backUpEnabled] is false while a backup is open, [deleteEnabled] while this project's backup is open (plan T-013).
++ * [backUpEnabled] is false while a backup is open, [deleteEnabled] while this project is copied or backed up.
+  * No ad here (spec section 5).
+  */
+ @Composable
+diff --git a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsScreen.kt b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsScreen.kt
+index 535ceb7..1844d1d 100644
+--- a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsScreen.kt
++++ b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsScreen.kt
+@@ -500,7 +500,7 @@ private fun ProjectOverlay(
+             zone = zone,
+             duplicateEnabled = menuState.duplicatingName == null,
+             backUpEnabled = menuState.backup == BackupUi.None,
+-            deleteEnabled = !menuState.backup.holds(overlay.card.id),
++            deleteEnabled = !menuState.backup.holds(overlay.card.id) && menuState.duplicatingId != overlay.card.id,
+             // Read on the activity window: the sheet's window adds no inset (contentWindowInsets is zero).
+             bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+             onDismissRequest = onDismissOverlay,
+diff --git a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsUiState.kt b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsUiState.kt
+index 2be8790..5502004 100644
+--- a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsUiState.kt
++++ b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsUiState.kt
+@@ -69,11 +69,12 @@ sealed interface ProjectsOverlay {
+ }
+ 
+ /**
+- * The project menu and its work (spec projects, KB-4 to KB-7). [duplicatingName] is not null while a duplicate runs;
+- * [busy] is true while a rename or a delete is being written.
++ * The project menu and its work (spec projects, KB-4 to KB-7). [duplicatingId] and [duplicatingName] are not null while
++ * a duplicate runs; [busy] is true while a rename or a delete is being written.
+  */
+ data class ProjectsMenuState(
+     val overlay: ProjectsOverlay = ProjectsOverlay.None,
++    val duplicatingId: ProjectId? = null,
+     val duplicatingName: String? = null,
+     val busy: Boolean = false,
+     val backup: BackupUi = BackupUi.None,
+diff --git a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsViewModel.kt b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsViewModel.kt
+index 432c09a..76c4704 100644
+--- a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsViewModel.kt
++++ b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsViewModel.kt
+@@ -191,13 +191,13 @@ class ProjectsViewModel @Inject constructor(
+         val card = menuCard() ?: return
+         _menuState.update { it.copy(overlay = ProjectsOverlay.None) }
+         if (_menuState.value.duplicatingName != null || !card.readable) return
+-        _menuState.update { it.copy(duplicatingName = card.name.orEmpty()) }
++        _menuState.update { it.copy(duplicatingId = card.id, duplicatingName = card.name.orEmpty()) }
+         logger.info(LOG_TAG, "Duplicate started")
+         viewModelScope.launch {
+             try {
+                 val result = repository.duplicate(card.id)
+                 // The "Duplicating…" message goes away before any result message shows.
+-                _menuState.update { it.copy(duplicatingName = null) }
++                _menuState.update { it.copy(duplicatingId = null, duplicatingName = null) }
+                 when (result) {
+                     is ProjectResult.Success -> {
+                         logger.info(LOG_TAG, "Duplicate done")
+@@ -218,13 +218,13 @@ class ProjectsViewModel @Inject constructor(
+                     }
+                 }
+             } finally {
+-                _menuState.update { it.copy(duplicatingName = null) }
++                _menuState.update { it.copy(duplicatingId = null, duplicatingName = null) }
+             }
+         }
+     }
+ 
+     /**
+-     * Asks before deleting (KB-7), also for an unreadable project. While this project's backup is open the item is off;
++     * Asks before deleting (KB-7), also for an unreadable project. While this project is copied or its backup is open the item is off;
+      * a call anyway only closes the menu, as "Back up to a file" does when a backup is open.
+      */
+     fun onMenuDelete() {
+@@ -339,14 +339,18 @@ class ProjectsViewModel @Inject constructor(
+     // Grows with each failed write, so a retry that fails at once is a new state (BackupUi.Failed.attempt).
+     private var backupFailures = 0
+ 
+-    /** Core skips files that are gone and still reports success: no project file may go while its backup is open. */
++    /**
++     * A project being copied stays: if the duplicate or the backup then fails, the original is all the user has.
++     */
+     private fun deleteBlocked(id: ProjectId): Boolean {
+-        val blocked = when (val backup = _menuState.value.backup) {
++        val state = _menuState.value
++        val backingUp = when (val backup = state.backup) {
+             BackupUi.None -> false
+             is BackupUi.Writing -> backup.id == id
+             is BackupUi.Failed -> backup.id == id
+         }
+-        if (blocked) logger.info(LOG_TAG, "Delete blocked: backup open")
++        val blocked = backingUp || state.duplicatingId == id
++        if (blocked) logger.info(LOG_TAG, "Delete blocked: ${if (backingUp) "backup open" else "duplicate running"}")
+         return blocked
+     }
+ 
 ```
-
-`ProjectsViewModel.deleteBlocked` giữ nguyên hành vi, chỉ sửa KDoc không còn đúng: "Core skips files that are gone and still reports success: no project file may go while its backup is open." thành "Deleting a project makes its running backup fail, and a failed one could not be retried."
 
 ### 3.2. Danh sách file
 
@@ -94,7 +206,12 @@ index 7c66796..3f47022 100644
 | --- | --- | --- |
 | Sửa | `core/project/src/main/kotlin/com/vgl/draw/animation/core/project/repository/DefaultProjectRepository.kt` | `delete` chờ khóa theo dự án |
 | Sửa | `core/project/src/main/kotlin/com/vgl/draw/animation/core/project/backup/DefaultProjectBackup.kt` | Báo lỗi khi dự án bị xóa giữa lúc ghi |
-| Sửa | `feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsViewModel.kt` | Chỉ KDoc của `deleteBlocked` |
+| Sửa | `feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsViewModel.kt` | `duplicatingId`, `deleteBlocked` |
+| Sửa | `feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsUiState.kt` | `ProjectsMenuState.duplicatingId` |
+| Sửa | `feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsScreen.kt` | `deleteEnabled` của menu |
+| Sửa | `feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuSheet.kt` | Chỉ KDoc |
+| Sửa | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuViewModelTest.kt` | Một test mới |
+| Sửa | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuTest.kt` | Một test mới |
 | Sửa | `core/project/src/test/kotlin/com/vgl/draw/animation/core/project/repository/DefaultProjectRepositoryTest.kt` | Một test mới |
 | Sửa | `core/project/src/test/kotlin/com/vgl/draw/animation/core/project/backup/DefaultProjectBackupTest.kt` | Hai test mới |
 
@@ -116,13 +233,18 @@ Không có.
 | Hành vi cũ | Hành vi mới (câu của mục 3.1) | Test có sẵn khẳng định hành vi cũ | Giữ, hay câu khẳng định mới |
 | --- | --- | --- | --- |
 | `delete` chạy ngay cả khi dự án đang được chép, lưu hay đổi tên | `delete` chờ khóa theo dự án | Không có: `delete_removesFromListAndDisk`, `delete_last_listEmpty`, `delete_ioError_returnsWriteFailed` xóa khi không có việc nào khác | Giữ, cả ba qua trong lần chạy thử |
+| Mục "Delete" của dự án đang nhân bản bấm được | Mục này tắt | Không có: `ProjectMenuTest.duplicating_showsSnackbarAndDisablesItem` chỉ kiểm mục "Duplicate" | Giữ |
 | Sao lưu thành công dù dự án bị xóa giữa lúc ghi | Trả `Failure(WRITE_FAILED)` | Không có: các test `export_*` không xóa dự án giữa lúc ghi | Giữ, mọi test `export_*` qua trong lần chạy thử |
+
+`scripts/existing-tests.py` nêu 7 test ở nhóm "Cần xem trước" (menu, thông báo, hộp thoại của màn danh sách). Cả 7 test giữ nguyên và qua trong lần chạy thử; mọi test khác của hai module cũng vậy.
 
 ## 4. Kiểm thử
 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
-| KB-6: xóa dự án gốc giữa lúc nhân bản, bản sao đủ khung, dự án gốc bị xóa sau đó | Unit test | `DefaultProjectRepositoryTest.delete_whileDuplicating_copyKeepsEveryFile`. Trên code hiện tại đỏ: bản sao không có ô nào trong 5 ô có hình |
+| KB-6: không xóa được dự án đang nhân bản; nhân bản hết chỗ thì dự án gốc còn; dự án khác vẫn xóa được | Unit test | `ProjectMenuViewModelTest.delete_whileDuplicating_blocked`. Bỏ phần chặn thì đỏ |
+| KB-6: mục "Delete" tắt với dự án đang nhân bản | Compose UI test | `ProjectMenuTest.duplicating_disablesDeleteOfThatProject`. Bỏ phần chặn thì đỏ |
+| KB-6, lớp kho: xóa dự án gốc giữa lúc nhân bản, bản sao đủ khung, dự án gốc bị xóa sau đó | Unit test | `DefaultProjectRepositoryTest.delete_whileDuplicating_copyKeepsEveryFile`. Trên code hiện tại đỏ: bản sao không có ô nào trong 5 ô có hình |
 | KB-8: xóa dự án giữa lúc sao lưu, báo lỗi, file không khôi phục được | Unit test | `DefaultProjectBackupTest.export_projectDeletedMidway_fails`. Trên code hiện tại đỏ: `expected Failure(WRITE_FAILED) but was Success(projectCount=2)` |
 | KB-8: xóa sau khi đã ghi hết tệp của dự án, file vẫn đủ | Unit test | `DefaultProjectBackupTest.export_projectDeletedAfterItsFiles_succeeds`: test đối chứng, qua cả trước khi sửa |
 
@@ -241,16 +363,93 @@ index d125beb..67a7ee9 100644
      @Test
      fun delete_last_listEmpty() = runTest {
          val store = fileStore()
+diff --git a/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuTest.kt b/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuTest.kt
+index 4a213c2..17122de 100644
+--- a/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuTest.kt
++++ b/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuTest.kt
+@@ -580,6 +580,24 @@ class ProjectMenuTest {
+         composeRule.onAllNodesWithText("Duplicating", substring = true).assertCountEquals(0)
+     }
+ 
++    @Test
++    fun duplicating_disablesDeleteOfThatProject() {
++        val state = showScreen(
++            ProjectsMenuState(
++                overlay = ProjectsOverlay.Menu(walk),
++                duplicatingId = walk.id,
++                duplicatingName = "Walk cycle",
++            ),
++        )
++        waitForMenu()
++        composeRule.onNodeWithTag(ProjectsTestTags.MENU_DELETE).assertIsNotEnabled()
++
++        // Control: another project is being copied.
++        state.value = state.value.copy(duplicatingId = BROKEN)
++        composeRule.waitForIdle()
++        composeRule.onNodeWithTag(ProjectsTestTags.MENU_DELETE).assertIsEnabled()
++    }
++
+     @Test
+     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+     fun duplicating_twoMessagesInARow_bothShowAtOnce() {
+diff --git a/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuViewModelTest.kt b/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuViewModelTest.kt
+index 8544942..dbacb18 100644
+--- a/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuViewModelTest.kt
++++ b/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectMenuViewModelTest.kt
+@@ -395,6 +395,41 @@ class ProjectMenuViewModelTest {
+         )
+     }
+ 
++    @Test
++    fun delete_whileDuplicating_blocked() = runTest {
++        repository.projects.value = listOf(walkItem, ballItem)
++        val viewModel = started()
++        val gate = CompletableDeferred<Unit>()
++        repository.duplicateGate = gate
++        repository.duplicateResult = ProjectResult.Failure(ProjectFailure.NO_SPACE)
++        openMenu(viewModel, WALK)
++        viewModel.onMenuDuplicate()
++        runCurrent()
++
++        openMenu(viewModel, WALK)
++        viewModel.onMenuDelete()
++        runCurrent()
++        assertEquals(ProjectsOverlay.None, viewModel.overlay())
++        viewModel.onDeleteConfirm()
++        runCurrent()
++        assertEquals(emptyList<ProjectId>(), repository.deleteCalls)
++
++        // Another project can be deleted meanwhile.
++        openDelete(viewModel, BALL)
++        viewModel.onDeleteConfirm()
++        runCurrent()
++        assertEquals(listOf(BALL), repository.deleteCalls)
++
++        // The copy failed: the original is still there, and can be deleted again.
++        gate.complete(Unit)
++        runCurrent()
++        assertTrue(viewModel.cards().any { it.id == WALK })
++        openDelete(viewModel, WALK)
++        viewModel.onDeleteConfirm()
++        runCurrent()
++        assertEquals(listOf(BALL, WALK), repository.deleteCalls)
++    }
++
+     @Test
+     fun menuDelete_opensConfirm() = runTest {
+         repository.projects.value = listOf(walkItem)
 ```
 
-**Ngoại lệ viết test trước:** KDoc của `deleteBlocked`. Test đối chứng `export_projectDeletedAfterItsFiles_succeeds` qua ngay từ đầu.
+Commit test thêm sẵn trường `duplicatingId` (mặc định `null`, chưa ai đặt) vào `ProjectsMenuState` để test biên dịch được.
+
+**Ngoại lệ viết test trước:** chú thích, KDoc. Test đối chứng `export_projectDeletedAfterItsFiles_succeeds` qua ngay từ đầu.
 
 ### 4.1. Chạy thử
 
 Không bắt buộc (E bằng 0). Đã chạy ngày 2026-12-03 trên `244c4b1`, code tạm đã gỡ:
 
 - **Trước khi sửa:** `./gradlew :core:project:testDebugUnitTest --tests '*DefaultProjectRepositoryTest*' --tests '*DefaultProjectBackupTest*'`: 81 test, 2 đỏ đúng lý do ở bảng trên.
-- **Sau khi sửa:** `./gradlew :core:project:ktlintCheck :core:project:testDebugUnitTest :feature:projects:testDebugUnitTest`: qua. Chưa chạy `scripts/check.sh`.
+- **Sau khi sửa:** `./gradlew :core:project:ktlintCheck :core:project:testDebugUnitTest :feature:projects:testDebugUnitTest`, thêm `:feature:projects:ktlintCheck`: qua, không ảnh chuẩn nào phải ghi lại. Bỏ riêng phần chặn ở màn danh sách: đúng hai test của màn đó đỏ. Chưa chạy `scripts/check.sh`.
 
 ## 5. Chấm rủi ro
 
@@ -258,18 +457,19 @@ Không bắt buộc (E bằng 0). Đã chạy ngày 2026-12-03 trên `244c4b1`, 
 
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
-| A. Phạm vi thay đổi | 1 | Hai lớp nội bộ của một module, không đổi giao diện công khai; một KDoc ở feature |
+| A. Phạm vi thay đổi | 2 | Hai lớp nội bộ của `:core:project` và màn danh sách; không đổi giao diện công khai của core |
 | B. Độ rõ của yêu cầu | 0 | Spec đã xác nhận, lỗi đã tái hiện |
 | C. Khả năng kiểm chứng tự động | 0 | Mọi tiêu chí có test |
-| D. Ảnh hưởng chéo | 1 | Màn danh sách dùng kho này; chỉ khác ở chỗ xóa có thể phải chờ |
+| D. Ảnh hưởng chéo | 1 | Màn danh sách dùng kho này |
 | E. Độ mới của kỹ thuật | 0 | Dùng khóa có sẵn |
-| **Tổng** | 2 | **Mức: Cao** (điểm chặn 7) |
+| **Tổng** | 3 | **Mức: Cao** (điểm chặn 7) |
 
 ## 6. Ảnh hưởng chéo
 
 - File hoặc thành phần dùng chung bị chạm: kho dự án của `:core:project`.
 - Task khác trong sprint có thể xung đột: không task nào khác của đợt 20261203-02 sửa các file này.
-- T-017 (sao lưu mọi dự án từ Cài đặt) cần ticket này: người dùng có thể về danh sách và xóa một dự án trong lúc đang sao lưu tất cả.
+- T-017 (sao lưu mọi dự án từ Cài đặt) cần ticket này: người dùng có thể về danh sách và xóa một dự án trong lúc đang sao lưu tất cả. Khi đó cả lần sao lưu báo lỗi; plan T-017 cần nói rõ điều này.
+- Màn vẽ (T-018 trở đi): `save` không kiểm dự án còn tồn tại, nên lưu sau khi xóa làm dự án hiện lại mà không có hình. Lỗi có sẵn, plan của màn vẽ cần xét.
 - Đề xuất thứ tự chạy: đầu tiên, vì nhỏ và sửa lỗi mất bài.
 
 ## 7. Điều kiện dừng riêng
@@ -278,7 +478,7 @@ Không có.
 
 ## 8. Câu hỏi cho người duyệt
 
-1. Xóa một dự án đang nhân bản thì hộp thoại xóa đứng chờ, nút tắt, tới khi nhân bản xong; dự án lớn có thể mất vài giây. Đề xuất: chấp nhận, vì hiếm gặp. Phương án khác: tắt mục "Delete" của dự án đang nhân bản, như T-013 làm khi đang sao lưu; phải sửa thêm màn danh sách.
+Không có.
 
 ## 9. Quyết định duyệt
 
