@@ -122,3 +122,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `docs/auto-run.md`, mục Giao bước 3 đến 5 cho phiên con, phần giao việc tối thiểu: thêm vế "không thay cơ chế mà mục 3.1 của plan đã chọn để test qua; tìm lỗi ở phần dựng test, hay dừng và báo".
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-011. Luồng của cờ bật tại chỗ kết thúc sau một giá trị, còn cờ giả trong test thì không
+
+- **Trạng thái:** proposed. **Loại:** quy tắc code. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261123-02, T-011 (PR #45), FB-20261127-01; sửa ở PR #50.
+- **Chuyện gì:** `NewProjectViewModel` chờ cờ tắt bằng `first { !it }`. Trên staging, cờ bật tại chỗ nên `DefaultFeatureFlags.enabled` trả `flowOf(true)`, luồng kết thúc và `first` ném `NoSuchElementException`: app bị đóng khi mở màn. Cờ giả trong test là luồng không kết thúc, nên 3037 test JVM và rà soát độc lập đều không thấy; chỉ `device-session` cuối phiên bắt được.
+- **Bằng chứng:** `docs/features/projects/feedback/FB-20261127-01-mo-man-tao-du-an-bi-dong.md`; plan T-011, mục 4.1, phiên bản 2.
+- **Đề xuất:** `DefaultFeatureFlags` của `:core:config`: luồng của cờ bật tại chỗ không kết thúc (ví dụ `MutableStateFlow(true)`), kèm test; KDoc của `FeatureFlags.enabled` ghi rõ điều này. `:core:config` là module của dự án mẫu, nên đề xuất về dự án mẫu (`docs/ops/from-app.md`).
+- **Áp dụng:**
+- **Kiểm chứng:**
