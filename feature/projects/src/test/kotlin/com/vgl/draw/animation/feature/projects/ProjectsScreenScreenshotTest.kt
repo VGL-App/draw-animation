@@ -1,6 +1,11 @@
 package com.vgl.draw.animation.feature.projects
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -11,6 +16,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.vgl.draw.animation.core.ads.PrivacyOptionsButton
@@ -177,6 +183,55 @@ class ProjectsScreenScreenshotTest {
         }
     }
 
+    /**
+     * Unfolded phone (plan T-014): the design's six projects (the four of [designCards], "Rain loop" and "Jump"), in
+     * the box that stands for the navigation rail of :app ([railSpace]).
+     */
+    @Test
+    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
+    fun list_light_unfolded() {
+        captureRoboImage("src/test/screenshots/ProjectsScreen_list_light_unfolded.png") {
+            Screen(
+                ProjectsUiState.List(sixDesignCards(), showSettingsButton = true),
+                darkTheme = false,
+                adSlots = FakeProjectsAdSlots(),
+                railSpace = true,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
+    fun list_dark_unfolded() {
+        captureRoboImage("src/test/screenshots/ProjectsScreen_list_dark_unfolded.png") {
+            Screen(
+                ProjectsUiState.List(sixDesignCards(), showSettingsButton = true),
+                darkTheme = true,
+                adSlots = FakeProjectsAdSlots(),
+                railSpace = true,
+            )
+        }
+    }
+
+    /** 8 projects on three columns: the grid ad after the sixth. */
+    @Test
+    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
+    fun listGridAd_unfolded() {
+        captureRoboImage("src/test/screenshots/ProjectsScreen_listGridAd_unfolded.png") {
+            Screen(
+                ProjectsUiState.List(eightCards(), showSettingsButton = true),
+                darkTheme = false,
+                adSlots = FakeProjectsAdSlots(),
+                railSpace = true,
+            )
+        }
+    }
+
+    private fun sixDesignCards(): List<ProjectCardUi> = designCards() + listOf(
+        readableCard(5, "Rain loop", frames = 32, fps = 12),
+        readableCard(6, "Jump", frames = 20, fps = 12),
+    )
+
     private fun eightCards(): List<ProjectCardUi> = designCards() + listOf(
         readableCard(5, "A very long project name that never fits on one card", frames = 120, fps = 24),
         readableCard(6, "Run cycle", frames = 12, fps = 12),
@@ -191,24 +246,38 @@ class ProjectsScreenScreenshotTest {
         adSlots: ProjectsAdSlots = DefaultProjectsAdSlots,
         firstVisibleItem: Int = 0,
         privacyOptionsButton: @Composable (Modifier) -> Unit = { PrivacyOptionsButton(it) },
+        railSpace: Boolean = false,
     ) {
         val cards = (uiState as? ProjectsUiState.List)?.cards.orEmpty()
         // Every id gets an image, also unreadable ones: the screen must not draw it for them.
         val thumbnails: Map<ProjectId, ImageBitmap?> = remember { cards.associate { it.id to fakeThumbnail() } }
         AppTheme(darkTheme = darkTheme) {
-            ProjectsScreen(
-                uiState = uiState,
-                thumbnails = thumbnails,
-                snackbarHostState = remember { SnackbarHostState() },
-                onNewProject = {},
-                onProjectClick = {},
-                onOpenLessons = {},
-                onOpenSettings = {},
-                onImport = {},
-                gridState = rememberLazyGridState(initialFirstVisibleItemIndex = firstVisibleItem),
-                adSlots = adSlots,
-                privacyOptionsButton = privacyOptionsButton,
-            )
+            val screen = @Composable {
+                ProjectsScreen(
+                    uiState = uiState,
+                    thumbnails = thumbnails,
+                    snackbarHostState = remember { SnackbarHostState() },
+                    onNewProject = {},
+                    onProjectClick = {},
+                    onOpenLessons = {},
+                    onOpenSettings = {},
+                    onImport = {},
+                    gridState = rememberLazyGridState(initialFirstVisibleItemIndex = firstVisibleItem),
+                    adSlots = adSlots,
+                    privacyOptionsButton = privacyOptionsButton,
+                )
+            }
+            if (railSpace) {
+                // The navigation rail's 96 dp on its colour (the rail itself has AppNavigationRail images in :app).
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(start = 96.dp),
+                ) { screen() }
+            } else {
+                screen()
+            }
         }
     }
 

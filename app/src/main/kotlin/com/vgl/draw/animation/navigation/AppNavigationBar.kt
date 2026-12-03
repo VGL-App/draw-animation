@@ -49,6 +49,14 @@ fun AppNavigationBar(selected: TopLevelTab, onSelect: (TopLevelTab) -> Unit, mod
     }
 }
 
+/** Tag of the navigation rail, for tests and scenario files. */
+const val APP_NAVIGATION_RAIL_TAG = "app_navigation_rail"
+
+/** Skeleton for the tests written first (plan T-014); the code commit fills it. */
+@Composable
+@Suppress("UNUSED_PARAMETER")
+fun AppNavigationRail(selected: TopLevelTab, onSelect: (TopLevelTab) -> Unit, modifier: Modifier = Modifier) = Unit
+
 private val TopLevelTab.icon: Int
     get() = when (this) {
         TopLevelTab.Projects -> R.drawable.ic_nav_projects
