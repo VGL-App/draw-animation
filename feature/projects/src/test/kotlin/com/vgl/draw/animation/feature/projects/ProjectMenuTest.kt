@@ -105,6 +105,7 @@ class ProjectMenuTest {
     )
     private val ball = readableCard(3, "Bouncing ball", frames = 48, fps = 12)
 
+    private val filePickers = FakeFilePickers()
     private val clicks = mutableListOf<ProjectCardUi>()
     private val longClicks = mutableListOf<ProjectCardUi>()
     private var dismissCount = 0
@@ -664,7 +665,7 @@ class ProjectMenuTest {
     }
 
     @Test
-    fun backUp_withoutDestination_showsComingSoon() {
+    fun backUp_opensCreatePickerWithFileName() {
         val repository = FakeProjectsRepository()
         repository.projects.value = listOf(readableItem(1, name = "Walk cycle", frames = 24))
         val viewModel = viewModel(repository, FakeFeatureFlags())
@@ -673,31 +674,29 @@ class ProjectMenuTest {
         composeRule.onNodeWithTag(ProjectsTestTags.card(WALK)).performTouchInput { longClick() }
         waitForMenu()
         composeRule.mainClock.autoAdvance = false
-        composeRule.onAllNodesWithText(COMING_SOON).assertCountEquals(0)
         composeRule.onNodeWithTag(ProjectsTestTags.MENU_BACKUP).performClick()
         composeRule.mainClock.advanceTimeBy(500)
-        composeRule.onNodeWithText(COMING_SOON).assertExists()
+        assertEquals(listOf("Walk cycle.frameloop"), filePickers.createdNames)
+        composeRule.onAllNodesWithText(COMING_SOON).assertCountEquals(0)
         assertTrue("menu closed", menuNodes().isEmpty())
     }
 
     @Test
-    fun backUp_withDestination_callsWithIdAndName() {
+    fun backUp_pickerResult_backsUpProject() {
         val repository = FakeProjectsRepository()
         repository.projects.value = listOf(readableItem(1, name = "Walk cycle", frames = 24))
         val viewModel = viewModel(repository, FakeFeatureFlags())
-        val backUps = mutableListOf<Pair<ProjectId, String>>()
-        composeRule.setContent {
-            AppTheme(darkTheme = false) {
-                Route(viewModel, onBackUpProject = { id, name -> backUps += id to name })
-            }
-        }
+        composeRule.setContent { AppTheme(darkTheme = false) { Route(viewModel) } }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(ProjectsTestTags.card(WALK)).performTouchInput { longClick() }
         waitForMenu()
+        composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag(ProjectsTestTags.MENU_BACKUP).performClick()
-        composeRule.waitForIdle()
-        assertEquals(listOf(WALK to "Walk cycle"), backUps)
-        composeRule.onAllNodesWithText(COMING_SOON).assertCountEquals(0)
+        composeRule.mainClock.advanceTimeBy(500)
+        filePickers.completeCreate("content://t/1")
+        composeRule.mainClock.advanceTimeBy(500)
+        assertEquals(listOf(WALK to "content://t/1"), repository.backUps)
+        composeRule.onNodeWithText("Backup saved").assertExists()
     }
 
     @Test
@@ -801,21 +800,16 @@ class ProjectMenuTest {
     }
 
     @Composable
-    private fun Route(
-        viewModel: ProjectsViewModel,
-        gridState: LazyGridState = rememberLazyGridState(),
-        onBackUpProject: ((ProjectId, String) -> Unit)? = null,
-    ) {
+    private fun Route(viewModel: ProjectsViewModel, gridState: LazyGridState = rememberLazyGridState()) {
         ProjectsRoute(
             viewModel = viewModel,
             onNewProject = null,
             onOpenProject = null,
             onOpenLessons = null,
             onOpenSettings = null,
-            onImport = null,
             onFeatureDisabled = {},
-            onBackUpProject = onBackUpProject,
             gridState = gridState,
+            filePickers = filePickers.factory,
         )
     }
 

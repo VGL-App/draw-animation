@@ -65,6 +65,7 @@ private const val MENU_SCRIM_ALPHA = 0.55f
  * The menu of one project (spec projects, KB-4), without a window: handle, header (thumbnail, name, "<n> frames ·
  * <fps> fps · edited <when>") and the items. An unreadable project has only "Delete" and no meta line (KB-2). The
  * bottom padding is 16 dp plus [bottomInset], the system bar height read by the screen (the sheet adds no inset).
+ * [backUpEnabled] is false while a backup is open, [deleteEnabled] while this project's backup is open (plan T-013).
  * No ad here (spec section 5).
  */
 @Composable
@@ -80,6 +81,8 @@ internal fun ProjectMenuContent(
     onDuplicate: () -> Unit,
     onBackUp: () -> Unit,
     onDelete: () -> Unit,
+    backUpEnabled: Boolean = true,
+    deleteEnabled: Boolean = true,
 ) {
     Column(
         modifier = Modifier
@@ -119,6 +122,7 @@ internal fun ProjectMenuContent(
                 label = stringResource(R.string.projects_menu_backup),
                 icon = painterResource(R.drawable.ic_menu_backup),
                 tag = ProjectsTestTags.MENU_BACKUP,
+                enabled = backUpEnabled,
                 trailing = stringResource(R.string.projects_menu_backup_extension),
                 onClick = onBackUp,
             )
@@ -127,6 +131,7 @@ internal fun ProjectMenuContent(
             label = stringResource(R.string.projects_menu_delete),
             icon = rememberVectorPainter(Icons.Rounded.Delete),
             tag = ProjectsTestTags.MENU_DELETE,
+            enabled = deleteEnabled,
             color = MaterialTheme.colorScheme.error,
             onClick = onDelete,
         )
@@ -152,6 +157,8 @@ internal fun ProjectMenuSheet(
     onDuplicate: () -> Unit,
     onBackUp: () -> Unit,
     onDelete: () -> Unit,
+    backUpEnabled: Boolean = true,
+    deleteEnabled: Boolean = true,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -174,6 +181,8 @@ internal fun ProjectMenuSheet(
             onDuplicate = onDuplicate,
             onBackUp = onBackUp,
             onDelete = onDelete,
+            backUpEnabled = backUpEnabled,
+            deleteEnabled = deleteEnabled,
         )
     }
 }
@@ -255,10 +264,12 @@ private fun MenuItem(
         leadingContent = { Icon(painter = icon, contentDescription = null) },
         trailingContent = trailing?.let {
             {
+                val trailingColor = MaterialTheme.colorScheme.onSurfaceVariant
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Dimmed with its item.
+                    color = if (enabled) trailingColor else trailingColor.copy(alpha = DISABLED_ALPHA),
                 )
             }
         },

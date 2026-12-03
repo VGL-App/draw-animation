@@ -2,6 +2,13 @@ package com.vgl.draw.animation.feature.projects.data
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
+import com.vgl.draw.animation.core.project.backup.BackupExportFailure
+import com.vgl.draw.animation.core.project.backup.BackupExportResult
+import com.vgl.draw.animation.core.project.backup.BackupSummary
+import com.vgl.draw.animation.core.project.backup.ProjectBackup
+import com.vgl.draw.animation.core.project.backup.RestoreProgress
+import com.vgl.draw.animation.core.project.backup.RestoreResult
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.render.ProjectThumbnails
@@ -46,11 +53,13 @@ class DefaultProjectsRepositoryTest {
     private val store = MemoryStore()
     private val thumbnails = DrawingThumbnails(store)
     private val projects = RecordingProjectRepository()
+    private val backup = FakeProjectBackup()
 
     private fun TestScope.repository() = DefaultProjectsRepository(
         projectRepository = projects,
         store = store,
         thumbnails = thumbnails,
+        backup = backup,
         ioDispatcher = StandardTestDispatcher(testScheduler),
     )
 
@@ -151,10 +160,52 @@ class DefaultProjectsRepositoryTest {
         assertEquals(ProjectResult.Failure(ProjectFailure.NOT_FOUND), repository().delete(id))
     }
 
+    @Test
+    fun backUp_passesIdAndParsedUri() = runTest {
+        backup.exportResult = BackupExportResult.Failure(BackupExportFailure.TOO_LARGE)
+        val result = repository().backUp(id, "content://t/1")
+        assertEquals(listOf(Uri.parse("content://t/1") to listOf(id)), backup.exports)
+        assertEquals(BackupExportResult.Failure(BackupExportFailure.TOO_LARGE), result)
+    }
+
+    @Test
+    fun restore_passesParsedUriAndForwardsProgress() = runTest {
+        val progress = RestoreProgress(BackupSummary(1, "Walk cycle", 120), 72)
+        backup.progress = listOf(progress)
+        backup.restoreResult = RestoreResult.Success(listOf(testProjectId(9)))
+        val received = mutableListOf<RestoreProgress>()
+        val result = repository().restore("content://t/1") { received += it }
+        assertEquals(listOf(Uri.parse("content://t/1")), backup.restores)
+        assertEquals(listOf(progress), received)
+        assertEquals(RestoreResult.Success(listOf(testProjectId(9))), result)
+    }
+
     private fun png(width: Int, height: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(Color.rgb(47, 111, 224))
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+}
+
+/** Records each call; returns the preset results and sends [progress] before returning from a restore. */
+private class FakeProjectBackup : ProjectBackup {
+    val exports = mutableListOf<Pair<Uri, List<ProjectId>>>()
+    val restores = mutableListOf<Uri>()
+    var exportResult: BackupExportResult = BackupExportResult.Success(1)
+    var restoreResult: RestoreResult = RestoreResult.Success(emptyList())
+    var progress: List<RestoreProgress> = emptyList()
+
+    override suspend fun export(target: Uri, ids: List<ProjectId>): BackupExportResult {
+        exports += target to ids
+        return exportResult
+    }
+
+    override suspend fun exportAll(target: Uri): BackupExportResult = error("not used")
+
+    override suspend fun restore(source: Uri, onProgress: suspend (RestoreProgress) -> Unit): RestoreResult {
+        restores += source
+        progress.forEach { onProgress(it) }
+        return restoreResult
     }
 }
 

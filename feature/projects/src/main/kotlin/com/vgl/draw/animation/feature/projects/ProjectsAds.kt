@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.core.ads.AdPlacement
+import com.vgl.draw.animation.core.ads.AdSlot
 import com.vgl.draw.animation.core.ads.BottomAdBarScaffold
 import com.vgl.draw.animation.core.ads.InListAds
 import com.vgl.draw.animation.core.ads.NativeAdSlot
@@ -30,6 +31,10 @@ interface ProjectsAdSlots {
     /** The grid's ads, remembered at the screen level, outside the grid. */
     @Composable
     fun rememberGridAds(): ProjectsGridAds
+
+    /** The MREC of the restoring dialog, last in its scrolling part (`restore_mrec`). */
+    @Composable
+    fun RestoreAd(modifier: Modifier)
 }
 
 /** Adds the project cards to the grid of [columns] columns, with the grid's ads between them. */
@@ -59,6 +64,11 @@ object DefaultProjectsAdSlots : ProjectsAdSlots {
     override fun rememberGridAds(): ProjectsGridAds {
         val ads = rememberInListAds(AdPlacement.PROJECTS_GRID)
         return remember(ads) { InListProjectsGridAds(ads) }
+    }
+
+    @Composable
+    override fun RestoreAd(modifier: Modifier) {
+        AdSlot(AdPlacement.RESTORE_MREC, modifier)
     }
 }
 
