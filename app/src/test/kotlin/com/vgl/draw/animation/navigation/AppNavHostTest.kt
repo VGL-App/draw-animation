@@ -24,6 +24,7 @@ import androidx.navigation.compose.composable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
+import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
 import com.vgl.draw.animation.feature.projects.navigation.NewProjectDestination
 import com.vgl.draw.animation.feature.projects.navigation.ProjectsDestination
 import com.vgl.draw.animation.feature.sample.navigation.SampleDestination
@@ -54,12 +55,31 @@ class AppNavHostTest {
     private val lessonsEnabled = mutableStateOf(false)
     private var onNewProject: (() -> Unit)? = null
 
+    /** True: the fake onboarding hands over at once, as the real one does with its flag off or once completed. */
+    private val onboardingSkips = mutableStateOf(true)
+    private var onboardingFinishes = 0
+    private var onOnboardingFinished: (() -> Unit)? = null
+
     private val fakeScreens = AppScreens(
         loading = { onFinished ->
             composable<LoadingDestination> {
                 LaunchedEffect(Unit) {
                     loadingRuns++
                     onFinished()
+                }
+            }
+        },
+        onboarding = { callbacks ->
+            composable<OnboardingDestination> {
+                Box(Modifier.fillMaxSize().testTag(ONBOARDING)) {
+                    Box(Modifier.size(48.dp).testTag(FAKE_START).clickable { callbacks.onFinished() })
+                }
+                onOnboardingFinished = callbacks.onFinished
+                if (onboardingSkips.value) {
+                    LaunchedEffect(Unit) {
+                        onboardingFinishes++
+                        callbacks.onFinished()
+                    }
                 }
             }
         },
@@ -320,12 +340,82 @@ class AppNavHostTest {
         assertTrue(exists(PROJECTS))
     }
 
+    @Test
+    fun loadingFinished_opensOnboarding() {
+        onboardingSkips.value = false
+        show()
+        assertTrue(exists(ONBOARDING))
+        assertFalse(exists(PROJECTS))
+        assertEquals(1, loadingRuns)
+    }
+
+    @Test
+    fun onboardingFinished_opensProjects_backFinishes() {
+        onboardingSkips.value = false
+        show()
+        // Control: onboarding is on screen before the tap.
+        assertTrue(exists(ONBOARDING))
+        composeRule.onNodeWithTag(FAKE_START).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(ONBOARDING))
+        assertFalse(composeRule.activity.isFinishing)
+
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun onboardingFinishedTwice_oneProjectsEntry() {
+        onboardingSkips.value = false
+        show()
+        // Two calls before the first navigation shows: one list entry, so one Back closes the app.
+        composeRule.runOnUiThread {
+            onOnboardingFinished!!.invoke()
+            onOnboardingFinished!!.invoke()
+        }
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(ONBOARDING))
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun onboarding_hasNoNavigationBar() {
+        onboardingSkips.value = false
+        lessonsEnabled.value = true
+        show()
+        assertTrue(exists(ONBOARDING))
+        assertFalse(exists(APP_NAVIGATION_BAR_TAG))
+        assertTrue(composeRule.onAllNodesWithText("Lessons").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun onboardingFinished_projectsOff_opensSample() {
+        onboardingSkips.value = false
+        projectsOff.value = true
+        show()
+        composeRule.onNodeWithTag(FAKE_START).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(SAMPLE))
+        assertFalse(exists(PROJECTS))
+        assertFalse(exists(ONBOARDING))
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.activity.isFinishing)
+    }
+
     private companion object {
         const val PROJECTS = "projects_screen"
         const val SAMPLE = "sample_screen"
         const val NEW_PROJECT = "new_project_screen"
         const val FAKE_NEW = "fake_new_animation"
         const val FAKE_CLOSE = "fake_new_project_close"
+        const val ONBOARDING = "onboarding_screen"
+        const val FAKE_START = "fake_onboarding_start"
         const val COMING_SOON = "Coming soon"
         const val SNACKBAR_WAIT_MILLIS = 500L
     }

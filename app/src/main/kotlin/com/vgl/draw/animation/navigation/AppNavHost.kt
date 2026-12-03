@@ -26,6 +26,8 @@ import androidx.navigation.compose.rememberNavController
 import com.vgl.draw.animation.R
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.loading.navigation.loadingScreen
+import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
+import com.vgl.draw.animation.feature.onboarding.navigation.onboardingScreen
 import com.vgl.draw.animation.feature.projects.isWideWindow
 import com.vgl.draw.animation.feature.projects.navigation.NewProjectDestination
 import com.vgl.draw.animation.feature.projects.navigation.ProjectsDestination
@@ -109,6 +111,17 @@ fun AppNavHost(
                         popUpTo<LoadingDestination> { inclusive = true }
                     }
                 }
+                screens.onboarding(
+                    this,
+                    OnboardingCallbacks(
+                        onFinished = {
+                            navController.navigate(ProjectsDestination) {
+                                popUpTo<OnboardingDestination> { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                    ),
+                )
                 screens.projects(
                     this,
                     ProjectsCallbacks(
@@ -135,6 +148,9 @@ fun AppNavHost(
     }
 }
 
+/** What onboarding asks of the shell: [onFinished] once it is skipped or completed. */
+data class OnboardingCallbacks(val onFinished: () -> Unit)
+
 /** What the project list asks of the shell. Later tickets add fields here, not parameters to [AppScreens.projects]. */
 data class ProjectsCallbacks(val onFeatureDisabled: () -> Unit, val onNewProject: () -> Unit)
 
@@ -144,6 +160,7 @@ data class NewProjectCallbacks(val onClose: () -> Unit)
 /** The destinations [AppNavHost] wires. Tests pass fakes, because the real routes need Hilt ViewModels. */
 data class AppScreens(
     val loading: NavGraphBuilder.(onFinished: () -> Unit) -> Unit = { loadingScreen(it) },
+    val onboarding: NavGraphBuilder.(OnboardingCallbacks) -> Unit = { onboardingScreen(onFinished = it.onFinished) },
     val projects: NavGraphBuilder.(ProjectsCallbacks) -> Unit = {
         // Destinations not built yet (editor T-018, lessons T-050, settings T-016):
         // null callbacks show "Coming soon".

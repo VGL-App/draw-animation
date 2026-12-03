@@ -41,6 +41,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
+import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
 import com.vgl.draw.animation.feature.projects.ProjectCardUi
 import com.vgl.draw.animation.feature.projects.ProjectsScreen
 import com.vgl.draw.animation.feature.projects.ProjectsTestTags
@@ -94,6 +95,12 @@ class AppNavHostFoldTest {
                     loadingRuns++
                     onFinished()
                 }
+            }
+        },
+        // Onboarding hands over at once, as the real one does with its flag off or once completed (plan T-015).
+        onboarding = { callbacks ->
+            composable<OnboardingDestination> {
+                LaunchedEffect(Unit) { callbacks.onFinished() }
             }
         },
         projects = { callbacks ->
