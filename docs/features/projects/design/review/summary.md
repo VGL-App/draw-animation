@@ -10,7 +10,7 @@
 | ProjectsScreen_list_light_unfolded | 5.7% | `ProjectsScreen_list_light_unfolded_compare.png` |
 | ProjectsScreen_menu_dark | 17.6% | `ProjectsScreen_menu_dark_compare.png` |
 | ProjectsScreen_menu_light | 9.2% | `ProjectsScreen_menu_light_compare.png` |
-| ProjectsScreen_restore-error_dark | thiếu ảnh chuẩn screenshot | |
-| ProjectsScreen_restore-error_light | thiếu ảnh chuẩn screenshot | |
-| ProjectsScreen_restoring_dark | thiếu ảnh chuẩn screenshot | |
-| ProjectsScreen_restoring_light | thiếu ảnh chuẩn screenshot | |
+| ProjectsScreen_restore-error_dark | 16.4% | `ProjectsScreen_restore-error_dark_compare.png` |
+| ProjectsScreen_restore-error_light | 17.0% | `ProjectsScreen_restore-error_light_compare.png` |
+| ProjectsScreen_restoring_dark | 9.1% | `ProjectsScreen_restoring_dark_compare.png` |
+| ProjectsScreen_restoring_light | 8.5% | `ProjectsScreen_restoring_light_compare.png` |
