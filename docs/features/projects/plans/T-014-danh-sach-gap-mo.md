@@ -1,7 +1,7 @@
 ---
 ticket: T-014
 title: Danh sách dự án trên điện thoại gập khi mở ra
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -259,3 +259,15 @@ Ticket ghi rủi ro sơ bộ thấp; điểm cao hơn vì plan sửa cả vỏ a
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ. -->
+
+### RUN-20261203-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit `11ab792`, 2026-12-03 04:38 UTC).
+- **Nhánh, PR:** `claude/T-014-danh-sach-gap-mo`, PR #53.
+- **Đã làm:** `isWideWindow()` (600 × 480 dp), `AppNavigationRail` và `Row` bọc một `Scaffold` trong `AppNavHost`; lưới ba cột, nút "New animation" trên thanh trên, ô trống giữ chỉ số, màn trống tối đa 411 dp ở màn rộng; 5 ảnh chuẩn mới; kịch bản emulator `T-011-tao-du-an.txt` thêm bước mở, gập máy (`timeout` 150); ảnh so sánh thiết kế `_unfolded` và `summary.md`. Bước 3 đến 5 do phiên con làm.
+- **Test viết trước:** 26 test (commit `722b481`, kèm khung rỗng ở `WideWindow.kt`, `AppNavigationBar.kt`): 18 đỏ đúng lý do (thẻ 3 xuống hàng dưới, `NEW` trong lưới, `receivedColumns` 2, màn trống 529 dp, còn "Recent", hàng đầu 2 thẻ, không có cột bên); `fold_keepsMenuAndDialog` (test canh) và `empty_landscapePhone_keepsFullWidth` (đối chứng) qua ngay như plan nêu; test ảnh chưa có bước so ảnh. Viết chặt thêm bằng đối chứng: 0. Test JVM mọi module trên khung rỗng: chỉ 18 test mới đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 7 ghi chú (đột biến bỏ ô trống làm đỏ một trong hai `unfold_keepsProjectInView_*`; trước lần gập thứ hai `fold_keepsMenuAndDialog` kiểm `DELETE_DIALOG` vì menu đã đóng; khung ảnh cột bên 673 × 841; nền ảnh thu nhỏ ở chế độ tối khác thiết kế, có từ trước; sàn media so với 119,5 dp trong sai số 1 dp).
+- **Kết quả CI:** `scripts/check.sh` cục bộ QUA (3077 test JVM, 133 ảnh); `pr-check` xanh vòng đầu (lần chạy 47034951648).
+- **Lệch so với plan:** một thay đổi ở file test sau commit test, loại bước 4 (chi tiết test): `ProjectsUnfoldedTest.newButton_inTopBar` đổi `list(8)` thành `list(20)`, vì 8 dự án vừa hết màn 673 × 841 nên bước "cuộn tới cuối" không làm lưới di chuyển (câu "lưới đã cuộn" của phiên con đỏ "scrolled: 0, 0"); mọi câu khẳng định của mục 4 giữ nguyên; trên khung rỗng `722b481` test đã sửa vẫn đỏ ở câu "new above the grid" (phiên chính chạy lại). Hai ảnh cột bên chụp ở khung `en-w673dp-h841dp-xxhdpi` (plan không ghi khung). Phần ngoài mục 3.2: không có.
+- **Việc còn lại:** kịch bản emulator mới chạy ở `device-session` cuối phiên; kiểm tay trên máy gập thật.
+- **Cần người xem:** 5 ảnh chuẩn mới (`ProjectsScreen_list_{light,dark}_unfolded`, `ProjectsScreen_listGridAd_unfolded`, `AppNavigationRail_{light,dark}`); ảnh so sánh `design/review/ProjectsScreen_list_*_unfolded_compare.png` (5,7% và 17,3%); kiểm tay cột bên trên máy gập thật với `feature_lessons_enabled` bật; nhánh `claude/T-014-danh-sach-gap-mo` chưa xóa được sau merge, người xóa tay.
