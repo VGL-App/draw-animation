@@ -162,3 +162,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** ở phần giao việc chung của `auto-run.md` (mục Giao bước 3 đến 5 cho phiên con), tách rõ hai việc: viết nội dung tệp chỉ bằng công cụ ghi và sửa tệp, đọc tệp trước khi sửa; đổi tạm để đối chứng thì được dùng `perl -pi` và phải `git checkout --` ngay sau. Phiên con báo mọi lần sửa tệp bằng lệnh shell ở dòng Lệch so với plan.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-015. `device-session` tải thư viện thẳng từ Maven Central và gặp 429 ở cuối phiên
+
+- **Trạng thái:** proposed. **Loại:** môi trường. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261203-03, `device-session.yml` lần chạy 47182734348.
+- **Chuyện gì:** lần chạy `device-session` cuối phiên đỏ sau 1 phút ở bước build vì `repo.maven.apache.org` trả 429 khi tải `groovy-3.0.22.jar` (`:core:data:extractReleaseAnnotations`). Workflow đỏ mà không có `summary.md`; `scripts/failure-kind.sh --playbook` khớp PB-09; chạy lại job đỏ sau 1 phút thì xanh. Cùng loại với L-012 (ở `pr-check`), lần này ở `device-session`, nơi một lần đỏ làm chậm bản staging khoảng 2 phút và có thể hơn.
+- **Bằng chứng:** log lần chạy 47182734348, lần thử 1: `Could not GET 'https://repo.maven.apache.org/maven2/org/codehaus/groovy/groovy/3.0.22/groovy-3.0.22.jar'. Received status code 429 from server: Too Many Requests`; báo cáo phiên RUN-20261203-03, Dòng thời gian 19:15 tới 19:35.
+- **Đề xuất:** làm cùng L-012: cho mọi workflow build (`pr-check`, `main-guard`, `device-session`, `staging`) dùng cùng mirror Google như init script của `scripts/cloud-setup.sh`, hay giữ các jar này trong bộ nhớ đệm Gradle của CI; `auto-run.md` mục 4, bước 1 nói rõ lần đỏ khớp PB-09 của `device-session` thì chạy lại theo lịch của PB-09.
+- **Áp dụng:**
+- **Kiểm chứng:**
