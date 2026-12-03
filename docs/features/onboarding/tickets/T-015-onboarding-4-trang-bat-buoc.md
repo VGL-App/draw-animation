@@ -5,12 +5,12 @@ feature: onboarding
 spec: features/onboarding/spec.md
 scenarios: [KB-1, KB-2, KB-3, KB-4, KB-5, KB-6, KB-7]
 owner: Nhật
-status: backlog
+status: approved
 risk: high
 size: M
 depends_on: [T-007, T-009]
 sprint:
-plan:
+plan: features/onboarding/plans/T-015-onboarding.md
 auto_run:
 created: 2026-11-22
 ---

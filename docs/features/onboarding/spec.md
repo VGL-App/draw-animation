@@ -7,7 +7,7 @@ requests:
   - requests/2026-11-21-ban-dau.md
 design: design/README.md
 created: 2026-11-21
-confirmed: 2026-11-22
+confirmed: 2026-12-03
 ---
 
 # SPEC: ONBOARDING
@@ -104,7 +104,7 @@ Tiêu chí chấp nhận:
 - [ ] Khi bấm "Next" mà quảng cáo của trang sau chưa có thì app sang trang ngay, không chờ; quảng cáo hiện khi nạp xong.
 - [ ] Khi đổi trang thì nút ở đáy đứng yên cùng một chỗ trên màn hình ở cả 4 trang, có hay không có quảng cáo, đang chờ hay đã có quảng cáo.
 - [ ] Khi cỡ chữ của máy lớn nhất thì thẻ có thể cao thêm, nhưng nút vẫn cách thẻ ít nhất 24 dp, không bị thẻ che hay đẩy ra khỏi màn hình.
-- [ ] Khi người dùng không đồng ý quảng cáo, vị trí bị tắt từ xa, hay không phải lần mở đầu thì không có thẻ quảng cáo; không có khung giữ chỗ, nội dung trang dùng phần chỗ đó, nút vẫn ghim đáy cùng chỗ. Khi vị trí được phép mà quảng cáo đang nạp hay nạp lỗi thì khung cao bằng thẻ vẫn giữ chỗ và hiện khung chờ (câu hỏi 3).
+- [ ] Khi người dùng không đồng ý quảng cáo, vị trí bị tắt từ xa, hay không phải lần mở đầu thì không có thẻ quảng cáo; không có khung giữ chỗ, nội dung trang dùng phần chỗ đó, nút vẫn ghim đáy cùng chỗ. Khi vị trí được phép mà quảng cáo đang nạp hay nạp lỗi thì khung cao bằng thẻ vẫn giữ chỗ và hiện khung chờ (câu hỏi 3); khi mọi nguồn quảng cáo đều trống thì khung vẫn giữ chỗ nhưng để trống. Khi cửa sổ quá thấp để có cả thẻ, nội dung và nút (điện thoại xoay ngang, chia đôi màn hình) thì không có thẻ và khung giữ chỗ.
 - [ ] Khi ở onboarding thì không có quảng cáo nào khác (không thanh quảng cáo ở đáy, không quảng cáo toàn màn hình khi bấm nút).
 
 ### KB-5. Đã xong onboarding, mở lại app
@@ -243,3 +243,5 @@ Không có. Hình minh họa của 4 trang vẽ trong app theo số liệu thi�
 | 2026-11-21 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "xác nhận 6 spec" |
 | 2026-11-22 | AI | Bỏ luật quảng cáo trước nét vẽ đầu tiên: sửa ghi chú ở mục 5, thêm câu hỏi 11; chuyển `changed`. Theo lời anh Nhật trong phiên: bỏ luật trước nét vẽ đầu tiên, giữ mốc làm dữ liệu dự phòng; chờ xác nhận lại |
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
+| 2026-12-03 | AI | Thêm ngoại lệ "khung để trống khi mọi nguồn quảng cáo đều trống" và "cửa sổ quá thấp thì không có thẻ" vào KB-4, theo plan T-015 (câu hỏi 5 và mục 3.1 của plan); chuyển `changed`, chờ xác nhận lại |
+| 2026-12-03 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261203-02: plan T-057, T-015, T-016 và danh sách RUN-20261203-02, bắt đầu phiên khi merge; xác nhận spec onboarding; đồng ý mọi đề xuất ở mục 8 của các plan; đóng PR #56. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
