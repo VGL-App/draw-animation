@@ -1,0 +1,56 @@
+| Màn hình | Điểm ảnh khác | Ảnh so sánh (thiết kế, thật, khác biệt) |
+| --- | --- | --- |
+| EditorScreen_brush-locked_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_brush-locked_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_camera_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_camera_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_color-picker_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_color-picker_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_drawing-no-ad_dark | 1.7% | `EditorScreen_drawing-no-ad_dark_compare.png` |
+| EditorScreen_drawing-no-ad_light | 1.6% | `EditorScreen_drawing-no-ad_light_compare.png` |
+| EditorScreen_drawing_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_drawing_dark_unfolded | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_drawing_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_drawing_light_unfolded | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_frame-rate_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_frame-rate_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_hold-frame_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_hold-frame_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_layer-locked_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_layer-locked_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_layers_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_layers_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_lesson-step_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_lesson-step_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_more-menu_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_more-menu_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_onion-settings_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_onion-settings_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_playing_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_playing_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_reference_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_reference_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_ruler_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_ruler_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_sound-locked_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_sound-locked_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_sound_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_sound_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_symmetry_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_symmetry_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_timeline-multiselect_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_timeline-multiselect_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-brush_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-brush_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-eraser_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-eraser_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-fill_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-fill_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-select_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-select_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-shape_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-shape_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-text_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-text_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tour_dark | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tour_light | thiếu ảnh chuẩn screenshot | |

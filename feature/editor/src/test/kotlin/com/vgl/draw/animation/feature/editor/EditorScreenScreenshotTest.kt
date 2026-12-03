@@ -1,0 +1,87 @@
+package com.vgl.draw.animation.feature.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Screenshot tests (Roborazzi) of the drawing screen. The two named after the design images in
+ * docs/features/editor/design/screens/ use the English texts of the design, leave the design's 28 dp for the status
+ * bar at the top, and show the design's project: 48 frames at frame 12, onion skin on, something to undo and redo,
+ * and a white canvas (drawing comes with T-019).
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-w411dp-h891dp-xxhdpi")
+class EditorScreenScreenshotTest {
+    @Test
+    fun drawingNoAd_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_drawing-no-ad_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun drawingNoAd_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_drawing-no-ad_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame: the canvas shrinks and "Export" is an icon. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun drawingNoAd_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_drawing-no-ad_small.png") {
+            Screen(darkTheme = false)
+        }
+    }
+
+    /** A phone on its side: the timeline is one row. */
+    @Test
+    @Config(qualifiers = "en-w640dp-h360dp-land-xxhdpi")
+    fun drawingNoAd_landscape() {
+        captureRoboImage("src/test/screenshots/EditorScreen_drawing-no-ad_landscape.png") {
+            Screen(darkTheme = false)
+        }
+    }
+
+    @Composable
+    private fun Screen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        AppTheme(darkTheme = darkTheme) {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                Spacer(Modifier.height(statusBar))
+                EditorScreen(
+                    uiState = readyState(canUndo = true, canRedo = true),
+                    snackbarHostState = remember { SnackbarHostState() },
+                    onBack = {},
+                    onRetry = {},
+                    onToolClick = {},
+                    onFrameClick = {},
+                    onComingSoon = {},
+                )
+            }
+        }
+    }
+
+    private companion object {
+        /** Height of the status bar on the design images. */
+        val DesignStatusBar = 28.dp
+    }
+}

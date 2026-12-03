@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- On the design -->
+    <string name="editor_status_saved">Frame %1$d / %2$d · saved</string>
+    <string name="editor_export">Export</string>
+    <string name="editor_onion_chip">Onion %1$d · %2$d</string>
+    <string name="editor_fps_chip">%1$d fps</string>
+    <string name="editor_frame_counter" translatable="false">%1$d / %2$d</string>
+    <string name="editor_brush_size_value" translatable="false">%1$d</string>
+
+    <!-- Descriptions for screen readers -->
+    <string name="editor_back">Back</string>
+    <string name="editor_undo">Undo</string>
+    <string name="editor_redo">Redo</string>
+    <string name="editor_tool_brush">Brush</string>
+    <string name="editor_tool_eraser">Eraser</string>
+    <string name="editor_tool_fill">Fill</string>
+    <string name="editor_tool_select">Select</string>
+    <string name="editor_tool_shape">Shape</string>
+    <string name="editor_tool_text">Text</string>
+    <string name="editor_tool_camera">Camera</string>
+    <string name="editor_more_tools">More tools</string>
+    <string name="editor_color">Color</string>
+    <string name="editor_brush_size">Brush size</string>
+    <string name="editor_opacity">Opacity</string>
+    <string name="editor_layers">Layers</string>
+    <string name="editor_play">Play</string>
+    <string name="editor_duplicate_frame">Duplicate frame</string>
+    <string name="editor_add_frame">Add frame</string>
+    <string name="editor_frame">Frame %1$d</string>
+
+    <!-- Messages -->
+    <string name="editor_coming_soon">Coming soon</string>
+    <string name="editor_open_failed">Can\'t open this project.</string>
+    <string name="editor_retry">Try again</string>
+    <string name="editor_frame_failed">Couldn\'t show this frame.</string>
+</resources>

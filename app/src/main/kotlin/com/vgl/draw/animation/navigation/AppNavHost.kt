@@ -19,11 +19,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.vgl.draw.animation.R
+import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
+import com.vgl.draw.animation.feature.editor.navigation.editorScreen
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.loading.navigation.loadingScreen
 import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
@@ -51,7 +55,8 @@ import kotlinx.coroutines.launch
  * Loading leads to onboarding, which hands over to the project list at once when its flag is off or it was completed
  * before, and after "Start drawing" otherwise (spec onboarding, KB-1, KB-5, KB-7). With the projects flag off, the
  * list hands over to the sample screen once (spec projects, KB-13). "New animation" on the list opens the Create screen, which goes back to the list when
- * closed and, while there is no drawing screen (T-018), after creating. The settings button on the list opens the
+ * closed. A project card, "Open" in its menu and "Create" open the drawing screen on that project; Back there goes to
+ * the list, also after creating (spec editor, KB-1). The settings button on the list opens the
  * Settings screen, which goes back to the list (spec settings, KB-1); a backup file chosen there with "Restore from a
  * file" is handed to the list, which restores it (spec settings, KB-6). The bottom bar shows on the list when [lessonsEnabled]; it takes the system navigation bar
  * inset itself, so the content consumes the bar's padding before its own safe drawing padding. On a wide window
@@ -76,13 +81,20 @@ fun AppNavHost(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val comingSoon = stringResource(R.string.app_coming_soon)
+    val showComingSoon: () -> Unit = {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(comingSoon)
+        }
+    }
     val onSelectTab: (TopLevelTab) -> Unit = { tab ->
         // No Lessons destination yet (T-050).
-        if (tab == TopLevelTab.Lessons) {
-            scope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(comingSoon)
-            }
+        if (tab == TopLevelTab.Lessons) showComingSoon()
+    }
+    // The first project wins: the list still receives taps while it animates away. Create leaves the back stack.
+    val openProject: (ProjectId) -> Unit = { id ->
+        if (navController.currentDestination?.hasRoute<EditorDestination>() != true) {
+            navController.navigate(EditorDestination(id.value)) { popUpTo<ProjectsDestination>() }
         }
     }
     val showsNavigation = showsNavigationBar(route, lessonsEnabled)
@@ -145,12 +157,26 @@ fun AppNavHost(
                         onNewProject = { navController.navigate(NewProjectDestination) { launchSingleTop = true } },
                         // Two quick taps open one Settings screen.
                         onOpenSettings = { navController.navigate(SettingsDestination) { launchSingleTop = true } },
+                        onOpenProject = openProject,
                     ),
                 )
                 screens.newProject(
                     this,
                     NewProjectCallbacks(
                         onClose = { navController.popBackStack(NewProjectDestination, inclusive = true) },
+                        onOpenProject = openProject,
+                    ),
+                )
+                screens.editor(
+                    this,
+                    // Popping the drawing screen's entry itself: a second call never leaves more than one screen.
+                    EditorCallbacks(
+                        onBack = { navController.popBackStack<EditorDestination>(inclusive = true) },
+                        // Called once from the route's LaunchedEffect, on the main thread: the editor flag went off
+                        // after the tap that opened the screen (spec editor, KB-22).
+                        onDisabled = {
+                            if (navController.popBackStack<EditorDestination>(inclusive = true)) showComingSoon()
+                        },
                     ),
                 )
                 screens.settings(
@@ -177,6 +203,7 @@ data class ProjectsCallbacks(
     val onFeatureDisabled: () -> Unit,
     val onNewProject: () -> Unit,
     val onOpenSettings: () -> Unit,
+    val onOpenProject: (ProjectId) -> Unit,
 )
 
 /**
@@ -185,30 +212,37 @@ data class ProjectsCallbacks(
  */
 data class SettingsCallbacks(val onBack: () -> Unit, val onRestoreFile: (String) -> Boolean)
 
-/** What the Create screen asks of the shell. T-018 adds `onOpenProject`. */
-data class NewProjectCallbacks(val onClose: () -> Unit)
+/** What the Create screen asks of the shell. [onOpenProject] opens the drawing screen on the project just created. */
+data class NewProjectCallbacks(val onClose: () -> Unit, val onOpenProject: (ProjectId) -> Unit)
+
+/**
+ * What the drawing screen asks of the shell: [onBack] goes back to the project list; [onDisabled] does the same and
+ * shows "Coming soon", when the editor flag was off as the screen opened.
+ */
+data class EditorCallbacks(val onBack: () -> Unit, val onDisabled: () -> Unit)
 
 /** The destinations [AppNavHost] wires. Tests pass fakes, because the real routes need Hilt ViewModels. */
 data class AppScreens(
     val loading: NavGraphBuilder.(onFinished: () -> Unit) -> Unit = { loadingScreen(it) },
     val onboarding: NavGraphBuilder.(OnboardingCallbacks) -> Unit = { onboardingScreen(onFinished = it.onFinished) },
     val projects: NavGraphBuilder.(ProjectsCallbacks) -> Unit = {
-        // Destinations not built yet (editor T-018, lessons T-050):
-        // null callbacks show "Coming soon".
+        // A destination not built yet (lessons T-050): its null callback shows "Coming soon".
         projectsScreen(
             onNewProject = it.onNewProject,
-            onOpenProject = null,
+            onOpenProject = it.onOpenProject,
             onOpenLessons = null,
             onOpenSettings = it.onOpenSettings,
             onFeatureDisabled = it.onFeatureDisabled,
         )
     },
-    // No drawing screen yet (T-018): after creating, the Create screen goes back to the list.
     val newProject: NavGraphBuilder.(NewProjectCallbacks) -> Unit = {
-        newProjectScreen(onClose = it.onClose, onOpenProject = null)
+        newProjectScreen(onClose = it.onClose, onOpenProject = it.onOpenProject)
     },
     val settings: NavGraphBuilder.(SettingsCallbacks) -> Unit = {
         settingsScreen(onBack = it.onBack, onRestoreFile = it.onRestoreFile)
+    },
+    val editor: NavGraphBuilder.(EditorCallbacks) -> Unit = {
+        editorScreen(onBack = it.onBack, onDisabled = it.onDisabled)
     },
     val sample: NavGraphBuilder.() -> Unit = { sampleScreen() },
 )
