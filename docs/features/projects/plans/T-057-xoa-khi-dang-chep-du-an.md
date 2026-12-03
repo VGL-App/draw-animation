@@ -1,7 +1,7 @@
 ---
 ticket: T-057
 title: Không mất khung khi xóa dự án đang được nhân bản hay sao lưu
-status: approved             # draft | approved | stopped | done
+status: done             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -487,3 +487,15 @@ Không có.
 - **Ghi chú:** Duyệt cả đợt 20261203-02 ngày 2026-12-03, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261203-02: plan T-057, T-015, T-016 và danh sách RUN-20261203-02, bắt đầu phiên khi merge; xác nhận spec onboarding; đồng ý mọi đề xuất ở mục 8 của các plan; đóng PR #56. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev."
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261203-02, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit ba7b675, 2026-12-03 08:57 UTC)
+- **Nhánh, PR:** `claude/T-057-xoa-khi-dang-chep`, PR #59
+- **Đã làm:** áp nguyên văn code của mục 3.1: menu tắt "Delete" của dự án đang nhân bản (`duplicatingId`, `deleteBlocked`), `delete` của kho chờ khóa theo dự án, sao lưu đọc lại dự án sau khi ghi tệp và trả `WRITE_FAILED` khi dự án đã bị xóa. Đúng 10 file của mục 3.2.
+- **Test viết trước:** 5 test (commit 7e56bb3). 4 test thất bại đúng lý do trước code (`export_projectDeletedMidway_fails`: `Success(projectCount=2)` thay vì `Failure(WRITE_FAILED)`; `delete_whileDuplicating_copyKeepsEveryFile`: bản sao thiếu ô; `duplicating_disablesDeleteOfThatProject`: mục Delete còn bấm được; `delete_whileDuplicating_blocked`: lớp phủ `ConfirmDelete` thay vì `None`). `export_projectDeletedAfterItsFiles_succeeds` là test đối chứng, qua ngay như plan nêu. 0 test viết chặt thêm. Test JVM mọi module sau khi test biên dịch được: chỉ đỏ đúng 4 test trên.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 2 ghi chú (KDoc ở `ProjectsViewModel.kt:227` dài hơn các dòng KDoc xung quanh; dự án vừa sao lưu vừa nhân bản thì log chỉ ghi "backup open", chặn vẫn đúng). Không sửa gì.
+- **Kết quả CI:** `scripts/check.sh` cục bộ qua (3159 test JVM, 0 lỗi); `pr-check` xanh ở vòng đầu (lần chạy 47069243512).
+- **Lệch so với plan:** Không có.
+- **Việc còn lại:** Không có.
+- **Cần người xem:** hai ghi chú của rà soát; xóa tay nhánh `claude/T-057-xoa-khi-dang-chep` (script merge không xóa được).

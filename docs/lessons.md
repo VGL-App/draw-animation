@@ -142,3 +142,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** xem có nên cho CI dùng cùng mirror Google mà `scripts/cloud-setup.sh` ghi trong init script, hay để bộ nhớ đệm Gradle của CI giữ jar của ktlint, để giảm 429; thêm log này vào `scripts/tests/playbook/` làm mẫu PB-09 của CI.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-013. Lời giao phiên con chưa cấm sửa tệp bằng heredoc trong shell, và một lần từ chối làm dừng cả task
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261203-02, T-015 (nhánh `claude/T-015-onboarding`, commit 3baec5a).
+- **Chuyện gì:** phiên con của T-015 sửa tệp nháp `OnboardingViewModel.kt` (trong thư mục tạm của phiên, ngoài worktree) bằng `python3 - <<EOF ... EOF`. Bộ kiểm an toàn của môi trường từ chối lệnh vì không chắc shell đọc lệnh thế nào nên không loại trừ được một lệnh xóa. Lệnh không xóa gì và không cần thiết: công cụ sửa tệp làm được cùng việc. Theo `auto-run.md`, mọi lệnh bị từ chối của phiên con làm dừng task, nên T-015 dừng ở bước 3 sau khi test viết trước đã xong và đỏ đúng lý do, mất cả task trong phiên.
+- **Bằng chứng:** báo cáo của phiên con trong nhật ký plan T-015 (RUN-20261203-02); báo cáo phiên RUN-20261203-02, mục Dòng thời gian 09:08 tới 09:10.
+- **Đề xuất:** thêm vào phần giao việc chung ở `auto-run.md` (mục Giao bước 3 đến 5 cho phiên con) một vế: tạo và sửa tệp bằng công cụ ghi tệp và sửa tệp, không bằng heredoc, `python3 -` hay `sed -i` trong shell. Phiên này đã thêm vế đó vào lời giao của T-016 (lời giao không phải tài liệu quy trình). Retro cũng xem có nên phân biệt lệnh bị từ chối chỉ chạm thư mục tạm của chính phiên con, để không dừng cả task vì một lệnh không cần.
+- **Áp dụng:**
+- **Kiểm chứng:**

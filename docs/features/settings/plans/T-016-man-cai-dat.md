@@ -1,7 +1,7 @@
 ---
 ticket: T-016
 title: Màn Cài đặt
-status: approved             # draft | approved | stopped | done
+status: done             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -325,3 +325,18 @@ wait text="24 fps" 15
 - **Ghi chú:** Duyệt cả đợt 20261203-02 ngày 2026-12-03, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261203-02: plan T-057, T-015, T-016 và danh sách RUN-20261203-02, bắt đầu phiên khi merge; xác nhận spec onboarding; đồng ý mọi đề xuất ở mục 8 của các plan; đóng PR #56. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261203-02, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit f5b1463, 2026-12-03 10:13 UTC)
+- **Nhánh, PR:** `claude/T-016-man-cai-dat`, PR #60
+- **Đã làm:** module `:feature:settings` theo mục 3.1 (màn, ViewModel, liên kết ngoài, hộp thoại chọn, thanh đáy `settings_bottom`), `rememberPrivacyOptions` và `collapsibleLayer = false` của `SETTINGS_BOTTOM` ở `:core:ads`, nối nút cài đặt trong `AppNavHost`, kịch bản emulator `T-016-cai-dat.txt`, ngân sách kịch bản 1300 giây ở ba file. T-015 không merge trong phiên: kịch bản theo nhánh "T-015 chưa merge" của mục 4 (bỏ dòng onboarding); `AppNavHost` không có đích onboarding. Đúng 49 file của mục 3.2.
+- **Test viết trước:** 43 test (commit a1eb3c1), đều thất bại đúng lý do trước code (`:feature:settings` 34, `:core:ads` 3, `:app` 6; trạng thái đứng ở `Loading`, thiếu tag và dòng, không có hiệu ứng `Close`/`SaveFailed`, `rememberPrivacyOptions` trả `null`, `collapsibleLayer` còn `true`, vỏ app không điều hướng). 5 screenshot test qua trên khung rỗng vì chưa có ảnh chuẩn. 0 test viết chặt thêm. Test JVM mọi module: chỉ đỏ đúng 43 test mới.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 6 ghi chú (xem báo cáo phiên, mục Cần người kiểm tra). Không sửa gì.
+- **Kết quả CI:** `scripts/check.sh` cục bộ qua (3207 test JVM, 0 lỗi, 143 ảnh); `pr-check` xanh ở vòng đầu (lần chạy 47079083096).
+- **Lệch so với plan:**
+  - Bước 4 (chi tiết test): `SettingsRouteTest.backButton_callsOnBack` đổi hàm phụ `tap()` (có `performScrollTo()`) thành `performClick()` vì nút back nằm ở thanh trên, ngoài cột cuộn (lỗi "Semantic Node has no parent layout with a Scroll SemanticsAction"); điều test kiểm (nút back gọi `onBack` một lần) giữ nguyên; trước sửa đỏ, sau sửa qua. Đây là test thêm ngoài mục 4, cùng `saveFails_showsMessage`; mọi câu khẳng định của mục 4 còn đủ ở các test cùng tên.
+  - Code: `IconButton` đặt 48 dp (Material 3 đo 40 dp, test 48 dp theo thiết kế); bỏ `TextAlign.End` ở chữ giá trị (ở cỡ chữ gấp đôi mép phải dòng vượt node).
+  - Chữ tiếng Việt do AI dịch; "Coming soon" dùng lại "Sắp ra mắt" của danh sách dự án.
+- **Việc còn lại:** bốn ảnh thiết kế `backing-up`, `no-projects` thuộc T-017. Plan T-015 khi chạy lại phải giữ ngân sách 1300 giây (plan hiện ghi 1100).
+- **Cần người xem:** 5 ảnh chuẩn mới; chữ tiếng Việt; ảnh so sánh thiết kế; đề xuất `rememberPrivacyOptions` về dự án mẫu; xóa tay nhánh `claude/T-016-man-cai-dat`.
