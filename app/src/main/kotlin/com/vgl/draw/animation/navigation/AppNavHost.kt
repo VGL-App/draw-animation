@@ -33,6 +33,7 @@ import com.vgl.draw.animation.feature.projects.navigation.NewProjectDestination
 import com.vgl.draw.animation.feature.projects.navigation.ProjectsDestination
 import com.vgl.draw.animation.feature.projects.navigation.newProjectScreen
 import com.vgl.draw.animation.feature.projects.navigation.projectsScreen
+import com.vgl.draw.animation.feature.projects.navigation.restoreBackupInProjects
 import com.vgl.draw.animation.feature.sample.navigation.SampleDestination
 import com.vgl.draw.animation.feature.sample.navigation.sampleScreen
 import com.vgl.draw.animation.feature.settings.navigation.SettingsDestination
@@ -51,7 +52,8 @@ import kotlinx.coroutines.launch
  * before, and after "Start drawing" otherwise (spec onboarding, KB-1, KB-5, KB-7). With the projects flag off, the
  * list hands over to the sample screen once (spec projects, KB-13). "New animation" on the list opens the Create screen, which goes back to the list when
  * closed and, while there is no drawing screen (T-018), after creating. The settings button on the list opens the
- * Settings screen, which goes back to the list (spec settings, KB-1). The bottom bar shows on the list when [lessonsEnabled]; it takes the system navigation bar
+ * Settings screen, which goes back to the list (spec settings, KB-1); a backup file chosen there with "Restore from a
+ * file" is handed to the list, which restores it (spec settings, KB-6). The bottom bar shows on the list when [lessonsEnabled]; it takes the system navigation bar
  * inset itself, so the content consumes the bar's padding before its own safe drawing padding. On a wide window
  * ([isWideWindow], plan T-014) a navigation rail at the start replaces the bar; it takes the start inset, which the
  * content then consumes.
@@ -154,7 +156,12 @@ fun AppNavHost(
                 screens.settings(
                     this,
                     // Popping the Settings entry itself: a second call never leaves more than one screen.
-                    SettingsCallbacks(onBack = { navController.popBackStack(SettingsDestination, inclusive = true) }),
+                    SettingsCallbacks(
+                        onBack = { navController.popBackStack(SettingsDestination, inclusive = true) },
+                        // Called from the result of the system file picker, on the main thread: back to the list,
+                        // which restores the file with its own dialog (spec settings, KB-6).
+                        onRestoreFile = { navController.restoreBackupInProjects(it) },
+                    ),
                 )
                 screens.sample(this)
             }
@@ -172,8 +179,11 @@ data class ProjectsCallbacks(
     val onOpenSettings: () -> Unit,
 )
 
-/** What the Settings screen asks of the shell. */
-data class SettingsCallbacks(val onBack: () -> Unit)
+/**
+ * What the Settings screen asks of the shell. [onRestoreFile] takes the uri of a backup file chosen there: the shell
+ * goes back to the project list, which restores it; false when the list is not on the back stack.
+ */
+data class SettingsCallbacks(val onBack: () -> Unit, val onRestoreFile: (String) -> Boolean)
 
 /** What the Create screen asks of the shell. T-018 adds `onOpenProject`. */
 data class NewProjectCallbacks(val onClose: () -> Unit)
@@ -197,6 +207,8 @@ data class AppScreens(
     val newProject: NavGraphBuilder.(NewProjectCallbacks) -> Unit = {
         newProjectScreen(onClose = it.onClose, onOpenProject = null)
     },
-    val settings: NavGraphBuilder.(SettingsCallbacks) -> Unit = { settingsScreen(onBack = it.onBack) },
+    val settings: NavGraphBuilder.(SettingsCallbacks) -> Unit = {
+        settingsScreen(onBack = it.onBack, onRestoreFile = it.onRestoreFile)
+    },
     val sample: NavGraphBuilder.() -> Unit = { sampleScreen() },
 )

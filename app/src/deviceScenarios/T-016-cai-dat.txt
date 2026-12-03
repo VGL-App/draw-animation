@@ -18,6 +18,7 @@ tap_if id=onboarding_button
 wait id=projects_screen 30
 tap id=projects_settings
 wait id=settings_screen 15
+wait text="No projects yet" 10
 wait text="12 fps" 10
 shot settings
 tap id=settings_frame_rate

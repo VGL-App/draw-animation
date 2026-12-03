@@ -26,7 +26,8 @@ class SettingsViewModelTest {
     private fun TestScope.newViewModel(
         featureFlags: FakeFeatureFlags = flags,
     ): Pair<SettingsViewModel, List<SettingsEffect>> {
-        val viewModel = SettingsViewModel(repository, featureFlags, logger)
+        val viewModel =
+            SettingsViewModel(repository, FakeSettingsBackupRepository(), featureFlags, RecordingAnalytics(), logger)
         val effects = mutableListOf<SettingsEffect>()
         // The state is shared while collected (WhileSubscribed), as the screen does.
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
