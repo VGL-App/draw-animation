@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -31,6 +32,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -75,7 +78,8 @@ class SettingsScreenTest {
         aspectRatio: String = "9:16",
         stylusPressure: Boolean = true,
         picker: SettingsPicker? = null,
-    ) = SettingsUiState.Ready(frameRate, aspectRatio, stylusPressure, picker)
+        backup: BackupRow = BackupRow.AVAILABLE,
+    ) = SettingsUiState.Ready(frameRate, aspectRatio, stylusPressure, picker, backup)
 
     private fun show(
         state: SettingsUiState = ready(),
@@ -132,6 +136,22 @@ class SettingsScreenTest {
     private fun exists(tag: String): Boolean = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     private fun node(tag: String): SemanticsNode = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+
+    /** For a node merged into its row, such as the backup progress indicator. */
+    private fun existsUnmerged(tag: String): Boolean =
+        composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** The texts of the row [tag], in order. */
+    private fun rowTexts(tag: String): List<String> =
+        node(tag).config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+
+    /** Where the icon of the backup row is drawn: 24 dp, 16 dp from the row's start, centred in its height. */
+    private fun backupIconArea(): Rect {
+        val row = node(SettingsTestTags.BACKUP).boundsInWindow
+        val left = row.left + px(16.dp)
+        val top = row.top + (row.height - px(24.dp)) / 2f
+        return Rect(left, top, left + px(24.dp), top + px(24.dp))
+    }
 
     private fun px(dp: Dp): Float = dp.value * composeRule.activity.resources.displayMetrics.density
 
@@ -390,6 +410,62 @@ class SettingsScreenTest {
         reservation.value = 122.dp
         composeRule.waitForIdle()
         assertNear("Version after the ad came back", before, topOf(node(SettingsTestTags.VERSION)))
+    }
+
+    @Test
+    fun backupRunning_showsProgressAndIsDisabled() {
+        val state = mutableStateOf<SettingsUiState>(ready(backup = BackupRow.RUNNING))
+        show(stateHolder = state)
+        assertTrue("progress shown", existsUnmerged(SettingsTestTags.BACKUP_PROGRESS))
+        assertEquals(listOf("Back up all projects"), rowTexts(SettingsTestTags.BACKUP))
+        composeRule.onNodeWithTag(SettingsTestTags.BACKUP).assertIsNotEnabled()
+        composeRule.onNodeWithTag(SettingsTestTags.BACKUP).performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), calls)
+
+        // Control: the available row has its value, no progress, and takes the tap.
+        state.value = ready(backup = BackupRow.AVAILABLE)
+        composeRule.waitForIdle()
+        assertFalse("no progress", existsUnmerged(SettingsTestTags.BACKUP_PROGRESS))
+        assertEquals(listOf("Back up all projects", "To a file"), rowTexts(SettingsTestTags.BACKUP))
+        composeRule.onNodeWithTag(SettingsTestTags.BACKUP).assertIsEnabled()
+        composeRule.onNodeWithTag(SettingsTestTags.BACKUP).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("backup"), calls)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun noProjects_dimmedAndDisabled() {
+        val state = mutableStateOf<SettingsUiState>(ready(backup = BackupRow.NO_PROJECTS))
+        lateinit var colors: ColorScheme
+        composeRule.setContent {
+            AppTheme(darkTheme = false) {
+                colors = MaterialTheme.colorScheme
+                Screen(state.value, adPrivacy = true, fakeBottomBar(), rememberScrollState())
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Back up all projects", "No projects yet"), rowTexts(SettingsTestTags.BACKUP))
+        composeRule.onNodeWithTag(SettingsTestTags.BACKUP).assertIsNotEnabled()
+        composeRule.onNodeWithTag(SettingsTestTags.BACKUP).performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), calls)
+
+        // The whole row at 0.38: measured on its icon, 24 dp at 16 dp from the start, centred in the row.
+        val background = colors.background.toArgb()
+        val full = colors.onSurface.toArgb()
+        val dimmed = colors.onSurface.copy(alpha = 0.38f).compositeOver(colors.background).toArgb()
+        val dimmedInk = inkColorsIn(windowBitmap(), backupIconArea(), background)
+        assertTrue("icon pixels: ${dimmedInk.size}", dimmedInk.size >= MIN_INK)
+        assertTrue("icon closer to onSurface at 0.38", shareCloser(dimmedInk, dimmed, full) > CLOSER_SHARE)
+
+        // Control: the available row draws the same icon at full onSurface.
+        state.value = ready(backup = BackupRow.AVAILABLE)
+        composeRule.waitForIdle()
+        val fullInk = inkColorsIn(windowBitmap(), backupIconArea(), background)
+        assertTrue("icon pixels: ${fullInk.size}", fullInk.size >= MIN_INK)
+        assertTrue("icon closer to onSurface", shareCloser(fullInk, full, dimmed) > CLOSER_SHARE)
     }
 
     // Text buttons on a dialog's surface take the colors given to them (CLAUDE.md, step 10).

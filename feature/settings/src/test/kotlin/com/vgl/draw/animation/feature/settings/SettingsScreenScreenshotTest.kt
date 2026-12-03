@@ -59,12 +59,26 @@ class SettingsScreenScreenshotTest {
         }
     }
 
+    @Test
+    fun noProjects_light() {
+        captureRoboImage("src/test/screenshots/SettingsScreen_no-projects_light.png") {
+            Frame(darkTheme = false, backup = BackupRow.NO_PROJECTS)
+        }
+    }
+
+    @Test
+    fun noProjects_dark() {
+        captureRoboImage("src/test/screenshots/SettingsScreen_no-projects_dark.png") {
+            Frame(darkTheme = true, backup = BackupRow.NO_PROJECTS)
+        }
+    }
+
     @Composable
-    private fun Frame(darkTheme: Boolean, picker: Boolean = false) {
+    private fun Frame(darkTheme: Boolean, picker: Boolean = false, backup: BackupRow = BackupRow.AVAILABLE) {
         AppTheme(darkTheme = darkTheme) {
             Box(Modifier.fillMaxSize()) {
                 SettingsScreen(
-                    uiState = SettingsUiState.Ready(12, "9:16", stylusPressure = true, picker = null),
+                    uiState = SettingsUiState.Ready(12, "9:16", stylusPressure = true, picker = null, backup = backup),
                     versionName = "1.0.0",
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},

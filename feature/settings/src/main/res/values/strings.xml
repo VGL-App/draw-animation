@@ -21,7 +21,17 @@
     <string name="settings_rate">Rate Frameloop</string>
     <string name="settings_version">Version</string>
     <string name="settings_cancel">Cancel</string>
-    <string name="settings_coming_soon">Coming soon</string>
+    <string name="settings_backup_no_projects">No projects yet</string>
+    <plurals name="settings_backup_done">
+        <item quantity="one">Backed up %1$d project</item>
+        <item quantity="other">Backed up %1$d projects</item>
+    </plurals>
+    <string name="settings_backup_failed">Couldn\'t save the backup. Try again.</string>
+    <string name="settings_backup_retry">Retry</string>
+    <string name="settings_backup_too_large">Your projects are too large to back up.</string>
+    <string name="settings_backup_running">Wait for the backup to finish.</string>
+    <string name="settings_picker_unavailable">Couldn\'t open the file picker.</string>
+    <string name="settings_restore_failed">Couldn\'t restore the backup. Try again.</string>
     <string name="settings_save_failed">Couldn\'t save. Try again.</string>
     <string name="settings_link_failed">Couldn\'t open the page.</string>
 </resources>

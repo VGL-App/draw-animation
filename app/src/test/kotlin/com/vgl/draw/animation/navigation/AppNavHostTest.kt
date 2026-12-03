@@ -63,6 +63,12 @@ class AppNavHostTest {
     private var onboardingFinishes = 0
     private var onOnboardingFinished: (() -> Unit)? = null
 
+    /** What the fake Settings screen got back from `onRestoreFile`, one entry per tap on its restore button. */
+    private val restoreResults = mutableListOf<Boolean>()
+
+    /** The restore request the fake list read from its entry's saved state, one entry per composition. */
+    private val seenRestoreRequests = mutableListOf<String?>()
+
     private val fakeScreens = AppScreens(
         loading = { onFinished ->
             composable<LoadingDestination> {
@@ -87,7 +93,9 @@ class AppNavHostTest {
             }
         },
         projects = { callbacks ->
-            composable<ProjectsDestination> {
+            composable<ProjectsDestination> { entry ->
+                // What the real list reads through its entry's saved state (key of `restoreBackupInProjects`).
+                seenRestoreRequests += entry.savedStateHandle.get<String>(RESTORE_REQUEST_KEY)
                 Box(Modifier.fillMaxSize().testTag(PROJECTS)) {
                     Box(Modifier.size(48.dp).testTag(FAKE_NEW).clickable { callbacks.onNewProject() })
                     Box(
@@ -116,6 +124,10 @@ class AppNavHostTest {
             composable<SettingsDestination> {
                 Box(Modifier.fillMaxSize().testTag(SETTINGS)) {
                     Box(Modifier.size(48.dp).testTag(FAKE_SETTINGS_BACK).clickable { callbacks.onBack() })
+                    Box(
+                        Modifier.padding(start = 64.dp).size(48.dp).testTag(FAKE_SETTINGS_RESTORE)
+                            .clickable { restoreResults += callbacks.onRestoreFile(RESTORE_URI) },
+                    )
                 }
             }
         },
@@ -508,6 +520,25 @@ class AppNavHostTest {
         assertTrue(exists(PROJECTS))
     }
 
+    @Test
+    fun settings_restoreFile_returnsToProjectsWithRequest() {
+        show()
+        composeRule.onNodeWithTag(FAKE_SETTINGS).performClick()
+        composeRule.waitForIdle()
+        // Control: Settings is on screen and the list has seen no request.
+        assertTrue(exists(SETTINGS))
+        assertTrue(seenRestoreRequests.isNotEmpty())
+        assertTrue("no request before: $seenRestoreRequests", seenRestoreRequests.all { it == null })
+
+        composeRule.onNodeWithTag(FAKE_SETTINGS_RESTORE).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(true), restoreResults)
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(SETTINGS))
+        assertEquals(RESTORE_URI, seenRestoreRequests.last())
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
     private companion object {
         const val PROJECTS = "projects_screen"
         const val SAMPLE = "sample_screen"
@@ -519,6 +550,11 @@ class AppNavHostTest {
         const val SETTINGS = "settings_screen"
         const val FAKE_SETTINGS = "fake_projects_settings"
         const val FAKE_SETTINGS_BACK = "fake_settings_back"
+        const val FAKE_SETTINGS_RESTORE = "fake_settings_restore"
+        const val RESTORE_URI = "content://t/9"
+
+        // Written out: the constant is internal to :feature:projects.
+        const val RESTORE_REQUEST_KEY = "projects_restore_request"
         const val COMING_SOON = "Coming soon"
         const val SNACKBAR_WAIT_MILLIS = 500L
     }
