@@ -20,6 +20,7 @@ import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -693,6 +695,35 @@ class DefaultProjectRepositoryTest {
         assertFalse(File(root, a.id.value).exists())
         val reopened = DefaultProjectRepository(fileStore(root), MemoryCounter(), clock, logger)
         assertEquals(listOf(ProjectListItem.Readable(b)), reopened.projects.first())
+    }
+
+    @Test
+    fun delete_whileDuplicating_copyKeepsEveryFile() = runTest {
+        val store = fileStore()
+        val source = fiveCellSource(store)
+        val cells = source.frames.flatMap { frame -> source.layers.map { ProjectFile.Cell(frame.id, it.id) } }
+        val before = cells.associateWith { store.readFile(source.id, it)?.toList() }
+        assertEquals(5, before.values.count { it != null })
+        val firstRead = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val pausing = object : ProjectStore by store {
+            override suspend fun readFile(id: ProjectId, file: ProjectFile): ByteArray? {
+                if (firstRead.complete(Unit)) release.await()
+                return store.readFile(id, file)
+            }
+        }
+        val repo = repo(pausing)
+
+        val copying = async { repo.duplicate(source.id) }
+        firstRead.await()
+        val deleting = async { repo.delete(source.id) }
+        advanceUntilIdle()
+        release.complete(Unit)
+
+        val copy = copying.await().successValue()
+        assertEquals(ProjectResult.Success(Unit), deleting.await())
+        assertEquals(before, cells.associateWith { store.readFile(copy.id, it)?.toList() })
+        assertEquals(listOf(copy.id), store.ids())
     }
 
     @Test

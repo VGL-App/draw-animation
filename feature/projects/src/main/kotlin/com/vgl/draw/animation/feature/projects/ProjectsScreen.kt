@@ -500,7 +500,7 @@ private fun ProjectOverlay(
             zone = zone,
             duplicateEnabled = menuState.duplicatingName == null,
             backUpEnabled = menuState.backup == BackupUi.None,
-            deleteEnabled = !menuState.backup.holds(overlay.card.id),
+            deleteEnabled = !menuState.backup.holds(overlay.card.id) && menuState.duplicatingId != overlay.card.id,
             // Read on the activity window: the sheet's window adds no inset (contentWindowInsets is zero).
             bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             onDismissRequest = onDismissOverlay,

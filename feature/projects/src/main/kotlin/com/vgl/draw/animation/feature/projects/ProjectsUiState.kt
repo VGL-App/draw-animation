@@ -69,11 +69,12 @@ sealed interface ProjectsOverlay {
 }
 
 /**
- * The project menu and its work (spec projects, KB-4 to KB-7). [duplicatingName] is not null while a duplicate runs;
- * [busy] is true while a rename or a delete is being written.
+ * The project menu and its work (spec projects, KB-4 to KB-7). [duplicatingId] and [duplicatingName] are not null while
+ * a duplicate runs; [busy] is true while a rename or a delete is being written.
  */
 data class ProjectsMenuState(
     val overlay: ProjectsOverlay = ProjectsOverlay.None,
+    val duplicatingId: ProjectId? = null,
     val duplicatingName: String? = null,
     val busy: Boolean = false,
     val backup: BackupUi = BackupUi.None,

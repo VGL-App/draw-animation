@@ -24,8 +24,8 @@ import kotlinx.coroutines.sync.withLock
  *
  * Locks: [writeLock] serializes create, duplicate and the one-time clean-up, so two duplicates get distinct names and
  * the clean-up never deletes the folder of a create in progress. A lock per project serializes save, rename (read
- * then write) and reading the source of a duplicate, so a rename never overwrites a save made meanwhile. [writeLock]
- * is always taken before a project lock.
+ * then write), delete and reading the source of a duplicate, so a rename never overwrites a save made meanwhile and a
+ * copy never loses files it has not read yet. [writeLock] is always taken before a project lock.
  *
  * Logs never hold a project name, id or exception message (which may hold a path with the id): only the failure kind
  * and the exception class.
@@ -131,13 +131,15 @@ internal class DefaultProjectRepository(
         withProjectLock(id) { duplicateLocked(id, existingNames) }
     }
 
-    override suspend fun delete(id: ProjectId): ProjectResult<Unit> = try {
-        store.delete(id)
-        logger.info(TAG, "Project deleted")
-        changed()
-        ProjectResult.Success(Unit)
-    } catch (e: IOException) {
-        writeFailure("Project not deleted", e, removeOnFailure = null)
+    override suspend fun delete(id: ProjectId): ProjectResult<Unit> = withProjectLock(id) {
+        try {
+            store.delete(id)
+            logger.info(TAG, "Project deleted")
+            changed()
+            ProjectResult.Success(Unit)
+        } catch (e: IOException) {
+            writeFailure("Project not deleted", e, removeOnFailure = null)
+        }
     }
 
     override fun refresh() {
