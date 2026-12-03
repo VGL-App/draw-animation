@@ -1,0 +1,24 @@
+ticket: T-016
+criterion: Mở Cài đặt từ danh sách dự án, chọn 24 fps, Back về danh sách; mở lại Cài đặt vẫn là 24 fps
+timeout: 180
+fresh
+consent decline 30
+wait id=projects_screen | text="Continue to app" | desc="Continue to app" | id=loading_retry 60
+tap_if id=loading_retry
+wait id=projects_screen | text="Continue to app" | desc="Continue to app" 60
+tap_if text="Continue to app" | desc="Continue to app"
+wait id=projects_screen 30
+tap id=projects_settings
+wait id=settings_screen 15
+wait text="12 fps" 10
+shot settings
+tap id=settings_frame_rate
+wait idp=settings_option_ 10
+# The fifth choice of 6, 8, 12, 15, 24, 30.
+tap idp=settings_option_ index=5
+wait id=settings_frame_rate 10
+wait text="24 fps" 10
+back
+wait id=projects_screen 15
+tap id=projects_settings
+wait text="24 fps" 15

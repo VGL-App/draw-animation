@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_section_drawing">Drawing</string>
+    <string name="settings_frame_rate">Default frame rate</string>
+    <string name="settings_frame_rate_value">%1$d fps</string>
+    <string name="settings_canvas">Default canvas</string>
+    <string name="settings_stylus">Stylus pressure</string>
+    <string name="settings_on">On</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_section_projects">Your projects</string>
+    <string name="settings_backup">Back up all projects</string>
+    <string name="settings_backup_value">To a file</string>
+    <string name="settings_restore">Restore from a file</string>
+    <string name="settings_autosave">Autosave</string>
+    <string name="settings_autosave_value">Every 30 s</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_ad_privacy">Ad privacy choices</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
+    <string name="settings_rate">Rate Frameloop</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_coming_soon">Coming soon</string>
+    <string name="settings_save_failed">Couldn\'t save. Try again.</string>
+    <string name="settings_link_failed">Couldn\'t open the page.</string>
+</resources>
