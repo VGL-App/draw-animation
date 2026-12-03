@@ -72,6 +72,7 @@ private val ValueMaxWidth = 132.dp
 @Composable
 internal fun SettingsRoute(
     onBack: () -> Unit,
+    onRestoreFile: (String) -> Boolean,
     viewModel: SettingsViewModel = hiltViewModel(),
     privacyOptions: @Composable () -> (() -> Unit)? = { rememberPrivacyOptions() },
     bottomBar: @Composable (content: @Composable (PaddingValues) -> Unit) -> Unit = {
@@ -79,6 +80,11 @@ internal fun SettingsRoute(
     },
     onLeftApp: () -> Unit = rememberMarkLeavingApp(),
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    filePickers: @Composable (
+        onCreated: (String?) -> Unit,
+        onOpened: (String?) -> Unit,
+        onUnavailable: () -> Unit,
+    ) -> SettingsFilePickers = { a, b, c -> rememberSettingsFilePickers(a, b, c) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -101,6 +107,8 @@ internal fun SettingsRoute(
             when (effect) {
                 SettingsEffect.SaveFailed -> currentShow(saveFailed)
                 SettingsEffect.Close -> currentOnBack()
+                // Skeleton of plan T-017, step 3: handled with the code commit.
+                else -> Unit
             }
         }
     }
@@ -406,6 +414,7 @@ object SettingsTestTags {
     const val CANVAS = "settings_canvas"
     const val STYLUS = "settings_stylus"
     const val BACKUP = "settings_backup"
+    const val BACKUP_PROGRESS = "settings_backup_progress"
     const val RESTORE = "settings_restore"
     const val AUTOSAVE = "settings_autosave"
     const val AD_PRIVACY = "settings_ad_privacy"

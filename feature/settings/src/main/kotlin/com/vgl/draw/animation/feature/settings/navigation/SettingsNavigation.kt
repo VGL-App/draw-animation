@@ -9,7 +9,11 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object SettingsDestination
 
-/** Registers the Settings screen; [onBack] leaves it (top bar back button, Settings flag off). */
-fun NavGraphBuilder.settingsScreen(onBack: () -> Unit) {
-    composable<SettingsDestination> { SettingsRoute(onBack = onBack) }
+/**
+ * Registers the Settings screen; [onBack] leaves it (top bar back button, Settings flag off). [onRestoreFile] hands
+ * the uri of the backup file chosen with "Restore from a file" to the shell, which goes back to the project list and
+ * restores it there (spec settings, KB-6); false when the list is gone, and the screen then stays and says so.
+ */
+fun NavGraphBuilder.settingsScreen(onBack: () -> Unit, onRestoreFile: (String) -> Boolean) {
+    composable<SettingsDestination> { SettingsRoute(onBack = onBack, onRestoreFile = onRestoreFile) }
 }

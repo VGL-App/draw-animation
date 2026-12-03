@@ -2,10 +2,12 @@ package com.vgl.draw.animation.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vgl.draw.animation.core.analytics.Analytics
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.logging.AppLogger
+import com.vgl.draw.animation.feature.settings.data.SettingsBackupRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -29,10 +32,16 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: DeviceSettingsRepository,
+    private val backupRepository: SettingsBackupRepository,
     private val featureFlags: FeatureFlags,
+    private val analytics: Analytics,
     private val logger: AppLogger,
 ) : ViewModel() {
     private val picker = MutableStateFlow<SettingsPicker?>(null)
+
+    // Skeleton of plan T-017, step 3: the backup functions below do nothing until the code commit.
+    private val _backupState = MutableStateFlow(BackupState())
+    val backupState: StateFlow<BackupState> = _backupState.asStateFlow()
 
     val uiState: StateFlow<SettingsUiState> = combine(
         repository.defaultFrameRate,
@@ -81,6 +90,22 @@ class SettingsViewModel @Inject constructor(
     fun onStylusPressureChange(enabled: Boolean) {
         save("Stylus pressure: $enabled") { repository.setStylusPressure(enabled) }
     }
+
+    fun onBackupClick() = Unit
+
+    fun onBackupFileChosen(uri: String?) = Unit
+
+    fun onBackupRetry() = Unit
+
+    fun onBackupErrorDismissed() = Unit
+
+    fun onRestoreClick() = Unit
+
+    fun onRestoreFileChosen(uri: String?) = Unit
+
+    fun onPickerUnavailable() = Unit
+
+    fun onBack(): Boolean = true
 
     private fun save(change: String, write: suspend () -> Unit) {
         viewModelScope.launch {

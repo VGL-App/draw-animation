@@ -154,7 +154,11 @@ fun AppNavHost(
                 screens.settings(
                     this,
                     // Popping the Settings entry itself: a second call never leaves more than one screen.
-                    SettingsCallbacks(onBack = { navController.popBackStack(SettingsDestination, inclusive = true) }),
+                    SettingsCallbacks(
+                        onBack = { navController.popBackStack(SettingsDestination, inclusive = true) },
+                        // Skeleton of plan T-017, step 3: wired with the code commit.
+                        onRestoreFile = { false },
+                    ),
                 )
                 screens.sample(this)
             }
@@ -172,8 +176,11 @@ data class ProjectsCallbacks(
     val onOpenSettings: () -> Unit,
 )
 
-/** What the Settings screen asks of the shell. */
-data class SettingsCallbacks(val onBack: () -> Unit)
+/**
+ * What the Settings screen asks of the shell. [onRestoreFile] takes the uri of a backup file chosen there: the shell
+ * goes back to the project list, which restores it; false when the list is not on the back stack.
+ */
+data class SettingsCallbacks(val onBack: () -> Unit, val onRestoreFile: (String) -> Boolean)
 
 /** What the Create screen asks of the shell. T-018 adds `onOpenProject`. */
 data class NewProjectCallbacks(val onClose: () -> Unit)
@@ -197,6 +204,8 @@ data class AppScreens(
     val newProject: NavGraphBuilder.(NewProjectCallbacks) -> Unit = {
         newProjectScreen(onClose = it.onClose, onOpenProject = null)
     },
-    val settings: NavGraphBuilder.(SettingsCallbacks) -> Unit = { settingsScreen(onBack = it.onBack) },
+    val settings: NavGraphBuilder.(SettingsCallbacks) -> Unit = {
+        settingsScreen(onBack = it.onBack, onRestoreFile = it.onRestoreFile)
+    },
     val sample: NavGraphBuilder.() -> Unit = { sampleScreen() },
 )
