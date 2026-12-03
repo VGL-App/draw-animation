@@ -5,6 +5,9 @@ import com.vgl.draw.animation.core.analytics.Analytics
 import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
+import com.vgl.draw.animation.core.project.backup.BackupExportResult
+import com.vgl.draw.animation.core.project.backup.RestoreProgress
+import com.vgl.draw.animation.core.project.backup.RestoreResult
 import com.vgl.draw.animation.core.project.model.AspectRatio
 import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.BackgroundColor
@@ -17,9 +20,11 @@ import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.core.project.repository.ProjectListItem
 import com.vgl.draw.animation.core.project.repository.ProjectResult
 import com.vgl.draw.animation.feature.projects.data.ProjectsRepository
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * A [ProjectsRepository] in memory. [projects] is what `items` emits; [images] holds the thumbnail of each id;
@@ -31,6 +36,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * returned when set, otherwise the action succeeds and changes [projects] as the real repository does (rename keeps
  * the place, the copy comes first, a deleted project leaves the list). A gate ([renameGate], [duplicateGate],
  * [deleteGate]) holds the call until it completes.
+ *
+ * Backup: each [backUp] is recorded in [backUps]; it returns the first of [backUpResults] when any is left, otherwise
+ * [backUpResult]; [backUpGate] holds it. Restore: each [restore] is recorded in [restores] and keeps its progress
+ * callback in [lastOnProgress], so a test can call it late. It runs the first of [restoreHandlers] when any is left;
+ * otherwise it sends [restoreProgress], waits for [restoreGate], runs [beforeRestoreResult] (for example to add the
+ * restored projects to the list, as the real store does) and returns [restoreResult]. [restoreCancelled] is true once a
+ * restore was cancelled while waiting.
  */
 class FakeProjectsRepository : ProjectsRepository {
     val projects = MutableStateFlow<List<ProjectListItem>>(emptyList())
@@ -97,13 +109,56 @@ class FakeProjectsRepository : ProjectsRepository {
         return ProjectResult.Success(Unit)
     }
 
+    val backUps = mutableListOf<Pair<ProjectId, String>>()
+    var backUpResult: BackupExportResult = BackupExportResult.Success(1)
+    val backUpResults = ArrayDeque<BackupExportResult>()
+    var backUpGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun backUp(id: ProjectId, target: String): BackupExportResult {
+        backUps += id to target
+        backUpGate?.await()
+        return backUpResults.removeFirstOrNull() ?: backUpResult
+    }
+
+    val restores = mutableListOf<String>()
+    var restoreProgress: List<RestoreProgress> = emptyList()
+    var restoreGate: CompletableDeferred<Unit>? = null
+    var beforeRestoreResult: () -> Unit = {}
+    var restoreResult: RestoreResult = RestoreResult.Success(emptyList())
+    val restoreHandlers = ArrayDeque<suspend (onProgress: suspend (RestoreProgress) -> Unit) -> RestoreResult>()
+    var lastOnProgress: (suspend (RestoreProgress) -> Unit)? = null
+    var restoreCancelled = false
+
+    override suspend fun restore(source: String, onProgress: suspend (RestoreProgress) -> Unit): RestoreResult {
+        restores += source
+        lastOnProgress = onProgress
+        try {
+            restoreHandlers.removeFirstOrNull()?.let { return it(onProgress) }
+            restoreProgress.forEach { onProgress(it) }
+            restoreGate?.await()
+        } catch (e: CancellationException) {
+            restoreCancelled = true
+            throw e
+        }
+        beforeRestoreResult()
+        return restoreResult
+    }
+
+    /** Adds readable projects with ids [ns] at the top of the list, as a restore does. */
+    fun addOnTop(vararg ns: Int) {
+        projects.value = ns.map { readableItem(it, updatedAtMillis = 10_000L + it) } + projects.value
+    }
+
     private companion object {
         const val COPY_ID_START = 900
     }
 }
 
-/** Every flag starts on; tests turn single flags off. */
-class FakeFeatureFlags(vararg off: FeatureFlag) : FeatureFlags {
+/**
+ * Every flag starts on; tests turn single flags off. [finished] true: each flag is a flow that sends its value once
+ * and ends (`flowOf`), as a flow that completed early would (FB-20261127-01).
+ */
+class FakeFeatureFlags(vararg off: FeatureFlag, private val finished: Boolean = false) : FeatureFlags {
     val values: Map<FeatureFlag, MutableStateFlow<Boolean>> =
         FeatureFlag.entries.associateWith { MutableStateFlow(it !in off) }
 
@@ -111,7 +166,8 @@ class FakeFeatureFlags(vararg off: FeatureFlag) : FeatureFlags {
         values.getValue(flag).value = enabled
     }
 
-    override fun enabled(flag: FeatureFlag): Flow<Boolean> = values.getValue(flag)
+    override fun enabled(flag: FeatureFlag): Flow<Boolean> =
+        if (finished) flowOf(values.getValue(flag).value) else values.getValue(flag)
 }
 
 class NoAnalytics : Analytics {

@@ -44,8 +44,14 @@ sealed interface ProjectsEffect {
     /** A short message after a rename, duplicate or delete. */
     data class ShowMessage(val message: ProjectsMessage) : ProjectsEffect
 
-    /** "Back up to a file" was chosen; [name] suggests the file name (T-013). */
+    /**
+     * "Back up to a file" was chosen and no backup is open: the route opens the system picker to create the file,
+     * with "<[name]>.frameloop" as the suggested name (KB-8).
+     */
     data class BackUpProject(val id: ProjectId, val name: String) : ProjectsEffect
+
+    /** "Choose another file" of the restore error: the route opens the picker again for the same [source] (KB-10). */
+    data class PickRestoreFile(val source: RestoreSource) : ProjectsEffect
 
     /** A copy was added at the top of the list: the grid scrolls to the top so the copy is seen. */
     data object ScrollToTop : ProjectsEffect
@@ -70,7 +76,60 @@ data class ProjectsMenuState(
     val overlay: ProjectsOverlay = ProjectsOverlay.None,
     val duplicatingName: String? = null,
     val busy: Boolean = false,
+    val backup: BackupUi = BackupUi.None,
 )
 
+/** The one backup of the screen (KB-8). A failed one stays until the user answers it. */
+sealed interface BackupUi {
+    data object None : BackupUi
+
+    data class Writing(val id: ProjectId, val name: String) : BackupUi
+
+    /**
+     * Writing to [target] failed. [attempt] grows with each failure, so a retry that fails at once is still a new
+     * state and its message shows again.
+     */
+    data class Failed(
+        val id: ProjectId,
+        val name: String,
+        val target: String,
+        val kind: BackupErrorKind,
+        val attempt: Int,
+    ) : BackupUi
+}
+
+/** WRITE_FAILED can be retried; TOO_LARGE and UNREADABLE fail again on every try. */
+enum class BackupErrorKind { WRITE_FAILED, TOO_LARGE, UNREADABLE }
+
+/** Where a restore was started: the import button of this screen, or Settings (T-017). */
+enum class RestoreSource { PROJECTS, SETTINGS }
+
+enum class RestoreErrorKind { NOT_A_BACKUP, NEWER_VERSION, NO_SPACE, WRITE_FAILED }
+
+/** The restore dialogs (KB-9, KB-10). */
+sealed interface RestoreUi {
+    data object None : RestoreUi
+
+    /** [projectName] null and [projectCount] above 1: a file of several projects. [summaryKnown] false until the manifest is read. */
+    data class Restoring(
+        val projectName: String?,
+        val projectCount: Int,
+        val doneFrames: Int,
+        val totalFrames: Int,
+        val summaryKnown: Boolean,
+    ) : RestoreUi
+
+    data class Error(val kind: RestoreErrorKind, val source: RestoreSource) : RestoreUi
+}
+
 /** Messages of [ProjectsEffect.ShowMessage]. */
-enum class ProjectsMessage { RENAME_FAILED, DELETE_FAILED, DUPLICATE_FAILED, NO_SPACE }
+enum class ProjectsMessage {
+    RENAME_FAILED,
+    DELETE_FAILED,
+    DUPLICATE_FAILED,
+    NO_SPACE,
+    BACKUP_SAVED,
+    BACKUP_NOT_SAVED,
+    BACKUP_RUNNING,
+    PICKER_UNAVAILABLE,
+}

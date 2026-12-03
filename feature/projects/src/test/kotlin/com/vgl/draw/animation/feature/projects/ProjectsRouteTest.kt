@@ -34,6 +34,7 @@ class ProjectsRouteTest {
     private val flags = FakeFeatureFlags()
     private var disabledCalls = 0
     private val opened = mutableListOf<ProjectId>()
+    private val filePickers = FakeFilePickers()
 
     /** [privacyOptionsButton] null: the route's own default slot. */
     private fun show(openProject: Boolean = false, privacyOptionsButton: (@Composable (Modifier) -> Unit)? = null) {
@@ -53,8 +54,8 @@ class ProjectsRouteTest {
                         onOpenProject = onOpenProject,
                         onOpenLessons = null,
                         onOpenSettings = null,
-                        onImport = null,
                         onFeatureDisabled = { disabledCalls++ },
+                        filePickers = filePickers.factory,
                     )
                 } else {
                     ProjectsRoute(
@@ -63,9 +64,9 @@ class ProjectsRouteTest {
                         onOpenProject = onOpenProject,
                         onOpenLessons = null,
                         onOpenSettings = null,
-                        onImport = null,
                         onFeatureDisabled = { disabledCalls++ },
                         privacyOptionsButton = privacyOptionsButton,
+                        filePickers = filePickers.factory,
                     )
                 }
             }
@@ -103,9 +104,13 @@ class ProjectsRouteTest {
     }
 
     @Test
-    fun import_withoutDestination_showsComingSoon() {
+    fun import_opensOpenPicker() {
         show()
-        assertSnackbarAfterTap(COMING_SOON) { composeRule.onNodeWithTag(ProjectsTestTags.IMPORT).performClick() }
+        assertEquals(0, filePickers.openCount)
+        composeRule.onNodeWithTag(ProjectsTestTags.IMPORT).performClick()
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertEquals(1, filePickers.openCount)
+        composeRule.onAllNodesWithText(COMING_SOON).assertCountEquals(0)
     }
 
     @Test

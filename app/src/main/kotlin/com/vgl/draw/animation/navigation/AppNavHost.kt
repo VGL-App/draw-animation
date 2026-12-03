@@ -145,14 +145,13 @@ data class NewProjectCallbacks(val onClose: () -> Unit)
 data class AppScreens(
     val loading: NavGraphBuilder.(onFinished: () -> Unit) -> Unit = { loadingScreen(it) },
     val projects: NavGraphBuilder.(ProjectsCallbacks) -> Unit = {
-        // Destinations not built yet (editor T-018, lessons T-050, settings T-016, restore T-013):
+        // Destinations not built yet (editor T-018, lessons T-050, settings T-016):
         // null callbacks show "Coming soon".
         projectsScreen(
             onNewProject = it.onNewProject,
             onOpenProject = null,
             onOpenLessons = null,
             onOpenSettings = null,
-            onImport = null,
             onFeatureDisabled = it.onFeatureDisabled,
         )
     },
