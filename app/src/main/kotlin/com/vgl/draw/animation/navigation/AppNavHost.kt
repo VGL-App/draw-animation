@@ -33,6 +33,7 @@ import com.vgl.draw.animation.feature.projects.navigation.newProjectScreen
 import com.vgl.draw.animation.feature.projects.navigation.projectsScreen
 import com.vgl.draw.animation.feature.sample.navigation.SampleDestination
 import com.vgl.draw.animation.feature.sample.navigation.sampleScreen
+import com.vgl.draw.animation.feature.settings.navigation.settingsScreen
 import com.vgl.draw.animation.network.reportedScreenOf
 import com.vgl.draw.animation.network.reportsScreen
 import kotlinx.coroutines.launch
@@ -121,6 +122,8 @@ fun AppNavHost(
                         },
                         // Two quick taps open one Create screen.
                         onNewProject = { navController.navigate(NewProjectDestination) { launchSingleTop = true } },
+                        // Skeleton for the tests written first (plan T-016, step 3).
+                        onOpenSettings = {},
                     ),
                 )
                 screens.newProject(
@@ -136,7 +139,14 @@ fun AppNavHost(
 }
 
 /** What the project list asks of the shell. Later tickets add fields here, not parameters to [AppScreens.projects]. */
-data class ProjectsCallbacks(val onFeatureDisabled: () -> Unit, val onNewProject: () -> Unit)
+data class ProjectsCallbacks(
+    val onFeatureDisabled: () -> Unit,
+    val onNewProject: () -> Unit,
+    val onOpenSettings: () -> Unit,
+)
+
+/** What the Settings screen asks of the shell. */
+data class SettingsCallbacks(val onBack: () -> Unit)
 
 /** What the Create screen asks of the shell. T-018 adds `onOpenProject`. */
 data class NewProjectCallbacks(val onClose: () -> Unit)
@@ -159,5 +169,6 @@ data class AppScreens(
     val newProject: NavGraphBuilder.(NewProjectCallbacks) -> Unit = {
         newProjectScreen(onClose = it.onClose, onOpenProject = null)
     },
+    val settings: NavGraphBuilder.(SettingsCallbacks) -> Unit = { settingsScreen(onBack = it.onBack) },
     val sample: NavGraphBuilder.() -> Unit = { sampleScreen() },
 )
