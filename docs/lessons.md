@@ -152,3 +152,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** thêm vào phần giao việc chung ở `auto-run.md` (mục Giao bước 3 đến 5 cho phiên con) một vế: tạo và sửa tệp bằng công cụ ghi tệp và sửa tệp, không bằng heredoc, `python3 -` hay `sed -i` trong shell. Phiên này đã thêm vế đó vào lời giao của T-016 (lời giao không phải tài liệu quy trình). Retro cũng xem có nên phân biệt lệnh bị từ chối chỉ chạm thư mục tạm của chính phiên con, để không dừng cả task vì một lệnh không cần.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-014. Phiên con vẫn sửa tệp bằng lệnh shell dù lời giao đã cấm
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261203-03, T-018 (PR #67).
+- **Chuyện gì:** lời giao của phiên con có vế "tạo và sửa tệp bằng công cụ ghi và sửa tệp" (từ L-013, ý 4 của danh sách chạy), kèm một ngoại lệ: `perl -pi` để đổi tạm một tệp khi chạy đối chứng rồi `git checkout --`, như `docs/CLAUDE.md` dặn. Phiên con của T-018 vẫn hai lần sửa file code bằng `perl -pi` (`AppNavHost.kt` lúc dựng khung rỗng, một dòng log của `EditorViewModel.kt`). Lệnh không bị môi trường từ chối, nội dung đúng và đã qua rà soát, nhưng một lần từ chối như ở L-013 sẽ làm dừng cả task. Một lý do có thể: công cụ sửa tệp đòi đọc tệp trước khi sửa với tệp ở worktree ngoài thư mục chính của phiên, nên lần sửa đầu báo lỗi; phiên chính cũng gặp lỗi này khi sửa tệp trong `../task-T-015`. Lý do này chưa đo ở phiên con.
+- **Bằng chứng:** nhật ký plan T-018 (RUN-20261203-03), dòng Lệch so với plan; báo cáo phiên RUN-20261203-03, mục Quyết định AI đã tự làm.
+- **Đề xuất:** ở phần giao việc chung của `auto-run.md` (mục Giao bước 3 đến 5 cho phiên con), tách rõ hai việc: viết nội dung tệp chỉ bằng công cụ ghi và sửa tệp, đọc tệp trước khi sửa; đổi tạm để đối chứng thì được dùng `perl -pi` và phải `git checkout --` ngay sau. Phiên con báo mọi lần sửa tệp bằng lệnh shell ở dòng Lệch so với plan.
+- **Áp dụng:**
+- **Kiểm chứng:**
