@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Cài đặt</string>
+    <string name="settings_back">Quay lại</string>
+    <string name="settings_section_drawing">Vẽ</string>
+    <string name="settings_frame_rate">Tốc độ khung mặc định</string>
+    <string name="settings_frame_rate_value">%1$d fps</string>
+    <string name="settings_canvas">Khung hình mặc định</string>
+    <string name="settings_stylus">Lực bút cảm ứng</string>
+    <string name="settings_on">Bật</string>
+    <string name="settings_off">Tắt</string>
+    <string name="settings_section_projects">Dự án của bạn</string>
+    <string name="settings_backup">Sao lưu tất cả dự án</string>
+    <string name="settings_backup_value">Ra một file</string>
+    <string name="settings_restore">Khôi phục từ một file</string>
+    <string name="settings_autosave">Tự lưu</string>
+    <string name="settings_autosave_value">Mỗi 30 giây</string>
+    <string name="settings_section_about">Thông tin</string>
+    <string name="settings_ad_privacy">Lựa chọn quyền riêng tư quảng cáo</string>
+    <string name="settings_privacy_policy">Chính sách quyền riêng tư</string>
+    <string name="settings_rate">Đánh giá Frameloop</string>
+    <string name="settings_version">Phiên bản</string>
+    <string name="settings_cancel">Hủy</string>
+    <string name="settings_coming_soon">Sắp ra mắt</string>
+    <string name="settings_save_failed">Không lưu được. Hãy thử lại.</string>
+    <string name="settings_link_failed">Không mở được trang.</string>
+</resources>

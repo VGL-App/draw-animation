@@ -152,4 +152,13 @@ class FrameloopPlacementsTest {
             assertFalse(p.key, p.stagingOnly)
         }
     }
+
+    @Test
+    fun settingsBottom_hasNoFloatingLayer() {
+        // The floating layer would cover the rows of "About" (settings spec, KB-1, KB-9; plan T-016, question 1).
+        assertFalse(AdPlacement.SETTINGS_BOTTOM.declaration.collapsibleLayer)
+        assertEquals(AdFormat.NATIVE_SMALL, AdPlacement.SETTINGS_BOTTOM.format)
+        // Control: the project list's bar keeps its layer.
+        assertTrue(AdPlacement.PROJECTS_BOTTOM.declaration.collapsibleLayer)
+    }
 }

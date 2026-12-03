@@ -214,8 +214,11 @@ enum class AdPlacement(
     /** New project screen, between the option groups (projects spec, section 5). Group B. */
     NEW_PROJECT_NATIVE("new_project_native", AdFormat.NATIVE_MEDIUM),
 
-    /** Settings, bottom bar (settings spec, section 5). Group B. */
-    SETTINGS_BOTTOM("settings_bottom", AdFormat.NATIVE_SMALL),
+    /**
+     * Settings, bottom bar (settings spec, section 5). Group B. No floating layer: it would cover the rows of "About"
+     * (spec KB-1, KB-9; plan T-016, question 1).
+     */
+    SETTINGS_BOTTOM("settings_bottom", AdFormat.NATIVE_SMALL, collapsibleLayer = false),
 
     /** Leaving the editor, after the autosave (editor spec, section 5). Group A. */
     EDITOR_EXIT_INTER("editor_exit_inter", AdFormat.INTERSTITIAL),
