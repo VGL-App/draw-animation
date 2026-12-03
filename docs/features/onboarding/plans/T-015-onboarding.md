@@ -118,7 +118,7 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0003 (cờ là `Flow`), ADR
 
 **Test vỏ app với đích giả.** `AppNavHostTest` và `AppNavHostFoldTest` dựng `AppNavHost` với `AppScreens` giả; sau plan, `AppScreens` có thêm trường `onboarding` mà mặc định là Route thật (cần Hilt), nên `fakeScreens` của hai lớp này thêm đích giả `composable<OnboardingDestination> { Box(Modifier.fillMaxSize().testTag(ONBOARDING)); if (onboardingSkips.value) LaunchedEffect(Unit) { onboardingFinishes++; callbacks.onFinished() } }`, với `onboardingSkips` mặc định `true` để các test cũ đi qua onboarding thẳng tới danh sách như hôm nay (ADR-0029: dữ liệu test cũ chưa có phần plan thêm; câu khẳng định không đổi, mục 3.5). Test mới đặt `onboardingSkips = false` và có nút giả `FAKE_START` gọi `onFinished`.
 
-**Kịch bản emulator và test emulator có sẵn.** Bản staging bật sẵn cờ onboarding (`StagingFeatureFlagsModule`), nên sau plan mỗi lần cài mới đi qua onboarding trước danh sách. Ba tệp kịch bản có sẵn (`T-009`, `T-011`, `T-024`) chờ `projects_screen` sau `fresh`: thêm trước bước chờ danh sách các dòng đi qua onboarding (`wait id=onboarding_screen | id=projects_screen ...`, 3 lần `tap id=onboarding_button`, `tap id=onboarding_button`), câu kiểm cũ giữ nguyên. `AppLaunchTest` (emulator, `main-guard`) chờ `projects_screen`: đổi điều kiện chờ thành "có `onboarding_screen` hoặc `projects_screen`" (màn bắt đầu của app bây giờ là một trong hai tùy cờ); đây là viết lại câu khẳng định theo ADR-0031 (mục 3.5).
+**Kịch bản emulator và test emulator có sẵn.** Bản staging bật sẵn cờ onboarding (`StagingFeatureFlagsModule`), nên sau plan mỗi lần cài mới đi qua onboarding trước danh sách. Ba tệp kịch bản có sẵn (`T-009`, `T-011`, `T-024`) chờ `projects_screen` sau `fresh`. Trong mỗi tệp: ở hai dòng `wait id=projects_screen | text="Continue to app" ...` đầu tiên, đổi `id=projects_screen` thành `id=onboarding_screen`; dòng `wait id=projects_screen 30` ngay sau `tap_if text="Continue to app" ...` thay bằng `wait id=onboarding_screen 30`, rồi ba lần cặp `tap id=onboarding_button` và `wait text="<n> / 4" 10` (n = 2, 3, 4), rồi `tap id=onboarding_button`, rồi `wait id=projects_screen 30`. Các dòng sau đó giữ nguyên (T-009 vẫn kiểm Back ở danh sách đóng app; T-024 vẫn `expect_no id=loading_screen`). `AppLaunchTest` (emulator, `main-guard`) chờ `projects_screen`: đổi điều kiện chờ thành "có `onboarding_screen` hoặc `projects_screen`" (màn bắt đầu của app bây giờ là một trong hai tùy cờ); đây là viết lại câu khẳng định theo ADR-0031 (mục 3.5).
 
 ### 3.2. Danh sách file
 
@@ -225,7 +225,7 @@ Nơi khác đọc file mà plan sửa (`grep -rn` theo tên file trong `scripts/
 | KB-1, Start drawing ghi xong rồi mở danh sách | Unit test | `OnboardingViewModelTest.startDrawing_marksCompletedThenFinishes`: kho ghi một lần, rồi một `Finished`; thứ tự: `markCompleted` trả về trước khi `Finished` tới (kho giả ghi lại thứ tự) |
 | KB-1, Start drawing chỉ ở trang cuối | Unit test | `OnboardingViewModelTest.startDrawing_onOtherPage_ignored`: `Pages(1)` gọi `onStartDrawing`: không ghi, không `Finished` |
 | KB-1, Start drawing hai lần | Unit test | `OnboardingViewModelTest.startDrawingTwice_finishesOnce`: hai lần gọi liên tiếp: kho ghi 1 lần, đúng 1 `Finished` |
-| KB-1, Start drawing hai lần ở vỏ app | Compose UI test | `AppNavHostTest.onboardingFinishedTwice_oneProjectsEntry`: nút giả gọi `onFinished` hai lần liền; back stack có đúng một `ProjectsDestination`; Back thì activity kết thúc |
+| KB-1, Start drawing hai lần ở vỏ app | Compose UI test | `AppNavHostTest.onboardingFinishedTwice_oneProjectsEntry`: nút giả gọi `onFinished` hai lần liền trong cùng một lần chạy trên luồng UI; có `PROJECTS`; một lần Back thì `activity.isFinishing` (có hai mục danh sách thì Back chỉ bỏ mục trên, activity chưa kết thúc: đó là đối chứng) |
 | KB-1, Loading mở Onboarding | Compose UI test | `AppNavHostTest.loadingFinished_opensOnboarding` (`onboardingSkips = false`): có `ONBOARDING`, không có `PROJECTS` |
 | KB-1, xong thì mở danh sách và Back thoát app | Compose UI test | `AppNavHostTest.onboardingFinished_opensProjects_backFinishes`: chạm `FAKE_START`, có `PROJECTS`, không `ONBOARDING`; Back thì `activity.isFinishing` |
 | KB-1, onboarding không có thanh điều hướng | Compose UI test | `AppNavHostTest.onboarding_hasNoNavigationBar` (`lessonsEnabled = true`): không có tag thanh điều hướng khi ở Onboarding |
@@ -252,7 +252,7 @@ Nơi khác đọc file mà plan sửa (`grep -rn` theo tên file trong `scripts/
 | KB-5, đã xong thì bỏ qua | Unit test | `OnboardingViewModelTest.completed_skips`: kho `true` thì `Skip`. Đối chứng: kho `false` cùng cờ cho `Pages(0)` |
 | KB-5, Route bỏ qua gọi `onFinished` một lần | Compose UI test | `OnboardingRouteTest.skip_callsOnFinishedOnce`: kho `true`, `onFinished` gọi đúng 1 lần, không có `onboarding_pager` |
 | KB-5, xong rồi lưu bền | Unit test | `DataStoreOnboardingRepositoryTest.markCompleted_thenNewInstanceReadsTrue`: kho mới trên cùng tệp đọc `true`. Đối chứng: kho chưa ghi đọc `false` (trước khi ghi, cùng test) |
-| KB-6, chế độ tối/sáng, đúng thiết kế | Screenshot test | `OnboardingScreenScreenshotTest`: `OnboardingScreen_page-1_light`, `_page-1_dark`, `_page-2_light`, `_page-2_dark`, `_page-3_light`, `_page-3_dark`, `_page-4_light`, `_page-4_dark` (`adAllowed = true`, `stepAd` là `NativeAdCard` giả như `bottomAd` của `:feature:sample`), `OnboardingScreen_page-1-no-ad_light`, `_page-1-no-ad_dark` (`adAllowed = false`); khung `vi-w411dp-h891dp-xxhdpi`? Không: chữ thiết kế là tiếng Anh nên khung `en-w411dp-h891dp-xxhdpi`; mỗi lệnh `captureRoboImage("src/test/screenshots/<Tên>.png")`; chạy `scripts/design-compare.sh onboarding` |
+| KB-6, chế độ tối/sáng, đúng thiết kế | Screenshot test | `OnboardingScreenScreenshotTest`: `OnboardingScreen_page-1_light`, `_page-1_dark`, `_page-2_light`, `_page-2_dark`, `_page-3_light`, `_page-3_dark`, `_page-4_light`, `_page-4_dark` (`adAllowed = true`, `stepAd` là `NativeAdCard` giả như `bottomAd` của `:feature:sample`), `OnboardingScreen_page-1-no-ad_light`, `_page-1-no-ad_dark` (`adAllowed = false`); khung `en-w411dp-h891dp-xxhdpi` (chữ trên thiết kế là tiếng Anh); mỗi lệnh `captureRoboImage("src/test/screenshots/<Tên>.png")`; chạy `scripts/design-compare.sh onboarding` |
 | KB-6, 360 × 640 | Screenshot test | `OnboardingScreen_page-2_small` (khung `w360dp-h640dp-xxhdpi`, có thẻ) và `OnboardingScreen_page-4_fontscale2_small` (cùng khung, `fontScale = 2f`) |
 | KB-6, 360 × 640 không chồng, cuộn được, hình ≥ 96 dp | Compose UI test | `OnboardingScreenTest.small_contentScrolls_noOverlap` (khung `w360dp-h640dp-xxhdpi`, `@GraphicsMode(NATIVE)`, `page = 1`, `adAllowed = true`): tiêu đề, mô tả không giao nhau và không giao khung thẻ hay nút; cao `onboarding_illustration_1` ≥ 96 dp; `performScrollTo()` trên mô tả rồi mô tả nằm trọn trong vùng pager |
 | KB-6, chữ lớn không ba chấm | Compose UI test | `OnboardingScreenTest.fontScale2_textsNotEllipsized`: `GetTextLayoutResult` của tiêu đề, mô tả, chữ nút ở trang 4: không dòng nào `isLineEllipsized`; `getLineRight` ≤ bề rộng node |
@@ -268,10 +268,43 @@ Nơi khác đọc file mà plan sửa (`grep -rn` theo tên file trong `scripts/
 | Sự kiện `onboarding_complete` | Unit test | `OnboardingViewModelTest.startDrawing_logsCompleteOnce`: hai lần gọi, đúng 1 sự kiện, không tham số |
 | Hai yêu cầu chồng nhau (Skip và Finished cùng tới) | Compose UI test | `OnboardingRouteTest.finishedThenStoreTrue_callsOnFinishedOnce`: sau "Start drawing" kho thành `true` (ra `Skip`) và `Finished` cũng tới: `onFinished` gọi đúng 1 lần |
 | Kho đọc lỗi thử lại | Unit test | `DataStoreOnboardingRepositoryTest.readIOException_retriesThenEmits` theo cách test của `DataStoreCounterRepository` ở `:feature:sample` |
-| KB-1, KB-3, KB-5 trên bản staging cài mới | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-015-onboarding.txt`) | `fresh`, `consent decline 30`, chờ `onboarding_screen` (vượt "Continue to app", `loading_retry` như T-011), `expect text="1 / 4"`, 3 lần `tap id=onboarding_button`, `expect text="Start drawing"`, `shot onboarding_page4`, `tap id=onboarding_button`, `wait id=projects_screen 30`, `restart`, `wait id=projects_screen 60`, `expect_no id=onboarding_screen`; chạy `scripts/device-scenario.py check` |
+| KB-1, KB-3, KB-5 trên bản staging cài mới | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-015-onboarding.txt`) | Nội dung tệp ở dưới bảng; KB-5 (mở lại sau khi xong) kiểm bằng unit test vì trình chạy kịch bản không có lệnh mở lại app mà giữ dữ liệu |
 | KB-1, tổng ≤ 7 thao tác tới nét vẽ đầu tiên | Kiểm tra thủ công (người: đếm thao tác qua ticket khác, màn vẽ T-018 chưa có) | Khi có màn vẽ: đếm thao tác từ trang 1 tới nét vẽ đầu tiên trên bản staging cài mới |
 | KB-4, quảng cáo thật đổi mỗi trang, CTA viền xanh, chỉ lần mở đầu | Kiểm tra thủ công (máy thật: quảng cáo thật) | Bản staging cài mới, đồng ý quảng cáo, bật `is_show_native_onboarding`: thẻ ở 4 trang, hai trang kề nhau khác quảng cáo; vuốt bỏ app, mở lại: không thẻ, nút cùng chỗ |
 | KB-6, máy gập mở trên thiết bị | Kiểm tra thủ công (máy thật: gập có bản lề) | Mở máy gập ở trang 2: vẫn trang 2, cột rộng tối đa 411 dp căn giữa |
+
+Tệp `app/src/deviceScenarios/T-015-onboarding.txt` (phiên chép nguyên). Đã chạy `scripts/device-scenario.py check` trên bản nháp ở worktree tạm: cú pháp qua, chỉ còn lỗi tag và chuỗi chưa có trong mã nguồn (`onboarding_screen`, `onboarding_button`, `onboarding_next`, `onboarding_start`), là các tag, chuỗi mà plan tạo; phiên chạy lại lệnh này sau khi viết code:
+
+```text
+ticket: T-015
+criterion: Cài mới: sau Loading hiện onboarding trang 1; 3 lần Next tới trang 4 "Start drawing"; bấm thì mở danh sách dự án; Back ở danh sách không quay lại onboarding
+timeout: 150
+fresh
+consent decline 30
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" | id=loading_retry 60
+tap_if id=loading_retry
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" 60
+tap_if text="Continue to app" | desc="Continue to app"
+wait id=onboarding_screen 30
+expect text="1 / 4"
+expect str=onboarding_next
+shot onboarding_page1
+tap id=onboarding_button
+wait text="2 / 4" 10
+tap id=onboarding_button
+wait text="3 / 4" 10
+back
+wait text="2 / 4" 10
+tap id=onboarding_button
+wait text="3 / 4" 10
+tap id=onboarding_button
+wait text="4 / 4" 10
+expect str=onboarding_start
+shot onboarding_page4
+tap id=onboarding_button
+wait id=projects_screen 30
+expect_no id=onboarding_screen
+```
 
 Mỗi screenshot test ở trạng thái tĩnh (không vòng chờ chạy mãi: thẻ giả là `NativeAdCard` có nội dung, không phải khung chờ nhấp nháy). Lớp screenshot không có `createComposeRule()`.
 
