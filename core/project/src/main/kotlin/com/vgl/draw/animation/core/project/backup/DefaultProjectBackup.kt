@@ -156,6 +156,8 @@ internal class DefaultProjectBackup(
                 entry(BackupFormat.projectEntry(index, file.relativePath), bytes)
                 count++
             }
+            // An empty cell has no file, so a missing file says nothing: a project deleted meanwhile is gone as a whole.
+            if (store.read(project.id) == ProjectReadResult.NotFound) throw IOException("Project deleted meanwhile")
             fileCounts += count
         }
         currentCoroutineContext().ensureActive()

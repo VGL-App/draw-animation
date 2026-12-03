@@ -65,7 +65,7 @@ private const val MENU_SCRIM_ALPHA = 0.55f
  * The menu of one project (spec projects, KB-4), without a window: handle, header (thumbnail, name, "<n> frames ·
  * <fps> fps · edited <when>") and the items. An unreadable project has only "Delete" and no meta line (KB-2). The
  * bottom padding is 16 dp plus [bottomInset], the system bar height read by the screen (the sheet adds no inset).
- * [backUpEnabled] is false while a backup is open, [deleteEnabled] while this project's backup is open (plan T-013).
+ * [backUpEnabled] is false while a backup is open, [deleteEnabled] while this project is copied or backed up.
  * No ad here (spec section 5).
  */
 @Composable
