@@ -1,6 +1,6 @@
 ticket: T-011
 criterion: Từ danh sách trống bấm "New animation" mở màn Tạo dự án; bấm "Create" thì về danh sách có một dự án mới
-timeout: 120
+timeout: 150
 # Same entry as T-009: the first-open app open ad may show over loading, and loading may stop with a retry button.
 fresh
 consent decline 30
@@ -17,3 +17,11 @@ tap id=new_project_create
 wait id=projects_screen 30
 count idp=project_card_ 1
 shot projects_after_create
+# T-014: unfold, then fold again with one project; the layout is seen on the projects_unfolded shot.
+device unfold
+wait idp=project_card_ 20
+expect id=projects_new
+shot projects_unfolded
+device fold
+wait idp=project_card_ 20
+count idp=project_card_ 1

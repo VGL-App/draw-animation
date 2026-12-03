@@ -55,4 +55,19 @@ class AppNavigationBarTest {
         composeRule.onNodeWithText("Lessons").performClick()
         assertEquals(listOf(TopLevelTab.Lessons), tapped)
     }
+
+    @Test
+    fun rail_showsSelectedTabAndReportsTaps() {
+        val tapped = mutableListOf<TopLevelTab>()
+        composeRule.setContent {
+            AppTheme(darkTheme = false) {
+                AppNavigationRail(selected = TopLevelTab.Projects, onSelect = { tapped += it })
+            }
+        }
+        composeRule.onNodeWithTag(APP_NAVIGATION_RAIL_TAG).assertExists()
+        composeRule.onNodeWithText("Projects").assertIsSelected()
+        composeRule.onNodeWithText("Lessons").assertIsNotSelected()
+        composeRule.onNodeWithText("Lessons").performClick()
+        assertEquals(listOf(TopLevelTab.Lessons), tapped)
+    }
 }
