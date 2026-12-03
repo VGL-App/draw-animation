@@ -193,6 +193,9 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0003 (cờ là `Flow`), ADR
 | Sửa | `app/src/deviceScenarios/T-009-danh-sach-du-an.txt` | Đi qua onboarding sau `fresh` trước khi chờ danh sách |
 | Sửa | `app/src/deviceScenarios/T-011-tao-du-an.txt` | Như trên; `timeout` từ 150 lên 180 (thêm khoảng 8 bước, bằng T-009 và T-024) |
 | Sửa | `app/src/deviceScenarios/T-024-mo-app-tu-choi-dong-y.txt` | Như trên |
+| Sửa | `scripts/device-scenario.py` | Ngân sách mặc định của kịch bản emulator thành 1100 giây (tổng các tệp: 1040 giây) |
+| Sửa | `scripts/device-session.sh` | Ngân sách mặc định của kịch bản emulator thành 1100 giây (tổng các tệp: 1040 giây) |
+| Sửa | `docs/ops/test-sessions.md` | Ngân sách mặc định của kịch bản emulator thành 1100 giây (tổng các tệp: 1040 giây) |
 | Tạo | `app/src/deviceScenarios/T-015-onboarding.txt` | Kịch bản emulator mục 4 |
 
 Không sửa `StagingFeatureFlagsModule` (cờ đã bật sẵn), `FeatureFlag.kt` (cờ đã có), `AdPlacement.kt` (vị trí đã có), `docs/remote-config-keys.md` (khóa `is_show_native_onboarding` đã có, sinh từ `AdPlacement`). Đã tìm nơi đọc `AppScreens` (`grep -rn "AppScreens(" app/src`): chỉ `AppNavHost.kt`, `AppNavHostTest.kt`, `AppNavHostFoldTest.kt`, đều trong bảng. `MainActivity` gọi `AppNavHost` với `AppScreens()` mặc định nên không đổi.
@@ -200,6 +203,7 @@ Không sửa `StagingFeatureFlagsModule` (cờ đã bật sẵn), `FeatureFlag.k
 Nơi khác đọc file mà plan sửa (`grep -rn` theo tên file trong `scripts/ .github/ */src/test`):
 
 - `settings.gradle.kts`: `app/src/test/kotlin/com/vgl/draw/animation/network/NetworkDialogLanguageTest.kt`, `core/ads/src/test/kotlin/com/vgl/draw/animation/core/ads/AdsTestThemeMatchTest.kt`, `core/designsystem/src/test/kotlin/com/vgl/draw/animation/core/designsystem/BrandTaglineLanguageTest.kt`, `feature/loading/src/test/kotlin/com/vgl/draw/animation/feature/loading/LoadingScreenLanguageTest.kt` chỉ tìm thư mục gốc của repo bằng việc file có tồn tại; `.github/workflows/pr-check.yml` chỉ dùng tên file trong bộ lọc đường dẫn; `scripts/tests/run.sh` đọc các dòng `include("...")` để kiểm module nằm dưới `UI_PATHS` của `scripts/ui-test-needed.sh`, và `feature/` có trong `UI_PATHS`. Plan chỉ thêm một dòng `include`: không ảnh hưởng.
+- `scripts/device-scenario.py`, `scripts/device-session.sh`, `docs/ops/test-sessions.md` (chỉ đổi con số mặc định của `DEVICE_SCENARIOS_BUDGET` ở chú thích, code và tài liệu): `.github/workflows/device-session.yml`, `app/src/test/kotlin/com/vgl/draw/animation/network/NetworkDialogHostTest.kt`, `app/src/test/kotlin/com/vgl/draw/animation/ui/UiAutomatorTagsTest.kt`, `scripts/tests/fake-adb` chỉ nhắc tên file; `scripts/tests/run.sh` đặt ngân sách riêng trong từng test. Job của `device-session.yml` có 50 phút, trần ngân sách là 1600 giây (ADR-0032/L1). Không ảnh hưởng.
 - `app/build.gradle.kts`: `scripts/setup-check.sh` đọc `ASSETS_BASE_URL` và `applicationId`; `scripts/release.sh` (không chạm, ADR-0049) và `scripts/ui-test-verdict.sh` đọc `applicationId`, `versionCode`, `versionName`; `app/src/test/kotlin/com/vgl/draw/animation/ProductionPropertiesTest.kt` chỉ đọc khối `productFlavors`; `scripts/tests/run.sh` mô phỏng bộ lọc đường dẫn. Plan chỉ thêm một dòng `implementation` trong khối `dependencies`: không ảnh hưởng.
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện

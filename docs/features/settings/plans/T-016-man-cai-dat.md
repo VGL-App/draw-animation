@@ -73,14 +73,14 @@ ADR liên quan: ADR-0001, ADR-0003, ADR-0019, ADR-0020, ADR-0024, ADR-0045
 - Trạng thái `Loading` chỉ vẽ thanh trên và nền.
 - `testTag`: `settings_screen`, `settings_back`, `settings_content`, `settings_frame_rate`, `settings_canvas`, `settings_stylus`, `settings_backup`, `settings_restore`, `settings_autosave`, `settings_ad_privacy`, `settings_privacy_policy`, `settings_rate`, `settings_version`, `settings_picker`, `settings_option_<giá trị>`.
 
-**Hộp thoại chọn** (`SettingsPickerDialog.kt`): `BasicAlertDialog` bọc `PickerDialogCard`, tách thân khỏi cửa sổ như `ProjectDialogs.kt` để chụp ảnh được. Thân: tiêu đề, cột `selectableGroup` gồm các dòng `RadioButton` cao 48 dp cuộn được, nút "Cancel" có màu `primary` truyền rõ.
+**Hộp thoại chọn** (`SettingsPickerDialog.kt`): `BasicAlertDialog` bọc `PickerDialogCard`, tách thân khỏi cửa sổ như `ProjectDialogs.kt` để chụp ảnh được. Thân: tiêu đề, cột `selectableGroup` gồm các dòng `RadioButton` cao 48 dp cuộn được, nút "Cancel" có màu `primary` truyền rõ. Lựa chọn tốc độ khung ghi "6 fps" tới "30 fps". Gốc nội dung của `BasicAlertDialog` có `Modifier.semantics { testTagsAsResourceId = true }` (kèm `@OptIn(ExperimentalComposeUiApi::class)`): mỗi hộp thoại là một cửa sổ riêng, thiếu cờ này thì kịch bản emulator không tìm được lựa chọn. Feature không gọi được `exposeTestTagsForUiAutomator()` vì hàm đó ở `:app`.
 
 **`:core:ads`.**
 
 - Thêm `rememberPrivacyOptions(): (() -> Unit)?` (tệp mới `PrivacyOptions.kt`): hành động mở lại hộp thoại, `null` khi không bắt buộc hay không có `AdsController`. Cần vì feature không được gọi thẳng `AdsController`, còn `PrivacyOptionsButton` là nút chữ, không phải dòng của danh sách. Phần trong là hàm `internal` nhận `StateFlow<Boolean>` và hàm mở, để test được. `PrivacyOptionsButton` giữ nguyên.
 - `AdPlacement.SETTINGS_BOTTOM` khai thêm `collapsibleLayer = false`: lớp nổi cao khoảng 299 dp của thanh đáy sẽ che các dòng của nhóm "About", trái KB-1 và KB-9 (câu hỏi 1).
 
-**Vỏ app.** `ProjectsCallbacks` thêm `onOpenSettings`; `AppScreens` thêm `settings: NavGraphBuilder.(SettingsCallbacks) -> Unit = { settingsScreen(onBack = it.onBack) }`; `SettingsCallbacks(val onBack: () -> Unit)`. Mở bằng `navigate(SettingsDestination) { launchSingleTop = true }`; `onBack` là `popBackStack(SettingsDestination, inclusive = true)` nên gọi hai lần không thoát quá một màn. Thanh điều hướng đáy và cột bên chỉ hiện ở danh sách dự án, không phải sửa.
+**Vỏ app.** `ProjectsCallbacks` thêm `onOpenSettings`; trong `AppScreens.projects` mặc định, đổi `onOpenSettings = null` thành `onOpenSettings = it.onOpenSettings` và bỏ "settings T-016" trong chú thích cạnh đó (test dùng đích giả nên không bắt được nếu quên; kịch bản emulator bắt được); `AppScreens` thêm `settings: NavGraphBuilder.(SettingsCallbacks) -> Unit = { settingsScreen(onBack = it.onBack) }`; `SettingsCallbacks(val onBack: () -> Unit)`. Mở bằng `navigate(SettingsDestination) { launchSingleTop = true }`; `onBack` là `popBackStack(SettingsDestination, inclusive = true)` nên gọi hai lần không thoát quá một màn. Thanh điều hướng đáy và cột bên chỉ hiện ở danh sách dự án, không phải sửa.
 
 **Icon.** Vector trong `res/drawable/`, `viewportWidth`/`viewportHeight` 960, `<group android:translateY="960">`, `fillColor` `@android:color/white`. `pathData` từ Material Symbols Rounded (Apache 2.0, tải 2026-12-03), dán sẵn vì phiên không gọi máy chủ ngoài. Không dùng `Icons.Rounded` của `star`: bản đó tô đặc, thiết kế vẽ viền. `arrow_back` đặt `android:autoMirrored="true"`.
 
@@ -94,7 +94,7 @@ ADR liên quan: ADR-0001, ADR-0003, ADR-0019, ADR-0020, ADR-0024, ADR-0045
   `M167-120q-21 5-36.5-10.5T120-167l40-191 198 198-191 40Zm191-40L160-358l458-458q23-23 57-23t57 23l84 84q23 23 23 57t-23 57L358-160Zm317-600L261-346l85 85 414-414-85-85Z`
 - `ic_save_alt.xml`:
   `M465-339.5q-7-2.5-13-8.5L308-492q-12-12-11.5-28t11.5-28q12-12 28.5-12.5T365-549l75 75v-286q0-17 11.5-28.5T480-800q17 0 28.5 11.5T520-760v286l75-75q12-12 28.5-11.5T652-548q11 12 11.5 28T652-492L508-348q-6 6-13 8.5t-15 2.5q-8 0-15-2.5ZM240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Z`
-- `ic_upload_file.xml`:
+- `ic_settings_upload_file.xml`:
   `M440-367v127q0 17 11.5 28.5T480-200q17 0 28.5-11.5T520-240v-127l36 36q6 6 13.5 9t15 2.5q7.5-.5 14.5-3.5t13-9q11-12 11.5-28T612-388L508-492q-6-6-13-8.5t-15-2.5q-8 0-15 2.5t-13 8.5L348-388q-12 12-11.5 28t12.5 28q12 11 28 11.5t28-11.5l35-35ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h287q16 0 30.5 6t25.5 17l194 194q11 11 17 25.5t6 30.5v447q0 33-23.5 56.5T720-80H240Zm280-560v-160H240v640h480v-440H560q-17 0-28.5-11.5T520-640ZM240-800v200-200 640-640Z`
 - `ic_history.xml`:
   `M480-120q-126 0-223-76.5T131-392q-4-15 6-27.5t27-14.5q16-2 29 6t18 24q24 90 99 147t170 57q117 0 198.5-81.5T760-480q0-117-81.5-198.5T480-760q-69 0-129 32t-101 88h70q17 0 28.5 11.5T360-600q0 17-11.5 28.5T320-560H160q-17 0-28.5-11.5T120-600v-160q0-17 11.5-28.5T160-800q17 0 28.5 11.5T200-760v54q51-64 124.5-99T480-840q75 0 140.5 28.5t114 77q48.5 48.5 77 114T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Zm40-376 100 100q11 11 11 28t-11 28q-11 11-28 11t-28-11L452-452q-6-6-9-13.5t-3-15.5v-159q0-17 11.5-28.5T480-680q17 0 28.5 11.5T520-640v144Z`
@@ -130,7 +130,7 @@ ADR liên quan: ADR-0001, ADR-0003, ADR-0019, ADR-0020, ADR-0024, ADR-0045
 | Tạo | `feature/settings/src/main/res/drawable/ic_aspect_ratio.xml` | Vector `aspect_ratio` (mục 3.1) |
 | Tạo | `feature/settings/src/main/res/drawable/ic_stylus.xml` | Vector `stylus` (mục 3.1) |
 | Tạo | `feature/settings/src/main/res/drawable/ic_save_alt.xml` | Vector `save_alt` (mục 3.1) |
-| Tạo | `feature/settings/src/main/res/drawable/ic_upload_file.xml` | Vector `upload_file` (mục 3.1) |
+| Tạo | `feature/settings/src/main/res/drawable/ic_settings_upload_file.xml` | Vector `upload_file` (mục 3.1) |
 | Tạo | `feature/settings/src/main/res/drawable/ic_history.xml` | Vector `history` (mục 3.1) |
 | Tạo | `feature/settings/src/main/res/drawable/ic_shield_person.xml` | Vector `shield_person` (mục 3.1) |
 | Tạo | `feature/settings/src/main/res/drawable/ic_policy.xml` | Vector `policy` (mục 3.1) |
@@ -156,6 +156,9 @@ ADR liên quan: ADR-0001, ADR-0003, ADR-0019, ADR-0020, ADR-0024, ADR-0045
 | Sửa | `app/src/main/kotlin/com/vgl/draw/animation/navigation/AppNavHost.kt` | `onOpenSettings`, `SettingsCallbacks`, `AppScreens.settings`, KDoc |
 | Sửa | `app/src/test/kotlin/com/vgl/draw/animation/navigation/AppNavHostTest.kt` | Đích giả Cài đặt và test mới |
 | Tạo | `app/src/deviceScenarios/T-016-cai-dat.txt` | Kịch bản emulator |
+| Sửa | `scripts/device-scenario.py` | Ngân sách mặc định của kịch bản emulator thành 1300 giây (tổng các tệp: 1300 giây) |
+| Sửa | `scripts/device-session.sh` | Ngân sách mặc định của kịch bản emulator thành 1300 giây (tổng các tệp: 1300 giây) |
+| Sửa | `docs/ops/test-sessions.md` | Ngân sách mặc định của kịch bản emulator thành 1300 giây (tổng các tệp: 1300 giây) |
 | Tạo | `docs/features/settings/design/review/SettingsScreen_default_light_compare.png` | Do `scripts/design-compare.sh settings` sinh |
 | Tạo | `docs/features/settings/design/review/SettingsScreen_default_dark_compare.png` | Do `scripts/design-compare.sh settings` sinh |
 | Tạo | `docs/features/settings/design/review/summary.md` | Do `scripts/design-compare.sh settings` sinh |
@@ -164,6 +167,7 @@ Nơi khác đọc file mà plan sửa, đều không bị ảnh hưởng:
 
 - `settings.gradle.kts` (thêm một dòng `include`): `app/src/test/kotlin/com/vgl/draw/animation/network/NetworkDialogLanguageTest.kt`, `core/ads/src/test/kotlin/com/vgl/draw/animation/core/ads/AdsTestThemeMatchTest.kt`, `core/designsystem/src/test/kotlin/com/vgl/draw/animation/core/designsystem/BrandTaglineLanguageTest.kt`, `feature/loading/src/test/kotlin/com/vgl/draw/animation/feature/loading/LoadingScreenLanguageTest.kt` chỉ tìm thư mục gốc của repo; `.github/workflows/pr-check.yml` dùng tên file trong bộ lọc đường dẫn; `scripts/ads-plan.py` đọc tên dự án; `scripts/tests/run.sh` kiểm mọi module nằm dưới `UI_PATHS`, đã có `feature/`.
 - `app/build.gradle.kts` (thêm một dòng `implementation`): `app/src/test/kotlin/com/vgl/draw/animation/ProductionPropertiesTest.kt`, `scripts/setup-check.sh`, `scripts/release.sh` (không chạm), `scripts/ui-test-verdict.sh`, `scripts/tests/run.sh` đọc phần khác của file.
+- `scripts/device-scenario.py`, `scripts/device-session.sh`, `docs/ops/test-sessions.md` (chỉ đổi con số mặc định của `DEVICE_SCENARIOS_BUDGET` ở chú thích, code và tài liệu): `.github/workflows/device-session.yml`, `app/src/test/kotlin/com/vgl/draw/animation/network/NetworkDialogHostTest.kt`, `app/src/test/kotlin/com/vgl/draw/animation/ui/UiAutomatorTagsTest.kt`, `scripts/tests/fake-adb` chỉ nhắc tên file; `scripts/tests/run.sh` đặt ngân sách riêng trong từng test. Job của `device-session.yml` có 50 phút, trần ngân sách là 1600 giây (ADR-0032/L1). Không ảnh hưởng.
 - `core/ads/src/main/kotlin/com/vgl/draw/animation/core/ads/AdPlacement.kt`: `scripts/ads-plan.py` đọc khai báo một dòng, đã chạy với dòng mới và vẫn thấy `settings_bottom`; `scripts/release.sh` đọc cùng quy tắc, có `AdPlacementSourceTest` kiểm; `scripts/tests/run.sh` dùng file mẫu riêng.
 
 `AppNavHostFoldTest` không phải sửa: nó không mở màn Cài đặt, và đích mặc định chỉ dựng khi được mở.
@@ -202,7 +206,7 @@ Test giao diện có đo kích thước dùng `GraphicsMode.NATIVE`. Thanh đáy
 | KB-1: hệ thống dựng lại | Test vỏ app | `AppNavHostTest.recreate_keepsSettingsScreen`, theo `recreate_keepsNewProjectScreen` |
 | KB-1: đủ dòng, đúng thứ tự, đúng chữ | Compose UI test | `SettingsScreenTest.rows_inDesignOrder`: 3 tiêu đề và 10 dòng, mép trên tăng dần, chữ và giá trị như bảng chữ |
 | KB-1: vùng chạm 48 dp | Compose UI test | `SettingsScreenTest.tappableRows_atLeast48dp` (cả nút quay lại) |
-| KB-1: khung thấp, không bị che | Compose UI test | `SettingsScreenTest.small_lastRowAboveBar`, khung 360 × 640: cuộn tới "Version", mép dưới dòng không quá mép trên thanh (chạy thử: dòng ở 462 tới 518 dp, thanh từ 518 dp). `small_largeText_nothingCut`, `fontScale = 2`: cuộn tới từng dòng, tên và giá trị không bị cắt ba chấm, "Version" một dòng |
+| KB-1: khung thấp, không bị che | Compose UI test | `SettingsScreenTest.small_lastRowAboveBar`, khung 360 × 640: cuộn tới "Version", mép dưới dòng (`positionInRoot().y` cộng `size.height`, không dùng `boundsInWindow` vì đã bị cắt theo vùng cuộn) không quá mép trên thanh (chạy thử: dòng ở 462 tới 518 dp, thanh từ 518 dp). `small_largeText_nothingCut`, `fontScale = 2`: cuộn tới từng dòng, tên và giá trị không bị cắt ba chấm, dòng nằm trọn trong vùng cuộn theo cùng cách đo, "Version" một dòng |
 | KB-1: xoay máy, lần mở đầu | Compose UI test | `SettingsRouteTest.recreate_keepsValues` (`ActivityScenario.recreate()`, giá trị 24, 16:9, Off, hộp thoại đang mở vẫn mở); `SettingsViewModelTest.nothingStored_showsDefaults`, đối chứng: đặt 24 thì trạng thái có 24 |
 | KB-2: danh sách, đánh dấu | Compose UI test | `SettingsScreenTest.frameRatePicker_listsChoices_marksCurrent`: 6 lựa chọn đúng thứ tự, chỉ giá trị hiện tại được chọn |
 | KB-2: chọn 24 | Unit test, Compose UI test | `SettingsViewModelTest.frameRateSelected_savesAndCloses`; `SettingsRouteTest.selectFrameRate_rowShowsNewValue` ("24 fps"). Màn Tạo dự án đọc giá trị: `NewProjectViewModelTest.defaults_followSettings`, đã có |
@@ -212,19 +216,19 @@ Test giao diện có đo kích thước dùng `GraphicsMode.NATIVE`. Thanh đáy
 | KB-3: danh sách, chọn 16:9 | Unit test, Compose UI test | `SettingsScreenTest.canvasPicker_listsChoices_marksCurrent`, `SettingsViewModelTest.aspectRatioSelected_savesAndCloses` |
 | KB-4: bật tắt | Unit test, Compose UI test | `SettingsRouteTest.stylusRow_togglesOffThenOn`; `SettingsScreenTest.stylusRow_isSwitch` |
 | Ghi thất bại | Unit test | `SettingsViewModelTest.writeFails_keepsValueAndReports`, cho cả ba loại ghi |
-| KB-7: chỉ hiện khi bắt buộc, bấm mở hộp thoại | Unit test, Compose UI test | `PrivacyOptionsTest.notRequired_null_thenRequired_opensForm` (trạng thái đổi cả hai chiều), `PrivacyOptionsTest.noController_null`; `SettingsScreenTest.adPrivacyRow_onlyWhenAvailable` |
+| KB-7: chỉ hiện khi bắt buộc, bấm mở hộp thoại | Unit test, Compose UI test | `PrivacyOptionsTest.notRequired_null_thenRequired_opensForm` (trạng thái đổi cả hai chiều), `PrivacyOptionsTest.noController_null`; `SettingsScreenTest.adPrivacyRow_onlyWhenAvailable`; `SettingsRouteTest.adPrivacyRow_callsAction`: bấm dòng thì hành động giả chạy 1 lần. |
 | KB-7: rút, cho lại đồng ý, chặn quảng cáo tự hiện | Đã có | `ConsentCoordinatorTest.privacyForm_alwaysHoldsSuppression`, `privacyFormWithdrawn_closesEveryGate`, `privacyFormRegranted_initsOrPreloads` |
-| KB-8: chính sách, Google Play | Robolectric | `ExternalLinksTest.privacyPolicy_opensAddress`, `rate_opensPlayPage`, `rate_withoutPlay_opensBrowser`; `SettingsRouteTest.linkOpened_marksLeavingApp` |
+| KB-8: chính sách, Google Play | Robolectric | `ExternalLinksTest.privacyPolicy_opensAddress`, `rate_opensPlayPage`, `rate_withoutPlay_opensBrowser`; `SettingsRouteTest.links_openTheirOwnAddress`: bấm từng dòng, so địa chỉ trong Intent; `SettingsRouteTest.linkOpened_marksLeavingApp` |
 | KB-8: không có ứng dụng để mở | Robolectric | `SettingsRouteTest.noBrowser_showsMessage` (`shadowOf(application).checkActivities(true)`): có thông báo, không gọi `onLeftApp` |
 | KB-8: phiên bản, "Autosave" chỉ xem | Robolectric, Compose UI test | `ExternalLinksTest.version_isInstalledVersion` (đặt `versionName` khác trong `PackageManager`); `SettingsScreenTest.viewOnlyRows_notClickable` |
 | KB-9: có thanh, tắt thanh | Compose UI test | `SettingsScreenTest.barOff_contentUsesFullHeight`, đối chứng: có thanh thì vùng cuộn ngắn hơn đúng khoảng thanh |
-| KB-9: dòng không dịch chỗ | Compose UI test | `SettingsScreenTest.adFails_rowsStay`, khung 360 × 640: cuộn tới cuối, khoảng thanh đổi 122, 0, 122 dp, mép trên "Version" không đổi. Đối chứng đã đo: không có phần giữ chỗ thì dòng nhảy từ 462 xuống 584 dp |
+| KB-9: dòng không dịch chỗ | Compose UI test | `SettingsScreenTest.adFails_rowsStay`, khung 360 × 640: cuộn tới cuối, khoảng thanh đổi 122, 0, 122 dp, mép trên "Version" (`positionInRoot`) không đổi. Đối chứng đã đo: không có phần giữ chỗ thì dòng nhảy từ 462 xuống 584 dp |
 | KB-9: không có lớp nổi | Unit test | `FrameloopPlacementsTest.settingsBottom_hasNoFloatingLayer`, đối chứng: `PROJECTS_BOTTOM` vẫn có |
 | KB-10: cờ tắt | Đã có | `ProjectsViewModelTest.settingsFlagOff_hidesSettings`, `NewProjectViewModelTest.settingsFlagOff_uses916And12` |
-| KB-10: cờ tắt lúc đang ở màn | Unit test | `SettingsViewModelTest.flagTurnsOff_closes`; `flagFlowEnds_staysOpen` (luồng `flowOf(true)` như staging) |
+| KB-10: cờ tắt lúc đang ở màn | Unit test, Compose UI test | `SettingsViewModelTest.flagTurnsOff_closes`; `flagFlowEnds_staysOpen` (luồng `flowOf(true)` như staging); `SettingsRouteTest.flagTurnsOff_callsOnBack`: `onBack` gọi 1 lần |
 | Hai dòng của T-017 | Compose UI test | `SettingsRouteTest.backupRows_showComingSoon` |
-| Màu nút trên nền hộp thoại | Compose UI test | `SettingsScreenTest.pickerCancel_usesPrimary`: đọc điểm ảnh của `decorView` |
-| Đúng thiết kế | Screenshot test | `SettingsScreen_default_light.png`, `SettingsScreen_default_dark.png`, khung `en-w411dp-h891dp-xxhdpi`, phiên bản "1.0.0", có dòng "Ad privacy choices"; `scripts/design-compare.sh settings` |
+| Màu nút trên nền hộp thoại | Compose UI test | `SettingsScreenTest.pickerCancel_usesPrimary`: dựng thẳng `PickerDialogCard` (cửa sổ hộp thoại không nằm trong `decorView` của activity), đọc điểm ảnh của `decorView` |
+| Đúng thiết kế | Screenshot test | `SettingsScreen_default_light.png`, `SettingsScreen_default_dark.png`, khung `en-w411dp-h891dp-xxhdpi`, phiên bản "1.0.0", có dòng "Ad privacy choices", thanh đáy vẽ `NativeAdCard(..., NativeAdSize.SMALL)` giả như `FakeProjectsAdSlots.kt`; `scripts/design-compare.sh settings` |
 | Ảnh thiết kế của ticket khác (T-017): `SettingsScreen_backing-up_light`, `SettingsScreen_backing-up_dark`, `SettingsScreen_no-projects_light`, `SettingsScreen_no-projects_dark` | Screenshot test | T-017 vẽ |
 | Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi` | `SettingsScreen_default_small.png` |
 | Hộp thoại chọn | Screenshot test | `SettingsScreen_frameRatePicker_light.png`, `SettingsScreen_frameRatePicker_dark.png` |
@@ -255,12 +259,13 @@ tap_if id=onboarding_button
 wait id=projects_screen 30
 tap id=projects_settings
 wait id=settings_screen 15
-expect text="12 fps"
+wait text="12 fps" 10
 shot settings
 tap id=settings_frame_rate
 wait idp=settings_option_ 10
 # The fifth choice of 6, 8, 12, 15, 24, 30.
 tap idp=settings_option_ index=5
+wait id=settings_frame_rate 10
 wait text="24 fps" 10
 back
 wait id=projects_screen 15
