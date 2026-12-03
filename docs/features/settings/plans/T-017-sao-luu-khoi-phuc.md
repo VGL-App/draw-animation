@@ -1,7 +1,7 @@
 ---
 ticket: T-017
 title: Sao lưu tất cả dự án và khôi phục từ Cài đặt
-status: approved                # draft | approved | stopped | done
+status: done                    # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -305,3 +305,20 @@ Câu 5 và 7 cần người quyết. Các câu còn lại là lựa chọn của
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ. -->
+
+### RUN-20261203-03, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit 1e0ec98 trên nhánh chính, 2026-12-03 17:53 UTC).
+- **Nhánh, PR:** `claude/T-017-sao-luu-khoi-phuc`, PR #66.
+- **Đã làm:** mọi file của mục 3.2 (33 file): kho sao lưu của Cài đặt, bộ chọn file, trạng thái sao lưu trong `SettingsViewModel`, dòng sao lưu (vòng chờ, mờ khi chưa có dự án) và dòng khôi phục, Back bị giữ khi đang ghi, `AppNavHost` nối `onRestoreFile` vào `restoreBackupInProjects`, chữ `values` và `values-vi`, kịch bản `T-016-cai-dat.txt`, 4 ảnh chuẩn, `design/review/`.
+- **Test viết trước:** commit 4cc8b9e, 52 test mới; 48 thất bại đúng lý do trên khung rỗng, 4 screenshot test qua vì chưa có ảnh chuẩn (ngoại lệ ảnh chuẩn của mục 4). Test JVM mọi module lúc đó: 3327 test, chỉ đỏ đúng 48 test mới. 0 test viết chặt thêm. Không file test nào đổi sau commit test. Đối chứng thêm: đổi tạm `BackHandler` sang chỉ dựa `uiState.backup == RUNNING` thì `backRightAfterFileChosen_stays` đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 6 ghi chú (mô tả PR #66 và báo cáo phiên). Không sửa gì sau rà soát.
+- **Kết quả CI:** `scripts/check.sh` trên máy: QUA, 3327 test JVM, 0 lỗi, 160 ảnh. `pr-check` của 455d489 xanh ở vòng đầu. `main-guard` của commit merge: ghi ở báo cáo phiên.
+- **Lệch so với plan:**
+  - ADR-0032/L5: `SettingsBackupModule.kt` và dòng phụ thuộc `:core:project` của `feature/settings/build.gradle.kts` vào ngay commit test, vì `:app` không biên dịch được khi Hilt thiếu binding và khung rỗng dùng `ProjectBackup`; nội dung đúng plan.
+  - ADR-0032/L5: chữ "Backed up N projects" lấy bằng `getQuantityString` thay cho `pluralStringResource` (chỗ gọi không phải composable); hằng `DISABLED_ALPHA` (ktlint).
+  - Bước 4 (chi tiết test): `secondClickWhilePickerOpen_ignored` thêm một câu; `writeFails_errorKept_retryWritesSameFile` thêm phần `onBackupErrorDismissed()`; "không có Snackbar" đo bằng số node `LiveRegion`, có đối chứng; tag `settings_backup_progress` tra ở cây chưa gộp; "không có To a file" kiểm bằng cả danh sách chữ của dòng; `backupError_survivesOtherMessage` đọc `backupState.value.error`. Rà soát: mọi câu của mục 4 còn đủ, không nới.
+  - Chi tiết plan không nêu, rà soát xét không phải lệch: `onRestoreFileChosen` gửi `RestoreFile` trước khi tắt `pickerOpen`; `onBackupRetry()` còn bỏ qua khi đang ghi; `backupHostState` là tham số cuối của `SettingsScreen`.
+  - Mục 3.5: `SettingsRouteTest.backupRows_showComingSoon` viết lại tại chỗ thành `backupRows_openPickers`, đúng câu viết sẵn. Không có file ngoài mục 3.2.
+- **Việc còn lại:** không có.
+- **Cần người xem:** 4 ảnh chuẩn mới; bản dịch tiếng Việt (câu 7 mục 8); các dòng kiểm tay của mục 4 (bộ chọn file thật, Google Drive); chú thích ở `AppNavHost.kt` về nơi gọi `onRestoreFile` chưa chính xác (ghi chú 3 của rà soát).

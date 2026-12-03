@@ -1,7 +1,7 @@
 ---
 ticket: T-015
 title: Onboarding 4 trang bắt buộc
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -434,3 +434,21 @@ Mỗi screenshot test ở trạng thái tĩnh (không vòng chờ chạy mãi: t
 - **Lệch so với plan (chi tiết test, chưa qua rà soát):** test xoay ngang tách thành `landscape_buttonFullyVisible` (891 × 411) và `landscapeSmall_buttonFullyVisible` (640 × 360) vì kích thước cửa sổ đặt theo từng test; `stepAd_receivesSettledPage` kéo bằng `down`/`moveBy`/`up` thay vì `swipeLeft(durationMillis)` để dừng giữa lúc trượt; `nextThenBack_returnsToSamePage` cho qua một khung hình sau lần bấm trước khi Back. Không file nào ngoài mục 3.2.
 - **Việc còn lại:** toàn bộ bước 4 (kho thật, ViewModel, màn, hình minh họa, chữ `values` và `values-vi`, ba vector, Loading sang Onboarding, `AppLaunchTest`, bốn kịch bản emulator, ngân sách 1100 giây ở ba file, 13 ảnh chuẩn) và bước 5 đến 9.
 - **Cần người xem:** lệnh bị từ chối ở trên; quyết đưa cùng phiên bản plan vào danh sách chạy nháp `RUN-20261203-03` (tiếp tục trên nhánh `claude/T-015-onboarding` từ commit 3baec5a) hay soạn phiên bản mới.
+
+### RUN-20261203-03, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit 9580d9e trên nhánh chính, 2026-12-03 17:00 UTC).
+- **Nhánh, PR:** `claude/T-015-onboarding`, PR #65. Làm tiếp từ commit 3baec5a theo mục "Làm tiếp T-015" của danh sách chạy.
+- **Đã làm:** gộp `origin/main` (88e35b9) vào nhánh, ba file xung đột giữ cả hai phần (e9c8cfd); toàn bộ bước 4 (c7d0917): kho thật, ViewModel, màn, hình minh họa, chữ `values` và `values-vi`, ba vector, Loading sang Onboarding, `AppLaunchTest`, kịch bản `T-015-onboarding.txt` và các bước onboarding ở `T-009`, `T-011`, `T-024`; 13 ảnh chuẩn và `design/review/` (9a474cd); phần sửa theo rà soát (6cee4be).
+- **Test viết trước:** chạy lại trên commit gộp trước khi có code: 63 test của module, 50 thất bại đúng lý do (thiếu code), 13 screenshot test qua vì chưa có ảnh chuẩn; `:app` đỏ đúng 5 test onboarding của `AppNavHostTest`; không test nào khác đỏ. 0 test viết chặt thêm. Sau code tất cả qua ở lần chạy đầu, không vòng sửa nào.
+- **Rà soát độc lập:** vòng 1: 0 chặn, 1 nên sửa, 10 ghi chú. Điểm nên sửa (trần bề rộng hình minh họa không có test): thêm `OnboardingScreenTest.narrowWindow_illustrationFitsWidth_keepsRatio` (khung 320 × 891); hành vi đã đúng nên test qua ngay, đột biến thay trần bằng `1000.dp` làm test đỏ (1 trên 1), trả lại thì qua. Vòng 2 (commit 6cee4be): 0 chặn, 0 nên sửa, 2 ghi chú. Ghi chú để người xem nằm ở báo cáo phiên và mô tả PR #65.
+- **Kết quả CI:** `scripts/check.sh` trên máy: QUA, 3276 test JVM, 0 lỗi, 156 ảnh. `pr-check` của 6cee4be xanh ở vòng đầu. `main-guard` (gồm `ui-test`) của commit merge: ghi ở báo cáo phiên.
+- **Lệch so với plan:**
+  - ADR-0032/L1: ngân sách kịch bản giữ 1300 giây (tổng theo công thức 900 + 5 × 80 = 1300); ba file ngân sách của mục 3.2 không đổi (danh sách chạy, ý 2).
+  - Ngoài mục 3.2 (ADR-0029, dữ liệu kịch bản): `app/src/deviceScenarios/T-016-cai-dat.txt` thêm các bước onboarding sau `fresh`, chép từ khối ở mục 4 của plan T-016 (danh sách chạy, ý 3).
+  - Bề rộng hình minh họa có thêm trần `bề rộng trang − 48 dp` để giữ tỷ lệ 300 : 190 ở cửa sổ hẹp hơn 348 dp (KB-6); plan chỉ ghi công thức chiều cao. Không thuộc mục nào từ L1 tới L12; rà soát xếp ghi chú; có test và đột biến ở trên.
+  - `onPageSettled` lúc đầu có `coerceIn(0, LAST_PAGE)`; sau rà soát trả về đúng `page.value = p` của mục 3.1.
+  - Bước 4 (chi tiết test), ngoài ba điểm đã ghi ở mục trước: `dragBackWhileSliding_counterMatchesPage` cũng cho qua một khung hình sau lần bấm (khoảng chờ thật 16, 64, 112 ms). Hai lần chờ thêm khung hình này chưa đo trên commit trước task, vì màn chưa tồn tại ở đó. Rà soát đã kiểm mọi câu khẳng định của mục 4 còn đủ, không nới.
+  - `AppLaunchTest`: câu chờ mới đúng nguyên văn mục 3.5; chưa có lần đối chứng "tag sai thì hết giờ chờ" vì môi trường không có emulator.
+- **Việc còn lại:** không có.
+- **Cần người xem:** 13 ảnh chuẩn mới, nhất là `OnboardingScreen_page-2_small` và `OnboardingScreen_page-4_fontscale2_small` (mô tả bị thẻ che khi chưa cuộn); bản dịch `values-vi`; nút quảng cáo của thẻ `:core:ads` nền tím, khác "viền xanh dương" của KB-4; trần bề rộng hình minh họa; các dòng kiểm tay của mục 4.

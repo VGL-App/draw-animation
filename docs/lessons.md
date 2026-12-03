@@ -152,3 +152,23 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** thêm vào phần giao việc chung ở `auto-run.md` (mục Giao bước 3 đến 5 cho phiên con) một vế: tạo và sửa tệp bằng công cụ ghi tệp và sửa tệp, không bằng heredoc, `python3 -` hay `sed -i` trong shell. Phiên này đã thêm vế đó vào lời giao của T-016 (lời giao không phải tài liệu quy trình). Retro cũng xem có nên phân biệt lệnh bị từ chối chỉ chạm thư mục tạm của chính phiên con, để không dừng cả task vì một lệnh không cần.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-014. Phiên con vẫn sửa tệp bằng lệnh shell dù lời giao đã cấm
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261203-03, T-018 (PR #67).
+- **Chuyện gì:** lời giao của phiên con có vế "tạo và sửa tệp bằng công cụ ghi và sửa tệp" (từ L-013, ý 4 của danh sách chạy), kèm một ngoại lệ: `perl -pi` để đổi tạm một tệp khi chạy đối chứng rồi `git checkout --`, như `docs/CLAUDE.md` dặn. Phiên con của T-018 vẫn hai lần sửa file code bằng `perl -pi` (`AppNavHost.kt` lúc dựng khung rỗng, một dòng log của `EditorViewModel.kt`). Lệnh không bị môi trường từ chối, nội dung đúng và đã qua rà soát, nhưng một lần từ chối như ở L-013 sẽ làm dừng cả task. Một lý do có thể: công cụ sửa tệp đòi đọc tệp trước khi sửa với tệp ở worktree ngoài thư mục chính của phiên, nên lần sửa đầu báo lỗi; phiên chính cũng gặp lỗi này khi sửa tệp trong `../task-T-015`. Lý do này chưa đo ở phiên con.
+- **Bằng chứng:** nhật ký plan T-018 (RUN-20261203-03), dòng Lệch so với plan; báo cáo phiên RUN-20261203-03, mục Quyết định AI đã tự làm.
+- **Đề xuất:** ở phần giao việc chung của `auto-run.md` (mục Giao bước 3 đến 5 cho phiên con), tách rõ hai việc: viết nội dung tệp chỉ bằng công cụ ghi và sửa tệp, đọc tệp trước khi sửa; đổi tạm để đối chứng thì được dùng `perl -pi` và phải `git checkout --` ngay sau. Phiên con báo mọi lần sửa tệp bằng lệnh shell ở dòng Lệch so với plan.
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-015. `device-session` tải thư viện thẳng từ Maven Central và gặp 429 ở cuối phiên
+
+- **Trạng thái:** proposed. **Loại:** môi trường. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261203-03, `device-session.yml` lần chạy 47182734348.
+- **Chuyện gì:** lần chạy `device-session` cuối phiên đỏ sau 1 phút ở bước build vì `repo.maven.apache.org` trả 429 khi tải `groovy-3.0.22.jar` (`:core:data:extractReleaseAnnotations`). Workflow đỏ mà không có `summary.md`; `scripts/failure-kind.sh --playbook` khớp PB-09; chạy lại job đỏ sau 1 phút thì xanh. Cùng loại với L-012 (ở `pr-check`), lần này ở `device-session`, nơi một lần đỏ làm chậm bản staging khoảng 2 phút và có thể hơn.
+- **Bằng chứng:** log lần chạy 47182734348, lần thử 1: `Could not GET 'https://repo.maven.apache.org/maven2/org/codehaus/groovy/groovy/3.0.22/groovy-3.0.22.jar'. Received status code 429 from server: Too Many Requests`; báo cáo phiên RUN-20261203-03, Dòng thời gian 19:15 tới 19:35.
+- **Đề xuất:** làm cùng L-012: cho mọi workflow build (`pr-check`, `main-guard`, `device-session`, `staging`) dùng cùng mirror Google như init script của `scripts/cloud-setup.sh`, hay giữ các jar này trong bộ nhớ đệm Gradle của CI; `auto-run.md` mục 4, bước 1 nói rõ lần đỏ khớp PB-09 của `device-session` thì chạy lại theo lịch của PB-09.
+- **Áp dụng:**
+- **Kiểm chứng:**
