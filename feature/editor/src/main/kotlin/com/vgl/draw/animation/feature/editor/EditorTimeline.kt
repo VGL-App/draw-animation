@@ -1,0 +1,311 @@
+package com.vgl.draw.animation.feature.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import kotlin.math.max
+
+// Numbers of design/context/EditorScreen_drawing-no-ad_*.md that have no Spacing token.
+private val ControlsHeight = 52.dp
+private val FramesHeight = 64.dp
+private val FramesSidePadding = 12.dp
+private val FrameGap = 6.dp
+private val AddFrameWidth = 36.dp
+private val AddFrameIconSize = 22.dp
+private val CurrentFrameBorder = 2.dp
+private val ChipHorizontalPadding = 12.dp
+private val ChipVerticalPadding = 6.dp
+private val ChipGap = 6.dp
+private val ChipIconSize = 18.dp
+private val DashLength = 4.dp
+private val DashedBorderWidth = 1.dp
+
+/** Height of the timeline as one row, and the width its row of buttons takes there (a phone on its side). */
+private val OneRowHeight = 72.dp
+private val OneRowControlsWidth = 343.dp
+
+/** How many thumbnails show before the current frame when the strip opens, as on the design. */
+private const val FRAMES_BEFORE_CURRENT = 3
+
+/**
+ * The timeline: the row of buttons (onion chip and frame counter, play, frame rate chip and duplicate) over the row
+ * of frames. With [oneRow] both share one row, frames first. Only choosing a frame works in this version.
+ */
+@Composable
+internal fun EditorTimeline(
+    state: EditorUiState.Ready,
+    oneRow: Boolean,
+    onFrameClick: (Int) -> Unit,
+    onComingSoon: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val background = modifier
+        .fillMaxWidth()
+        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .testTag(EditorTestTags.TIMELINE)
+    if (oneRow) {
+        Row(background.height(OneRowHeight), verticalAlignment = Alignment.CenterVertically) {
+            TimelineFrames(state, onFrameClick, onComingSoon, Modifier.weight(1f))
+            TimelineControls(state, onComingSoon, Modifier.width(OneRowControlsWidth))
+        }
+    } else {
+        Column(
+            modifier = background.padding(top = Spacing.xs, bottom = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            TimelineControls(state, onComingSoon, Modifier.fillMaxWidth())
+            TimelineFrames(state, onFrameClick, onComingSoon, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/**
+ * Three groups spread over the width. The row scrolls sideways when the groups do not fit (a large font, a 320 dp
+ * window), so every button stays reachable.
+ */
+@Composable
+private fun TimelineControls(state: EditorUiState.Ready, onComingSoon: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val project = state.project
+    BoxWithConstraints(modifier.height(ControlsHeight)) {
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .horizontalScroll(rememberScrollState())
+                .widthIn(min = maxWidth)
+                .padding(horizontal = Spacing.sm),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val onion = project.onionSkin
+                // An onion skin that is off looks like a plain chip (plan T-018, question 5).
+                Chip(
+                    tag = EditorTestTags.ONION,
+                    text = stringResource(R.string.editor_onion_chip, onion.framesBefore, onion.framesAfter),
+                    icon = R.drawable.ic_editor_animation,
+                    container = if (onion.enabled) colors.primaryContainer else colors.surfaceContainerHigh,
+                    content = if (onion.enabled) colors.onPrimaryContainer else colors.onSurface,
+                    onClick = onComingSoon,
+                )
+                Text(
+                    text = stringResource(R.string.editor_frame_counter, state.frameIndex + 1, project.frames.size),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(TouchTarget)
+                    .testTag(EditorTestTags.PLAY)
+                    .clip(CircleShape)
+                    .background(colors.primary)
+                    .clickable(role = Role.Button, onClick = onComingSoon),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_editor_play_arrow),
+                    contentDescription = stringResource(R.string.editor_play),
+                    tint = colors.onPrimary,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Chip(
+                    tag = EditorTestTags.FPS,
+                    text = stringResource(R.string.editor_fps_chip, project.frameRate.fps),
+                    icon = null,
+                    container = colors.surfaceContainerHigh,
+                    content = colors.onSurface,
+                    onClick = onComingSoon,
+                )
+                IconButton(
+                    onClick = onComingSoon,
+                    modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.DUPLICATE),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_editor_library_add),
+                        stringResource(R.string.editor_duplicate_frame),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A chip of the design inside a touch target 48 dp high. */
+@Composable
+private fun Chip(tag: String, text: String, icon: Int?, container: Color, content: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(TouchTarget)
+            .widthIn(min = TouchTarget)
+            .testTag(tag)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(Spacing.sm))
+                .background(container)
+                .padding(horizontal = ChipHorizontalPadding, vertical = ChipVerticalPadding),
+            horizontalArrangement = Arrangement.spacedBy(ChipGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(
+                    painterResource(icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(ChipIconSize),
+                    tint = content,
+                )
+            }
+            Text(text = text, color = content, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * The strip of thumbnails, exactly a whole number of them wide, then the add button, which therefore always shows.
+ * A thumbnail only has the project's background in this version (T-019 adds the drawing).
+ */
+@Composable
+private fun TimelineFrames(
+    state: EditorUiState.Ready,
+    onFrameClick: (Int) -> Unit,
+    onComingSoon: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val project = state.project
+    val ratio = project.aspectRatio.ratio
+    val thumbWidth = min(FramesHeight, FramesHeight * ratio)
+    val thumbHeight = thumbWidth / ratio
+    val thumbShape = RoundedCornerShape(Spacing.sm)
+    val paper = project.backgroundColor()
+    BoxWithConstraints(modifier.height(FramesHeight)) {
+        val stripSpace = maxWidth - FramesSidePadding * 2 - AddFrameWidth - FrameGap
+        val shown = max(1, ((stripSpace + FrameGap) / (thumbWidth + FrameGap)).toInt())
+        // Not rememberLazyListState: it would keep the old position after a rotation, and the current frame could
+        // then sit outside the strip.
+        val listState = remember(shown) {
+            LazyListState(max(0, state.frameIndex - minOf(FRAMES_BEFORE_CURRENT, shown - 1)))
+        }
+        Row(
+            modifier = Modifier.fillMaxHeight().padding(horizontal = FramesSidePadding),
+            horizontalArrangement = Arrangement.spacedBy(FrameGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LazyRow(
+                modifier = Modifier
+                    .width(thumbWidth * shown + FrameGap * (shown - 1))
+                    .fillMaxHeight()
+                    .testTag(EditorTestTags.FRAMES),
+                state = listState,
+                horizontalArrangement = Arrangement.spacedBy(FrameGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(count = project.frames.size, key = { project.frames[it].id.value }) { index ->
+                    val isCurrent = index == state.frameIndex
+                    val description = stringResource(R.string.editor_frame, index + 1)
+                    Box(
+                        Modifier
+                            .size(thumbWidth, thumbHeight)
+                            .testTag(EditorTestTags.frame(index))
+                            .clip(thumbShape)
+                            .background(paper)
+                            .then(
+                                if (isCurrent) {
+                                    Modifier.border(CurrentFrameBorder, colors.primary, thumbShape)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .selectable(selected = isCurrent, role = Role.Tab, onClick = { onFrameClick(index) })
+                            .semantics { contentDescription = description },
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(AddFrameWidth, FramesHeight)
+                    .testTag(EditorTestTags.ADD_FRAME)
+                    .clip(thumbShape)
+                    .dashedBorder(colors.outline, Spacing.sm)
+                    .clickable(role = Role.Button, onClick = onComingSoon),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_editor_add),
+                    contentDescription = stringResource(R.string.editor_add_frame),
+                    modifier = Modifier.size(AddFrameIconSize),
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** A dashed outline with rounded corners, drawn inside the bounds. */
+private fun Modifier.dashedBorder(color: Color, corner: Dp): Modifier = drawBehind {
+    val width = DashedBorderWidth.toPx()
+    val dash = DashLength.toPx()
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(width / 2, width / 2),
+        size = Size(size.width - width, size.height - width),
+        cornerRadius = CornerRadius(corner.toPx() - width / 2),
+        style = Stroke(width = width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))),
+    )
+}

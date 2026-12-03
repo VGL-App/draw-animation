@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- On the design -->
+    <string name="editor_status_saved">Khung %1$d / %2$d · đã lưu</string>
+    <string name="editor_export">Xuất</string>
+    <string name="editor_onion_chip">Onion %1$d · %2$d</string>
+    <string name="editor_fps_chip">%1$d fps</string>
+
+    <!-- Descriptions for screen readers -->
+    <string name="editor_back">Quay lại</string>
+    <string name="editor_undo">Hoàn tác</string>
+    <string name="editor_redo">Làm lại</string>
+    <string name="editor_tool_brush">Cọ</string>
+    <string name="editor_tool_eraser">Tẩy</string>
+    <string name="editor_tool_fill">Tô màu</string>
+    <string name="editor_tool_select">Chọn vùng</string>
+    <string name="editor_tool_shape">Hình</string>
+    <string name="editor_tool_text">Chữ</string>
+    <string name="editor_tool_camera">Camera</string>
+    <string name="editor_more_tools">Công cụ khác</string>
+    <string name="editor_color">Màu</string>
+    <string name="editor_brush_size">Cỡ cọ</string>
+    <string name="editor_opacity">Độ đậm</string>
+    <string name="editor_layers">Lớp</string>
+    <string name="editor_play">Phát</string>
+    <string name="editor_duplicate_frame">Nhân bản khung</string>
+    <string name="editor_add_frame">Thêm khung</string>
+    <string name="editor_frame">Khung %1$d</string>
+
+    <!-- Messages -->
+    <string name="editor_coming_soon">Sắp ra mắt</string>
+    <string name="editor_open_failed">Không mở được dự án này.</string>
+    <string name="editor_retry">Thử lại</string>
+    <string name="editor_frame_failed">Không hiện được khung này.</string>
+</resources>
