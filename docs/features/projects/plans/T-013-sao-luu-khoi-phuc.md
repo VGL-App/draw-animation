@@ -1,7 +1,7 @@
 ---
 ticket: T-013
 title: Sao lưu một dự án và khôi phục từ file
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -382,3 +382,15 @@ Mọi câu khẳng định dựa vào số đã ghi ở trên; không câu nào 
 - **Ghi chú:** Duyệt cả đợt 20261203-01 ngày 2026-12-03, trong phiên, lời đồng ý nguyên văn: "Duyệt đợt 20261203-01: plan T-014, T-013 và danh sách RUN-20261203-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của hai plan. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." Câu trả lời cho mục 8: đồng ý mọi đề xuất (câu 1 tới 11).
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261203-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit `2f3bb96`, 2026-12-03 05:39 UTC).
+- **Nhánh, PR:** `claude/T-013-sao-luu-khoi-phuc` (tạo từ `11ab792`, đã có T-014), PR #54.
+- **Đã làm:** `ProjectsRepository.backUp`, `restore`; `ProjectsFilePickers` với bộ chọn thật chặn quảng cáo tự hiện và báo khi máy không có bộ chọn; `BackupUi` một bản sao lưu cho cả màn, chặn xóa và mở dự án đang sao lưu, thông báo đang ghi, xong, lỗi có "Retry"; `RestoreUi` với `restoreRun` (hủy không hủy coroutine, xóa dự án của lần đã hủy), hộp thoại đang khôi phục neo đáy có `restore_mrec`, hộp thoại lỗi; sự kiện `backup_export`, `backup_restore`; `NavController.restoreBackupInProjects`; 5 ảnh chuẩn mới; ảnh so sánh thiết kế và `summary.md`. Bước 3 đến 5 do phiên con làm.
+- **Test viết trước:** 80 test (commit `e26b9ff`, kèm khung rỗng và dòng `AppNavHost.kt` cần để biên dịch): 74 đỏ đúng lý do; qua ngay như dự kiến: đối chứng `tapOutside_control_plainDialogDismisses` và 5 ảnh chưa có ảnh chuẩn. Viết chặt bằng đối chứng: 1 (khung rỗng `restoreBackupInProjects` để `TODO()` thay vì `false`). `ProjectsNavigationTest` lần đầu đỏ sai lý do (`IllegalAccessException`, đích giả `private`), sửa thành `internal` trước commit test. Test JVM mọi module trên khung rỗng: chỉ 74 test của mục 3.2 đỏ. Ba test viết lại tại chỗ theo mục 3.5: `ProjectMenuTest.backUp_withoutDestination_showsComingSoon` → `backUp_opensCreatePickerWithFileName`, `backUp_withDestination_callsWithIdAndName` → `backUp_pickerResult_backsUpProject`, `ProjectsRouteTest.import_withoutDestination_showsComingSoon` → `import_opensOpenPicker`.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 7 ghi chú. Bốn lần đột biến của rà soát (bỏ ném `CancellationException` và xóa sau hủy; căn giữa thẻ; 16 dp trong phần cuộn; luôn hiện hàng số khung) đều làm test đúng đỏ. Ghi chú: hộp thoại lỗi thấp hơn thiết kế khoảng 29 dp, lời xuống dòng sớm hơn một từ; ảnh `_small` thẻ cao hết cửa sổ, cần xem "Cancel" trên máy có thanh cử chỉ; một khe đồng thời rất hẹp ở `onRestoreProgress` (hủy rồi bắt đầu lần mới đúng lúc tiến độ cũ đang ghi thì hộp thoại mới hiện tạm tiến độ cũ), thực tế không xảy ra vì lần mới phải qua bộ chọn file.
+- **Kết quả CI:** `scripts/check.sh` cục bộ QUA (3154 test JVM, 138 ảnh). `pr-check` lần đầu đỏ vì 429 từ `repo.maven.apache.org` khi tải `ktlint-cli-1.5.0.jar` (PB-09), chạy lại job đỏ sau 1 phút: xanh (lần chạy 47041392844).
+- **Lệch so với plan:** một thay đổi ở file test sau commit test, loại bước 4 (chi tiết test): `RestoreDialogTest.restoring_unknownSummary_showsGenericTitleNoFrames` chỉ đếm node " frames" trong `RestoreTestTags.DIALOG`, vì thẻ dự án phía sau có chữ "48 frames · 12 fps" (trước đỏ `expected:<0> but was:<4>`, sau qua; đột biến "luôn hiện hàng số" làm test đỏ). Bước 4 (chi tiết test): `cancel_staysInPlace` tách thành `cancel_staysInPlace` và `cancel_staysInPlace_small`; `restore_withFinishedFlagFlows_completes` thu thập `uiState` qua hàm dựng chung, đối chứng `perl` đỏ ở câu trạng thái thay vì `NoSuchElementException`. `onMenuDelete` cho dự án đang sao lưu đóng menu (plan không nói). Phần trăm khi `totalFrames = 0` luôn 0%, vì hộp thoại đóng ngay khi xong. Phần ngoài mục 3.2: không có.
+- **Việc còn lại:** T-017 gọi `restoreBackupInProjects` từ Cài đặt; ticket riêng cho `DefaultProjectBackup` bỏ qua tệp thiếu mà vẫn báo thành công (ghi chú khi duyệt).
+- **Cần người xem:** 5 ảnh chuẩn mới (`ProjectsScreen_restoring_{light,dark}`, `ProjectsScreen_restore-error_{light,dark}`, `ProjectsScreen_restoring_small`); ảnh so sánh `design/review/ProjectsScreen_restor*_compare.png`; kiểm tay trên máy thật theo mục 4 (bộ chọn file thật, Drive, "Cancel" với thanh cử chỉ); nhánh `claude/T-013-sao-luu-khoi-phuc` chưa xóa được sau merge.

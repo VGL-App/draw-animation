@@ -132,3 +132,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `DefaultFeatureFlags` của `:core:config`: luồng của cờ bật tại chỗ không kết thúc (ví dụ `MutableStateFlow(true)`), kèm test; KDoc của `FeatureFlags.enabled` ghi rõ điều này. `:core:config` là module của dự án mẫu, nên đề xuất về dự án mẫu (`docs/ops/from-app.md`).
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-012. CI tải ktlint thẳng từ Maven Central và gặp 429
+
+- **Trạng thái:** proposed. **Loại:** môi trường. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261203-01, T-013 (PR #54).
+- **Chuyện gì:** `pr-check` đỏ ở `build-and-test` vì `repo.maven.apache.org` trả 429 khi tải `ktlint-cli-1.5.0.jar` và `ktlint-cli-reporter-sarif-1.5.0.jar`. `scripts/failure-kind.sh` khớp PB-09; chạy lại job đỏ sau 1 phút thì xanh. Runner của CI tải thẳng Maven Central, không qua mirror như môi trường cloud.
+- **Bằng chứng:** lần chạy 47041392844 của `pr-check.yml`, dòng `Could not GET 'https://repo.maven.apache.org/maven2/com/pinterest/ktlint/ktlint-cli/1.5.0/ktlint-cli-1.5.0.jar'. Received status code 429 from server: Too Many Requests`; báo cáo phiên RUN-20261203-01, mục Dòng thời gian.
+- **Đề xuất:** xem có nên cho CI dùng cùng mirror Google mà `scripts/cloud-setup.sh` ghi trong init script, hay để bộ nhớ đệm Gradle của CI giữ jar của ktlint, để giảm 429; thêm log này vào `scripts/tests/playbook/` làm mẫu PB-09 của CI.
+- **Áp dụng:**
+- **Kiểm chứng:**
