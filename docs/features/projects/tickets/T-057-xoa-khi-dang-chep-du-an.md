@@ -5,7 +5,7 @@ feature: projects
 spec: features/projects/spec.md
 scenarios: [KB-6, KB-8]
 owner: Nhật
-status: approved
+status: on-staging
 risk: high
 size: S
 depends_on: [T-002, T-003, T-013]

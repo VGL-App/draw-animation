@@ -217,6 +217,7 @@ dependencies {
     implementation(project(":feature:loading"))
     implementation(project(":feature:projects"))
     implementation(project(":feature:onboarding"))
+    implementation(project(":feature:settings"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

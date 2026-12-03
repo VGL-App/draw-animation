@@ -5,12 +5,12 @@ feature: settings
 spec: features/settings/spec.md
 scenarios: [KB-5, KB-6]
 owner: Nhật
-status: backlog
+status: approved
 risk: high
-size: S
+size: M
 depends_on: [T-013, T-016]
 sprint:
-plan:
+plan: features/settings/plans/T-017-sao-luu-khoi-phuc.md
 auto_run:
 created: 2026-11-22
 ---

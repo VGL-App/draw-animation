@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestinatio
 import com.vgl.draw.animation.feature.projects.navigation.NewProjectDestination
 import com.vgl.draw.animation.feature.projects.navigation.ProjectsDestination
 import com.vgl.draw.animation.feature.sample.navigation.SampleDestination
+import com.vgl.draw.animation.feature.settings.navigation.SettingsDestination
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,6 +56,7 @@ class AppNavHostTest {
     private val projectsOff = mutableStateOf(false)
     private val lessonsEnabled = mutableStateOf(false)
     private var onNewProject: (() -> Unit)? = null
+    private var onOpenSettings: (() -> Unit)? = null
 
     /** True: the fake onboarding hands over at once, as the real one does with its flag off or once completed. */
     private val onboardingSkips = mutableStateOf(true)
@@ -87,8 +90,13 @@ class AppNavHostTest {
             composable<ProjectsDestination> {
                 Box(Modifier.fillMaxSize().testTag(PROJECTS)) {
                     Box(Modifier.size(48.dp).testTag(FAKE_NEW).clickable { callbacks.onNewProject() })
+                    Box(
+                        Modifier.padding(start = 64.dp).size(48.dp).testTag(FAKE_SETTINGS)
+                            .clickable { callbacks.onOpenSettings() },
+                    )
                 }
                 onNewProject = callbacks.onNewProject
+                onOpenSettings = callbacks.onOpenSettings
                 if (projectsOff.value) {
                     LaunchedEffect(Unit) {
                         disabledCalls++
@@ -101,6 +109,13 @@ class AppNavHostTest {
             composable<NewProjectDestination> {
                 Box(Modifier.fillMaxSize().testTag(NEW_PROJECT)) {
                     Box(Modifier.size(48.dp).testTag(FAKE_CLOSE).clickable { callbacks.onClose() })
+                }
+            }
+        },
+        settings = { callbacks ->
+            composable<SettingsDestination> {
+                Box(Modifier.fillMaxSize().testTag(SETTINGS)) {
+                    Box(Modifier.size(48.dp).testTag(FAKE_SETTINGS_BACK).clickable { callbacks.onBack() })
                 }
             }
         },
@@ -408,6 +423,91 @@ class AppNavHostTest {
         assertTrue(composeRule.activity.isFinishing)
     }
 
+    @Test
+    fun settings_opensFromProjects() {
+        show()
+        assertFalse(exists(SETTINGS))
+        composeRule.onNodeWithTag(FAKE_SETTINGS).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(SETTINGS))
+        assertFalse(exists(PROJECTS))
+    }
+
+    @Test
+    fun settings_twiceFast_oneEntry() {
+        show()
+        // Two taps before the first navigation shows: one entry in the back stack.
+        composeRule.runOnUiThread {
+            onOpenSettings!!.invoke()
+            onOpenSettings!!.invoke()
+        }
+        composeRule.waitForIdle()
+        assertTrue(exists(SETTINGS))
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(SETTINGS))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun settings_closeReturnsToProjects() {
+        show()
+        composeRule.onNodeWithTag(FAKE_SETTINGS).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(SETTINGS))
+        composeRule.onNodeWithTag(FAKE_SETTINGS_BACK).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(SETTINGS))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun settings_backReturnsToProjects() {
+        show()
+        composeRule.onNodeWithTag(FAKE_SETTINGS).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(SETTINGS))
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(SETTINGS))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun settings_hasNoNavigationBar() {
+        lessonsEnabled.value = true
+        show()
+        // Control: the list has the bar.
+        assertTrue(exists(APP_NAVIGATION_BAR_TAG))
+        composeRule.onNodeWithTag(FAKE_SETTINGS).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(SETTINGS))
+        assertFalse(exists(APP_NAVIGATION_BAR_TAG))
+        assertTrue(composeRule.onAllNodesWithText("Lessons").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun recreate_keepsSettingsScreen() {
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            AppTheme(darkTheme = false) { AppNavHost(screens = fakeScreens) }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FAKE_SETTINGS).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(SETTINGS))
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        assertTrue(exists(SETTINGS))
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+    }
+
     private companion object {
         const val PROJECTS = "projects_screen"
         const val SAMPLE = "sample_screen"
@@ -416,6 +516,9 @@ class AppNavHostTest {
         const val FAKE_CLOSE = "fake_new_project_close"
         const val ONBOARDING = "onboarding_screen"
         const val FAKE_START = "fake_onboarding_start"
+        const val SETTINGS = "settings_screen"
+        const val FAKE_SETTINGS = "fake_projects_settings"
+        const val FAKE_SETTINGS_BACK = "fake_settings_back"
         const val COMING_SOON = "Coming soon"
         const val SNACKBAR_WAIT_MILLIS = 500L
     }
