@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +62,7 @@ import com.vgl.draw.animation.core.ads.InContentAds
 import com.vgl.draw.animation.core.ads.PrivacyOptionsButton
 import com.vgl.draw.animation.core.designsystem.component.PrimaryButton
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import com.vgl.draw.animation.core.project.backup.BackupFileNames
 import com.vgl.draw.animation.core.project.model.ProjectId
 import java.time.ZoneId
 import kotlinx.coroutines.isActive
@@ -83,8 +85,13 @@ private val EmptyMaxWidth = 411.dp
 /**
  * Stateful entry point used by navigation. A null callback means its destination does not exist yet: the screen
  * shows "Coming soon" instead. [onFeatureDisabled] is called once, also across recreations, when the flag is off.
- * [onBackUpProject] receives the project chosen with "Back up to a file" (T-013). [privacyOptionsButton] goes to
- * [ProjectsScreen].
+ * [privacyOptionsButton] goes to [ProjectsScreen].
+ *
+ * Backing up and restoring (plan T-013) open the system pickers of [filePickers] (tests pass fakes). The project
+ * waiting for its backup file, and the source of the open picker, are saved, so a result that comes back after the
+ * activity was built again still goes to the right project. [restoreRequest] is a file to restore asked by Settings
+ * (T-017): [onRestoreRequestConsumed] is called before the restore starts, so a recreated screen does not start it
+ * again.
  */
 @Composable
 internal fun ProjectsRoute(
@@ -125,6 +132,30 @@ internal fun ProjectsRoute(
     val currentOpenProject by rememberUpdatedState(onOpenProject)
     val currentGridState by rememberUpdatedState(gridState)
     val currentMessages by rememberUpdatedState(messages)
+    // The project whose backup file is being chosen (ProjectId.value and name: a Bundle holds both without a Saver).
+    var pendingBackupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingBackupName by rememberSaveable { mutableStateOf<String?>(null) }
+    var restorePickSource by rememberSaveable { mutableStateOf(RestoreSource.PROJECTS) }
+    val pickers = filePickers(
+        { uri ->
+            val id = pendingBackupId
+            val name = pendingBackupName
+            pendingBackupId = null
+            pendingBackupName = null
+            if (uri != null && id != null && name != null) viewModel.onBackupFileChosen(ProjectId(id), name, uri)
+        },
+        { uri -> if (uri != null) viewModel.startRestore(uri, restorePickSource) },
+        {
+            pendingBackupId = null
+            pendingBackupName = null
+            viewModel.onPickerUnavailable()
+        },
+    )
+    val currentPickers by rememberUpdatedState(pickers)
+    val openRestorePicker: (RestoreSource) -> Unit = { source ->
+        restorePickSource = source
+        currentPickers.openBackupFile()
+    }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -132,12 +163,24 @@ internal fun ProjectsRoute(
                 ProjectsEffect.ShowCannotOpen -> show(cannotOpen)
                 ProjectsEffect.ShowComingSoon -> show(comingSoon)
                 is ProjectsEffect.ShowMessage -> show(currentMessages.getValue(effect.message))
-                is ProjectsEffect.BackUpProject -> Unit
-                is ProjectsEffect.PickRestoreFile -> Unit
+                // A second request while a picker is open is dropped: one backup at a time.
+                is ProjectsEffect.BackUpProject -> if (pendingBackupId == null) {
+                    pendingBackupId = effect.id.value
+                    pendingBackupName = effect.name
+                    currentPickers.createBackupFile(BackupFileNames.forProject(effect.name))
+                }
+                is ProjectsEffect.PickRestoreFile -> openRestorePicker(effect.source)
                 ProjectsEffect.ScrollToTop -> scope.launch { currentGridState.animateScrollToItem(0) }
             }
         }
     }
+    val currentRestoreRequestConsumed by rememberUpdatedState(onRestoreRequestConsumed)
+    LaunchedEffect(restoreRequest) {
+        val uri = restoreRequest ?: return@LaunchedEffect
+        currentRestoreRequestConsumed()
+        viewModel.startRestore(uri, RestoreSource.SETTINGS)
+    }
+    val restoreState by viewModel.restoreState.collectAsStateWithLifecycle()
     var disabledHandled by rememberSaveable { mutableStateOf(false) }
     val currentOnFeatureDisabled by rememberUpdatedState(onFeatureDisabled)
     if (uiState is ProjectsUiState.Disabled && !disabledHandled) {
@@ -156,7 +199,7 @@ internal fun ProjectsRoute(
         onProjectClick = viewModel::onProjectClick,
         onOpenLessons = { onOpenLessons?.invoke() ?: show(comingSoon) },
         onOpenSettings = { onOpenSettings?.invoke() ?: show(comingSoon) },
-        onImport = {},
+        onImport = { openRestorePicker(RestoreSource.PROJECTS) },
         onThumbnailNeeded = viewModel::onThumbnailNeeded,
         gridState = gridState,
         menuState = menuState,
@@ -171,6 +214,12 @@ internal fun ProjectsRoute(
         onDeleteConfirm = viewModel::onDeleteConfirm,
         onDismissOverlay = viewModel::dismissOverlay,
         privacyOptionsButton = privacyOptionsButton,
+        onBackupRetry = viewModel::onBackupRetry,
+        onBackupErrorDismissed = viewModel::onBackupErrorDismissed,
+        restoreState = restoreState,
+        onRestoreCancel = viewModel::onRestoreCancel,
+        onRestoreErrorClose = viewModel::onRestoreErrorClose,
+        onRestoreChooseAnother = viewModel::onRestoreChooseAnother,
     )
 }
 
@@ -180,11 +229,10 @@ private val ProjectsMessage.textRes: Int
         ProjectsMessage.DELETE_FAILED -> R.string.projects_message_delete_failed
         ProjectsMessage.DUPLICATE_FAILED -> R.string.projects_message_duplicate_failed
         ProjectsMessage.NO_SPACE -> R.string.projects_message_no_space
-        ProjectsMessage.BACKUP_SAVED,
-        ProjectsMessage.BACKUP_NOT_SAVED,
-        ProjectsMessage.BACKUP_RUNNING,
-        ProjectsMessage.PICKER_UNAVAILABLE,
-        -> R.string.projects_coming_soon
+        ProjectsMessage.BACKUP_SAVED -> R.string.projects_backup_saved
+        ProjectsMessage.BACKUP_NOT_SAVED -> R.string.projects_backup_failed
+        ProjectsMessage.BACKUP_RUNNING -> R.string.projects_backup_running
+        ProjectsMessage.PICKER_UNAVAILABLE -> R.string.projects_picker_unavailable
     }
 
 /**
@@ -199,6 +247,9 @@ private val ProjectsMessage.textRes: Int
  * default renders only where the consent law requires the privacy options entry; tests pass a fake (plan T-056).
  * On a wide window ([isWideWindow], plan T-014) the list has three columns and "New animation" in the top bar, and
  * the empty state keeps one centred column.
+ * [menuState]'s backup shows "Backing up “<name>”…" while written, then a failure that stays until answered with
+ * [onBackupRetry] or its close button ([onBackupErrorDismissed]); both have a host of their own, like "Duplicating…".
+ * [restoreState] draws the restore dialogs over everything (plan T-013), with `restore_mrec` from [adSlots].
  */
 @Composable
 fun ProjectsScreen(
@@ -236,6 +287,7 @@ fun ProjectsScreen(
 ) {
     // Outside the state switch, so a running "Duplicating…" is kept when the screen moves between List and Empty.
     val duplicatingHostState = remember { SnackbarHostState() }
+    val backupHostState = remember { SnackbarHostState() }
     val wide = isWideWindow()
     InContentAds(projectsInContentAds()) {
         Box(
@@ -292,6 +344,7 @@ fun ProjectsScreen(
                             ProjectsSnackbars(
                                 snackbarHostState = snackbarHostState,
                                 duplicatingHostState = duplicatingHostState,
+                                backupHostState = backupHostState,
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(bottom = padding.calculateBottomPadding()),
@@ -304,6 +357,7 @@ fun ProjectsScreen(
                 ProjectsSnackbars(
                     snackbarHostState = snackbarHostState,
                     duplicatingHostState = duplicatingHostState,
+                    backupHostState = backupHostState,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -323,6 +377,20 @@ fun ProjectsScreen(
         onDeleteConfirm = onDeleteConfirm,
         onDismissOverlay = onDismissOverlay,
     )
+    when (restoreState) {
+        RestoreUi.None -> Unit
+        is RestoreUi.Restoring -> RestoreProgressDialog(
+            state = restoreState,
+            ad = { adModifier -> adSlots.RestoreAd(adModifier) },
+            onCancel = onRestoreCancel,
+        )
+        is RestoreUi.Error -> RestoreErrorDialog(
+            kind = restoreState.kind,
+            onClose = onRestoreErrorClose,
+            onChooseAnother = onRestoreChooseAnother,
+        )
+    }
+    BackupMessage(menuState.backup, backupHostState, onBackupRetry, onBackupErrorDismissed)
     val duplicatingName = menuState.duplicatingName
     if (duplicatingName != null) {
         val text = stringResource(R.string.projects_duplicating, duplicatingName)
@@ -336,19 +404,74 @@ fun ProjectsScreen(
 }
 
 /**
- * The two message hosts at one place. The host of "Duplicating…" is in the composition only while
- * [snackbarHostState] has no message: another message shows at once, and "Duplicating…" comes back after it, since
- * its showSnackbar is still waiting.
+ * The message hosts at one place. The host of "Duplicating…" is in the composition only while [snackbarHostState]
+ * has no message: another message shows at once, and "Duplicating…" comes back after it, since its showSnackbar is
+ * still waiting. The backup's host also waits while "Duplicating…" shows.
  */
 @Composable
 private fun ProjectsSnackbars(
     snackbarHostState: SnackbarHostState,
     duplicatingHostState: SnackbarHostState,
+    backupHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier, contentAlignment = Alignment.BottomCenter) {
-        if (snackbarHostState.currentSnackbarData == null) SnackbarHost(duplicatingHostState)
+        if (snackbarHostState.currentSnackbarData == null) {
+            if (duplicatingHostState.currentSnackbarData == null) SnackbarHost(backupHostState)
+            SnackbarHost(duplicatingHostState)
+        }
         SnackbarHost(snackbarHostState)
+    }
+}
+
+/**
+ * The message of the screen's backup (KB-8): "Backing up “<name>”…" while written, shown again if hidden; then a
+ * failure that never hides by itself (a menu or dialog may cover it when it comes), with "Retry" when writing again
+ * can help, and a close button. A new failure ([BackupUi.Failed.attempt]) shows again even right after "Retry".
+ */
+@Composable
+private fun BackupMessage(
+    backup: BackupUi,
+    hostState: SnackbarHostState,
+    onRetry: () -> Unit,
+    onDismissed: () -> Unit,
+) {
+    when (backup) {
+        BackupUi.None -> Unit
+        is BackupUi.Writing -> {
+            val text = stringResource(R.string.projects_backing_up, backup.name)
+            LaunchedEffect(backup, text) {
+                while (isActive) hostState.showSnackbar(text, duration = SnackbarDuration.Indefinite)
+            }
+        }
+        is BackupUi.Failed -> {
+            val text = stringResource(
+                when (backup.kind) {
+                    BackupErrorKind.WRITE_FAILED -> R.string.projects_backup_failed
+                    BackupErrorKind.TOO_LARGE -> R.string.projects_backup_too_large
+                    BackupErrorKind.UNREADABLE -> R.string.projects_cannot_open
+                },
+            )
+            val retry = if (backup.kind == BackupErrorKind.WRITE_FAILED) {
+                stringResource(R.string.projects_backup_retry)
+            } else {
+                null
+            }
+            val currentRetry by rememberUpdatedState(onRetry)
+            val currentDismissed by rememberUpdatedState(onDismissed)
+            LaunchedEffect(backup, text) {
+                val result = hostState.showSnackbar(
+                    message = text,
+                    actionLabel = retry,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Indefinite,
+                )
+                when (result) {
+                    SnackbarResult.ActionPerformed -> currentRetry()
+                    SnackbarResult.Dismissed -> currentDismissed()
+                }
+            }
+        }
     }
 }
 
@@ -376,6 +499,8 @@ private fun ProjectOverlay(
             nowMillis = nowMillis,
             zone = zone,
             duplicateEnabled = menuState.duplicatingName == null,
+            backUpEnabled = menuState.backup == BackupUi.None,
+            deleteEnabled = !menuState.backup.holds(overlay.card.id),
             // Read on the activity window: the sheet's window adds no inset (contentWindowInsets is zero).
             bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             onDismissRequest = onDismissOverlay,
@@ -570,4 +695,11 @@ object ProjectsTestTags {
     fun card(id: ProjectId): String = "project_card_${id.value}"
 
     fun thumbnail(id: ProjectId): String = "project_thumbnail_${id.value}"
+}
+
+/** True when this backup is open (written or failed and not answered) for project [id]. */
+private fun BackupUi.holds(id: ProjectId): Boolean = when (this) {
+    BackupUi.None -> false
+    is BackupUi.Writing -> this.id == id
+    is BackupUi.Failed -> this.id == id
 }

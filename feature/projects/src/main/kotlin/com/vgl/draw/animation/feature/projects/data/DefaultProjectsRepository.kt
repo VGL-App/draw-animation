@@ -1,6 +1,7 @@
 package com.vgl.draw.animation.feature.projects.data
 
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.vgl.draw.animation.core.project.backup.BackupExportResult
@@ -49,9 +50,12 @@ internal class DefaultProjectsRepository @Inject constructor(
 
     override suspend fun delete(id: ProjectId): ProjectResult<Unit> = projectRepository.delete(id)
 
-    override suspend fun backUp(id: ProjectId, target: String): BackupExportResult = TODO()
+    // ProjectBackup turns every error into a result: nothing to catch here.
+    override suspend fun backUp(id: ProjectId, target: String): BackupExportResult =
+        backup.export(Uri.parse(target), listOf(id))
 
-    override suspend fun restore(source: String, onProgress: suspend (RestoreProgress) -> Unit): RestoreResult = TODO()
+    override suspend fun restore(source: String, onProgress: suspend (RestoreProgress) -> Unit): RestoreResult =
+        backup.restore(Uri.parse(source), onProgress)
 
     /** A project just created has no thumbnail until the drawing screen is left: draw it once, then read it again. */
     private suspend fun drawMissing(id: ProjectId): ByteArray? {

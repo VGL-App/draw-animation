@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.core.ads.AdPlacement
+import com.vgl.draw.animation.core.ads.AdSlot
 import com.vgl.draw.animation.core.ads.BottomAdBarScaffold
 import com.vgl.draw.animation.core.ads.InListAds
 import com.vgl.draw.animation.core.ads.NativeAdSlot
@@ -66,7 +67,9 @@ object DefaultProjectsAdSlots : ProjectsAdSlots {
     }
 
     @Composable
-    override fun RestoreAd(modifier: Modifier) = Unit
+    override fun RestoreAd(modifier: Modifier) {
+        AdSlot(AdPlacement.RESTORE_MREC, modifier)
+    }
 }
 
 private class InListProjectsGridAds(private val ads: InListAds) : ProjectsGridAds {

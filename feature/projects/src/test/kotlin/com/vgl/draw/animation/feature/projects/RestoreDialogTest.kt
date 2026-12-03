@@ -35,6 +35,9 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -516,7 +519,9 @@ class RestoreDialogTest {
         showScreen(mutableStateOf(RestoreUi.Restoring(null, 0, 0, 0, false)))
         composeRule.onNodeWithText("Restoring…").assertExists()
         composeRule.onNodeWithTag(RestoreTestTags.CANCEL).assertExists()
-        assertEquals(0, textCount(" frames", substring = true))
+        // Inside the dialog only: the cards of the list behind it read "<n> frames · <fps> fps".
+        val framesInDialog = hasText(" frames", substring = true) and hasAnyAncestor(hasTestTag(RestoreTestTags.DIALOG))
+        assertEquals(0, composeRule.onAllNodes(framesInDialog).fetchSemanticsNodes().size)
     }
 
     @Test

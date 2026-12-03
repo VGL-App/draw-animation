@@ -39,6 +39,29 @@
     <string name="projects_message_rename_failed">Couldn\'t rename the project. Try again.</string>
     <string name="projects_message_duplicate_failed">Couldn\'t duplicate the project. Try again.</string>
     <string name="projects_message_delete_failed">Couldn\'t delete the project. Try again.</string>
+    <string name="projects_backup_saved">Backup saved</string>
+    <string name="projects_backup_failed">Couldn\'t save the backup. Try again.</string>
+    <string name="projects_backup_retry">Retry</string>
+    <string name="projects_backup_too_large">This project is too large to back up.</string>
+    <string name="projects_backup_running">Wait for the backup to finish.</string>
+    <string name="projects_backing_up">Backing up “%1$s”…</string>
+    <string name="projects_restoring_title">Restoring “%1$s”</string>
+    <plurals name="projects_restoring_title_many">
+        <item quantity="one">Restoring %1$d project</item>
+        <item quantity="other">Restoring %1$d projects</item>
+    </plurals>
+    <string name="projects_restoring_title_unknown">Restoring…</string>
+    <string name="projects_restoring_body">Keep the app open. This takes a few seconds.</string>
+    <string name="projects_restoring_frames">%1$d of %2$d frames</string>
+    <string name="projects_restoring_percent" translatable="false">%1$d%%</string>
+    <string name="projects_restoring_cancel">Cancel</string>
+    <string name="projects_restore_error_title">Can\'t open this file</string>
+    <string name="projects_restore_error_damaged">This file is not a Frameloop backup, or it is damaged. Your other projects are safe.</string>
+    <string name="projects_restore_error_newer">This backup was made with a newer version of Frameloop. Update the app and try again.</string>
+    <string name="projects_restore_error_failed">Couldn\'t restore the backup. Try again.</string>
+    <string name="projects_picker_unavailable">Couldn\'t open the file picker.</string>
+    <string name="projects_restore_error_close">Close</string>
+    <string name="projects_restore_error_choose">Choose another file</string>
     <string name="new_project_title">New animation</string>
     <string name="new_project_close">Close</string>
     <string name="new_project_name">Name</string>

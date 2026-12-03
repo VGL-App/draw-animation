@@ -35,6 +35,27 @@
     <string name="projects_message_rename_failed">Không đổi tên được dự án. Hãy thử lại.</string>
     <string name="projects_message_duplicate_failed">Không nhân bản được dự án. Hãy thử lại.</string>
     <string name="projects_message_delete_failed">Không xóa được dự án. Hãy thử lại.</string>
+    <string name="projects_backup_saved">Đã sao lưu</string>
+    <string name="projects_backup_failed">Không lưu được bản sao lưu. Hãy thử lại.</string>
+    <string name="projects_backup_retry">Thử lại</string>
+    <string name="projects_backup_too_large">Dự án này quá lớn để sao lưu.</string>
+    <string name="projects_backup_running">Chờ sao lưu xong đã.</string>
+    <string name="projects_backing_up">Đang sao lưu “%1$s”…</string>
+    <string name="projects_restoring_title">Đang khôi phục “%1$s”</string>
+    <plurals name="projects_restoring_title_many">
+        <item quantity="other">Đang khôi phục %1$d dự án</item>
+    </plurals>
+    <string name="projects_restoring_title_unknown">Đang khôi phục…</string>
+    <string name="projects_restoring_body">Đừng đóng ứng dụng. Việc này mất vài giây.</string>
+    <string name="projects_restoring_frames">%1$d trên %2$d khung</string>
+    <string name="projects_restoring_cancel">Hủy</string>
+    <string name="projects_restore_error_title">Không mở được tệp này</string>
+    <string name="projects_restore_error_damaged">Tệp này không phải bản sao lưu Frameloop, hoặc đã bị hỏng. Các dự án khác của bạn vẫn an toàn.</string>
+    <string name="projects_restore_error_newer">Bản sao lưu này được tạo bằng phiên bản Frameloop mới hơn. Hãy cập nhật ứng dụng rồi thử lại.</string>
+    <string name="projects_restore_error_failed">Không khôi phục được bản sao lưu. Hãy thử lại.</string>
+    <string name="projects_picker_unavailable">Không mở được trình chọn tệp.</string>
+    <string name="projects_restore_error_close">Đóng</string>
+    <string name="projects_restore_error_choose">Chọn tệp khác</string>
     <string name="new_project_title">Hoạt hình mới</string>
     <string name="new_project_close">Đóng</string>
     <string name="new_project_name">Tên</string>

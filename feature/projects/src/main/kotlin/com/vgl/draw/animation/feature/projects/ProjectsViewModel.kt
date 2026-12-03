@@ -4,9 +4,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vgl.draw.animation.core.analytics.Analytics
+import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.logging.AppLogger
+import com.vgl.draw.animation.core.project.backup.BackupExportFailure
+import com.vgl.draw.animation.core.project.backup.BackupExportResult
+import com.vgl.draw.animation.core.project.backup.RestoreFailure
+import com.vgl.draw.animation.core.project.backup.RestoreProgress
+import com.vgl.draw.animation.core.project.backup.RestoreResult
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.repository.ProjectFailure
 import com.vgl.draw.animation.core.project.repository.ProjectListItem
@@ -15,6 +21,7 @@ import com.vgl.draw.animation.core.project.repository.ProjectResult
 import com.vgl.draw.animation.feature.projects.data.ProjectsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -25,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
@@ -35,7 +43,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The project list (spec projects, KB-1, KB-2, KB-11, KB-13). Flags are observed, never read once (ADR-0003).
- * No analytics event: spec section 6 has none for this screen; [analytics] is taken as in the sample pattern.
+ * Analytics: `backup_export` and `backup_restore` on success only (spec section 6), never a name or a uri.
  *
  * Thumbnails are kept here, not in the repository: at most [THUMBNAIL_CACHE_SIZE] images, least recently used dropped
  * first, keyed by (id, updatedAtMillis) so an edited project loads its new image. Images of projects no longer in the
@@ -43,12 +51,16 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * The project menu (spec projects, KB-4 to KB-7) lives here too, so it survives a configuration change (KB-12). The
  * list is read once for [uiState] and [menuState] through a shared flow.
+ *
+ * Backing up one project (KB-8) and restoring a file (KB-9, KB-10) live here too, in [ProjectsMenuState.backup] and
+ * [restoreState]: one backup at a time for the screen, so a result never covers another project's error. A running
+ * restore is not saved: when the process dies, the store drops its staging folder on the next start.
  */
 @HiltViewModel
 class ProjectsViewModel @Inject constructor(
     private val repository: ProjectsRepository,
     private val featureFlags: FeatureFlags,
-    @Suppress("unused") private val analytics: Analytics,
+    private val analytics: Analytics,
     private val logger: AppLogger,
 ) : ViewModel() {
     // The editor flag at this moment, read when a card is tapped. Set inside the combine of uiState.
@@ -107,6 +119,11 @@ class ProjectsViewModel @Inject constructor(
             !card.readable -> {
                 logger.info(LOG_TAG, "Unreadable project tapped")
                 ProjectsEffect.ShowCannotOpen
+            }
+            // Editing could remove frames the backup has not read yet.
+            (_menuState.value.backup as? BackupUi.Writing)?.id == card.id -> {
+                logger.info(LOG_TAG, "Open blocked: backup running")
+                ProjectsEffect.ShowMessage(ProjectsMessage.BACKUP_RUNNING)
             }
             editorEnabled -> ProjectsEffect.OpenProject(card.id)
             else -> ProjectsEffect.ShowComingSoon
@@ -206,16 +223,23 @@ class ProjectsViewModel @Inject constructor(
         }
     }
 
-    /** Asks before deleting (KB-7), also for an unreadable project. */
+    /**
+     * Asks before deleting (KB-7), also for an unreadable project. While this project's backup is open the item is off;
+     * a call anyway only closes the menu, as "Back up to a file" does when a backup is open.
+     */
     fun onMenuDelete() {
         val card = menuCard() ?: return
+        if (deleteBlocked(card.id)) {
+            _menuState.update { it.copy(overlay = ProjectsOverlay.None) }
+            return
+        }
         _menuState.update { it.copy(overlay = ProjectsOverlay.ConfirmDelete(card)) }
     }
 
     fun onDeleteConfirm() {
         val state = _menuState.value
         val card = (state.overlay as? ProjectsOverlay.ConfirmDelete)?.card ?: return
-        if (state.busy) return
+        if (state.busy || deleteBlocked(card.id)) return
         _menuState.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
@@ -234,42 +258,230 @@ class ProjectsViewModel @Inject constructor(
         }
     }
 
-    /** "Back up to a file": the route hands the project to the backup screen (T-013), or shows "Coming soon". */
+    /**
+     * "Back up to a file": the route opens the system picker to create the file. Only while no backup is open: the
+     * picker creates an empty file as soon as a place is chosen, so a request must never be dropped after that.
+     */
     fun onMenuBackUp() {
         val card = menuCard() ?: return
         val name = card.name ?: return
         _menuState.update { it.copy(overlay = ProjectsOverlay.None) }
+        if (_menuState.value.backup != BackupUi.None) {
+            logger.info(LOG_TAG, "Backup not started: one is open")
+            return
+        }
         effectChannel.trySend(ProjectsEffect.BackUpProject(card.id, name))
     }
 
-    /** The user chose where to write the backup of [id] (KB-8). */
-    fun onBackupFileChosen(id: ProjectId, name: String, uri: String) = Unit
+    /**
+     * The user chose where to write the backup of [id] (KB-8). A delete dialog of that project closes. When another
+     * backup is open (it should not be: the menu item is off), the user is told this one was not saved.
+     */
+    fun onBackupFileChosen(id: ProjectId, name: String, uri: String) {
+        if (_menuState.value.backup != BackupUi.None) {
+            logger.warn(LOG_TAG, "Backup not started: one is open")
+            effectChannel.trySend(ProjectsEffect.ShowMessage(ProjectsMessage.BACKUP_NOT_SAVED))
+            return
+        }
+        _menuState.update { state ->
+            val deleteOpen = (state.overlay as? ProjectsOverlay.ConfirmDelete)?.card?.id == id
+            if (deleteOpen && !state.busy) state.copy(overlay = ProjectsOverlay.None) else state
+        }
+        writeBackup(id, name, uri)
+    }
 
-    /** "Retry" of a failed backup: writes the same file again. */
-    fun onBackupRetry() = Unit
+    /** "Retry" of a failed backup: writes the same file again (the picker's grant lasts while the process lives). */
+    fun onBackupRetry() {
+        val failed = _menuState.value.backup as? BackupUi.Failed ?: return
+        if (failed.kind != BackupErrorKind.WRITE_FAILED) return
+        logger.info(LOG_TAG, "Backup retried")
+        writeBackup(failed.id, failed.name, failed.target)
+    }
 
     /** The close button of a failed backup's message. */
-    fun onBackupErrorDismissed() = Unit
+    fun onBackupErrorDismissed() {
+        if (_menuState.value.backup !is BackupUi.Failed) return
+        _menuState.update { it.copy(backup = BackupUi.None) }
+    }
 
     /** The system file picker could not be opened. */
-    fun onPickerUnavailable() = Unit
+    fun onPickerUnavailable() {
+        logger.warn(LOG_TAG, "File picker unavailable")
+        effectChannel.trySend(ProjectsEffect.ShowMessage(ProjectsMessage.PICKER_UNAVAILABLE))
+    }
+
+    private fun writeBackup(id: ProjectId, name: String, target: String) {
+        _menuState.update { it.copy(backup = BackupUi.Writing(id, name)) }
+        logger.info(LOG_TAG, "Backup started")
+        viewModelScope.launch {
+            when (val result = repository.backUp(id, target)) {
+                is BackupExportResult.Success -> {
+                    _menuState.update { it.copy(backup = BackupUi.None) }
+                    logger.info(LOG_TAG, "Backup done")
+                    analytics.log(
+                        AnalyticsEvent(
+                            EVENT_BACKUP_EXPORT,
+                            mapOf(PARAM_SOURCE to SOURCE_PROJECTS, PARAM_PROJECT_COUNT to "${result.projectCount}"),
+                        ),
+                    )
+                    effectChannel.trySend(ProjectsEffect.ShowMessage(ProjectsMessage.BACKUP_SAVED))
+                }
+                is BackupExportResult.Failure -> {
+                    logger.warn(LOG_TAG, "Backup failed: ${result.reason}")
+                    backupFailures++
+                    val failed = BackupUi.Failed(id, name, target, errorKindOf(result.reason), backupFailures)
+                    _menuState.update { it.copy(backup = failed) }
+                }
+            }
+        }
+    }
+
+    // Grows with each failed write, so a retry that fails at once is a new state (BackupUi.Failed.attempt).
+    private var backupFailures = 0
+
+    /** Core skips files that are gone and still reports success: no project file may go while its backup is open. */
+    private fun deleteBlocked(id: ProjectId): Boolean {
+        val blocked = when (val backup = _menuState.value.backup) {
+            BackupUi.None -> false
+            is BackupUi.Writing -> backup.id == id
+            is BackupUi.Failed -> backup.id == id
+        }
+        if (blocked) logger.info(LOG_TAG, "Delete blocked: backup open")
+        return blocked
+    }
+
+    private fun errorKindOf(reason: BackupExportFailure): BackupErrorKind = when (reason) {
+        BackupExportFailure.NO_SPACE, BackupExportFailure.WRITE_FAILED -> BackupErrorKind.WRITE_FAILED
+        BackupExportFailure.TOO_LARGE -> BackupErrorKind.TOO_LARGE
+        BackupExportFailure.NOTHING_TO_EXPORT -> BackupErrorKind.UNREADABLE
+    }
 
     private val _restoreState = MutableStateFlow<RestoreUi>(RestoreUi.None)
 
-    /** The restore dialogs (KB-9, KB-10). */
+    /** The restore dialogs (KB-9, KB-10). Not saved: a running restore does not survive the process. */
     val restoreState: StateFlow<RestoreUi> = _restoreState.asStateFlow()
 
-    /** Restores the file at [source] (a picker uri) as new projects. */
-    fun startRestore(source: String, origin: RestoreSource) = Unit
+    // The number of the current restore. Raised by each start and each "Cancel"; a progress or a result of another
+    // number belongs to a cancelled restore. Written on the main thread, read on the IO thread of the progress.
+    @Volatile
+    private var restoreRun = 0
 
-    /** "Cancel" or Back of the restoring dialog. */
-    fun onRestoreCancel() = Unit
+    /**
+     * Restores the file at [source] (a picker uri) as new projects (KB-9). The dialog shows at once, before the file's
+     * summary is read. Ignored while a restore runs.
+     */
+    fun startRestore(source: String, origin: RestoreSource) {
+        if (_restoreState.value is RestoreUi.Restoring) {
+            logger.info(LOG_TAG, "Restore not started: one is running")
+            return
+        }
+        val run = ++restoreRun
+        _restoreState.value = RestoreUi.Restoring(
+            projectName = null,
+            projectCount = 0,
+            doneFrames = 0,
+            totalFrames = 0,
+            summaryKnown = false,
+        )
+        logger.info(LOG_TAG, "Restore started")
+        viewModelScope.launch {
+            val result = repository.restore(source) { progress -> onRestoreProgress(run, progress) }
+            if (run != restoreRun) {
+                removeAfterCancel(result)
+                return@launch
+            }
+            when (result) {
+                is RestoreResult.Success -> onRestored(result.projectIds, origin)
+                is RestoreResult.Failure -> {
+                    logger.warn(LOG_TAG, "Restore failed: ${result.reason}")
+                    _restoreState.value = RestoreUi.Error(errorKindOf(result.reason), origin)
+                }
+            }
+        }
+    }
+
+    /** Runs on the IO dispatcher. A cancelled restore stops here: core then drops what it staged. */
+    private fun onRestoreProgress(run: Int, progress: RestoreProgress) {
+        if (run != restoreRun) throw CancellationException("Restore cancelled")
+        _restoreState.update { state ->
+            if (run == restoreRun && state is RestoreUi.Restoring) {
+                RestoreUi.Restoring(
+                    projectName = progress.summary.projectName,
+                    projectCount = progress.summary.projectCount,
+                    doneFrames = progress.doneFrames,
+                    totalFrames = progress.summary.totalFrames,
+                    summaryKnown = true,
+                )
+            } else {
+                state
+            }
+        }
+    }
+
+    private suspend fun onRestored(ids: List<ProjectId>, origin: RestoreSource) {
+        _restoreState.value = RestoreUi.None
+        logger.info(LOG_TAG, "Restore done: ${ids.size} projects")
+        val source = if (origin == RestoreSource.SETTINGS) SOURCE_SETTINGS else SOURCE_PROJECTS
+        analytics.log(
+            AnalyticsEvent(EVENT_BACKUP_RESTORE, mapOf(PARAM_SOURCE to source, PARAM_PROJECT_COUNT to "${ids.size}")),
+        )
+        // The new projects come first in the list (core dates them now); the list may arrive after the result.
+        val restored = ids.toSet()
+        val shown = withTimeoutOrNull(SCROLL_WAIT_MILLIS) {
+            items.firstOrNull { it.firstOrNull()?.id in restored }
+        }
+        if (shown != null) effectChannel.trySend(ProjectsEffect.ScrollToTop)
+    }
+
+    /**
+     * A cancelled restore that got past its last progress call finished anyway: its own projects are deleted, so the
+     * list is as before "Cancel".
+     */
+    private suspend fun removeAfterCancel(result: RestoreResult) {
+        val ids = (result as? RestoreResult.Success)?.projectIds ?: return
+        for (id in ids) {
+            val removed = repository.delete(id)
+            if (removed is ProjectResult.Failure) {
+                logger.warn(
+                    LOG_TAG,
+                    "Restored project not removed: ${removed.reason}",
+                )
+            }
+        }
+        logger.info(LOG_TAG, "Restored projects removed after cancel")
+    }
+
+    private fun errorKindOf(reason: RestoreFailure): RestoreErrorKind = when (reason) {
+        RestoreFailure.NOT_A_BACKUP -> RestoreErrorKind.NOT_A_BACKUP
+        RestoreFailure.NEWER_VERSION -> RestoreErrorKind.NEWER_VERSION
+        RestoreFailure.NO_SPACE -> RestoreErrorKind.NO_SPACE
+        RestoreFailure.WRITE_FAILED -> RestoreErrorKind.WRITE_FAILED
+    }
+
+    /**
+     * "Cancel" or Back of the restoring dialog: closes it at once. The coroutine is not cancelled (core writes the
+     * projects in a part that cannot be cancelled, and cancelling there would lose their ids): the restore stops at
+     * its next progress call, or [removeAfterCancel] deletes what it made.
+     */
+    fun onRestoreCancel() {
+        if (_restoreState.value !is RestoreUi.Restoring) return
+        restoreRun++
+        _restoreState.value = RestoreUi.None
+        logger.info(LOG_TAG, "Restore cancelled")
+    }
 
     /** "Close" of the restore error. */
-    fun onRestoreErrorClose() = Unit
+    fun onRestoreErrorClose() {
+        if (_restoreState.value !is RestoreUi.Error) return
+        _restoreState.value = RestoreUi.None
+    }
 
-    /** "Choose another file" of the restore error. */
-    fun onRestoreChooseAnother() = Unit
+    /** "Choose another file" of the restore error: the picker opens again for the same source. */
+    fun onRestoreChooseAnother() {
+        val error = _restoreState.value as? RestoreUi.Error ?: return
+        _restoreState.value = RestoreUi.None
+        effectChannel.trySend(ProjectsEffect.PickRestoreFile(error.source))
+    }
 
     /** Back, a tap outside, a swipe down or "Cancel". Ignored while a rename or delete is written. */
     fun dismissOverlay() {
