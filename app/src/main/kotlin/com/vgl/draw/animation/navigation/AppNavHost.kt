@@ -24,6 +24,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.vgl.draw.animation.R
+import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.feature.editor.navigation.editorScreen
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.loading.navigation.loadingScreen
 import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
@@ -145,12 +147,16 @@ fun AppNavHost(
                         onNewProject = { navController.navigate(NewProjectDestination) { launchSingleTop = true } },
                         // Two quick taps open one Settings screen.
                         onOpenSettings = { navController.navigate(SettingsDestination) { launchSingleTop = true } },
+                        // Skeleton for the tests written first (T-018): opens nothing yet.
+                        onOpenProject = {},
                     ),
                 )
                 screens.newProject(
                     this,
                     NewProjectCallbacks(
                         onClose = { navController.popBackStack(NewProjectDestination, inclusive = true) },
+                        // Skeleton for the tests written first (T-018): opens nothing yet.
+                        onOpenProject = {},
                     ),
                 )
                 screens.settings(
@@ -177,6 +183,7 @@ data class ProjectsCallbacks(
     val onFeatureDisabled: () -> Unit,
     val onNewProject: () -> Unit,
     val onOpenSettings: () -> Unit,
+    val onOpenProject: (ProjectId) -> Unit,
 )
 
 /**
@@ -186,7 +193,10 @@ data class ProjectsCallbacks(
 data class SettingsCallbacks(val onBack: () -> Unit, val onRestoreFile: (String) -> Boolean)
 
 /** What the Create screen asks of the shell. T-018 adds `onOpenProject`. */
-data class NewProjectCallbacks(val onClose: () -> Unit)
+data class NewProjectCallbacks(val onClose: () -> Unit, val onOpenProject: (ProjectId) -> Unit)
+
+/** What the drawing screen asks of the shell. */
+data class EditorCallbacks(val onBack: () -> Unit, val onDisabled: () -> Unit)
 
 /** The destinations [AppNavHost] wires. Tests pass fakes, because the real routes need Hilt ViewModels. */
 data class AppScreens(
@@ -209,6 +219,9 @@ data class AppScreens(
     },
     val settings: NavGraphBuilder.(SettingsCallbacks) -> Unit = {
         settingsScreen(onBack = it.onBack, onRestoreFile = it.onRestoreFile)
+    },
+    val editor: NavGraphBuilder.(EditorCallbacks) -> Unit = {
+        editorScreen(onBack = it.onBack, onDisabled = it.onDisabled)
     },
     val sample: NavGraphBuilder.() -> Unit = { sampleScreen() },
 )

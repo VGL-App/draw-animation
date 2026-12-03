@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -22,8 +23,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
 import com.vgl.draw.animation.feature.projects.navigation.NewProjectDestination
@@ -57,6 +61,8 @@ class AppNavHostTest {
     private val lessonsEnabled = mutableStateOf(false)
     private var onNewProject: (() -> Unit)? = null
     private var onOpenSettings: (() -> Unit)? = null
+    private var onOpenProject: ((ProjectId) -> Unit)? = null
+    private var onEditorBack: (() -> Unit)? = null
 
     /** True: the fake onboarding hands over at once, as the real one does with its flag off or once completed. */
     private val onboardingSkips = mutableStateOf(true)
@@ -102,9 +108,14 @@ class AppNavHostTest {
                         Modifier.padding(start = 64.dp).size(48.dp).testTag(FAKE_SETTINGS)
                             .clickable { callbacks.onOpenSettings() },
                     )
+                    Box(
+                        Modifier.padding(start = 128.dp).size(48.dp).testTag(FAKE_OPEN)
+                            .clickable { callbacks.onOpenProject(PROJECT_A) },
+                    )
                 }
                 onNewProject = callbacks.onNewProject
                 onOpenSettings = callbacks.onOpenSettings
+                onOpenProject = callbacks.onOpenProject
                 if (projectsOff.value) {
                     LaunchedEffect(Unit) {
                         disabledCalls++
@@ -117,7 +128,28 @@ class AppNavHostTest {
             composable<NewProjectDestination> {
                 Box(Modifier.fillMaxSize().testTag(NEW_PROJECT)) {
                     Box(Modifier.size(48.dp).testTag(FAKE_CLOSE).clickable { callbacks.onClose() })
+                    Box(
+                        Modifier.padding(start = 64.dp).size(48.dp).testTag(FAKE_CREATE)
+                            .clickable { callbacks.onOpenProject(PROJECT_B) },
+                    )
                 }
+            }
+        },
+        editor = { callbacks ->
+            composable<EditorDestination> { entry ->
+                Box(Modifier.fillMaxSize().testTag(EDITOR)) {
+                    // The project the real screen would open.
+                    BasicText(entry.toRoute<EditorDestination>().projectId)
+                    Box(
+                        Modifier.padding(top = 64.dp).size(48.dp).testTag(FAKE_EDITOR_BACK)
+                            .clickable { callbacks.onBack() },
+                    )
+                    Box(
+                        Modifier.padding(top = 64.dp, start = 64.dp).size(48.dp).testTag(FAKE_EDITOR_DISABLED)
+                            .clickable { callbacks.onDisabled() },
+                    )
+                }
+                onEditorBack = callbacks.onBack
             }
         },
         settings = { callbacks ->
@@ -539,7 +571,134 @@ class AppNavHostTest {
         assertFalse(composeRule.activity.isFinishing)
     }
 
+    @Test
+    fun editor_opensFromProjects() {
+        show()
+        assertFalse(exists(EDITOR))
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        assertFalse(exists(PROJECTS))
+        composeRule.onNodeWithText(PROJECT_A.value).assertExists()
+    }
+
+    @Test
+    fun editor_twoQuickOpens_firstWins() {
+        show()
+        // Two cards tapped before the first navigation shows: the first project opens, in one entry.
+        composeRule.runOnUiThread {
+            onOpenProject!!.invoke(PROJECT_A)
+            onOpenProject!!.invoke(PROJECT_B)
+        }
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        composeRule.onNodeWithText(PROJECT_A.value).assertExists()
+        composeRule.onAllNodesWithText(PROJECT_B.value).assertCountEquals(0)
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(EDITOR))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun editor_fromNewProject_backReturnsToProjects() {
+        show()
+        composeRule.onNodeWithTag(FAKE_NEW).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(NEW_PROJECT))
+        composeRule.onNodeWithTag(FAKE_CREATE).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        assertFalse(exists(NEW_PROJECT))
+        composeRule.onNodeWithText(PROJECT_B.value).assertExists()
+
+        // The Create screen left the back stack: Back goes to the list.
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(EDITOR))
+        assertFalse(exists(NEW_PROJECT))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun editor_backTwice_staysInApp() {
+        show()
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        // Two taps on the back button before the first one shows: only the drawing screen leaves.
+        composeRule.runOnUiThread {
+            onEditorBack!!.invoke()
+            onEditorBack!!.invoke()
+        }
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(EDITOR))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun editor_hasNoNavigationBar() {
+        lessonsEnabled.value = true
+        show()
+        // Control: the list has the bar.
+        assertTrue(exists(APP_NAVIGATION_BAR_TAG))
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        assertFalse(exists(APP_NAVIGATION_BAR_TAG))
+        assertTrue(composeRule.onAllNodesWithText("Lessons").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun recreate_keepsEditorScreen() {
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            AppTheme(darkTheme = false) { AppNavHost(screens = fakeScreens) }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        composeRule.onNodeWithText(PROJECT_A.value).assertExists()
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+    }
+
+    @Test
+    fun editorDisabled_backToListWithMessage() {
+        show()
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        composeRule.mainClock.autoAdvance = false
+        // Control: nothing shows before the drawing screen reports its flag off.
+        composeRule.onAllNodesWithText(COMING_SOON).assertCountEquals(0)
+        composeRule.onNodeWithTag(FAKE_EDITOR_DISABLED).performClick()
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        composeRule.onNodeWithText(COMING_SOON).assertExists()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(EDITOR))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
     private companion object {
+        const val EDITOR = "editor_screen"
+        const val FAKE_OPEN = "fake_projects_open"
+        const val FAKE_CREATE = "fake_new_project_create"
+        const val FAKE_EDITOR_BACK = "fake_editor_back"
+        const val FAKE_EDITOR_DISABLED = "fake_editor_disabled"
+        val PROJECT_A = ProjectId("00000000-0000-0000-0000-00000000000a")
+        val PROJECT_B = ProjectId("00000000-0000-0000-0000-00000000000b")
         const val PROJECTS = "projects_screen"
         const val SAMPLE = "sample_screen"
         const val NEW_PROJECT = "new_project_screen"
