@@ -5,9 +5,9 @@ reporter: AI (rà soát độc lập của RUN-20261203-01)
 source: staging              # staging | nghiem-thu | store | crash
 build: 0.1.0-staging.6 (6); tìm thấy khi đọc code, chưa làm lại trên máy
 feature: projects
-ticket: T-012                # nếu biết
+ticket: T-057                # nếu biết
 severity: nang               # chan | nang | nhe | gop-y
-status: new                  # new | triaged | planned | fixed | wontfix
+status: planned              # new | triaged | planned | fixed | wontfix
 created: 2026-12-03
 ---
 
@@ -41,6 +41,6 @@ Không có.
 <!-- Chủ feature điền, có thể nhờ AI đề xuất. -->
 
 - **Loại:** lỗi so với spec (đề xuất của AI)
-- **Xử lý:** sửa trong sprint này (đề xuất của AI), bằng plan T-012 phiên bản 3 hoặc đường làm nhanh; chỉ sửa trong `:feature:projects`, cùng cách chặn "Delete" mà plan T-013 thêm cho lúc sao lưu
+- **Xử lý:** sửa trong sprint này, bằng ticket mới T-057 ở `:core:project` (xóa chờ nhân bản xong). Plan còn chờ duyệt
 - **Lý do:** có thể mất bài của người dùng, dù cần bấm xóa đúng lúc đang nhân bản
-- **Liên kết:** `features/projects/plans/T-013-sao-luu-khoi-phuc.md` (cùng kiểu lỗi ở phần sao lưu)
+- **Liên kết:** `features/projects/plans/T-057-xoa-khi-dang-chep-du-an.md`; `features/projects/plans/T-013-sao-luu-khoi-phuc.md` (cùng kiểu lỗi ở phần sao lưu)
