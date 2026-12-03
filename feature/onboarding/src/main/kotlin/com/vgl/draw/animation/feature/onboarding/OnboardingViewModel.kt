@@ -95,7 +95,7 @@ class OnboardingViewModel @Inject constructor(
 
     /** The user swiped and the pager came to rest on [page]. */
     fun onPageSettled(page: Int) {
-        this.page.value = page.coerceIn(0, LAST_PAGE)
+        this.page.value = page
     }
 
     /**

@@ -387,6 +387,21 @@ class OnboardingScreenTest {
         assertButtonFullyVisibleWithoutFrame()
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-w320dp-h891dp-xxhdpi")
+    fun narrowWindow_illustrationFitsWidth_keepsRatio() {
+        show()
+        val illustration = fullRect(OnboardingTestTags.illustration(0))
+        val widest = windowRect().width - px(48.dp)
+        assertTrue("illustration width ${illustration.width} above $widest", illustration.width <= widest + 1f)
+        val heightForRatio = illustration.width * 190f / 300f
+        assertTrue(
+            "illustration ${illustration.width} x ${illustration.height} is not 300 : 190",
+            abs(illustration.height - heightForRatio) <= 1f,
+        )
+    }
+
     private fun assertButtonFullyVisibleWithoutFrame() {
         show()
         val button = fullRect(OnboardingTestTags.BUTTON)
