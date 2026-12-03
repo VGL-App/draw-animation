@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_page_counter" translatable="false">%1$d / %2$d</string>
+    <string name="onboarding_page_1_title">Draw frame by frame</string>
+    <string name="onboarding_page_1_description">Sketch each moment, then flip through the frames to see it move.</string>
+    <string name="onboarding_page_2_title">See the frame before and after</string>
+    <string name="onboarding_page_2_description">Onion skin shows your last frames in red and the next ones in blue, so motion stays smooth.</string>
+    <string name="onboarding_page_3_title">Add sound, share a video</string>
+    <string name="onboarding_page_3_description">Import your music, record your voice, and export MP4 or GIF in a few taps.</string>
+    <string name="onboarding_page_4_title">Never lose your work</string>
+    <string name="onboarding_page_4_description">Frameloop saves as you draw and backs up a whole project to one file.</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_start">Start drawing</string>
+</resources>

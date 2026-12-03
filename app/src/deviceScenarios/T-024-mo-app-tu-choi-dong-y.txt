@@ -7,10 +7,18 @@ timeout: 180
 # stop loading with a retry button (FB-20261025-03).
 fresh
 consent decline 30
-wait id=projects_screen | text="Continue to app" | desc="Continue to app" | id=loading_retry 60
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" | id=loading_retry 60
 tap_if id=loading_retry
-wait id=projects_screen | text="Continue to app" | desc="Continue to app" 60
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" 60
 tap_if text="Continue to app" | desc="Continue to app"
+wait id=onboarding_screen 30
+tap id=onboarding_button
+wait text="2 / 4" 10
+tap id=onboarding_button
+wait text="3 / 4" 10
+tap id=onboarding_button
+wait text="4 / 4" 10
+tap id=onboarding_button
 wait id=projects_screen 30
 expect_no id=loading_screen
 shot main

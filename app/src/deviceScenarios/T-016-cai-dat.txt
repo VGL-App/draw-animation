@@ -3,10 +3,18 @@ criterion: Mở Cài đặt từ danh sách dự án, chọn 24 fps, Back về d
 timeout: 180
 fresh
 consent decline 30
-wait id=projects_screen | text="Continue to app" | desc="Continue to app" | id=loading_retry 60
+wait id=onboarding_screen | id=projects_screen | text="Continue to app" | desc="Continue to app" | id=loading_retry 60
 tap_if id=loading_retry
-wait id=projects_screen | text="Continue to app" | desc="Continue to app" 60
+wait id=onboarding_screen | id=projects_screen | text="Continue to app" | desc="Continue to app" 60
 tap_if text="Continue to app" | desc="Continue to app"
+wait id=onboarding_screen | id=projects_screen 30
+tap_if id=onboarding_button
+wait text="2 / 4" | id=projects_screen 10
+tap_if id=onboarding_button
+wait text="3 / 4" | id=projects_screen 10
+tap_if id=onboarding_button
+wait text="4 / 4" | id=projects_screen 10
+tap_if id=onboarding_button
 wait id=projects_screen 30
 tap id=projects_settings
 wait id=settings_screen 15
