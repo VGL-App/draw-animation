@@ -114,7 +114,7 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0003 (cờ là `Flow`), ADR
 - Loading xong: `navigate(OnboardingDestination) { popUpTo<LoadingDestination> { inclusive = true } }` (thay cho `ProjectsDestination`).
 - `screens.onboarding(this, OnboardingCallbacks(onFinished = { navController.navigate(ProjectsDestination) { popUpTo<OnboardingDestination> { inclusive = true }; launchSingleTop = true } }))`. Gọi từ `LaunchedEffect` của Route, trên luồng chính (effect thu trong `LaunchedEffect`, không qua `Dispatchers` khác).
 - `AppScreens` thêm `val onboarding: NavGraphBuilder.(OnboardingCallbacks) -> Unit = { onboardingScreen(onFinished = it.onFinished) }` và `data class OnboardingCallbacks(val onFinished: () -> Unit)` cạnh `ProjectsCallbacks`. KDoc của `AppNavHost` cập nhật luồng.
-- `showsNavigationBar(route, ...)` đã chỉ hiện thanh ở đích danh sách (kiểm khi viết test `onboarding_hasNoNavigationBar`; nếu hàm dựa vào danh sách đích khác thì sửa trong `AppNavigationBar.kt`, đã có trong mục 3.2).
+- `showsNavigationBar(route, lessonsEnabled)` (`AppNavigationBar.kt`) chỉ trả `true` khi `route == ProjectsDestination::class.qualifiedName`, nên Onboarding không có thanh điều hướng hay cột bên mà không sửa file này; test `onboarding_hasNoNavigationBar` khóa điều đó.
 
 **Test vỏ app với đích giả.** `AppNavHostTest` và `AppNavHostFoldTest` dựng `AppNavHost` với `AppScreens` giả; sau plan, `AppScreens` có thêm trường `onboarding` mà mặc định là Route thật (cần Hilt), nên `fakeScreens` của hai lớp này thêm đích giả `composable<OnboardingDestination> { Box(Modifier.fillMaxSize().testTag(ONBOARDING)); if (onboardingSkips.value) LaunchedEffect(Unit) { onboardingFinishes++; callbacks.onFinished() } }`, với `onboardingSkips` mặc định `true` để các test cũ đi qua onboarding thẳng tới danh sách như hôm nay (ADR-0029: dữ liệu test cũ chưa có phần plan thêm; câu khẳng định không đổi, mục 3.5). Test mới đặt `onboardingSkips = false` và có nút giả `FAKE_START` gọi `onFinished`.
 
@@ -164,7 +164,6 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0003 (cờ là `Flow`), ADR
 | Tạo | `feature/onboarding/src/test/screenshots/OnboardingScreen_page-1_unfolded.png` | Ảnh chuẩn mới, khung `w673dp-h841dp` |
 | Sửa | `app/build.gradle.kts` | `implementation(project(":feature:onboarding"))` |
 | Sửa | `app/src/main/kotlin/com/vgl/draw/animation/navigation/AppNavHost.kt` | Loading sang Onboarding, Onboarding sang danh sách, `AppScreens.onboarding`, `OnboardingCallbacks`, KDoc |
-| Sửa | `app/src/main/kotlin/com/vgl/draw/animation/navigation/AppNavigationBar.kt` | Chỉ khi `showsNavigationBar` cần biết đích Onboarding (mục 3.1); không thì không sửa |
 | Sửa | `app/src/test/kotlin/com/vgl/draw/animation/navigation/AppNavHostTest.kt` | Đích giả Onboarding trong `fakeScreens` (dữ liệu, ADR-0029) và test mới mục 4 |
 | Sửa | `app/src/test/kotlin/com/vgl/draw/animation/navigation/AppNavHostFoldTest.kt` | Đích giả Onboarding bỏ qua thẳng (dữ liệu, ADR-0029); không thêm câu khẳng định |
 | Sửa | `app/src/androidTest/kotlin/com/vgl/draw/animation/AppLaunchTest.kt` | Điều kiện chờ: `onboarding_screen` hoặc `projects_screen` (mục 3.5) |
@@ -174,6 +173,11 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0003 (cờ là `Flow`), ADR
 | Tạo | `app/src/deviceScenarios/T-015-onboarding.txt` | Kịch bản emulator mục 4 |
 
 Không sửa `StagingFeatureFlagsModule` (cờ đã bật sẵn), `FeatureFlag.kt` (cờ đã có), `AdPlacement.kt` (vị trí đã có), `docs/remote-config-keys.md` (khóa `is_show_native_onboarding` đã có, sinh từ `AdPlacement`). Đã tìm nơi đọc `AppScreens` (`grep -rn "AppScreens(" app/src`): chỉ `AppNavHost.kt`, `AppNavHostTest.kt`, `AppNavHostFoldTest.kt`, đều trong bảng. `MainActivity` gọi `AppNavHost` với `AppScreens()` mặc định nên không đổi.
+
+Nơi khác đọc file mà plan sửa (`grep -rn` theo tên file trong `scripts/ .github/ */src/test`):
+
+- `settings.gradle.kts`: `app/src/test/kotlin/com/vgl/draw/animation/network/NetworkDialogLanguageTest.kt`, `core/ads/src/test/kotlin/com/vgl/draw/animation/core/ads/AdsTestThemeMatchTest.kt`, `core/designsystem/src/test/kotlin/com/vgl/draw/animation/core/designsystem/BrandTaglineLanguageTest.kt`, `feature/loading/src/test/kotlin/com/vgl/draw/animation/feature/loading/LoadingScreenLanguageTest.kt` chỉ tìm thư mục gốc của repo bằng việc file có tồn tại; `.github/workflows/pr-check.yml` chỉ dùng tên file trong bộ lọc đường dẫn; `scripts/tests/run.sh` đọc các dòng `include("...")` để kiểm module nằm dưới `UI_PATHS` của `scripts/ui-test-needed.sh`, và `feature/` có trong `UI_PATHS`. Plan chỉ thêm một dòng `include`: không ảnh hưởng.
+- `app/build.gradle.kts`: `scripts/setup-check.sh` đọc `ASSETS_BASE_URL` và `applicationId`; `scripts/release.sh` (không chạm, ADR-0049) và `scripts/ui-test-verdict.sh` đọc `applicationId`, `versionCode`, `versionName`; `app/src/test/kotlin/com/vgl/draw/animation/ProductionPropertiesTest.kt` chỉ đọc khối `productFlavors`; `scripts/tests/run.sh` mô phỏng bộ lọc đường dẫn. Plan chỉ thêm một dòng `implementation` trong khối `dependencies`: không ảnh hưởng.
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
@@ -200,7 +204,14 @@ Không sửa `StagingFeatureFlagsModule` (cờ đã bật sẵn), `FeatureFlag.k
 | Màn bắt đầu sau Loading trên emulator là danh sách | Bản staging (cờ bật) cài mới thì là onboarding | `AppLaunchTest.appStarts_andReachesStartScreen` (chờ `projects_screen`) | Câu mới (ADR-0031): chờ tới khi `onAllNodesWithTag("onboarding_screen")` hoặc `onAllNodesWithTag("projects_screen")` có node; ý định giữ nguyên "app khởi động và tới màn bắt đầu"; đối chứng: tag sai thì hết giờ chờ |
 | Kịch bản emulator `T-009`, `T-011`, `T-024` sau `fresh` chờ thẳng danh sách | Đi qua 4 trang trước | Ba tệp kịch bản | Thêm bước đi qua onboarding trước dòng chờ danh sách; các dòng kiểm sau đó giữ nguyên |
 
-`scripts/existing-tests.py` đã chạy trên plan này, kết quả ở mục 4.1.
+`scripts/existing-tests.py` (chạy ngày 2026-12-03 trên bản plan có `AppNavHost.kt` và `AppNavigationBar.kt`): 24 test có sẵn dùng tên của các file đó; nhóm "Cần xem trước": 0; nhóm "Nên xem": 4, xét từng test:
+
+- `AppNavHostTest.recreate_keepsNewProjectScreen`: đi Loading > danh sách > Tạo dự án qua `fakeScreens`; có đích giả Onboarding bỏ qua thẳng thì đường đi như cũ. Giữ câu khẳng định (dòng đầu của bảng).
+- `AppNavigationBarTest.showsNavigationBar_onlyWhenLessonsEnabledOnTopLevelRoute`: plan không sửa `showsNavigationBar`. Giữ.
+- `ScreenNameTest.reportedScreen_nullBeforeFirstEntryAndOnLoading`: kiểm `reportedScreenOf`, plan không sửa; route mới cho tên `onboarding` theo cùng luật. Giữ.
+- `NetworkDialogControllerTest.sameScreenReportedAgain_keepsDialogAndRecordsNothing`: kiểm bộ điều khiển popup mạng, không đọc luồng điều hướng. Giữ.
+
+17 test còn lại chỉ dùng tên mà plan không nêu (`--all`), không kiểm luồng sau Loading.
 
 ## 4. Kiểm thử
 
@@ -257,7 +268,6 @@ Không sửa `StagingFeatureFlagsModule` (cờ đã bật sẵn), `FeatureFlag.k
 | Sự kiện `onboarding_complete` | Unit test | `OnboardingViewModelTest.startDrawing_logsCompleteOnce`: hai lần gọi, đúng 1 sự kiện, không tham số |
 | Hai yêu cầu chồng nhau (Skip và Finished cùng tới) | Compose UI test | `OnboardingRouteTest.finishedThenStoreTrue_callsOnFinishedOnce`: sau "Start drawing" kho thành `true` (ra `Skip`) và `Finished` cũng tới: `onFinished` gọi đúng 1 lần |
 | Kho đọc lỗi thử lại | Unit test | `DataStoreOnboardingRepositoryTest.readIOException_retriesThenEmits` theo cách test của `DataStoreCounterRepository` ở `:feature:sample` |
-| Ảnh thiết kế của ticket khác | - | Không có: mọi ảnh của `design/screens/` thuộc T-015 |
 | KB-1, KB-3, KB-5 trên bản staging cài mới | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-015-onboarding.txt`) | `fresh`, `consent decline 30`, chờ `onboarding_screen` (vượt "Continue to app", `loading_retry` như T-011), `expect text="1 / 4"`, 3 lần `tap id=onboarding_button`, `expect text="Start drawing"`, `shot onboarding_page4`, `tap id=onboarding_button`, `wait id=projects_screen 30`, `restart`, `wait id=projects_screen 60`, `expect_no id=onboarding_screen`; chạy `scripts/device-scenario.py check` |
 | KB-1, tổng ≤ 7 thao tác tới nét vẽ đầu tiên | Kiểm tra thủ công (người: đếm thao tác qua ticket khác, màn vẽ T-018 chưa có) | Khi có màn vẽ: đếm thao tác từ trang 1 tới nét vẽ đầu tiên trên bản staging cài mới |
 | KB-4, quảng cáo thật đổi mỗi trang, CTA viền xanh, chỉ lần mở đầu | Kiểm tra thủ công (máy thật: quảng cáo thật) | Bản staging cài mới, đồng ý quảng cáo, bật `is_show_native_onboarding`: thẻ ở 4 trang, hai trang kề nhau khác quảng cáo; vuốt bỏ app, mở lại: không thẻ, nút cùng chỗ |
@@ -272,7 +282,7 @@ Mỗi screenshot test ở trạng thái tĩnh (không vòng chờ chạy mãi: t
 - **Đã chạy thử:** Pager có `page` giữ ngoài composable, `PagerState(currentPage = page) { 4 }` không saveable, `LaunchedEffect(page) { animateScrollToPage(page) }`, theo dõi `settledPage`, `BackHandler(enabled = page > 0)`. Test tạm `PagerTrialTest` trong `feature/sample/src/test` (khung `w411dp-h891dp-xxhdpi`), worktree tạm từ `f5c4bb1`, ngày 2026-12-03, không commit.
 - **Lệnh:** `./gradlew :feature:sample:testDebugUnitTest --tests '*PagerTrialTest*'`. Không chạy `scripts/check.sh`: không cần theo mục Khi viết plan vì E dưới 2 (pager đã dùng ở `AdGalleryScreen`, `NativeAdCell`; `BackHandler` ở `NetworkDialogHost`), lần chạy này chỉ để chọn cách nối trang.
 - **Kết quả:** 3 test qua (BUILD SUCCESSFUL). Ba lần bấm cách 16 ms từ trang 1 tới trang 4 (`page = 3`), `settledPage` chỉ phát `[0, 3]`: pager không dừng ở trang 2, 3 khi bấm nhanh, nên sự kiện trang ghi theo `page` của ViewModel, không theo `settledPage` (câu hỏi 2). Vuốt trái từ trang 1: `settledPage` `[0, 1]`; Back: về 0; vuốt phải ở trang 1 không đổi; Back ở trang 1: `activity.isFinishing = true`. `PagerState` dựng với `page = 2` bắt đầu ở trang 3 (`settledPage` `[2]`).
-- **`scripts/existing-tests.py`:** xem mục 8, câu hỏi 10 (kết quả ghi khi chạy).
+- **`scripts/existing-tests.py`:** đã chạy, kết quả ở mục 3.5.
 - **`./gradlew :app:assembleStagingRelease`:** Chạy thử: chưa chạy xong (module mới chưa có code trên nhánh nào để build; không thêm thư viện nên rủi ro R8 thấp; câu hỏi 9).
 
 ## 5. Chấm rủi ro
@@ -311,7 +321,6 @@ Mỗi screenshot test ở trạng thái tĩnh (không vòng chờ chạy mãi: t
 7. **Chữ tiếng Việt.** Thiết kế chỉ có chữ tiếng Anh; `values-vi` là bản dịch AI đề xuất (ví dụ "Vẽ từng khung hình", "Tiếp", "Bắt đầu vẽ"). Đề xuất: người duyệt xem bản dịch trong PR của phiên.
 8. **Chưa có ảnh thiết kế khung thấp và máy gập** (spec câu 7, 8): ảnh `_small`, `_fontscale2_small`, `_unfolded` không có ảnh thiết kế để so; người duyệt xem ảnh chuẩn trong PR.
 9. **`assembleStagingRelease` chưa chạy được ở bước lập plan** vì module chưa có code. Plan không thêm thư viện; `pr-check` build bản release khi PR đổi file build (`settings.gradle.kts`, `build.gradle.kts`). Đề xuất: dựa vào `pr-check`, không chạy thử thêm.
-10. **Kết quả `scripts/existing-tests.py`** (điền khi chạy).
 
 ## 9. Quyết định duyệt
 
