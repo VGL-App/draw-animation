@@ -26,6 +26,8 @@ import androidx.navigation.compose.rememberNavController
 import com.vgl.draw.animation.R
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.loading.navigation.loadingScreen
+import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
+import com.vgl.draw.animation.feature.onboarding.navigation.onboardingScreen
 import com.vgl.draw.animation.feature.projects.isWideWindow
 import com.vgl.draw.animation.feature.projects.navigation.NewProjectDestination
 import com.vgl.draw.animation.feature.projects.navigation.ProjectsDestination
@@ -45,8 +47,9 @@ import kotlinx.coroutines.launch
  * KB-1), also after the system recreates the activity and restores the back stack. Nothing is reported while the
  * back stack has no entry yet, so a recreation never looks like a passage through loading ([reportsScreen]).
  *
- * Loading leads to the project list; with the projects flag off, the list hands over to the sample screen once
- * (spec projects, KB-13). "New animation" on the list opens the Create screen, which goes back to the list when
+ * Loading leads to onboarding, which hands over to the project list at once when its flag is off or it was completed
+ * before, and after "Start drawing" otherwise (spec onboarding, KB-1, KB-5, KB-7). With the projects flag off, the
+ * list hands over to the sample screen once (spec projects, KB-13). "New animation" on the list opens the Create screen, which goes back to the list when
  * closed and, while there is no drawing screen (T-018), after creating. The settings button on the list opens the
  * Settings screen, which goes back to the list (spec settings, KB-1). The bottom bar shows on the list when [lessonsEnabled]; it takes the system navigation bar
  * inset itself, so the content consumes the bar's padding before its own safe drawing padding. On a wide window
@@ -108,10 +111,24 @@ fun AppNavHost(
             ) {
                 screens.loading(this) {
                     // Loading leaves the back stack: Back on the start screen closes the app (spec loading, KB-1).
-                    navController.navigate(ProjectsDestination) {
+                    navController.navigate(OnboardingDestination) {
                         popUpTo<LoadingDestination> { inclusive = true }
                     }
                 }
+                screens.onboarding(
+                    this,
+                    OnboardingCallbacks(
+                        onFinished = {
+                            // Called from the route's LaunchedEffect, on the main thread. Onboarding leaves the back
+                            // stack: Back on the list closes the app (spec onboarding, KB-1). A second call opens
+                            // no second list.
+                            navController.navigate(ProjectsDestination) {
+                                popUpTo<OnboardingDestination> { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                    ),
+                )
                 screens.projects(
                     this,
                     ProjectsCallbacks(
@@ -145,6 +162,9 @@ fun AppNavHost(
     }
 }
 
+/** What onboarding asks of the shell: [onFinished] once it is skipped or completed. */
+data class OnboardingCallbacks(val onFinished: () -> Unit)
+
 /** What the project list asks of the shell. Later tickets add fields here, not parameters to [AppScreens.projects]. */
 data class ProjectsCallbacks(
     val onFeatureDisabled: () -> Unit,
@@ -161,6 +181,7 @@ data class NewProjectCallbacks(val onClose: () -> Unit)
 /** The destinations [AppNavHost] wires. Tests pass fakes, because the real routes need Hilt ViewModels. */
 data class AppScreens(
     val loading: NavGraphBuilder.(onFinished: () -> Unit) -> Unit = { loadingScreen(it) },
+    val onboarding: NavGraphBuilder.(OnboardingCallbacks) -> Unit = { onboardingScreen(onFinished = it.onFinished) },
     val projects: NavGraphBuilder.(ProjectsCallbacks) -> Unit = {
         // Destinations not built yet (editor T-018, lessons T-050):
         // null callbacks show "Coming soon".

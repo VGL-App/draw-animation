@@ -21,7 +21,9 @@ class AppLaunchTest {
     @Test
     fun appStarts_andReachesStartScreen() {
         composeRule.waitUntil(timeoutMillis = START_SCREEN_TIMEOUT_MILLIS) {
-            composeRule.onAllNodesWithTag("projects_screen").fetchSemanticsNodes().isNotEmpty()
+            // The start screen is onboarding on a fresh install with its flag on (staging), the project list otherwise.
+            composeRule.onAllNodesWithTag("onboarding_screen").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("projects_screen").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
