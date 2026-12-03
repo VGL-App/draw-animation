@@ -421,3 +421,16 @@ Mỗi screenshot test ở trạng thái tĩnh (không vòng chờ chạy mãi: t
 - **Ghi chú:** Duyệt cả đợt 20261203-02 ngày 2026-12-03, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261203-02: plan T-057, T-015, T-016 và danh sách RUN-20261203-02, bắt đầu phiên khi merge; xác nhận spec onboarding; đồng ý mọi đề xuất ở mục 8 của các plan; đóng PR #56. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261203-02, phiên bản plan 1
+
+- **Kết quả:** dừng ở bước 3 vì lệnh của phiên con bị bộ kiểm an toàn của môi trường từ chối (`auto-run.md`, mục Giao bước 3 đến 5 cho phiên con). Plan và ticket giữ `approved`, vì không phải lỗi của plan.
+- **Nhánh, PR:** `claude/T-015-onboarding`, commit 3baec5a (đã đẩy); chưa có PR.
+- **Lệnh bị từ chối:** phiên con chạy `python3 - <<EOF ... EOF` để sửa tệp nháp `OnboardingViewModel.kt` của chính nó trong thư mục tạm của phiên (ngoài worktree; không xóa gì). Lý do bộ kiểm an toàn nêu: không chắc shell đọc lệnh thế nào nên không loại trừ được một lệnh xóa nguy hiểm. Lệnh không chạy. Phiên chính không chạy lại lệnh dưới dạng khác.
+- **Đã làm:** khung module `:feature:onboarding` (biên dịch được), mọi test của mục 4: `OnboardingButtonIconTest` (1), `OnboardingViewModelTest` (16), `OnboardingScreenTest` (24), `OnboardingRouteTest` (7), `OnboardingScreenScreenshotTest` (13), `DataStoreOnboardingRepositoryTest` (2), 5 test mới của `AppNavHostTest`, đích giả trong `AppNavHostFoldTest`. `AppNavHost.kt` đã có `AppScreens.onboarding`, `OnboardingCallbacks` và đích Onboarding; Loading vẫn mở thẳng danh sách.
+- **Test viết trước:** 63 test của module, 50 thất bại đúng lý do (thiếu code: `Loading` thay vì `Pages`/`Skip`, chưa có node của màn, dấu đã xong đọc `false`, icon `Arrow` thay vì `Brush`); 13 screenshot test qua vì chưa có ảnh chuẩn. Test JVM mọi module: ngoài module mới chỉ đỏ đúng 5 test mới của `AppNavHostTest`. 0 test viết chặt thêm.
+- **Rà soát độc lập:** chưa tới bước 6.
+- **Kết quả CI:** chưa tới bước 8.
+- **Lệch so với plan (chi tiết test, chưa qua rà soát):** test xoay ngang tách thành `landscape_buttonFullyVisible` (891 × 411) và `landscapeSmall_buttonFullyVisible` (640 × 360) vì kích thước cửa sổ đặt theo từng test; `stepAd_receivesSettledPage` kéo bằng `down`/`moveBy`/`up` thay vì `swipeLeft(durationMillis)` để dừng giữa lúc trượt; `nextThenBack_returnsToSamePage` cho qua một khung hình sau lần bấm trước khi Back. Không file nào ngoài mục 3.2.
+- **Việc còn lại:** toàn bộ bước 4 (kho thật, ViewModel, màn, hình minh họa, chữ `values` và `values-vi`, ba vector, Loading sang Onboarding, `AppLaunchTest`, bốn kịch bản emulator, ngân sách 1100 giây ở ba file, 13 ảnh chuẩn) và bước 5 đến 9.
+- **Cần người xem:** lệnh bị từ chối ở trên; quyết đưa cùng phiên bản plan vào danh sách chạy nháp `RUN-20261203-03` (tiếp tục trên nhánh `claude/T-015-onboarding` từ commit 3baec5a) hay soạn phiên bản mới.
