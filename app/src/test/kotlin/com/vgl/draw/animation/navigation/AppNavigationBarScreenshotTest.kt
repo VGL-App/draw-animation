@@ -11,7 +11,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The bottom navigation bar of the app shell (design projects, BottomNav), Projects selected. */
+/** The bottom navigation bar of the app shell (design projects, BottomNav) and the navigation rail, Projects selected. */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "en-w411dp-h891dp-xxhdpi")
@@ -33,5 +33,24 @@ class AppNavigationBarScreenshotTest {
             AppTheme(darkTheme = true) { AppNavigationBar(selected = TopLevelTab.Projects, onSelect = {}) }
         }
         composeRule.onRoot().captureRoboImage("src/test/screenshots/AppNavigationBar_dark.png")
+    }
+
+    /** The navigation rail of a wide window (plan T-014), at the unfolded frame of the design. */
+    @Test
+    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
+    fun rail_light() {
+        composeRule.setContent {
+            AppTheme(darkTheme = false) { AppNavigationRail(selected = TopLevelTab.Projects, onSelect = {}) }
+        }
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/AppNavigationRail_light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
+    fun rail_dark() {
+        composeRule.setContent {
+            AppTheme(darkTheme = true) { AppNavigationRail(selected = TopLevelTab.Projects, onSelect = {}) }
+        }
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/AppNavigationRail_dark.png")
     }
 }

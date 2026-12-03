@@ -48,13 +48,20 @@ private val CardBottomPadding = 12.dp
 private val ThumbnailCorner = 8.dp
 private const val THUMBNAIL_ASPECT = 168f / 94f
 
+// design/context/ProjectsScreen_list_*_unfolded.md: a 152 x 94 thumbnail.
+private const val WIDE_THUMBNAIL_ASPECT = 152f / 94f
+
 /** Columns of the grid, also given to the grid's ads. */
 internal const val PROJECT_GRID_COLUMNS = 2
+
+/** Columns of the grid on a wide window ([isWideWindow]), also given to the grid's ads. */
+internal const val PROJECT_GRID_WIDE_COLUMNS = 3
 
 /**
  * The list state: "New animation" first, the "Your projects" header, then two columns of cards, with the ads of
  * [gridAds] between them. The button and the header span the whole row, so they scroll with the cards; the top bar
  * stays outside the grid. [bottomPadding] is the bottom bar's space, so the last card scrolls above the bar.
+ * When [wide], three columns, the header without "Recent", and no button (it is in the top bar).
  */
 @Composable
 internal fun ProjectGrid(
@@ -68,58 +75,74 @@ internal fun ProjectGrid(
     gridAds: ProjectsGridAds,
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
+    wide: Boolean = false,
 ) {
+    val columns = if (wide) PROJECT_GRID_WIDE_COLUMNS else PROJECT_GRID_COLUMNS
+    val sidePadding = if (wide) Spacing.lg else Spacing.md
     LazyVerticalGrid(
-        columns = GridCells.Fixed(PROJECT_GRID_COLUMNS),
+        columns = GridCells.Fixed(columns),
         state = gridState,
         modifier = modifier.fillMaxSize().testTag(ProjectsTestTags.GRID),
         contentPadding = PaddingValues(
-            start = Spacing.md,
-            end = Spacing.md,
+            start = sidePadding,
+            end = sidePadding,
             top = Spacing.sm,
             bottom = Spacing.md + bottomPadding,
         ),
         horizontalArrangement = Arrangement.spacedBy(GridGap),
         verticalArrangement = Arrangement.spacedBy(GridGap),
     ) {
-        item(key = "new", span = { GridItemSpan(maxLineSpan) }) {
-            NewAnimationButton(onClick = onNewProject, modifier = Modifier.fillMaxWidth())
+        if (wide) {
+            // An empty cell beside the header keeps every project at the same index in both layouts, so the saved
+            // scroll position stays on the same project when the phone folds.
+            item(key = "header", span = { GridItemSpan(maxLineSpan - 1) }) {
+                SectionHeader(showRecent = false, modifier = Modifier.padding(bottom = Spacing.xs))
+            }
+            item(key = "new") {}
+        } else {
+            item(key = "new", span = { GridItemSpan(maxLineSpan) }) {
+                NewAnimationButton(onClick = onNewProject, modifier = Modifier.fillMaxWidth())
+            }
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                SectionHeader(showRecent = true, modifier = Modifier.padding(vertical = SectionGap - GridGap))
+            }
         }
-        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
-            SectionHeader(Modifier.padding(vertical = SectionGap - GridGap))
-        }
-        gridAds.cards(this, cards, PROJECT_GRID_COLUMNS) { card ->
+        gridAds.cards(this, cards, columns) { card ->
             ProjectCard(
                 card = card,
                 thumbnail = if (card.readable) thumbnails[card.id] else null,
                 onClick = { onProjectClick(card) },
                 onLongClick = { onProjectLongClick(card) },
                 onThumbnailNeeded = { width -> onThumbnailNeeded(card, width) },
+                thumbnailAspect = if (wide) WIDE_THUMBNAIL_ASPECT else THUMBNAIL_ASPECT,
             )
         }
     }
 }
 
 @Composable
-private fun SectionHeader(modifier: Modifier = Modifier) {
+private fun SectionHeader(showRecent: Boolean, modifier: Modifier = Modifier) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = stringResource(R.string.projects_your_projects),
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
         )
-        Spacer(Modifier.weight(1f))
-        Text(
-            text = stringResource(R.string.projects_recent),
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (showRecent) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = stringResource(R.string.projects_recent),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 /**
  * One project: thumbnail (whole picture, letterboxed on paper), name on one line cut with "…", frames and fps.
  * An unreadable card has no thumbnail and no frames line, but keeps the same height. A long press opens the menu.
+ * [thumbnailAspect] is the thumbnail's width over its height.
  */
 @Composable
 internal fun ProjectCard(
@@ -129,6 +152,7 @@ internal fun ProjectCard(
     onLongClick: () -> Unit,
     onThumbnailNeeded: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    thumbnailAspect: Float = THUMBNAIL_ASPECT,
 ) {
     Column(
         modifier = modifier
@@ -144,7 +168,7 @@ internal fun ProjectCard(
             .padding(start = Spacing.sm, top = Spacing.sm, end = Spacing.sm, bottom = CardBottomPadding),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        Thumbnail(card = card, image = thumbnail, onNeeded = onThumbnailNeeded)
+        Thumbnail(card = card, image = thumbnail, aspect = thumbnailAspect, onNeeded = onThumbnailNeeded)
         Text(
             text = card.name ?: stringResource(R.string.projects_card_unnamed),
             style = MaterialTheme.typography.titleSmall,
@@ -167,12 +191,12 @@ internal fun ProjectCard(
 }
 
 @Composable
-private fun Thumbnail(card: ProjectCardUi, image: ImageBitmap?, onNeeded: (Int) -> Unit) {
+private fun Thumbnail(card: ProjectCardUi, image: ImageBitmap?, aspect: Float, onNeeded: (Int) -> Unit) {
     val currentOnNeeded by rememberUpdatedState(onNeeded)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(THUMBNAIL_ASPECT)
+            .aspectRatio(aspect)
             .clip(RoundedCornerShape(ThumbnailCorner))
             .background(AppTheme.colors.canvas),
         contentAlignment = Alignment.Center,

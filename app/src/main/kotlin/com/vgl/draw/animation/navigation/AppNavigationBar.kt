@@ -1,16 +1,31 @@
 package com.vgl.draw.animation.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.R
 import com.vgl.draw.animation.feature.projects.navigation.ProjectsDestination
 
@@ -44,6 +59,55 @@ fun AppNavigationBar(selected: TopLevelTab, onSelect: (TopLevelTab) -> Unit, mod
                 icon = { Icon(painter = painterResource(tab.icon), contentDescription = null) },
                 label = { Text(text = stringResource(tab.label), style = MaterialTheme.typography.labelMedium) },
                 colors = colors,
+            )
+        }
+    }
+}
+
+/** Tag of the navigation rail, for tests and scenario files. */
+const val APP_NAVIGATION_RAIL_TAG = "app_navigation_rail"
+
+// Numbers of design/context/ProjectsScreen_list_*_unfolded.md (NavRail).
+private val RailItemWidth = 96.dp
+private val RailItemMinHeight = 72.dp
+private val RailDot = 16.dp
+private val RailDotTop = 20.dp
+
+/**
+ * The navigation rail of a wide window ([com.vgl.draw.animation.feature.projects.isWideWindow], plan T-014): the
+ * same tabs, icons, texts and colours as [AppNavigationBar], with the wordmark's dot on top. It adds the top, bottom
+ * and start safe drawing insets itself, so the content beside it must not add the start inset again.
+ */
+@Composable
+fun AppNavigationRail(selected: TopLevelTab, onSelect: (TopLevelTab) -> Unit, modifier: Modifier = Modifier) {
+    val colors = NavigationRailItemDefaults.colors(
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurface,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    NavigationRail(
+        modifier = modifier.testTag(APP_NAVIGATION_RAIL_TAG),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        header = {
+            Box(
+                Modifier
+                    .padding(top = RailDotTop)
+                    .size(RailDot)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+            )
+        },
+        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+    ) {
+        TopLevelTab.entries.forEach { tab ->
+            NavigationRailItem(
+                selected = tab == selected,
+                onClick = { onSelect(tab) },
+                icon = { Icon(painter = painterResource(tab.icon), contentDescription = null) },
+                label = { Text(text = stringResource(tab.label), style = MaterialTheme.typography.labelMedium) },
+                colors = colors,
+                modifier = Modifier.width(RailItemWidth).heightIn(min = RailItemMinHeight),
             )
         }
     }
