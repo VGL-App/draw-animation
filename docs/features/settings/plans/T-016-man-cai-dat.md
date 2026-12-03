@@ -233,7 +233,7 @@ Test giao diện có đo kích thước dùng `GraphicsMode.NATIVE`. Thanh đáy
 | Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi` | `SettingsScreen_default_small.png` |
 | Hộp thoại chọn | Screenshot test | `SettingsScreen_frameRatePicker_light.png`, `SettingsScreen_frameRatePicker_dark.png` |
 | Mở màn, đổi tốc độ khung, Back, mở lại vẫn giữ | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-016-cai-dat.txt`) | Kịch bản dưới |
-| Hộp thoại quyền riêng tư mở lại, rút đồng ý thì thanh đáy mất | Kiểm tra thủ công (máy thật: quảng cáo thật) | Trên máy ở vùng bắt buộc, bật `is_show_settings_bottom` trên Firebase staging, bấm "Ad privacy choices" |
+| Hộp thoại quyền riêng tư mở lại, rút đồng ý thì thanh đáy mất | Kiểm tra thủ công (máy thật: quảng cáo thật) | Trên máy ở vùng bắt buộc, không có khóa nào trên Firebase staging tắt `is_show_settings_bottom` (bản staging bật sẵn), bấm "Ad privacy choices" |
 | Hai liên kết mở đúng trang | Kiểm tra thủ công (máy thật: khác, cần trình duyệt và Google Play) | Bấm "Privacy policy", "Rate Frameloop". Trang Google Play báo không tìm thấy tới khi app được phát hành |
 
 Kịch bản emulator (phiên chép nguyên). Kịch bản dựa trên T-015 đã merge. T-015 chưa merge thì bỏ mọi dòng `onboarding_button`, các dòng chờ số trang, và `id=onboarding_screen` ở các dòng chờ, vì `device-scenario.py check` từ chối tag không có trong mã nguồn:
