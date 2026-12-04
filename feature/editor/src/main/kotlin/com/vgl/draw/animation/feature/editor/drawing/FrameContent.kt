@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
+import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
 import com.vgl.draw.animation.core.project.render.FrameBackground
+import com.vgl.draw.animation.core.project.render.FrameComposer
 
 /**
  * One layer of the open frame. [bitmap] is null for an empty cell: the image, 8 MB at 1080p, is only made by the first
@@ -21,6 +23,9 @@ class LayerCell(val layerId: LayerId, val visible: Boolean, bitmap: Bitmap?) {
  * The open frame in memory: [layers] bottom to top over [background], [width] x [height] pixels of the canvas. Not a
  * data class: the images change in place, on the main thread, and two frames are the same only as the same object.
  * The images are never recycled: Compose may still draw the frame left behind once more.
+ *
+ * The frame shows the whole canvas, never through the virtual camera of the project: a stroke has to land under the
+ * finger (plan T-019, section 8).
  */
 class FrameContent(
     val frameId: FrameId,
@@ -33,15 +38,42 @@ class FrameContent(
      * Draws [stroke] into the cell of [layerId]. False, and nothing changes, when the stroke is wholly beside the
      * canvas or the frame has no such layer.
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun commit(layerId: LayerId, stroke: Stroke): Boolean = false
+    fun commit(layerId: LayerId, stroke: Stroke): Boolean {
+        val cell = layers.firstOrNull { it.layerId == layerId } ?: return false
+        if (!stroke.touches(width, height)) return false
+        val image = cell.bitmap ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { cell.bitmap = it }
+        StrokeRasterizer.draw(Canvas(image), stroke)
+        cell.edited = true
+        return true
+    }
 
     /**
      * Draws the frame at its own size, inside its own rectangle: the background, the visible layers, and [live], the
      * stroke under the finger, right above the layer [activeLayer] it will be drawn into.
      */
-    @Suppress("UNUSED_PARAMETER")
     fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?) {
-        // Written after the tests (plan T-019, section 3.1).
+        val saved = canvas.save()
+        try {
+            // The background fills the whole clip, so the clip has to be the frame.
+            canvas.clipRect(0, 0, width, height)
+            val activeIndex = layers.indexOfFirst { it.layerId == activeLayer }
+            val upTo = if (activeIndex < 0) layers.size else activeIndex + 1
+            compose(canvas, background, layers.subList(0, upTo))
+            if (live != null && activeIndex >= 0 && layers[activeIndex].visible) StrokeRasterizer.draw(canvas, live)
+            compose(canvas, background = null, layers.subList(upTo, layers.size))
+        } finally {
+            canvas.restoreToCount(saved)
+        }
+    }
+
+    private fun compose(canvas: Canvas, background: FrameBackground?, cells: List<LayerCell>) {
+        FrameComposer.compose(
+            canvas = canvas,
+            width = width,
+            height = height,
+            background = background,
+            layers = cells.map { cell -> cell.bitmap.takeIf { cell.visible } },
+            camera = CAMERA_ORIGIN,
+        )
     }
 }

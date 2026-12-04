@@ -4,18 +4,40 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.toSize
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
+import com.vgl.draw.animation.feature.editor.drawing.CanvasViewport
+import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
+import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
+import com.vgl.draw.animation.feature.editor.drawing.detectCanvasGestures
 
 /**
  * The canvas in the middle of the work area, [canvasSize] large before the user zooms. The gestures belong to the whole
  * work area, so two fingers may land beside the canvas; a zoomed canvas is cut at the edge of the area.
+ *
+ * The view of the canvas (where it is, how large, how turned) stays when another frame is chosen and when the device
+ * is rotated, and starts again when the project is opened again.
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun EditorCanvas(
     state: EditorUiState.Ready,
@@ -23,13 +45,82 @@ internal fun EditorCanvas(
     onStroke: (FrameId, Stroke) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Written after the tests (plan T-019, section 3.1): only the background, as before.
-    Box(modifier.testTag(EditorTestTags.CANVAS_AREA), contentAlignment = Alignment.Center) {
+    var viewport by rememberSaveable(state.project.id.value, stateSaver = CanvasViewport.Saver) {
+        mutableStateOf(CanvasViewport())
+    }
+    var livePoints by remember { mutableStateOf(emptyList<StrokePoint>()) }
+    val currentOnStroke by rememberUpdatedState(onStroke)
+    val frame = state.frame
+    val brush by rememberUpdatedState(EditorBrushDefaults.pencil(state.project.background))
+    Box(
+        modifier
+            .clipToBounds()
+            .testTag(EditorTestTags.CANVAS_AREA)
+            // Another frame or tool begins a new block, which drops the stroke under way.
+            .pointerInput(frame, state.tool, canvasSize) {
+                val box = canvasSize.toSize()
+                val listener = object : CanvasGestureListener {
+                    private fun add(position: Offset, pressure: Float) {
+                        if (frame == null) return
+                        val place = viewport.toBox(position, size.toSize(), box)
+                        livePoints = livePoints + StrokePoint(
+                            x = place.x * frame.width / box.width,
+                            y = place.y * frame.height / box.height,
+                            pressure = pressure,
+                        )
+                    }
+
+                    override fun onStrokeStart(position: Offset, pressure: Float) = add(position, pressure)
+
+                    override fun onStrokeMove(position: Offset, pressure: Float) = add(position, pressure)
+
+                    override fun onStrokeEnd() {
+                        if (frame != null) currentOnStroke(frame.frameId, Stroke(brush, livePoints))
+                        livePoints = emptyList()
+                    }
+
+                    override fun onStrokeCancel() {
+                        livePoints = emptyList()
+                    }
+
+                    override fun onTransform(centroid: Offset, pan: Offset, zoom: Float, rotation: Float) {
+                        viewport = viewport.transformedBy(centroid, pan, zoom, rotation, size.toSize(), box)
+                    }
+
+                    override fun onTransformEnd() {
+                        viewport = viewport.settled()
+                    }
+                }
+                detectCanvasGestures(drawEnabled = frame != null && state.tool == EditorTool.BRUSH, listener)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             Modifier
                 .size(canvasSize)
+                .graphicsLayer {
+                    val translation = viewport.translation(size)
+                    translationX = translation.x
+                    translationY = translation.y
+                    scaleX = viewport.scale
+                    scaleY = viewport.scale
+                    rotationZ = viewport.rotationDegrees
+                }
                 .background(state.project.backgroundColor())
-                .testTag(EditorTestTags.CANVAS),
+                .testTag(EditorTestTags.CANVAS)
+                // Reads the whole state: a new revision of the same frame draws again.
+                .drawBehind { drawFrame(state, livePoints.takeIf { it.isNotEmpty() }?.let { Stroke(brush, it) }) },
         )
+    }
+}
+
+private fun DrawScope.drawFrame(state: EditorUiState.Ready, live: Stroke?) {
+    val frame = state.frame ?: return
+    drawIntoCanvas {
+        val canvas = it.nativeCanvas
+        val saved = canvas.save()
+        canvas.scale(size.width / frame.width, size.height / frame.height)
+        frame.draw(canvas, state.activeLayerId, live)
+        canvas.restoreToCount(saved)
     }
 }

@@ -1,7 +1,14 @@
 package com.vgl.draw.animation.feature.editor.drawing
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 
 /** What the fingers do on the work area. Every [onStrokeStart] is followed by one [onStrokeEnd] or [onStrokeCancel]. */
 internal interface CanvasGestureListener {
@@ -18,7 +25,47 @@ internal interface CanvasGestureListener {
  * After two fingers nothing is drawn until every finger is up. The system taking the touch away (a call, the back
  * gesture) and this block being cancelled (another frame or tool, the screen going away) drop the stroke too.
  */
-@Suppress("UNUSED_PARAMETER", "UnusedReceiverParameter", "RedundantSuspendModifier")
 internal suspend fun PointerInputScope.detectCanvasGestures(drawEnabled: Boolean, listener: CanvasGestureListener) {
-    // Written after the tests (plan T-019, section 3.1).
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var drawing = drawEnabled
+        var transformed = false
+        try {
+            down.consume()
+            if (drawing) listener.onStrokeStart(down.position, down.pressure)
+            do {
+                val event = awaitPointerEvent()
+                // An up already consumed here is how Compose reports a touch taken away by the system.
+                val takenAway = event.changes.any { it.changedToUpIgnoreConsumed() && it.isConsumed }
+                val pressedCount = event.changes.count { it.pressed }
+                if (drawing && (takenAway || event.changes.size > 1)) {
+                    drawing = false
+                    listener.onStrokeCancel()
+                }
+                if (drawing) {
+                    val change = event.changes.single()
+                    change.historical.forEach { listener.onStrokeMove(it.position, change.pressure) }
+                    if (change.pressed) {
+                        listener.onStrokeMove(change.position, change.pressure)
+                    } else {
+                        drawing = false
+                        listener.onStrokeEnd()
+                    }
+                }
+                if (pressedCount > 1) {
+                    transformed = true
+                    listener.onTransform(
+                        centroid = event.calculateCentroid(useCurrent = false),
+                        pan = event.calculatePan(),
+                        zoom = event.calculateZoom(),
+                        rotation = event.calculateRotation(),
+                    )
+                }
+                event.changes.forEach { it.consume() }
+            } while (pressedCount > 0)
+        } finally {
+            if (drawing) listener.onStrokeCancel()
+            if (transformed) listener.onTransformEnd()
+        }
+    }
 }

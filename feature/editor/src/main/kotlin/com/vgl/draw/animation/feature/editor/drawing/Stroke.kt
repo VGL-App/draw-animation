@@ -11,7 +11,9 @@ import com.vgl.draw.animation.core.project.model.BackgroundColor
 data class StrokePoint(val x: Float, val y: Float, val pressure: Float)
 
 /** The brushes of the drawing screen. */
-enum class BrushKind { PENCIL, }
+enum class BrushKind {
+    PENCIL,
+}
 
 /** How a stroke is drawn: [sizePx] is the width in pixels of the canvas, [opacityPercent] from 0 to 100. */
 data class BrushSpec(val kind: BrushKind, val sizePx: Float, val argb: Int, val opacityPercent: Int)
@@ -23,7 +25,13 @@ data class Stroke(val brush: BrushSpec, val points: List<StrokePoint>) {
     }
 
     /** Whether any part of the stroke, as wide as its brush, is on a canvas of [width] x [height]. */
-    fun touches(width: Int, height: Int): Boolean = false
+    fun touches(width: Int, height: Int): Boolean {
+        val reach = brush.sizePx / 2f
+        return points.maxOf { it.x } + reach > 0f &&
+            points.minOf { it.x } - reach < width &&
+            points.maxOf { it.y } + reach > 0f &&
+            points.minOf { it.y } - reach < height
+    }
 }
 
 /** The brush of this version, until the brush has settings (T-022). */

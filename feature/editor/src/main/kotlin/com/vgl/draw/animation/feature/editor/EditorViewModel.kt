@@ -9,9 +9,11 @@ import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -31,8 +33,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * The drawing screen (spec editor, KB-1, KB-22). This version only reads the project: it shows a frame and remembers
- * the frame and the tool chosen; drawing and saving come with later tickets.
+ * The drawing screen (spec editor, KB-1, KB-2, KB-22). It shows a frame, remembers the frame and the tool chosen, and
+ * draws the strokes of the pencil into the open frame. Nothing is written into the project by this version: the
+ * strokes live in memory, also those of the frames left behind, and are lost when the screen is left (saving comes
+ * with T-020). The first stroke on the device is remembered on the device (spec editor, KB-2).
  *
  * The editor flag is read once each time the project is opened ([open]); turning it off while the screen is open
  * does not close the screen, so nobody loses work in the middle of a drawing (plan T-018, question 2). The Export flag
@@ -62,6 +66,13 @@ class EditorViewModel @Inject constructor(
 
     private var openJob: Job? = null
     private var frameJob: Job? = null
+
+    /** PNG of the layers drawn on, for the frames left behind. Only in memory until T-020 saves them. */
+    private val editedCells = mutableMapOf<FrameId, Map<LayerId, ByteArray>>()
+
+    /** The frames whose strokes are still being packed. */
+    private val packJobs = mutableMapOf<FrameId, Job>()
+    private var firstStrokeChecked = false
 
     init {
         open()
@@ -102,19 +113,30 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    /** Makes frame [index] (from 0) the current one. The image of the frame left behind goes at once. */
+    /**
+     * Makes frame [index] (from 0) the current one. The frame left behind goes at once, its strokes are kept. A tap on
+     * the current frame does nothing, unless that frame could not be read: then it is read again (a project may have
+     * that one frame only).
+     */
     fun onFrameClick(index: Int) {
         val current = state.value as? EditorUiState.Ready ?: return
         val frame = current.project.frames.getOrNull(index) ?: return
+        if (index == current.frameIndex && current.frame != null) return
         savedState[KEY_FRAME] = frame.id.value
+        keepStrokes(current.frame)
         state.value = current.copy(frameIndex = index, frame = null)
         showFrame(current.project, index)
     }
 
     /** A stroke done on frame [frameId]; dropped when that frame is no longer the open one. */
-    @Suppress("UNUSED_PARAMETER")
     fun onStroke(frameId: FrameId, stroke: Stroke) {
-        // Written after the tests (plan T-019, section 3.1).
+        val current = state.value as? EditorUiState.Ready ?: return
+        val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
+        if (current.tool != EditorTool.BRUSH || !frame.commit(current.activeLayerId, stroke)) return
+        state.value = current.copy(revision = current.revision + 1)
+        // For developers only: at the info level the strokes would push everything else out of a crash report.
+        logger.debug(LOG_TAG, "Stroke: points=${stroke.points.size}")
+        markFirstStrokeOnce()
     }
 
     fun onToolClick(tool: EditorTool) {
@@ -139,11 +161,44 @@ class EditorViewModel @Inject constructor(
         )
     }
 
+    /**
+     * Keeps the strokes of a frame left behind, in a job of its own: choosing other frames neither stops it nor waits
+     * for it. Only opening the same frame again does.
+     */
+    private fun keepStrokes(frame: FrameContent?) {
+        if (frame == null || frame.layers.none { it.edited }) return
+        val id = frame.frameId
+        val job = viewModelScope.launch {
+            val packed = repository.packEdited(frame)
+            editedCells[id] = editedCells[id].orEmpty() + packed
+        }
+        packJobs[id] = job
+        job.invokeOnCompletion { packJobs.remove(id, job) }
+    }
+
+    /** At most one try each time the screen is opened, as `DeviceSettingsRepository` asks. */
+    private fun markFirstStrokeOnce() {
+        if (firstStrokeChecked) return
+        firstStrokeChecked = true
+        viewModelScope.launch {
+            if (repository.firstStrokeDrawn()) return@launch
+            if (repository.markFirstStrokeDrawn()) {
+                logger.info(LOG_TAG, "First stroke: marked")
+            } else {
+                logger.warn(LOG_TAG, "First stroke: not marked")
+            }
+        }
+    }
+
     private fun showFrame(project: Project, index: Int) {
         frameJob?.cancel()
         frameJob = viewModelScope.launch {
             val frame = try {
-                repository.loadFrame(project, index, emptyMap())
+                val id = project.frames[index].id
+                // Only the strokes of the frame about to open are waited for: waiting for another frame's would keep
+                // this one closed, and what the user draws meanwhile would be lost.
+                packJobs[id]?.join()
+                repository.loadFrame(project, index, editedCells[id].orEmpty())
             } catch (e: IOException) {
                 ensureActive()
                 // The exception is not logged: its message may hold a path with the id of the project.
