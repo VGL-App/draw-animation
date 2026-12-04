@@ -2,4 +2,46 @@
 <resources>
     <!-- Brand name drawn as the watermark on exported files; never translated. -->
     <string name="export_watermark_brand" translatable="false">Frameloop</string>
+
+    <!-- On the design and in the spec -->
+    <string name="export_title">Export</string>
+    <string name="export_format">Format</string>
+    <string name="export_format_mp4">MP4 video</string>
+    <string name="export_format_mp4_description">With sound · plays everywhere</string>
+    <string name="export_format_gif">GIF</string>
+    <string name="export_format_gif_description">Loops, no sound · good for chats</string>
+    <string name="export_format_png_sequence">PNG sequence</string>
+    <string name="export_format_png_sequence_description">One image per frame · for editing apps</string>
+    <string name="export_format_transparent_gif">Transparent GIF</string>
+    <string name="export_format_transparent_gif_description">No background · stickers</string>
+    <string name="export_ad_badge">Ad</string>
+    <string name="export_quality">Quality</string>
+    <string name="export_watermark">Frameloop watermark</string>
+    <string name="export_watermark_locked">Turn off by watching one ad</string>
+    <string name="export_start_mp4">Export MP4</string>
+    <string name="export_start_gif">Export GIF</string>
+    <string name="export_start_png_sequence">Export PNGs</string>
+    <string name="export_start_transparent_gif">Export transparent GIF</string>
+    <!-- Frames, frames per second, seconds with one decimal -->
+    <plurals name="export_summary">
+        <item quantity="one">%1$d frame · %2$d fps · %3$.1f s</item>
+        <item quantity="other">%1$d frames · %2$d fps · %3$.1f s</item>
+    </plurals>
+
+    <!-- Not on the design -->
+    <string name="export_close">Close</string>
+    <string name="export_coming_soon">Coming soon</string>
+    <string name="export_open_failed">Can\'t open this project.</string>
+    <string name="export_retry">Try again</string>
+    <string name="export_unlock_title">Unlock extra options?</string>
+    <string name="export_unlock_body">Watch one ad to use PNG sequence and Transparent GIF and to turn off the watermark for this export.</string>
+
+    <!-- The same in every language -->
+    <string name="export_quality_720p" translatable="false">720p</string>
+    <string name="export_quality_1080p" translatable="false">1080p</string>
+    <string name="export_ratio_9_16" translatable="false">9:16</string>
+    <string name="export_ratio_16_9" translatable="false">16:9</string>
+    <string name="export_ratio_1_1" translatable="false">1:1</string>
+    <!-- Aspect ratio, width and height in pixels -->
+    <string name="export_canvas" translatable="false">%1$s · %2$d × %3$d</string>
 </resources>

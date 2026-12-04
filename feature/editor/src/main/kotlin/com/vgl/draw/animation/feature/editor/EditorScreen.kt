@@ -41,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -67,10 +68,15 @@ private val OneRowTimelineMaxHeight = 480.dp
 /**
  * Stateful entry point used by navigation (spec editor, KB-1, KB-22). [onBack] leaves the screen; the system Back is
  * left to the navigation host. [onDisabled] is called once when the editor flag was off as the screen opened.
- * Messages ("Coming soon", a frame that could not be shown) replace each other at the bottom of the work area.
+ * [onExport] is called by "Export", with the project being drawn (spec export, KB-1). Messages ("Coming soon", a frame that could not be shown) replace each other at the bottom of the work area.
  */
 @Composable
-internal fun EditorRoute(onBack: () -> Unit, onDisabled: () -> Unit, viewModel: EditorViewModel = hiltViewModel()) {
+internal fun EditorRoute(
+    onBack: () -> Unit,
+    onDisabled: () -> Unit,
+    onExport: (ProjectId) -> Unit,
+    viewModel: EditorViewModel = hiltViewModel(),
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -104,6 +110,8 @@ internal fun EditorRoute(onBack: () -> Unit, onDisabled: () -> Unit, viewModel: 
         onFrameClick = viewModel::onFrameClick,
         onStroke = viewModel::onStroke,
         onComingSoon = { show(comingSoon) },
+        // Only an open project has the button; its saved version is what the Export screen reads (T-020 saves first).
+        onExport = { (uiState as? EditorUiState.Ready)?.let { onExport(it.project.id) } },
     )
 }
 
@@ -111,7 +119,7 @@ internal fun EditorRoute(onBack: () -> Unit, onDisabled: () -> Unit, viewModel: 
  * The drawing screen without state: top bar, work area (canvas, toolbar, options column) and timeline, laid out from
  * the space it is given. [onComingSoon] is called by every control whose ticket is not built yet, and by a tap on the
  * tool already chosen; [onToolClick] by a tap on another tool; [onStroke] when a stroke is done, with the frame it was
- * drawn on.
+ * drawn on; [onExport] by "Export".
  *
  * The root is a [Surface]: it gives the icons and the project name their color in the dark theme.
  */
@@ -126,6 +134,7 @@ internal fun EditorScreen(
     onStroke: (FrameId, Stroke) -> Unit,
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
+    onExport: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier.fillMaxSize().testTag(EditorTestTags.SCREEN),
@@ -135,7 +144,7 @@ internal fun EditorScreen(
             val exportWithText = maxWidth >= ExportTextMinWidth
             val oneRowTimeline = maxWidth >= OneRowTimelineMinWidth && maxHeight < OneRowTimelineMaxHeight
             Column(Modifier.fillMaxSize()) {
-                EditorTopBar(uiState, exportWithText, onBack, onComingSoon)
+                EditorTopBar(uiState, exportWithText, onBack, onComingSoon, onExport)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (uiState) {
                         is EditorUiState.Ready ->
@@ -163,6 +172,7 @@ private fun EditorTopBar(
     exportWithText: Boolean,
     onBack: () -> Unit,
     onComingSoon: () -> Unit,
+    onExport: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -212,7 +222,7 @@ private fun EditorTopBar(
             ) {
                 Icon(painterResource(R.drawable.ic_editor_redo), stringResource(R.string.editor_redo))
             }
-            if (uiState.exportEnabled) ExportButton(exportWithText, onComingSoon)
+            if (uiState.exportEnabled) ExportButton(exportWithText, onExport)
         }
     }
 }

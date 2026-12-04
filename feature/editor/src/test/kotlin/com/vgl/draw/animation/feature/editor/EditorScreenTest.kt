@@ -72,6 +72,7 @@ class EditorScreenTest {
     private var backClicks = 0
     private var retryClicks = 0
     private var comingSoonCalls = 0
+    private var exportCalls = 0
     private val tools = mutableListOf<EditorTool>()
     private val frames = mutableListOf<Int>()
 
@@ -95,6 +96,7 @@ class EditorScreenTest {
                             onFrameClick = { frames += it },
                             onStroke = { _, _ -> },
                             onComingSoon = { comingSoonCalls++ },
+                            onExport = { exportCalls++ },
                         )
                     }
                 }
@@ -438,7 +440,6 @@ class EditorScreenTest {
     fun notBuiltControls_callComingSoon() {
         show()
         val notBuilt = listOf(
-            EditorTestTags.EXPORT,
             EditorTestTags.MORE,
             EditorTestTags.COLOR,
             EditorTestTags.SIZE,
@@ -450,7 +451,7 @@ class EditorScreenTest {
             EditorTestTags.DUPLICATE,
             EditorTestTags.ADD_FRAME,
         )
-        assertEquals(11, notBuilt.size)
+        assertEquals(10, notBuilt.size)
         // The tool already chosen has nothing more to show yet either.
         (notBuilt + EditorTestTags.tool(EditorTool.BRUSH)).forEachIndexed { index, tag ->
             composeRule.onNodeWithTag(tag).performClick()
@@ -459,6 +460,17 @@ class EditorScreenTest {
         }
         assertTrue(tools.isEmpty())
         assertTrue(frames.isEmpty())
+        assertEquals(0, backClicks)
+    }
+
+    @Test
+    fun export_callsOnExport() {
+        show()
+        assertEquals(0, exportCalls)
+        composeRule.onNodeWithTag(EditorTestTags.EXPORT).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, exportCalls)
+        assertEquals(0, comingSoonCalls)
         assertEquals(0, backClicks)
     }
 

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- On the design and in the spec -->
+    <string name="export_title">Xuất</string>
+    <string name="export_format">Định dạng</string>
+    <string name="export_format_mp4">Video MP4</string>
+    <string name="export_format_mp4_description">Có âm thanh · mở được ở mọi nơi</string>
+    <string name="export_format_gif">GIF</string>
+    <string name="export_format_gif_description">Lặp lại, không âm thanh · hợp để nhắn tin</string>
+    <string name="export_format_png_sequence">Chuỗi ảnh PNG</string>
+    <string name="export_format_png_sequence_description">Mỗi khung một ảnh · cho ứng dụng chỉnh sửa</string>
+    <string name="export_format_transparent_gif">GIF trong suốt</string>
+    <string name="export_format_transparent_gif_description">Không có nền · làm nhãn dán</string>
+    <string name="export_ad_badge">QC</string>
+    <string name="export_quality">Chất lượng</string>
+    <string name="export_watermark">Watermark Frameloop</string>
+    <string name="export_watermark_locked">Xem một quảng cáo để tắt</string>
+    <string name="export_start_mp4">Xuất MP4</string>
+    <string name="export_start_gif">Xuất GIF</string>
+    <string name="export_start_png_sequence">Xuất ảnh PNG</string>
+    <string name="export_start_transparent_gif">Xuất GIF trong suốt</string>
+    <!-- Frames, frames per second, seconds with one decimal -->
+    <plurals name="export_summary">
+        <item quantity="other">%1$d khung · %2$d fps · %3$.1f giây</item>
+    </plurals>
+
+    <!-- Not on the design -->
+    <string name="export_close">Đóng</string>
+    <string name="export_coming_soon">Sắp ra mắt</string>
+    <string name="export_open_failed">Không mở được dự án này.</string>
+    <string name="export_retry">Thử lại</string>
+    <string name="export_unlock_title">Mở thêm tùy chọn?</string>
+    <string name="export_unlock_body">Xem một quảng cáo để dùng Chuỗi ảnh PNG, GIF trong suốt và tắt watermark cho lần xuất này.</string>
+</resources>
