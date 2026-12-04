@@ -1,7 +1,7 @@
 ---
 ticket: T-019
 title: Lõi nét vẽ và canvas: cọ Pencil, di chuyển, thu phóng
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -576,3 +576,19 @@ Mức Cao, cần duyệt chéo. D thành 2 nếu T-042 chạy cùng đợt (cùn
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ.
 Đường làm nhanh (ADR-0048): tiêu đề "Làm nhanh YYYY-MM-DD, phiên bản plan N", ghi trong lần đẩy cuối của PR, sau rà soát độc lập và trước CI; Kết quả ghi "merge bằng PR này", Kết quả CI ghi "CI của PR này", bỏ dòng Cần người xem sáng nay, ghi việc cần người kiểm. -->
+
+### RUN-20261204-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit 5239219 trên nhánh chính, 2026-12-04 08:55 UTC).
+- **Nhánh, PR:** `claude/T-019-loi-net-ve-canvas`, PR #74.
+- **Đã làm:** 24 file của mục 3.2: gói `drawing` (`Stroke`, `StrokeRasterizer`, `FrameContent`, `CanvasViewport`, `CanvasGestures`), `EditorCanvas`, kho với bốn hàm mới thay `frameImage`, ViewModel giữ nét và ghi mốc nét vẽ đầu tiên, phụ thuộc `:core:data`, ảnh chuẩn `EditorScreen_drawing-strokes_light.png`. Phiên con làm bước 3 đến 5 trong worktree.
+- **Test viết trước:** commit a9ee2f8: `FrameContentTest` 6, `CanvasViewportTest` 7, `EditorCanvasGestureTest` 10, `EditorViewModelTest` 10, `DefaultEditorRepositoryTest` 6 (5 mới, 1 viết lại), `EditorRouteTest` 1, `EditorScreenScreenshotTest` 1. Đúng 40 test đỏ trên khung rỗng, tất cả vì câu khẳng định (38 `AssertionError`, 2 `ComparisonFailure`), như mục 4.1 của plan; `drawingStrokes_light` qua ngay vì chưa có ảnh chuẩn (ngoại lệ của plan). Phiên chính chạy lại `:feature:editor:testDebugUnitTest` trên a9ee2f8 trong worktree riêng và thấy cùng kết quả (82 test, 40 đỏ), vì hai commit của phiên con cách nhau 3 phút. Test JVM mọi module trên khung rỗng: chỉ đỏ đúng 40 test đó. 0 test viết chặt thêm. Không file test nào đổi sau commit test. Đối chứng sau code, 6 trong 9 phép của plan đã chạy và đỏ đúng test: bỏ `takenAway ||` (`touchTakenAway_dropsStroke`, cả `recreate_keepsStrokeAndViewport_dropsUnfinished`); bỏ `frame` khỏi khóa `pointerInput` (`frameChangesMidStroke_dropsStroke`); bỏ `canvasSize` khỏi khóa (`areaChangesSize_strokeStillUnderFinger`); bỏ `packJobs[id]?.join()` (`strokeThenTwoQuickFrames_keepsStroke`, `packingOneFrame_doesNotHoldAnother`); bỏ `settled()` (`smallTurn_straightensWhenFingersLeave`); bỏ `clipToBounds()` (`zoomedCanvas_staysInWorkArea`). Ba phép chưa chạy: bỏ dòng hủy trong `finally`, chờ mọi job nén, bỏ phép gộp `editedCells`; rà soát độc lập đọc code và kết luận ba test tương ứng sẽ đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 7 ghi chú (mô tả PR #74 và báo cáo phiên). Không sửa gì sau rà soát.
+- **Kết quả CI:** `scripts/check.sh` trên 0effb34: QUA, 3419 test JVM, 0 lỗi, 165 ảnh; `./gradlew :app:assembleStagingRelease` qua; `scripts/design-compare.sh editor`: `design/review/` không đổi. `pr-check` của 0effb34 xanh ở vòng đầu (lần chạy 47298127290). `main-guard` của commit merge: ghi ở báo cáo phiên.
+- **Lệch so với plan:**
+  - ADR-0032/L5: `CanvasViewport` có hằng `QUARTER_TURN`, `FULL_TURN` thay số 90 và 360; `StrokeRasterizer` có hằng `FULL_OPACITY` và `coerceIn(0, 100)` cho độ mờ. Rà soát: hành vi như code của plan.
+  - Bước 4 (chi tiết test): `sampleProject` trong `Fakes.kt` có tham số `layerCount` và hàm `sampleLayerId(n)` để dựng dự án nhiều layer cho test của mục 4; nằm trong commit test, mặc định 1 layer.
+  - Chi tiết plan để mở: thông điệp log `warn` của kho là `Cell image unreadable`, `Background image unreadable`, thẻ `Editor`.
+  - Không có file ngoài mục 3.2. Test cũ viết lại đúng mục 3.5: `frameImage_projectSizeWithBackground` thành `loadFrame_cellsAtCanvasSizeWithBackground`; sáu test của `EditorViewModelTest` đổi trường đọc.
+- **Việc còn lại:** không có. Tới khi có T-020, rời màn vẽ là mất nét (câu hỏi 1 mục 8).
+- **Cần người xem:** ảnh chuẩn mới `EditorScreen_drawing-strokes_light.png`; các dòng kiểm tay của mục 4 (hai ngón thật, vẽ nhanh và nét dài, bút cảm ứng, log `First stroke: marked` trên staging); 7 ghi chú của rà soát, nhất là: vùng canvas rộng 0 px thì `EditorCanvas.add` chia cho 0; hai ngón đang kéo đứng lại khi khung vừa đọc xong; layer trên cùng ẩn vẫn nhận nét; `editedCells` giữ PNG của mọi khung đã vẽ suốt phiên mở màn.
