@@ -138,18 +138,21 @@ const val FAKE_MREC_FRAME_TAG = "fake_mrec_frame"
 
 /**
  * A fixed ad with the structure of `AdSlot` for an MREC: a box as wide as it is given and [height] high, holding a
- * frame of 300 dp x [height]. At 0 dp it takes no space, as the real slot whose load failed.
+ * frame of 300 dp x [height]. At 0 dp it takes no space, as the real slot whose load failed; in a place narrower than
+ * 300 dp it shows nothing, as the real slot.
  */
 @Composable
 fun FakeMrec(modifier: Modifier, height: Dp = 250.dp) {
     BoxWithConstraints(modifier) {
-        Box(Modifier.height(height), contentAlignment = Alignment.TopStart) {
-            Box(
-                Modifier
-                    .size(300.dp, height)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .testTag(FAKE_MREC_FRAME_TAG),
-            )
+        if (maxWidth >= 300.dp) {
+            Box(Modifier.height(height), contentAlignment = Alignment.TopStart) {
+                Box(
+                    Modifier
+                        .size(300.dp, height)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .testTag(FAKE_MREC_FRAME_TAG),
+                )
+            }
         }
     }
 }
