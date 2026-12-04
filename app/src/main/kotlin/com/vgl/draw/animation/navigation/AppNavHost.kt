@@ -28,6 +28,7 @@ import com.vgl.draw.animation.R
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import com.vgl.draw.animation.feature.editor.navigation.editorScreen
+import com.vgl.draw.animation.feature.lessons.navigation.lessonsScreen
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.loading.navigation.loadingScreen
 import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
@@ -158,6 +159,7 @@ fun AppNavHost(
                         // Two quick taps open one Settings screen.
                         onOpenSettings = { navController.navigate(SettingsDestination) { launchSingleTop = true } },
                         onOpenProject = openProject,
+                        onOpenLessons = {},
                     ),
                 )
                 screens.newProject(
@@ -204,7 +206,11 @@ data class ProjectsCallbacks(
     val onNewProject: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenProject: (ProjectId) -> Unit,
+    val onOpenLessons: () -> Unit,
 )
+
+/** What the Lessons screen asks of the shell. [onLessonClick] receives the id of the lesson whose card was tapped. */
+data class LessonsCallbacks(val onLessonClick: (String) -> Unit)
 
 /**
  * What the Settings screen asks of the shell. [onRestoreFile] takes the uri of a backup file chosen there: the shell
@@ -245,4 +251,5 @@ data class AppScreens(
         editorScreen(onBack = it.onBack, onDisabled = it.onDisabled)
     },
     val sample: NavGraphBuilder.() -> Unit = { sampleScreen() },
+    val lessons: NavGraphBuilder.(LessonsCallbacks) -> Unit = { lessonsScreen(onLessonClick = it.onLessonClick) },
 )
