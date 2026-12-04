@@ -472,27 +472,57 @@ class OnboardingScreenTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
-    fun small_contentScrolls_noOverlap() {
+    fun small_everyPageReadableWithoutScroll() {
+        show()
+        assertEveryPageReadable()
+        // Control: at this size the illustration is still there, smaller and with its ratio.
+        val illustration = fullRect(OnboardingTestTags.illustration(LAST_PAGE))
+        assertTrue("illustration height ${illustration.height}", illustration.height >= px(48.dp) - 0.5f)
+        assertNear("ratio", illustration.height * 300f / 190f, illustration.width)
+    }
+
+    /** 360 x 640 less the system bars: the texts take the place of the illustration. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-w360dp-h568dp-xxhdpi")
+    fun smallWithBars_everyPageReadableWithoutScroll() {
+        show()
+        assertEveryPageReadable()
+        assertFalse("illustration", exists(OnboardingTestTags.illustration(LAST_PAGE)))
+    }
+
+    private fun assertEveryPageReadable() {
+        val frameTop = fullRect(OnboardingTestTags.AD_FRAME).top
+        for (p in 0 until PAGE_COUNT) {
+            page.intValue = p
+            composeRule.waitForIdle()
+            val title = fullRect(OnboardingTestTags.title(p))
+            val description = fullRectOfText(DESCRIPTIONS[p])
+            val dots = fullRect(OnboardingTestTags.PAGE_INDICATOR)
+            assertTrue("page $p title ${title.top}", title.top >= px(48.dp) - 1f)
+            assertFalse("page $p title and description overlap", title.overlaps(description))
+            assertTrue(
+                "page $p description ${description.bottom} above dots ${dots.top}",
+                description.bottom <= dots.top,
+            )
+            assertTrue("page $p dots ${dots.bottom} above the frame $frameTop", dots.bottom <= frameTop + 1f)
+            assertFalse("page $p scroll hint", exists(OnboardingTestTags.SCROLL_HINT))
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun fontScale2_hintUntilScrolledToEnd() {
+        fontScale.floatValue = 2f
         page.intValue = 1
         show()
-        val frame = bounds(OnboardingTestTags.AD_FRAME)
-        val button = bounds(OnboardingTestTags.BUTTON)
-        val titleTag = OnboardingTestTags.title(1)
-        assertFalse("title and description overlap", fullRect(titleTag).overlaps(fullRectOfText(DESCRIPTIONS[1])))
-        val visibleTitle = bounds(titleTag)
-        val visibleDescription =
-            composeRule.onNodeWithText(DESCRIPTIONS[1], useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
-        for ((name, rect) in listOf("title" to visibleTitle, "description" to visibleDescription)) {
-            assertFalse("$name over the ad frame", rect.overlaps(frame))
-            assertFalse("$name over the button", rect.overlaps(button))
-        }
-        val illustration = fullRect(OnboardingTestTags.illustration(1))
-        assertTrue("illustration height ${illustration.height}", illustration.height >= px(96.dp) - 0.5f)
-
-        repeat(2) {
+        assertTrue("hint before scrolling", exists(OnboardingTestTags.SCROLL_HINT))
+        repeat(4) {
             composeRule.onNodeWithTag(OnboardingTestTags.CONTENT).performTouchInput { swipeUp() }
             composeRule.waitForIdle()
         }
+        assertFalse("hint at the end", exists(OnboardingTestTags.SCROLL_HINT))
         val frameTop = fullRect(OnboardingTestTags.AD_FRAME).top
         assertTrue("description above the frame", fullRectOfText(DESCRIPTIONS[1]).bottom <= frameTop + 1f)
         assertTrue("dots above the frame", fullRect(OnboardingTestTags.PAGE_INDICATOR).bottom <= frameTop + 1f)
@@ -509,13 +539,22 @@ class OnboardingScreenTest {
             composeRule.onNodeWithTag(OnboardingTestTags.CONTENT).performTouchInput { swipeUp() }
             composeRule.waitForIdle()
         }
-        // Control: the content was scrolled, the illustration of page 1 went under the top bar.
-        assertTrue(fullRect(OnboardingTestTags.illustration(0)).top < topBarBottom - 1f)
+        // Control: the content was scrolled, the title of page 1 went under the top bar.
+        assertTrue(fullRect(OnboardingTestTags.title(0)).top < topBarBottom - 1f)
 
         tap()
         composeRule.waitForIdle()
-        val top = fullRect(OnboardingTestTags.illustration(1)).top
-        assertTrue("illustration top $top under the top bar $topBarBottom", top >= topBarBottom - 1f)
+        val top = fullRect(OnboardingTestTags.title(1)).top
+        assertTrue("title top $top under the top bar $topBarBottom", top >= topBarBottom - 1f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun firstFrame_noScrollHint() {
+        composeRule.mainClock.autoAdvance = false
+        show()
+        assertTrue(exists(OnboardingTestTags.CONTENT))
+        assertFalse(exists(OnboardingTestTags.SCROLL_HINT))
     }
 
     @Test

@@ -62,6 +62,7 @@ object OnboardingTestTags {
     const val CONTENT = "onboarding_content"
     const val PAGER = "onboarding_pager"
     const val PAGE_INDICATOR = "onboarding_page_indicator"
+    const val SCROLL_HINT = "onboarding_scroll_hint"
     const val AD_FRAME = "onboarding_ad_frame"
     const val BUTTON = "onboarding_button"
 
