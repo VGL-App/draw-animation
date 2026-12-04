@@ -1,7 +1,7 @@
 ---
 ticket: T-050
 title: Màn Bài học: thư viện, lọc nhóm, đang tải, lỗi
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
@@ -306,3 +306,21 @@ Không có.
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). -->
+
+### RUN-20261204-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit 4edfc71 trên nhánh chính, 2026-12-04 10:37 UTC).
+- **Nhánh, PR:** `claude/T-050-man-bai-hoc`, PR #75.
+- **Đã làm:** 44 file của mục 3.2: module `:feature:lessons` (kho, ViewModel, màn với nút lọc, lưới, khung xương, trạng thái lỗi), chữ `values` và `values-vi`, vỏ app (`AppNavHost`, `AppNavigationBar`: mục "Lessons" và nút "Try a free lesson" mở màn, chạm thẻ báo "Coming soon"), 9 ảnh chuẩn, `design/review/`. Phiên con làm bước 3 đến 5 trong worktree.
+- **Test viết trước:** commit cf37aad: `LessonsViewModelTest` 14, `DefaultLessonsRepositoryTest` 3, `LessonsScreenTest` 11, `LessonsRouteTest` 2, screenshot 9; `:app`: `AppNavHostTest` 8, `AppNavHostFoldTest` 1, `AppNavigationBarTest` thêm hai dòng. Trên khung rỗng 40 test đỏ, tất cả vì câu khẳng định (39 `AssertionError`, 1 `TurbineAssertionError`); 9 screenshot test qua vì chưa có ảnh chuẩn (ngoại lệ của mục 4). Phiên chính chạy lại `:feature:lessons:testDebugUnitTest :app:testStagingDebugUnitTest` trên cf37aad trong worktree riêng: 270 test, 40 đỏ, cùng danh sách. Test JVM mọi module trên khung rỗng: chỉ đỏ các test mới. 0 test viết chặt thêm. Đối chứng sau code: bỏ `gridState.requestScrollToItem(0)` thì `LessonsRouteTest.filterAfterScroll_startsAtTop` đỏ.
+- **Rà soát độc lập:** vòng đầu 0 chặn, 1 nên sửa, 9 ghi chú. Điểm nên sửa (chưa test nào giữ dòng gỡ cờ `retryPending`; chỉ đòi thêm test cho hành vi đã đúng): thêm `LessonsViewModelTest.retry_failsAgain_canRetryAgain` (commit 59f1202, file của mục 3.2). Đột biến: bỏ `.onEach { retryPending = false }` thì test đỏ với `expected:<3> but was:<2>`; trả lại thì 15 test của lớp qua. Vòng rà soát lại phần sửa: 0 chặn, 0 nên sửa, 2 ghi chú.
+- **Kết quả CI:** `scripts/check.sh` trên 59f1202: QUA, 3466 test JVM, 0 lỗi, 174 ảnh; `./gradlew :app:assembleStagingRelease` qua (trên f07187b, commit sau chỉ thêm test). `pr-check` của 59f1202 xanh ở vòng đầu (lần chạy 47314110088). `main-guard` của commit merge: ghi ở báo cáo phiên.
+- **Lệch so với plan:**
+  - Bước 4 (chi tiết test), test thêm ngoài mục 4: `LessonsScreenTest.starting_onlyTitle`, `DefaultLessonsRepositoryTest.thumbnail_brokenOrMissing_isNull` (tách từ `thumbnail_readsAndShrinks`, đủ 667/666/666 và ba trường hợp `null`), `libraryAndProgress_comeFromCore`, `AppNavHostTest.lessonsTab_onLessons_staysOnLessons`. Rà soát: mọi câu của mục 4 còn đủ, không nới.
+  - Bước 4 (chi tiết test), thay đổi ở file test sau commit test (trong f2d03a9): `newViewModel_sameSavedState_keepsGroup`, câu đối chứng "chưa lưu gì" đọc giá trị đã lưu thay cho tập khóa (trước: `expected:<[]> but was:<[group]>`, vì `getStateFlow` tự ghi khóa `group` với giá trị null; sau: qua); `low_titleAndFiltersShareRow` thêm `scrollGridToEnd()` trước khi đo mép dưới thẻ cuối (trước: `640 x 232: expected 216.0 dp, was 238.0 dp`, vì thẻ cao 190 dp hơn lưới 184 dp; sau: qua). Câu khẳng định chính của cả hai giữ nguyên; rà soát xếp là chi tiết.
+  - Bước 4 (chi tiết test): cả 9 ảnh chụp bằng `runComposeUiTest` với đồng hồ dừng ở 500 ms; `LessonsScreen_list_landscape` chụp màn trong vùng 640 × 232 của khung 640 × 360, khớp bảng 4.1.
+  - Chi tiết plan để mở: data class `LessonsCallbacks` cho `AppScreens.lessons`; cờ `retryPending` cạnh điều kiện "chỉ khi `Unavailable`". Rà soát: không trái plan hay spec.
+  - Quy trình: phiên con dùng `perl -0pi` một lần để sửa `LessonsViewModelTest.kt` trước commit test, trái lời giao (chỉ dùng công cụ sửa tệp). Lệnh không bị môi trường từ chối; nội dung nằm trong commit test và đã qua rà soát.
+  - Không có file ngoài mục 3.2. Test cũ viết lại đúng mục 3.5: `lessonsTab_showsComingSoon` thành `lessonsTab_opensLessons_backReturnsToProjects`; `railLessonsTab_showsComingSoon` thành `railLessonsTab_opensLessons_foldKeepsIt`.
+- **Việc còn lại:** không có. Cờ `feature_lessons_enabled` vẫn tắt tới T-054.
+- **Cần người xem:** 9 ảnh chuẩn mới và 6 ảnh so thiết kế (trạng thái lỗi thấp hơn thiết kế khoảng 36 tới 40 dp trong ảnh vì khung chụp không chừa thanh điều hướng; nút "Try again" 52 dp, bo 16 so với 48 dp, bo 14 của thiết kế); bản dịch tiếng Việt; dòng `onOpenLessons = it.onOpenLessons` của `AppScreens` mà test JVM không kiểm được; kiểm tay tùy chọn của plan (bật cờ trên Firebase staging, mở tab "Lessons").
