@@ -216,9 +216,9 @@ Hai lời gọi song song lên cùng lịch sử (hai lần bấm, nét trong l�
 ### 4.1. Chạy thử
 
 - **Đã chạy thử:** chép vùng bằng `Bitmap.createBitmap(source, x, y, w, h)`, nén PNG, giải nén, vẽ lại bằng `PorterDuff.Mode.SRC`, xóa vùng bằng `PorterDuff.Mode.CLEAR`, vẽ lại nét bằng `StrokeRasterizer`; test tạm `PatchTrialTest` (3 test, Robolectric `NATIVE`, không commit) trong `feature/editor`, ngày 2026-12-04, trên c2fad56, trong phiên cloud.
-- **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests '*PatchTrialTest*'`, rồi `scripts/check.sh` với test tạm còn trong cây.
-- **Kết quả:** Chạy thử: chưa chạy xong (`scripts/check.sh` với test tạm đã chạy khoảng 12 phút, mới tới phần test của script, chưa tới Gradle, thì phiên soạn plan hết 35 phút và dừng lệnh; câu hỏi 5 ở mục 8). Phần đã thấy:
-  - Lệnh Gradle riêng: 3 test qua, 0 lỗi. Canvas 1080 x 1920 đã có ba nét (mực 50%, mực đặc, mực có alpha riêng 0x80 ở 37%), vẽ thêm một nét mực 37% rộng 30 cắt qua: vẽ lại vùng bằng ảnh thô đúng từng điểm ảnh (`sameAs`); vẽ lại nét lần nữa đúng từng điểm ảnh như lần đầu; vẽ lại vùng bằng ảnh đã qua PNG cũng đúng từng điểm ảnh. Ô trống: xóa vùng đưa ảnh về đúng ảnh trống.
+- **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests '*PatchTrialTest*'`. `scripts/check.sh` với test tạm trong cây: chưa có kết quả.
+- **Kết quả:** Chạy thử: chưa chạy xong (chưa có lần `scripts/check.sh` nào chạy xong với test tạm trong giới hạn thời gian của phiên soạn plan; câu hỏi 5 ở mục 8). Phần đã thấy:
+  - Lệnh Gradle riêng: 3 test qua, 0 lỗi (phiên chính đã đọc tệp kết quả `TEST-...PatchTrialTest.xml` của lần chạy lúc 13:01 UTC: 3 test, 0 lỗi, hai dòng số đo dưới đây). Canvas 1080 x 1920 đã có ba nét (mực 50%, mực đặc, mực có alpha riêng 0x80 ở 37%), vẽ thêm một nét mực 37% rộng 30 cắt qua: vẽ lại vùng bằng ảnh thô đúng từng điểm ảnh (`sameAs`); vẽ lại nét lần nữa đúng từng điểm ảnh như lần đầu; vẽ lại vùng bằng ảnh đã qua PNG cũng đúng từng điểm ảnh. Ô trống: xóa vùng đưa ảnh về đúng ảnh trống.
   - Số đo: vùng 834 x 684 của nét trên là 2 281 824 byte thô, 31 169 byte PNG. Cả canvas có một nét nguệch ngoạc 40 đoạn, rộng 24: 8 294 400 byte thô, 140 736 byte PNG, nén mất 84 ms trên máy của phiên (không phải máy thật).
   - Phương án dự phòng ở mục 3.4 chưa thử.
 
