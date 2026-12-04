@@ -7,7 +7,7 @@ requests:
   - requests/2026-11-21-ban-dau.md
 design: design/README.md
 created: 2026-11-21
-confirmed: 2026-12-03
+confirmed: 2026-12-04
 ---
 
 # SPEC: ONBOARDING
@@ -99,7 +99,7 @@ Người dùng mới, lần mở đầu, vị trí quảng cáo của onboarding
 
 Tiêu chí chấp nhận:
 
-- [ ] Khi trang đang hiện và đã có quảng cáo thì thẻ quảng cáo nằm dưới nội dung, trên nút ở đáy, cách nút ít nhất 24 dp, đúng vị trí của thiết kế; thẻ có nhãn "Ad" và nút của quảng cáo viền xanh dương, khác nút xanh chanh của app.
+- [ ] Khi trang đang hiện và đã có quảng cáo thì thẻ quảng cáo nằm dưới nội dung, trên nút ở đáy, cách nút ít nhất 24 dp, đúng vị trí của thiết kế; thẻ có nhãn "Ad" và nút của quảng cáo nền tím, khác nút xanh chanh của app.
 - [ ] Khi đổi sang trang khác (tới hay lui) thì thẻ hiện một quảng cáo khác với quảng cáo của trang vừa rời.
 - [ ] Khi bấm "Next" mà quảng cáo của trang sau chưa có thì app sang trang ngay, không chờ; quảng cáo hiện khi nạp xong.
 - [ ] Khi đổi trang thì nút ở đáy đứng yên cùng một chỗ trên màn hình ở cả 4 trang, có hay không có quảng cáo, đang chờ hay đã có quảng cáo.
@@ -121,7 +121,8 @@ Tiêu chí chấp nhận:
 Tiêu chí chấp nhận:
 
 - [ ] Khi máy ở chế độ tối thì 4 trang theo bản tối của thiết kế; chế độ sáng theo bản sáng.
-- [ ] Khi màn hình thấp 360 × 640 dp thì tiêu đề, câu mô tả và nút đáy không bị cắt hay chồng lên nhau, nút đáy không bị che; nội dung không vừa thì đọc được hết bằng cách cuộn (hình minh họa co lại giữ tỷ lệ, thấp nhất 96 dp; câu hỏi 7).
+- [ ] Khi màn hình thấp 360 × 640 dp thì tiêu đề, câu mô tả và nút đáy không bị cắt hay chồng lên nhau, nút đáy không bị che; đọc được hết tiêu đề và mô tả mà không phải cuộn: hình minh họa co lại giữ tỷ lệ, chỗ còn lại dưới 48 dp thì ẩn (câu hỏi 7).
+- [ ] Khi cỡ chữ lớn làm nội dung trang không vừa thì cuộn được, và đáy vùng nội dung có dải mờ báo còn nội dung.
 - [ ] Khi cỡ chữ của máy lớn nhất thì tiêu đề và câu mô tả xuống dòng, không bị cắt bằng dấu ba chấm; chữ "Start drawing" trên nút không bị cắt.
 - [ ] Khi đo vùng chạm thì nút ở đáy cao ít nhất 48 dp.
 - [ ] Khi máy gập mở ra thì bố cục một cột, căn giữa, nội dung, thẻ và nút rộng tối đa 411 dp, nút vẫn ghim đáy (câu hỏi 8).
@@ -220,6 +221,7 @@ Không có. Hình minh họa của 4 trang vẽ trong app theo số liệu thi�
 7. **Màn hình thấp 360 × 640 dp và chữ lớn.** Ở khung này, sau thanh trạng thái, thanh trên, thẻ quảng cáo 250 dp và phần nút 96 dp, chỉ còn khoảng 220 dp cho nội dung trang, trong khi thiết kế cần khoảng 318 dp. Thiết kế không có khung thấp.
    - Đề xuất của AI: hình minh họa co lại theo chỗ còn lại, giữ tỷ lệ, thấp nhất 96 dp; vẫn không đủ thì phần nội dung trang cuộn được, thẻ quảng cáo và nút đứng yên. Có screenshot test `OnboardingScreen_page-2_small` (trang có câu mô tả dài nhất) ở khung 360 × 640.
    - Trả lời: Đồng ý đề xuất của AI.
+   - Thay bằng T-058 (2026-12-04): đọc hết chữ không phải cuộn ở cỡ chữ thường, hình minh họa thấp nhất 48 dp, không đủ chỗ thì ẩn.
 8. **Bố cục khi máy gập mở ra.** App hỗ trợ máy gập (Q6) nhưng thiết kế không có frame máy gập mở.
    - Đề xuất của AI: một cột, căn giữa, nội dung, thẻ và nút rộng tối đa bằng khung thiết kế (411 dp), nút vẫn ghim đáy. Không có ảnh `_unfolded` nên không cần screenshot test cùng tên; plan thêm một ảnh ở khung `w673dp-h841dp` để xem bố cục.
    - Trả lời: Đồng ý đề xuất của AI.
@@ -245,3 +247,5 @@ Không có. Hình minh họa của 4 trang vẽ trong app theo số liệu thi�
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
 | 2026-12-03 | AI | Thêm ngoại lệ "khung để trống khi mọi nguồn quảng cáo đều trống" và "cửa sổ quá thấp thì không có thẻ" vào KB-4, theo plan T-015 (câu hỏi 5 và mục 3.1 của plan); chuyển `changed`, chờ xác nhận lại |
 | 2026-12-03 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261203-02: plan T-057, T-015, T-016 và danh sách RUN-20261203-02, bắt đầu phiên khi merge; xác nhận spec onboarding; đồng ý mọi đề xuất ở mục 8 của các plan; đóng PR #56. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
+| 2026-12-04 | AI | KB-4: nút của quảng cáo nền tím, đúng thẻ dùng chung của app. KB-6: màn nhỏ đọc hết chữ không phải cuộn, hình minh họa có thể ẩn, thay mức thấp nhất 96 dp của câu hỏi 7 (T-058, FB-20261203-03). Chuyển `changed`, chờ xác nhận lại |
+| 2026-12-04 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261204-01: plan T-058, T-019, T-050, T-042 và danh sách RUN-20261204-01, bắt đầu phiên khi merge; xác nhận spec onboarding; đồng ý mọi đề xuất ở mục 8 của các plan; đóng PR #69. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |

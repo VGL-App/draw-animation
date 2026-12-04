@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-1, KB-2]
 owner: Nhật
-status: backlog
+status: approved
 risk: medium
 size: M
 depends_on: [T-004, T-005, T-018]
 sprint:
-plan:
+plan: features/editor/plans/T-019-loi-net-ve-canvas.md
 auto_run:
 created: 2026-11-22
 ---

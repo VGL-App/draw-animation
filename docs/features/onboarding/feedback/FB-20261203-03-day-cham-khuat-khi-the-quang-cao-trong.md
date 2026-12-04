@@ -5,9 +5,9 @@ reporter: AI (phiên RUN-20261203-03)
 source: staging              # staging | nghiem-thu | store | crash
 build: 0.1.0-staging (bản build của `device-session` lần chạy 47182734348, commit a56d054)
 feature: onboarding
-ticket: T-015                # nếu biết
+ticket: T-058                # nếu biết
 severity: nhe                # chan | nang | nhe | gop-y
-status: new                  # new | triaged | planned | fixed | wontfix
+status: planned                  # new | triaged | planned | fixed | wontfix
 created: 2026-12-03
 ---
 
@@ -44,7 +44,7 @@ Dãy chấm hiện ở mọi trang khi còn chỗ trống trên màn (đề xu�
 
 <!-- Chủ feature điền, có thể nhờ AI đề xuất. -->
 
-- **Loại:** <chủ feature điền; AI đề xuất: góp ý mới>
-- **Xử lý:** <...>
-- **Lý do:** <...>
+- **Loại:** thay đổi yêu cầu nhỏ (KB-6)
+- **Xử lý:** T-058, đợt 20261204-01
+- **Lý do:** chữ bị khuất ở lần mở đầu trên màn nhỏ
 - **Liên kết:** plan `docs/features/onboarding/plans/T-015-onboarding.md`, báo cáo phiên `docs/runs/RUN-20261203-03.md`
