@@ -34,11 +34,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -88,10 +92,12 @@ private val DotSize = 8.dp
 private val CurrentDotWidth = 20.dp
 private val DotSpacing = 6.dp
 private val IllustrationMaxHeight = 190.dp
-private val IllustrationMinHeight = 96.dp
 
-/** Texts, dots and spacings of a design page around its illustration: 318 dp of page minus the 190 dp drawing. */
-private val PageHeightWithoutIllustration = 128.dp
+/** A lower drawing says nothing: it gives its place to the texts (plan T-058). */
+private val IllustrationMinHeight = 48.dp
+
+/** Height of the fade that tells there is more to scroll to. */
+private val ScrollHintHeight = 32.dp
 
 /** Top bar 48, smallest content 96, gap 24, button 52 and bottom padding 20: what the screen needs besides the card. */
 private val HeightWithoutAd = 240.dp
@@ -274,9 +280,11 @@ private fun PageCounter(page: Int) {
 @Composable
 private fun PagesArea(pagerState: PagerState, page: Int, centered: Boolean, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
-        // The illustration shrinks with the space left, keeping its ratio (spec onboarding, KB-6).
-        val illustrationHeight =
-            (maxHeight - PageHeightWithoutIllustration).coerceIn(IllustrationMinHeight, IllustrationMaxHeight)
+        // The texts come first: the illustration gets the space they leave, keeping its ratio (spec onboarding, KB-6).
+        // The tallest page counts, so the four illustrations have one size.
+        val aroundIllustration = PageTopPadding + PageItemSpacing * 3 + DotSize + Spacing.sm
+        val left = maxHeight - tallestTexts(maxWidth - Spacing.lg * 2) - aroundIllustration
+        val illustrationHeight = if (left < IllustrationMinHeight) 0.dp else min(left, IllustrationMaxHeight)
         val illustrationWidth = min(
             illustrationHeight * (ILLUSTRATION_DESIGN_WIDTH / ILLUSTRATION_DESIGN_HEIGHT),
             (maxWidth - Spacing.lg * 2).coerceAtLeast(0.dp),
@@ -301,6 +309,37 @@ private fun PagesArea(pagerState: PagerState, page: Int, centered: Boolean, modi
             Spacer(Modifier.height(PageItemSpacing))
             PageDots(current = page)
         }
+        // Before the first measure the end of the scroll is not known yet: no hint, or it would flash.
+        if (scrollState.canScrollForward && scrollState.maxValue != Int.MAX_VALUE) {
+            val background = MaterialTheme.colorScheme.background
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(ScrollHintHeight)
+                    .background(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background)))
+                    .testTag(OnboardingTestTags.SCROLL_HINT),
+            )
+        }
+    }
+}
+
+/** The height of title and description of the page that needs most, laid out in [width]. */
+@Composable
+private fun tallestTexts(width: Dp): Dp {
+    val measurer = rememberTextMeasurer()
+    val titleStyle = MaterialTheme.typography.headlineSmall
+    val descriptionStyle = MaterialTheme.typography.bodyLarge
+    val texts = OnboardingPages.map { stringResource(it.title) to stringResource(it.description) }
+    val density = LocalDensity.current
+    return remember(measurer, texts, width, density, titleStyle, descriptionStyle) {
+        with(density) {
+            val constraints = Constraints(maxWidth = width.roundToPx().coerceAtLeast(0))
+            texts.maxOf { (title, description) ->
+                measurer.measure(title, titleStyle, constraints = constraints).size.height +
+                    measurer.measure(description, descriptionStyle, constraints = constraints).size.height
+            }.toDp()
+        }
     }
 }
 
@@ -312,15 +351,17 @@ private fun OnboardingPageContent(index: Int, illustrationWidth: Dp) {
         verticalArrangement = Arrangement.spacedBy(PageItemSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        OnboardingIllustration(
-            kind = content.illustration,
-            modifier = Modifier
-                .size(
-                    width = illustrationWidth,
-                    height = illustrationWidth * (ILLUSTRATION_DESIGN_HEIGHT / ILLUSTRATION_DESIGN_WIDTH),
-                )
-                .testTag(OnboardingTestTags.illustration(index)),
-        )
+        if (illustrationWidth > 0.dp) {
+            OnboardingIllustration(
+                kind = content.illustration,
+                modifier = Modifier
+                    .size(
+                        width = illustrationWidth,
+                        height = illustrationWidth * (ILLUSTRATION_DESIGN_HEIGHT / ILLUSTRATION_DESIGN_WIDTH),
+                    )
+                    .testTag(OnboardingTestTags.illustration(index)),
+            )
+        }
         // No line limit: at the largest font scale the texts wrap and the block scrolls.
         Text(
             text = stringResource(content.title),
