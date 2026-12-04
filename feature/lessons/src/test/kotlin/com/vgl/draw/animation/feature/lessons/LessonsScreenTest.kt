@@ -36,6 +36,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -142,6 +143,17 @@ class LessonsScreenTest {
         assertTrue("cards on screen", tops.isNotEmpty())
         val top = tops.min()
         return tops.count { abs(it - top) < 1f }
+    }
+
+    /**
+     * Scrolls the grid as far down as it goes. `performScrollToNode` puts the top of a card that is higher than the
+     * grid (a low window) at the top of the grid, which is not yet the end.
+     */
+    private fun scrollGridToEnd() {
+        composeRule.onNodeWithTag(LessonsTestTags.GRID).performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+            scrollBy(0f, GRID_END_PX)
+        }
+        composeRule.waitForIdle()
     }
 
     private fun scrollGridToCard(lessonId: String) {
@@ -307,6 +319,7 @@ class LessonsScreenTest {
             assertNear("$low: filter height", 48f, all.height, tolerance = 0.5f)
 
             scrollGridToCard("fireworks")
+            scrollGridToEnd()
             composeRule.onNodeWithTag(LessonsTestTags.card("fireworks")).assertIsDisplayed()
             val last = rect(LessonsTestTags.card("fireworks"))
             assertNear("$low: last card ends 16 dp above the bottom", low.height.value - 16f, last.bottom)
@@ -527,6 +540,9 @@ class LessonsScreenTest {
 
     private companion object {
         const val SQUASH = "squash-and-stretch"
+
+        /** More than the whole list is high, in px. */
+        const val GRID_END_PX = 100_000f
         val SMALL = DpSize(360.dp, 488.dp)
         val PHONE = DpSize(411.dp, 783.dp)
         val LANDSCAPE = DpSize(640.dp, 232.dp)

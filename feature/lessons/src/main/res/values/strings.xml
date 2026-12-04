@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lessons_title">Lessons</string>
+    <string name="lessons_filter_all">All</string>
+    <!-- Lessons done of the lessons of a group: 1 of 5. -->
+    <string name="lessons_group_count">%1$d of %2$d</string>
+    <string name="lessons_done">Done</string>
+    <string name="lessons_error_title">Lessons didn\'t load</string>
+    <string name="lessons_error_message">The lesson server is not responding. Your projects still work.</string>
+    <string name="lessons_retry">Try again</string>
+    <!-- Estimated minutes, then the number of frames (the quantity): 5 min · 12 frames. -->
+    <plurals name="lessons_card_meta">
+        <item quantity="one">%2$d min · %1$d frame</item>
+        <item quantity="other">%2$d min · %1$d frames</item>
+    </plurals>
+    <!-- Group name and position in the group: Basics · 1. Group and lesson names come from the server, in English. -->
+    <string name="lessons_card_level" translatable="false">%1$s · %2$d</string>
+    <!-- Filter buttons shown only while the list loads, as on the design; then the names come from the server. -->
+    <string name="lessons_loading_group_basics" translatable="false">Basics</string>
+    <string name="lessons_loading_group_motion" translatable="false">Motion</string>
+    <string name="lessons_loading_group_characters" translatable="false">Characters</string>
+    <string name="lessons_loading_group_effects" translatable="false">Effects</string>
+</resources>

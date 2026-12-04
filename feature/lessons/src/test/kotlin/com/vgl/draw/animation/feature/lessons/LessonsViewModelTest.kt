@@ -205,7 +205,8 @@ class LessonsViewModelTest {
         statesOf(first)
         // Control: nothing chosen, nothing saved.
         assertNull(first.ready().selectedGroup)
-        assertEquals(emptySet<String>(), savedState.keys())
+        // `getStateFlow` puts its key in the handle with the default, so the values are read, not the keys.
+        assertEquals(emptyList<Any>(), savedState.keys().mapNotNull { savedState.get<Any?>(it) })
         first.onSelectGroup("characters")
         runCurrent()
 

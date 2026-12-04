@@ -28,6 +28,7 @@ import com.vgl.draw.animation.R
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import com.vgl.draw.animation.feature.editor.navigation.editorScreen
+import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
 import com.vgl.draw.animation.feature.lessons.navigation.lessonsScreen
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.loading.navigation.loadingScreen
@@ -60,7 +61,11 @@ import kotlinx.coroutines.launch
  * the list, also after creating (spec editor, KB-1). The settings button on the list opens the
  * Settings screen, which goes back to the list (spec settings, KB-1); a backup file chosen there with "Restore from a
  * file" is handed to the list, which restores it (spec settings, KB-6). The bottom bar shows on the list when [lessonsEnabled]; it takes the system navigation bar
- * inset itself, so the content consumes the bar's padding before its own safe drawing padding. On a wide window
+ * inset itself, so the content consumes the bar's padding before its own safe drawing padding. Its "Lessons" tab and
+ * "Try a free lesson" on the empty list open the Lessons screen, only from the list and only when [lessonsEnabled]
+ * (spec lessons, KB-1, KB-8, KB-10); Back and the "Projects" tab go back to the list. The bar stays on the Lessons
+ * screen when the flag goes off there, so the user keeps the way out. A lesson card shows "Coming soon" until lessons
+ * can be opened (T-052). On a wide window
  * ([isWideWindow], plan T-014) a navigation rail at the start replaces the bar; it takes the start inset, which the
  * content then consumes.
  * [screens] is replaced by tests with fake destinations; the default is the real feature screens.
@@ -88,9 +93,20 @@ fun AppNavHost(
             snackbarHostState.showSnackbar(comingSoon)
         }
     }
+    // Read when called: the NavHost keeps one graph when the flag changes.
+    val currentLessonsEnabled by rememberUpdatedState(lessonsEnabled)
+    // Every way to the Lessons screen: only from the list, so two quick taps open it once, and never with the flag off.
+    val openLessons: () -> Unit = {
+        if (currentLessonsEnabled && navController.currentDestination?.hasRoute<ProjectsDestination>() == true) {
+            navController.navigate(LessonsDestination)
+        }
+    }
     val onSelectTab: (TopLevelTab) -> Unit = { tab ->
-        // No Lessons destination yet (T-050).
-        if (tab == TopLevelTab.Lessons) showComingSoon()
+        when (tab) {
+            TopLevelTab.Lessons -> openLessons()
+            // Does nothing on the list itself: the Lessons screen is not on the back stack.
+            TopLevelTab.Projects -> navController.popBackStack(LessonsDestination, inclusive = true)
+        }
     }
     // The first project wins: the list still receives taps while it animates away. Create leaves the back stack.
     val openProject: (ProjectId) -> Unit = { id ->
@@ -99,11 +115,13 @@ fun AppNavHost(
         }
     }
     val showsNavigation = showsNavigationBar(route, lessonsEnabled)
+    // The bar and the rail show on the list and on the Lessons screen only: the tab selected follows the screen.
+    val selectedTab = if (isLessonsRoute(route)) TopLevelTab.Lessons else TopLevelTab.Projects
     val wide = isWideWindow()
     val showsRail = showsNavigation && wide
     // One Row in both layouts, so the NavHost keeps its place in the composition when the phone folds or unfolds.
     Row(modifier) {
-        if (showsRail) AppNavigationRail(selected = TopLevelTab.Projects, onSelect = onSelectTab)
+        if (showsRail) AppNavigationRail(selected = selectedTab, onSelect = onSelectTab)
         Scaffold(
             // The rail already takes the start inset.
             modifier = Modifier.weight(1f).then(
@@ -115,7 +133,7 @@ fun AppNavHost(
             ),
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
-                if (showsNavigation && !wide) AppNavigationBar(selected = TopLevelTab.Projects, onSelect = onSelectTab)
+                if (showsNavigation && !wide) AppNavigationBar(selected = selectedTab, onSelect = onSelectTab)
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { innerPadding ->
@@ -159,9 +177,12 @@ fun AppNavHost(
                         // Two quick taps open one Settings screen.
                         onOpenSettings = { navController.navigate(SettingsDestination) { launchSingleTop = true } },
                         onOpenProject = openProject,
-                        onOpenLessons = {},
+                        // "Try a free lesson" on the empty list (spec lessons, KB-8).
+                        onOpenLessons = openLessons,
                     ),
                 )
+                // No way to open a lesson yet (T-052): a card shows "Coming soon".
+                screens.lessons(this, LessonsCallbacks(onLessonClick = { showComingSoon() }))
                 screens.newProject(
                     this,
                     NewProjectCallbacks(
@@ -232,11 +253,10 @@ data class AppScreens(
     val loading: NavGraphBuilder.(onFinished: () -> Unit) -> Unit = { loadingScreen(it) },
     val onboarding: NavGraphBuilder.(OnboardingCallbacks) -> Unit = { onboardingScreen(onFinished = it.onFinished) },
     val projects: NavGraphBuilder.(ProjectsCallbacks) -> Unit = {
-        // A destination not built yet (lessons T-050): its null callback shows "Coming soon".
         projectsScreen(
             onNewProject = it.onNewProject,
             onOpenProject = it.onOpenProject,
-            onOpenLessons = null,
+            onOpenLessons = it.onOpenLessons,
             onOpenSettings = it.onOpenSettings,
             onFeatureDisabled = it.onFeatureDisabled,
         )
