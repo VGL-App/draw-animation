@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -28,6 +30,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
+import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
 import com.vgl.draw.animation.feature.projects.navigation.NewProjectDestination
@@ -63,6 +66,7 @@ class AppNavHostTest {
     private var onOpenSettings: (() -> Unit)? = null
     private var onOpenProject: ((ProjectId) -> Unit)? = null
     private var onEditorBack: (() -> Unit)? = null
+    private var onOpenLessons: (() -> Unit)? = null
 
     /** True: the fake onboarding hands over at once, as the real one does with its flag off or once completed. */
     private val onboardingSkips = mutableStateOf(true)
@@ -116,6 +120,7 @@ class AppNavHostTest {
                 onNewProject = callbacks.onNewProject
                 onOpenSettings = callbacks.onOpenSettings
                 onOpenProject = callbacks.onOpenProject
+                onOpenLessons = callbacks.onOpenLessons
                 if (projectsOff.value) {
                     LaunchedEffect(Unit) {
                         disabledCalls++
@@ -166,7 +171,28 @@ class AppNavHostTest {
         sample = {
             composable<SampleDestination> { Box(Modifier.fillMaxSize().testTag(SAMPLE)) }
         },
+        lessons = { callbacks ->
+            composable<LessonsDestination> {
+                Box(Modifier.fillMaxSize().testTag(LESSONS)) {
+                    Box(Modifier.size(48.dp).testTag(FAKE_LESSON).clickable { callbacks.onLessonClick(LESSON_ID) })
+                }
+            }
+        },
     )
+
+    private fun back() {
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+    }
+
+    /** Turns the Lessons flag on, shows the app and opens the Lessons screen from the bar. */
+    private fun showLessons() {
+        lessonsEnabled.value = true
+        show()
+        composeRule.onNodeWithText("Lessons").performClick()
+        composeRule.waitForIdle()
+        assertTrue("the Lessons screen is open", exists(LESSONS))
+    }
 
     private fun show() {
         composeRule.setContent {
@@ -265,15 +291,157 @@ class AppNavHostTest {
     }
 
     @Test
-    fun lessonsTab_showsComingSoon() {
+    fun lessonsTab_opensLessons_backReturnsToProjects() {
         lessonsEnabled.value = true
         show()
+        // Control: the list is on screen, with its tab selected.
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(LESSONS))
+        composeRule.onNodeWithText("Projects").assertIsSelected()
+        composeRule.onNodeWithText("Lessons").assertIsNotSelected()
+
+        composeRule.onNodeWithText("Lessons").performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(LESSONS))
+        assertFalse(exists(PROJECTS))
+        assertTrue(exists(APP_NAVIGATION_BAR_TAG))
+        composeRule.onNodeWithText("Lessons").assertIsSelected()
+        composeRule.onNodeWithText("Projects").assertIsNotSelected()
+
+        back()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(LESSONS))
+        composeRule.onNodeWithText("Projects").assertIsSelected()
+        composeRule.onNodeWithText("Lessons").assertIsNotSelected()
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun projectsTab_onLessons_returnsToProjects() {
+        showLessons()
+        composeRule.onNodeWithText("Projects").performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(LESSONS))
+        composeRule.onNodeWithText("Projects").assertIsSelected()
+        composeRule.onNodeWithText("Lessons").assertIsNotSelected()
+        assertFalse(composeRule.activity.isFinishing)
+
+        // The Lessons screen left the back stack and no second list was added: Back closes the app.
+        back()
+        assertTrue(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun lessonsTab_onLessons_staysOnLessons() {
+        showLessons()
+        // The tab of the screen already open, tapped twice more: still one Lessons entry over the list.
+        composeRule.onNodeWithText("Lessons").performClick()
+        composeRule.onNodeWithText("Lessons").performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(LESSONS))
+        back()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(LESSONS))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun openLessons_twiceFast_oneEntry() {
+        lessonsEnabled.value = true
+        show()
+        assertFalse(exists(LESSONS))
+        // "Try a free lesson" tapped twice before the first navigation shows: one entry in the back stack.
+        composeRule.runOnUiThread {
+            onOpenLessons!!.invoke()
+            onOpenLessons!!.invoke()
+        }
+        composeRule.waitForIdle()
+        assertTrue(exists(LESSONS))
+        composeRule.onNodeWithText("Lessons").assertIsSelected()
+        back()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(LESSONS))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun openLessons_flagOff_staysOnProjects() {
+        lessonsEnabled.value = true
+        show()
+        // Control: with the flag on the bar is there.
+        assertTrue(exists(APP_NAVIGATION_BAR_TAG))
+
+        // The flag goes off while the list is open: the callback the list already holds opens nothing.
+        lessonsEnabled.value = false
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { onOpenLessons!!.invoke() }
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(LESSONS))
+
+        // Control: the same callback opens the screen once the flag is on again.
+        lessonsEnabled.value = true
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { onOpenLessons!!.invoke() }
+        composeRule.waitForIdle()
+        assertTrue(exists(LESSONS))
+        assertFalse(exists(PROJECTS))
+    }
+
+    @Test
+    fun lessonsFlagTurnsOff_onLessons_staysWithBar() {
+        showLessons()
+        lessonsEnabled.value = false
+        composeRule.waitForIdle()
+        // The user stays on the screen and keeps the way out (spec lessons, KB-10).
+        assertTrue(exists(LESSONS))
+        assertTrue(exists(APP_NAVIGATION_BAR_TAG))
+        composeRule.onNodeWithText("Lessons").assertIsSelected()
+
+        composeRule.onNodeWithText("Projects").performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(LESSONS))
+        assertFalse(exists(APP_NAVIGATION_BAR_TAG))
+        assertTrue(composeRule.onAllNodesWithText("Lessons").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun lessonClick_showsComingSoon() {
+        showLessons()
         composeRule.mainClock.autoAdvance = false
         // Control: nothing shows before the tap.
         composeRule.onAllNodesWithText(COMING_SOON).assertCountEquals(0)
-        composeRule.onNodeWithText("Lessons").performClick()
+        composeRule.onNodeWithTag(FAKE_LESSON).performClick()
         composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
         composeRule.onNodeWithText(COMING_SOON).assertExists()
+        assertTrue(exists(LESSONS))
+    }
+
+    @Test
+    fun recreate_keepsLessonsScreen() {
+        lessonsEnabled.value = true
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            AppTheme(darkTheme = false) {
+                AppNavHost(lessonsEnabled = lessonsEnabled.value, screens = fakeScreens)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Lessons").performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(LESSONS))
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        assertTrue(exists(LESSONS))
+        assertEquals(1, loadingRuns)
+        composeRule.onNodeWithText("Lessons").assertIsSelected()
+        composeRule.onNodeWithText("Projects").assertIsNotSelected()
+        back()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(LESSONS))
     }
 
     @Test
@@ -692,6 +860,9 @@ class AppNavHostTest {
     }
 
     private companion object {
+        const val LESSONS = "lessons_screen"
+        const val FAKE_LESSON = "fake_lesson_card"
+        const val LESSON_ID = "bouncing-ball"
         const val EDITOR = "editor_screen"
         const val FAKE_OPEN = "fake_projects_open"
         const val FAKE_CREATE = "fake_new_project_create"

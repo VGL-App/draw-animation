@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lessons_title">Bài học</string>
+    <string name="lessons_filter_all">Tất cả</string>
+    <string name="lessons_group_count">%1$d/%2$d</string>
+    <string name="lessons_done">Đã xong</string>
+    <string name="lessons_error_title">Chưa tải được bài học</string>
+    <string name="lessons_error_message">Máy chủ bài học không phản hồi. Các dự án của bạn vẫn dùng được.</string>
+    <string name="lessons_retry">Thử lại</string>
+    <plurals name="lessons_card_meta">
+        <item quantity="other">%2$d phút · %1$d khung</item>
+    </plurals>
+</resources>
