@@ -1,8 +1,13 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -11,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -19,8 +25,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
  * [EditorRoute] with a real [EditorViewModel] over a repository in memory, inside a [NavHost] with the real
  * [EditorDestination]: the view model reads the project id from the saved state navigation fills, so a wrong key
  * opens nothing here. The activity is a [ComponentActivity], so it can be built again as on a rotation. NATIVE graphics:
- * the fake repository hands out real `ImageBitmap`s.
+ * strokes are drawn into real bitmaps.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -82,6 +90,47 @@ class EditorRouteTest {
     private fun hasText(text: String): Boolean =
         composeRule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
+    /** Where point ([x], [y]) of the 1080 x 1920 canvas is in the window, through the zoom of the canvas. */
+    private fun onScreen(x: Float, y: Float): Offset {
+        val canvas = composeRule.onNodeWithTag(EditorTestTags.CANVAS).fetchSemanticsNode().layoutInfo.coordinates
+        return canvas.localToWindow(Offset(x * canvas.size.width / 1080f, y * canvas.size.height / 1920f))
+    }
+
+    /** One finger goes down at [from] and to [to], both places in the window; it stays down. */
+    private fun dragTo(from: Offset, to: Offset) {
+        touch { down(from - it) }
+        touch { moveTo(to - it) }
+    }
+
+    /** How many times larger than laid out the canvas shows. */
+    private fun canvasScale(): Float {
+        val width = composeRule.onNodeWithTag(EditorTestTags.CANVAS).fetchSemanticsNode().size.width
+        return (onScreen(1080f, 960f).x - onScreen(0f, 960f).x) / width
+    }
+
+    /** Fingers on the work area; [origin] is its top left corner in the window, to turn window places into its own. */
+    private fun touch(block: TouchInjectionScope.(origin: Offset) -> Unit) {
+        val area = composeRule.onNodeWithTag(EditorTestTags.CANVAS_AREA)
+        val origin = area.fetchSemanticsNode().positionInWindow
+        area.performTouchInput { block(origin) }
+        composeRule.waitForIdle()
+    }
+
+    /** The color of the window at [at], read from the window drawn into a bitmap. */
+    private fun assertColor(message: String, expected: Int, at: Offset) {
+        val view = composeRule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        val actual = bitmap.getPixel(at.x.toInt(), at.y.toInt())
+        val close = abs(Color.red(expected) - Color.red(actual)) <= 2 &&
+            abs(Color.green(expected) - Color.green(actual)) <= 2 &&
+            abs(Color.blue(expected) - Color.blue(actual)) <= 2
+        assertTrue(
+            "$message: expected #${Integer.toHexString(expected)} at $at, was #${Integer.toHexString(actual)}",
+            close,
+        )
+    }
+
     /** The message shows a short time after [action]; the clock is stopped so it does not hide by itself. */
     private fun assertMessageAfter(text: String, action: () -> Unit) {
         composeRule.mainClock.autoAdvance = false
@@ -118,6 +167,55 @@ class EditorRouteTest {
         // One opening, counted once.
         assertEquals(1, analytics.events.count { it.name == "project_open" })
         assertEquals(0, disabledCalls)
+    }
+
+    @Test
+    fun recreate_keepsStrokeAndViewport_dropsUnfinished() {
+        show()
+        assertEquals(1f, canvasScale(), 0.01f)
+
+        // A stroke through the middle of the canvas, finished.
+        dragTo(onScreen(340f, 960f), onScreen(740f, 960f))
+        touch { up() }
+        assertColor("first stroke", INK, onScreen(540f, 960f))
+
+        // Two fingers beside the center of the work area go twice as far apart.
+        val area = composeRule.onNodeWithTag(EditorTestTags.CANVAS_AREA).fetchSemanticsNode()
+        val center = Offset(area.size.width / 2f, area.size.height / 2f)
+        touch {
+            down(0, center - Offset(100f, 0f))
+            down(1, center + Offset(100f, 0f))
+        }
+        touch {
+            updatePointerTo(0, center - Offset(200f, 0f))
+            updatePointerTo(1, center + Offset(200f, 0f))
+            move()
+        }
+        touch {
+            up(0)
+            up(1)
+        }
+        assertEquals(2f, canvasScale(), 0.01f)
+        assertColor("first stroke, zoomed", INK, onScreen(540f, 960f))
+
+        // A second stroke, the finger still down when the device is rotated.
+        dragTo(onScreen(440f, 800f), onScreen(640f, 800f))
+        assertColor("second stroke under the finger", INK, onScreen(540f, 800f))
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        composeRule.waitForIdle()
+
+        assertEquals(2f, canvasScale(), 0.01f)
+        assertColor("first stroke after the rotation", INK, onScreen(540f, 960f))
+        assertColor("unfinished stroke after the rotation", WHITE, onScreen(540f, 800f))
+
+        // Another frame: the same view of the canvas, none of the strokes.
+        composeRule.onNodeWithTag(EditorTestTags.frame(1)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.frame(1)).assertIsSelected()
+        assertEquals(2f, canvasScale(), 0.01f)
+        assertColor("second frame", WHITE, onScreen(540f, 960f))
     }
 
     @Test
@@ -165,5 +263,7 @@ class EditorRouteTest {
 
     private companion object {
         const val SNACKBAR_WAIT_MILLIS = 500L
+        const val WHITE = ProjectBackgroundColors.WHITE
+        const val INK = ProjectBackgroundColors.BLUE
     }
 }
