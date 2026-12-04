@@ -221,6 +221,7 @@ Không có. Hình minh họa của 4 trang vẽ trong app theo số liệu thi�
 7. **Màn hình thấp 360 × 640 dp và chữ lớn.** Ở khung này, sau thanh trạng thái, thanh trên, thẻ quảng cáo 250 dp và phần nút 96 dp, chỉ còn khoảng 220 dp cho nội dung trang, trong khi thiết kế cần khoảng 318 dp. Thiết kế không có khung thấp.
    - Đề xuất của AI: hình minh họa co lại theo chỗ còn lại, giữ tỷ lệ, thấp nhất 96 dp; vẫn không đủ thì phần nội dung trang cuộn được, thẻ quảng cáo và nút đứng yên. Có screenshot test `OnboardingScreen_page-2_small` (trang có câu mô tả dài nhất) ở khung 360 × 640.
    - Trả lời: Đồng ý đề xuất của AI.
+   - Thay bằng T-058 (2026-12-04): đọc hết chữ không phải cuộn ở cỡ chữ thường, hình minh họa thấp nhất 48 dp, không đủ chỗ thì ẩn.
 8. **Bố cục khi máy gập mở ra.** App hỗ trợ máy gập (Q6) nhưng thiết kế không có frame máy gập mở.
    - Đề xuất của AI: một cột, căn giữa, nội dung, thẻ và nút rộng tối đa bằng khung thiết kế (411 dp), nút vẫn ghim đáy. Không có ảnh `_unfolded` nên không cần screenshot test cùng tên; plan thêm một ảnh ở khung `w673dp-h841dp` để xem bố cục.
    - Trả lời: Đồng ý đề xuất của AI.

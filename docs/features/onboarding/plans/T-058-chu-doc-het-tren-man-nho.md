@@ -47,7 +47,7 @@ ADR liên quan: ADR-0020.
 
 ```diff
 diff --git a/feature/onboarding/src/main/kotlin/com/vgl/draw/animation/feature/onboarding/OnboardingScreen.kt b/feature/onboarding/src/main/kotlin/com/vgl/draw/animation/feature/onboarding/OnboardingScreen.kt
-index 8bdf685..0c9fb05 100644
+index 8bdf685..18ed65b 100644
 --- a/feature/onboarding/src/main/kotlin/com/vgl/draw/animation/feature/onboarding/OnboardingScreen.kt
 +++ b/feature/onboarding/src/main/kotlin/com/vgl/draw/animation/feature/onboarding/OnboardingScreen.kt
 @@ -34,11 +34,15 @@ import androidx.compose.runtime.setValue
@@ -105,11 +105,12 @@ index 8bdf685..0c9fb05 100644
          val illustrationWidth = min(
              illustrationHeight * (ILLUSTRATION_DESIGN_WIDTH / ILLUSTRATION_DESIGN_HEIGHT),
              (maxWidth - Spacing.lg * 2).coerceAtLeast(0.dp),
-@@ -300,6 +309,36 @@ private fun PagesArea(pagerState: PagerState, page: Int, centered: Boolean, modi
+@@ -300,6 +309,37 @@ private fun PagesArea(pagerState: PagerState, page: Int, centered: Boolean, modi
              Spacer(Modifier.height(PageItemSpacing))
              PageDots(current = page)
          }
-+        if (scrollState.canScrollForward) {
++        // Before the first measure the end of the scroll is not known yet: no hint, or it would flash.
++        if (scrollState.canScrollForward && scrollState.maxValue != Int.MAX_VALUE) {
 +            val background = MaterialTheme.colorScheme.background
 +            Box(
 +                Modifier
@@ -142,7 +143,7 @@ index 8bdf685..0c9fb05 100644
      }
  }
  
-@@ -311,15 +350,17 @@ private fun OnboardingPageContent(index: Int, illustrationWidth: Dp) {
+@@ -311,15 +351,17 @@ private fun OnboardingPageContent(index: Int, illustrationWidth: Dp) {
          verticalArrangement = Arrangement.spacedBy(PageItemSpacing),
          horizontalAlignment = Alignment.CenterHorizontally,
      ) {
@@ -209,14 +210,15 @@ Kết quả `python3 scripts/existing-tests.py`: 42 test dùng tên hay tag củ
 | KB-6, đọc hết ở 360 × 640 | Compose UI test | `OnboardingScreenTest.small_everyPageReadableWithoutScroll`. Trên code cũ: "page 1 dots 1050.0 above the frame 882.0" |
 | KB-6, trừ thanh hệ thống (360 × 568) | Compose UI test | `OnboardingScreenTest.smallWithBars_everyPageReadableWithoutScroll`. Trên code cũ: "page 0 dots 816.0 above the frame 666.0" |
 | KB-6, dấu hiệu cuộn được | Compose UI test | `OnboardingScreenTest.fontScale2_hintUntilScrolledToEnd`. Trên code cũ: "hint before scrolling" |
+| Dải mờ không nháy khi mở màn | Compose UI test | `OnboardingScreenTest.firstFrame_noScrollHint`, khung hình đầu với đồng hồ dừng. Qua ngay trên khung rỗng vì chưa có dải mờ; đối chứng đã chạy: bỏ điều kiện `maxValue` thì đỏ |
 | Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi` | `OnboardingScreen_page-2_small.png`, `OnboardingScreen_page-4_fontscale2_small.png` ghi lại |
 | Đúng thiết kế | Screenshot test | 11 ảnh `OnboardingScreen_*` còn lại giữ nguyên; ảnh nào lệch thì dừng |
 
-Khung của bước 3: chỉ thêm hằng `SCROLL_HINT` vào `OnboardingTestTags`. Ba test trên đỏ, 24 test còn lại của `OnboardingScreenTest` qua. Test, áp nguyên:
+Khung của bước 3: chỉ thêm hằng `SCROLL_HINT` vào `OnboardingTestTags`. Ba test đầu bảng đỏ, các test còn lại của `OnboardingScreenTest` qua. Test, áp nguyên:
 
 ```diff
 diff --git a/feature/onboarding/src/test/kotlin/com/vgl/draw/animation/feature/onboarding/OnboardingScreenTest.kt b/feature/onboarding/src/test/kotlin/com/vgl/draw/animation/feature/onboarding/OnboardingScreenTest.kt
-index 187e944..0b620a0 100644
+index 187e944..652074b 100644
 --- a/feature/onboarding/src/test/kotlin/com/vgl/draw/animation/feature/onboarding/OnboardingScreenTest.kt
 +++ b/feature/onboarding/src/test/kotlin/com/vgl/draw/animation/feature/onboarding/OnboardingScreenTest.kt
 @@ -472,27 +472,57 @@ class OnboardingScreenTest {
@@ -292,7 +294,7 @@ index 187e944..0b620a0 100644
          val frameTop = fullRect(OnboardingTestTags.AD_FRAME).top
          assertTrue("description above the frame", fullRectOfText(DESCRIPTIONS[1]).bottom <= frameTop + 1f)
          assertTrue("dots above the frame", fullRect(OnboardingTestTags.PAGE_INDICATOR).bottom <= frameTop + 1f)
-@@ -509,13 +539,13 @@ class OnboardingScreenTest {
+@@ -509,13 +539,22 @@ class OnboardingScreenTest {
              composeRule.onNodeWithTag(OnboardingTestTags.CONTENT).performTouchInput { swipeUp() }
              composeRule.waitForIdle()
          }
@@ -307,6 +309,15 @@ index 187e944..0b620a0 100644
 -        assertTrue("illustration top $top under the top bar $topBarBottom", top >= topBarBottom - 1f)
 +        val top = fullRect(OnboardingTestTags.title(1)).top
 +        assertTrue("title top $top under the top bar $topBarBottom", top >= topBarBottom - 1f)
++    }
++
++    @Test
++    @GraphicsMode(GraphicsMode.Mode.NATIVE)
++    fun firstFrame_noScrollHint() {
++        composeRule.mainClock.autoAdvance = false
++        show()
++        assertTrue(exists(OnboardingTestTags.CONTENT))
++        assertFalse(exists(OnboardingTestTags.SCROLL_HINT))
      }
  
      @Test
@@ -318,7 +329,7 @@ index 187e944..0b620a0 100644
 
 - **Đã chạy thử:** code và test ở trên, trong worktree từ `a0be238`, 2026-12-04, không commit.
 - **Lệnh:** `./gradlew :feature:onboarding:verifyRoborazziDebug :feature:onboarding:testDebugUnitTest --continue`. Không chạy `scripts/check.sh` (E dưới 2).
-- **Kết quả:** 74 test, chỉ hai ảnh chuẩn của mục 3.2 lệch. Đã mở ảnh ở 360 × 640, 360 × 568, 360 × 720, 320 × 592, 640 × 312, cỡ chữ gấp đôi và tiếng Việt: chữ không bị cắt, trừ cỡ chữ gấp đôi (cuộn được, có dải mờ).
+- **Kết quả:** 67 test, chỉ hai ảnh chuẩn của mục 3.2 lệch. Đã mở ảnh ở 360 × 640, 360 × 568, 360 × 720, 320 × 592, 640 × 312, cỡ chữ gấp đôi và tiếng Việt: chữ không bị cắt, trừ cỡ chữ gấp đôi (cuộn được, có dải mờ).
 
 ## 5. Chấm rủi ro
 
@@ -345,7 +356,7 @@ index 187e944..0b620a0 100644
 
 ## 8. Câu hỏi cho người duyệt
 
-1. **Ẩn hình minh họa trên màn nhỏ nhất.** Đề xuất: khi chỗ còn lại dưới 48 dp thì ẩn hình để đọc hết chữ. Phương án khác: giữ hình và ẩn thẻ quảng cáo ở các máy đó (mất một phần doanh thu ở lần mở đầu).
+1. **Ẩn hình minh họa trên màn nhỏ nhất.** Đề xuất: khi chỗ còn lại dưới 48 dp thì ẩn hình để đọc hết chữ. Hệ quả: điện thoại 360 × 640 thật (trừ thanh hệ thống) không có hình ở cả bốn trang khi có thẻ quảng cáo; ảnh chuẩn `page-2_small` có hình vì test không trừ thanh hệ thống. Từ khoảng 360 × 700 trở lên thì có hình. Phương án khác: giữ hình và ẩn thẻ quảng cáo ở các máy đó (mất một phần doanh thu ở lần mở đầu).
 
 ## 9. Quyết định duyệt
 
