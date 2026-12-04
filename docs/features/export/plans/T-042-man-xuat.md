@@ -1,7 +1,7 @@
 ---
 ticket: T-042
 title: Màn Xuất: chọn định dạng, chất lượng, watermark, tùy chọn mở bằng quảng cáo
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -344,3 +344,20 @@ E dưới 2 nên không bắt buộc; đã chạy vì plan đưa `:feature:expor
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). -->
+
+### RUN-20261204-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit 9d84f64 trên nhánh chính, 2026-12-04 12:20 UTC).
+- **Nhánh, PR:** `claude/T-042-man-xuat`, PR #76.
+- **Đã làm:** 39 file của mục 3.2: màn Xuất ở trạng thái chọn tùy chọn trong `:feature:export` (kho, ViewModel, màn, phần cuộn, luồng mở khóa `rememberExportUnlock`, đích điều hướng), chữ `values` và `values-vi`, 3 icon, nút "Export" của màn vẽ gọi `onExport`, vỏ app nối màn Xuất (cột "đã merge" của bảng T-019 và T-050), kịch bản `T-011-tao-du-an.txt` thêm bước mở màn Xuất, 6 ảnh chuẩn, `design/review/`. Phiên con làm bước 3 đến 5 trong worktree.
+- **Test viết trước:** commit 71ecd2b: `:feature:export` 36 (`ExportViewModelTest` 9, `DefaultExportRepositoryTest` 3, `ExportScreenTest` 14, `ExportRouteTest` 10), `:feature:editor` 2, `:app` 6. Cả 44 đỏ trên khung rỗng vì câu khẳng định (44 `AssertionError`); 6 screenshot test không so gì cho tới khi có ảnh chuẩn (ngoại lệ của plan). Phiên chính chạy lại ba module trên 71ecd2b trong worktree riêng: 400 test, 44 đỏ, cùng số theo lớp. Test JVM mọi module trên khung rỗng: chỉ đỏ 44 test đó. 1 test viết chặt thêm trước khi chạy: `export_whileEditorLeaves_staysOnList` có bước đối chứng mở màn Xuất từ màn vẽ. Đột biến sau code, cả 8 bị bắt: mở khóa bằng hai lần gán trạng thái (`granted_appliesTappedAndOpensAll`); không bỏ qua lần thưởng thứ hai (`unlock_logsOnlyWhenAdWatched`, `grantAfterRecreate_applied`); ghi sự kiện khi không xem quảng cáo (`unlock_logsOnlyWhenAdWatched`, `noAdNeeded_appliesAtOnce`); không lưu `unlocked` (`newViewModel_sameSavedState_keepsChoicesAndUnlock`); không giữ chỗ quảng cáo (`mrecFails_cardsStay`); khe quảng cáo `fillMaxWidth()` (`mrec_centred_gaps`, 16 dp thay cho 55,7); nút cách nội dung 8 dp (`contentEnds24dpAboveButton`, `largeText_nothingCut`); bỏ điều kiện "chỉ từ màn vẽ" ở `AppNavHost` (`export_twiceFast_oneEntry`, `export_whileEditorLeaves_staysOnList`).
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 12 ghi chú (mô tả PR #76 và báo cáo phiên). Không sửa gì sau rà soát.
+- **Kết quả CI:** `scripts/check.sh` trên ba49611 (phiên chính chạy lại sau commit cuối): QUA, 3516 test JVM, 0 lỗi, 180 ảnh; `./gradlew :app:assembleStagingRelease` qua; `scripts/device-scenario.py check` của tệp kịch bản: mã 0. Lần `check.sh` đầu của phiên con đỏ ở lint (`UnusedBoxWithConstraintsScope` trong quảng cáo giả của test), sửa ở 90a022d. `pr-check` của ba49611 xanh ở vòng đầu, mất khoảng 29 phút (lần chạy 47328700164). `main-guard` của commit merge: ghi ở báo cáo phiên.
+- **Lệch so với plan:**
+  - Bước 4 (chi tiết test), test thêm ngoài bảng mục 4: `ExportViewModelTest.freeChoices_changeWithoutAsking`, `lockedOption_asksAndChangesNothing`, `logs_neverHoldProjectNameOrId`; `DefaultExportRepositoryTest.preview_unreadableFrame_throwsIOException`; `ExportScreenTest.taps_callBack`; `ExportRouteTest.opens_projectOfDestination`, `granted_appliesAndUnlocks`; `ExportViewModelTest` chạy bằng Robolectric vì ảnh xem trước là `ImageBitmap`. Rà soát: mọi câu của mục 4 còn đủ, không nới.
+  - ADR-0032/L5, thay đổi ở file test sau commit test (90a022d): `FakeMrec` trong `Fakes.kt` đọc `maxWidth` và không vẽ khi chỗ hẹp hơn 300 dp, vì lint dừng `:app:lintStagingDebug`. Trước: lint 1 lỗi, test của `:feature:export` qua; sau: lint qua, test vẫn qua. Rà soát: chỗ hẹp nhất test dùng là 328 dp, điều test kiểm không đổi.
+  - ADR-0032/L5: `ExportRoute`, `ExportScreen` nhận thêm tham số `mrec` (mặc định `AdSlot(EXPORT_OPTIONS_MREC)`); `ExportScreen` nhận `adRequired`, `scrollState`, để test truyền quảng cáo giả như mẫu của `CLAUDE.md`.
+  - Chi tiết plan để mở: ô ảnh của thẻ tóm tắt rộng theo tỷ lệ dự án (54 × 96 với 9:16), khớp `design/context`; `WatermarkPainter` tạo bằng `remember` trong màn; `onExtrasGranted` khi chưa nhớ tùy chọn nào chỉ mở khóa, không ghi sự kiện (rà soát: không có đường nào tới trường hợp này).
+  - Không có file ngoài mục 3.2; không sửa `:core:ads`. Test cũ viết lại đúng mục 3.5: `notBuiltControls_callComingSoon` bỏ `EXPORT` (11 thành 10), phần bỏ ra thành `export_callsOnExport`.
+- **Việc còn lại:** không có. "Export MP4" báo "Coming soon" tới T-045; tới khi có T-020, màn Xuất không có nét vừa vẽ.
+- **Cần người xem:** 6 ảnh chuẩn mới và 2 ảnh so thiết kế (3,0%); bản dịch tiếng Việt; dòng kiểm tay của mục 4 trên máy thật (log `VGL.Export` có `Extras unlocked: png_sequence, ad watched: true`); phần `fullScreenAdShowing` và `!unlocked` của `rememberExportUnlock` chưa có test tự động (ngoại lệ của plan); 12 ghi chú của rà soát, nhất là ghi chú 1 (sự kiện có thể ghi thừa hay thiếu vì cờ quảng cáo toàn màn hình là cờ chung), 2 (Back hai lần sau "Watch ad"), 6 (`hold` ngoài 1 tới 4), 11 (hộp thoại mời xem quảng cáo lẫn hai ngôn ngữ); hai đề xuất về dự án mẫu ở mục 6.
