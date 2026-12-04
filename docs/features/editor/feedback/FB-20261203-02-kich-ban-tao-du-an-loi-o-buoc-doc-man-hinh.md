@@ -7,7 +7,7 @@ build: 0.1.0-staging (bản build của `device-session` lần chạy 4718273434
 feature: editor
 ticket: T-018                # nếu biết
 severity: nang               # chan | nang | nhe | gop-y
-status: new                  # new | triaged | planned | fixed | wontfix
+status: fixed                  # new | triaged | planned | fixed | wontfix
 created: 2026-12-03
 ---
 
@@ -62,7 +62,7 @@ Tệp `T-011-tao-du-an.txt` đạt: từ danh sách trống bấm "New animation
 
 <!-- Chủ feature điền, có thể nhờ AI đề xuất. -->
 
-- **Loại:** <chủ feature điền; AI đề xuất: lỗi của trình chạy kịch bản, không phải lỗi so với spec>
-- **Xử lý:** <AI đề xuất: chạy lại `device-session` một lần để có kết quả của các bước màn vẽ; lặp lại thì cho trình chạy thử lại lần đọc màn hình khi gặp "null root node" (script của dự án mẫu, đề xuất theo `docs/ops/from-app.md`)>
-- **Lý do:** <...>
+- **Loại:** lỗi của trình chạy kịch bản, không phải lỗi của app
+- **Xử lý:** chạy lại `device-session` ngày 2026-12-04 (lần chạy 47233160538): `T-011-tao-du-an.txt` đạt, gồm mọi bước màn vẽ. Lặp lại thì đề xuất về dự án mẫu cho trình chạy thử lại lần đọc màn hình
+- **Lý do:** lỗi không lặp lại, 5 trên 5 kịch bản đạt
 - **Liên kết:** plan `docs/features/editor/plans/T-018-man-ve-bo-cuc-mo-du-an.md`, báo cáo phiên `docs/runs/RUN-20261203-03.md`
