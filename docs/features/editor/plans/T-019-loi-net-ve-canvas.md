@@ -2,7 +2,7 @@
 ticket: T-019
 title: Lõi nét vẽ và canvas: cọ Pencil, di chuyển, thu phóng
 status: draft                # draft | approved | stopped | done
-version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
+version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 26.5M        # tổng token dự kiến, ví dụ 20M; số gợi ý: scripts/token-usage.py estimate (docs/ops/token-usage.md)
@@ -18,7 +18,7 @@ lane:                        # để trống: phiên tự chạy; quick: đườ
 
 ## 1. Tóm tắt
 
-Màn vẽ của T-018 mới chỉ hiện khung. Plan này cho vẽ nét một ngón bằng cọ Pencil lên khung đang chọn, cho kéo hai ngón để di chuyển, thu phóng, xoay canvas, và ghi mốc "nét vẽ đầu tiên" trên máy. Nét được giữ trong bộ nhớ của màn vẽ, chưa ghi vào dự án: tự lưu là T-020 (câu hỏi 1). Mọi thay đổi nằm trong `:feature:editor`; kiểm bằng unit test cho mô hình nét, phép tính khung nhìn và ViewModel, test giao diện cho cử chỉ, một ảnh chuẩn mới, và kiểm tay trên máy thật cho cử chỉ nhiều ngón và bút.
+Màn vẽ của T-018 mới chỉ hiện khung. Plan này cho vẽ nét một ngón bằng cọ Pencil lên khung đang chọn, cho hai ngón di chuyển, thu phóng, xoay canvas, và ghi mốc "nét vẽ đầu tiên" trên máy. Nét nằm trong bộ nhớ của màn vẽ; ghi vào dự án là T-020. Mọi thay đổi nằm trong `:feature:editor`. Toàn bộ code chính đã được viết thử và chạy qua `scripts/check.sh` (mục 4.1); phần rủi ro nhất được chép nguyên văn ở mục 3.1.
 
 ## 2. Hiểu yêu cầu
 
@@ -26,168 +26,437 @@ Ticket xử lý các kịch bản sau trong `features/editor/spec.md`:
 
 | Kịch bản | Tiêu chí chấp nhận | Cách hiểu của AI |
 | --- | --- | --- |
-| KB-2 | Khi vẽ bằng một ngón trên canvas thì nét theo cọ, cỡ, độ mờ, màu đang chọn hiện ngay trên khung và layer đang chọn | Ticket chỉ làm cọ Pencil với giá trị cố định: cỡ 8 px của canvas (số đang hiện ở cột phải), độ mờ 100%, một màu mực cố định (câu hỏi 3). Chọn cọ, cỡ, độ mờ, màu là T-022. "Layer đang chọn" là layer trên cùng của dự án cho tới khi có bảng layer (T-027). "Hiện ngay": nét hiện theo từng điểm khi ngón đang kéo, không chờ nhấc ngón. Chỉ vẽ khi công cụ là cọ; các công cụ khác chưa làm gì khi kéo một ngón |
-| KB-2 | Khi kéo hai ngón trên canvas thì canvas di chuyển, thu phóng, xoay; không có nét nào được vẽ | Ngón thứ hai chạm xuống lúc đang kéo nét thì nét dở bị bỏ, không ghi vào layer. Hai ngón dùng được với mọi công cụ. Giới hạn thu phóng spec không ghi (câu hỏi 4) |
-| KB-2 | Khi người dùng vẽ nét đầu tiên trên máy (ở bất kỳ dự án hay bài học nào) thì app nhớ mốc "nét vẽ đầu tiên" trên máy. Mốc này là dữ liệu dự phòng, không luật nào đọc (câu hỏi 24) | Ghi qua `DeviceSettingsRepository.markFirstStrokeDrawn()` của T-005, theo đúng KDoc của nó: chỉ gọi khi mốc còn `false`, nhiều nhất một lần mỗi lần mở màn vẽ, kể cả khi lần gọi trả `false`. Dự án bài học cũng ghi. Không gửi mốc đi đâu, không luật nào đọc |
-| KB-1 | Khi xoay máy hay ứng dụng bị hệ thống dừng tạm rồi quay lại thì khung, layer, công cụ đang chọn giữ nguyên | Đã có từ T-018. Plan giữ nguyên, và thêm: nét đã vẽ còn sau khi xoay máy (ViewModel còn). Hệ thống dừng hẳn tiến trình thì nét chưa lưu mất, tới khi có T-020 (câu hỏi 1) |
+| KB-2 | Khi vẽ bằng một ngón trên canvas thì nét theo cọ, cỡ, độ mờ, màu đang chọn hiện ngay trên khung và layer đang chọn | Chỉ có cọ Pencil với giá trị cố định: cỡ 8 điểm ảnh của canvas, độ mờ 100%, màu xanh đang hiện ở ô màu. Chọn cọ, cỡ, màu là T-022. "Layer đang chọn" là layer trên cùng tới khi có bảng layer (T-027). Nét hiện theo từng điểm khi ngón đang kéo. Chỉ vẽ khi công cụ là cọ |
+| KB-2 | Khi kéo hai ngón trên canvas thì canvas di chuyển, thu phóng, xoay; không có nét nào được vẽ | Hai ngón dùng được với mọi công cụ. Ngón thứ hai chạm xuống giữa nét thì nét dở bị bỏ. Canvas không bao giờ bị đẩy ra khỏi vùng làm việc |
+| KB-2 | Khi người dùng vẽ nét đầu tiên trên máy (ở bất kỳ dự án hay bài học nào) thì app nhớ mốc "nét vẽ đầu tiên" trên máy. Mốc này là dữ liệu dự phòng, không luật nào đọc (câu hỏi 24) | Ghi qua `DeviceSettingsRepository.markFirstStrokeDrawn()` của T-005, đúng KDoc của nó: chỉ khi mốc còn `false`, nhiều nhất một lần mỗi lần mở màn vẽ. Dự án bài học cũng ghi |
+| KB-1 | Khi xoay máy hay ứng dụng bị hệ thống dừng tạm rồi quay lại thì khung, layer, công cụ đang chọn giữ nguyên | Đã có từ T-018. Thêm: nét đã nhấc tay và khung nhìn còn sau khi xoay máy. Hệ thống dừng hẳn tiến trình thì nét chưa lưu mất, tới khi có T-020 (câu hỏi 1) |
 
-Các tiêu chí khác của KB-2 (bảng "Brush", "Stabilizer", "Pressure from stylus", tẩy, màu, hút màu) thuộc T-022, T-023. Các tiêu chí bố cục của KB-1 đã xong ở T-018; plan này không đổi bố cục.
+Các tiêu chí khác của KB-2 (bảng "Brush", chống rung, lực bút, tẩy, màu, hút màu) thuộc T-022, T-023. Bố cục của KB-1 đã xong ở T-018, plan này không đổi.
 
-Thiết kế tham chiếu: `features/editor/design/README.md`, các ảnh trong `design/screens/`: `EditorScreen_drawing-no-ad_light`, `EditorScreen_drawing-no-ad_dark` (đã có screenshot test từ T-018, plan không ghi lại). Thiết kế không có số liệu riêng cho nét vẽ hay cử chỉ.
+Thiết kế tham chiếu: `features/editor/design/README.md`, các ảnh trong `design/screens/`: `EditorScreen_drawing-no-ad_light`, `EditorScreen_drawing-no-ad_dark` (đã có screenshot test từ T-018, không ghi lại). Thiết kế không có số liệu riêng cho nét vẽ hay cử chỉ.
 
-ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0003 (cờ), ADR-0019 (log), ADR-0020 (thiết kế, khung ảnh), ADR-0029, ADR-0031 (test có sẵn).
+ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thiết kế), ADR-0029, ADR-0031 (test có sẵn).
 
 ## 3. Giải pháp
 
 ### 3.1. Cách làm
 
-Gói mới `com.vgl.draw.animation.feature.editor.drawing` trong `:feature:editor`. Đường dẫn dưới đây viết tắt `…/editor/` cho `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/`.
+Gói mới `com.vgl.draw.animation.feature.editor.drawing`. Tên lớp `Stroke` trùng một lớp của Compose; không file nào cần cả hai, nên giữ tên.
 
-**Mô hình nét** (`drawing/Stroke.kt`, Kotlin thuần, không dùng lớp Android):
+**Nét** (`drawing/Stroke.kt`, Kotlin thuần):
 
-- `data class StrokePoint(val x: Float, val y: Float, val pressure: Float)`: tọa độ theo điểm ảnh của canvas dự án (`canvasSize(aspectRatio, resolution)`), gốc ở góc trên trái. `pressure` từ 0 đến 1, ghi lại để T-022 dùng; T-019 không đổi bề dày theo lực.
-- `data class BrushSpec(val kind: BrushKind, val sizePx: Float, val argb: Int, val opacityPercent: Int)`, `enum class BrushKind { PENCIL }`.
-- `data class Stroke(val brush: BrushSpec, val points: List<StrokePoint>)`. Nét phải có ít nhất một điểm (`require`). Một điểm là một chấm tròn.
-- `object EditorBrushDefaults`: `PENCIL = BrushSpec(PENCIL, sizePx = 8f, argb = INK_ARGB, opacityPercent = 100)`; `fun inkFor(background: Background): Int` trả `0xFF1A1C22` (vai trò `onCanvas` của thiết kế) cho nền trắng, xanh và ảnh, `0xFFFFFFFF` cho nền xám đậm (câu hỏi 3). Hằng màu của nét là dữ liệu của bản vẽ, giống `ProjectBackgroundColors`, không theo chế độ sáng tối.
+- `data class StrokePoint(val x: Float, val y: Float, val pressure: Float)`: điểm ảnh của canvas dự án, gốc trên trái. `pressure` ghi lại cho T-022, T-019 không dùng.
+- `enum class BrushKind { PENCIL }`, `data class BrushSpec(val kind: BrushKind, val sizePx: Float, val argb: Int, val opacityPercent: Int)`.
+- `data class Stroke(val brush: BrushSpec, val points: List<StrokePoint>)`: ít nhất một điểm (`require`). `fun touches(width: Int, height: Int): Boolean`: khung bao của các điểm, nới thêm nửa cỡ cọ, có chạm canvas không.
+- `object EditorBrushDefaults { const val PENCIL_SIZE_PX = 8f; fun pencil(background: Background): BrushSpec }`: màu `ProjectBackgroundColors.BLUE`; nền dự án xanh thì `ProjectBackgroundColors.WHITE`. Không viết mã màu mới.
 
-**Vẽ nét ra ảnh** (`drawing/StrokeRasterizer.kt`): `object StrokeRasterizer { fun draw(canvas: android.graphics.Canvas, stroke: Stroke) }`. Dựng `android.graphics.Path`: `moveTo` điểm đầu, `quadTo` qua trung điểm của từng cặp điểm liền nhau, `lineTo` điểm cuối; `Paint(ANTI_ALIAS_FLAG)` kiểu `STROKE`, đầu và khớp tròn, `strokeWidth = sizePx`, màu `argb` nhân độ mờ. Nét một điểm vẽ bằng `drawCircle` bán kính `sizePx / 2`. Cùng một hàm vẽ nét đang kéo (lên màn) và nét đã xong (lên ảnh layer), nên hai lúc cho cùng điểm ảnh.
+**Vẽ nét ra ảnh** (`drawing/StrokeRasterizer.kt`): `object StrokeRasterizer { fun draw(canvas: android.graphics.Canvas, stroke: Stroke) }`. `Paint` khử răng cưa, đầu và khớp tròn, `alpha` nhân `opacityPercent / 100`. Mọi điểm trùng nhau thì `drawCircle` bán kính nửa cỡ cọ (một chạm thường cho vài điểm trùng). Còn lại một `Path`: `moveTo` điểm đầu, với mỗi cặp liền nhau `quadTo(điểm trước, trung điểm)`, cuối cùng `lineTo` điểm cuối. Nét đang kéo và nét đã xong dùng chung hàm này.
 
 **Khung trong bộ nhớ** (`drawing/FrameContent.kt`):
 
-- `class FrameContent(val frameId: FrameId, val width: Int, val height: Int, val background: FrameBackground, val layers: List<LayerCell>)`, `class LayerCell(val layerId: LayerId, val visible: Boolean, var bitmap: Bitmap?)`. `bitmap` là ảnh `ARGB_8888` sửa được, đúng cỡ canvas; `null` là ô trống, chỉ tạo ảnh khi có nét đầu tiên trên ô đó (một ô 1080 × 1920 khoảng 8 MB). So sánh theo đối tượng, không phải `data class`, vì ảnh đổi tại chỗ.
-- `fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?)`: vẽ qua phần vẽ của T-004, chỉ dùng hàm công khai `FrameComposer.compose`: lần một với nền và các layer hiện từ dưới lên tới hết layer đang chọn, rồi `StrokeRasterizer.draw(canvas, live)` nếu có, rồi lần hai `compose(background = null, ...)` với các layer phía trên. Camera truyền vào là hằng công khai `CAMERA_ORIGIN` (`render/CameraTimeline.kt`), không phải `cameraAt(project, frameIndex)`: màn vẽ hiện cả canvas, không qua camera ảo, để nét rơi đúng chỗ ngón chạm. Đây là đổi hành vi so với T-018 và plan T-004 (mục 3.5, câu hỏi 5, cần người quyết). `FrameComposer.drawSolid` và `drawPhoto` gọi `canvas.drawColor`, tô cả vùng cắt hiện tại: `draw` bọc mọi lệnh vẽ trong `canvas.save()`, `canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())`, rồi `restore`, để nền không tràn ra ngoài ô canvas khi vẽ trong `drawBehind` dưới `graphicsLayer`. Canvas của Compose được đổi tỷ lệ từ cỡ canvas dự án về cỡ ô trên màn trước khi gọi.
-- `fun commit(layerId: LayerId, stroke: Stroke)`: tạo ảnh của ô nếu chưa có, `StrokeRasterizer.draw` lên ảnh đó, đánh dấu ô `dirty`.
-- Không gọi `recycle()` trên ảnh của khung: Compose có thể còn vẽ khung cũ trong một khung hình nữa; để bộ dọn rác thu.
+- `class LayerCell(val layerId: LayerId, val visible: Boolean, bitmap: Bitmap?)`: `bitmap` và `edited: Boolean` đọc được từ ngoài, chỉ ghi trong module (`internal set`). Ô trống là `null`, ảnh chỉ tạo khi có nét đầu tiên (8 MB ở 1080p).
+- `class FrameContent(val frameId: FrameId, val width: Int, val height: Int, val background: FrameBackground, val layers: List<LayerCell>)`. Không phải `data class`: ảnh đổi tại chỗ trên luồng chính, so sánh theo đối tượng. Không gọi `recycle()`: Compose có thể còn vẽ khung cũ thêm một lần.
+- `fun commit(layerId: LayerId, stroke: Stroke): Boolean`: vẽ nét vào ô, đặt `edited`. Trả `false` và không đổi gì khi nét nằm hẳn ngoài canvas hay không có layer đó.
+- `fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?)`: trong `save()`, `clipRect(0, 0, width, height)`, `restore`: `FrameComposer.compose` với nền và các layer tới hết layer đang chọn, rồi nét đang kéo (nếu layer đó hiện), rồi `compose(background = null)` với các layer phía trên. Phải có `clipRect`, vì `compose` tô nền kín vùng cắt. Layer ẩn bỏ qua. Camera là `CAMERA_ORIGIN` (câu hỏi 3).
 
-**Khung nhìn** (`drawing/CanvasViewport.kt`, Kotlin thuần cộng `Offset`): `data class CanvasViewport(val offset: Offset = Offset.Zero, val scale: Float = 1f, val rotationDegrees: Float = 0f)`.
+**Khung nhìn** (`drawing/CanvasViewport.kt`). Không lưu độ dời theo px mà lưu điểm của canvas đang nằm ở giữa vùng làm việc, kẹp trong canvas. Nhờ vậy không kéo mất canvas được (màn không có nút đặt lại), và xoay máy hay gập máy vẫn thấy đúng chỗ. Gần góc vuông thì tự nắn thẳng khi nhấc ngón. Code đã chạy thử, bỏ phần `import`:
 
-- `fun transformedBy(centroid: Offset, pan: Offset, zoom: Float, rotation: Float, center: Offset): CanvasViewport`: thu phóng và xoay quanh tâm hai ngón, cộng phần di chuyển; `scale` kẹp trong `MIN_SCALE = 0.5f` đến `MAX_SCALE = 8f` (câu hỏi 4).
-- `fun toCanvas(point: Offset, center: Offset, baseScale: Float, canvasSize: Size): Offset` (`canvasSize` là cỡ canvas dự án theo điểm ảnh). Công thức: `d = point - center - offset`; quay `d` một góc `-rotationDegrees`; kết quả `= d / (scale * baseScale) + (canvasSize.width / 2, canvasSize.height / 2)`. Hàm này đổi một điểm trong vùng làm việc (px màn) ra điểm ảnh của canvas dự án, là phép ngược của phép vẽ (`graphicsLayer` với `translationX/Y = offset`, `scaleX/Y = scale`, `rotationZ = rotationDegrees`, gốc biến đổi ở tâm ô canvas). `center` là tâm ô canvas khi chưa biến đổi, `baseScale` là số px màn cho một điểm ảnh canvas khi `scale = 1`.
-- Khung nhìn là trạng thái của giao diện: giữ bằng `rememberSaveable` (có `Saver`) trong `EditorCanvas`, khóa theo mã dự án. Còn sau khi xoay máy. Không lưu vào dự án.
+```kotlin
+/**
+ * How the canvas sits in the work area. ([focusX], [focusY]) is the point of the canvas, as a fraction of its size, at
+ * the center of the work area: kept on the canvas, so the canvas can never be lost, and the same after a rotation of
+ * the device. [rotationDegrees] is clockwise on screen.
+ *
+ * `area` is the size of the work area and `box` the size of the canvas on screen at scale 1, both in screen pixels.
+ */
+data class CanvasViewport(
+    val focusX: Float = 0.5f,
+    val focusY: Float = 0.5f,
+    val scale: Float = 1f,
+    val rotationDegrees: Float = 0f,
+) {
+    /** Where `graphicsLayer` moves the center of the canvas, from the center of the work area. */
+    fun translation(box: Size): Offset =
+        Offset((0.5f - focusX) * box.width, (0.5f - focusY) * box.height).rotated(rotationDegrees) * scale
 
-**Cử chỉ** (`drawing/CanvasGestures.kt`): `fun Modifier.canvasGestures(drawEnabled: Boolean, onStrokeStart: (Offset, Float) -> Unit, onStrokeMove: (Offset, Float) -> Unit, onStrokeEnd: () -> Unit, onStrokeCancel: () -> Unit, onTransform: (centroid: Offset, pan: Offset, zoom: Float, rotation: Float) -> Unit)`, viết bằng `pointerInput` với `awaitEachGesture`, `awaitFirstDown(requireUnconsumed = false)`, vòng `awaitPointerEvent()`, đúng dạng đã chạy thử ở mục 4.1:
+    /** The place on the canvas, in pixels of `box`, under [point] of the work area. */
+    fun toBox(point: Offset, area: Size, box: Size): Offset =
+        (point - area.center).rotated(-rotationDegrees) / scale + Offset(focusX * box.width, focusY * box.height)
 
-- Một con trỏ đang nhấn và `drawEnabled`: điểm đầu gọi `onStrokeStart`, mỗi lần di chuyển gọi `onStrokeMove` cho các điểm trong `historical` rồi điểm hiện tại, kèm `pressure`; nhấc lên gọi `onStrokeEnd`. Chạm rồi nhấc không kéo vẫn là một nét một điểm.
-- Từ lúc có hai con trỏ cùng nhấn: nếu đang có nét thì `onStrokeCancel` một lần; sau đó mỗi sự kiện gọi `onTransform` với `calculateCentroid`, `calculatePan`, `calculateZoom`, `calculateRotation`. Cử chỉ đã thành hai ngón thì tới khi nhấc hết ngón không vẽ nét nào nữa, kể cả khi còn lại một ngón.
-- Mọi thay đổi được `consume()`. Ngón, bút và chuột đều vẽ như nhau (`PointerType` không phân biệt ở ticket này).
-- Modifier gắn vào một `Box` phủ cả vùng làm việc, nằm dưới thanh công cụ và cột tùy chọn (hai thanh này nhận chạm của mình trước), `testTag` mới `editor_canvas_area`. Nhờ vậy hai ngón đặt ngoài ô canvas vẫn điều khiển được, và tọa độ không đổi theo phép biến đổi của ô canvas. Ô canvas giữ `testTag` `editor_canvas` (kịch bản `app/src/deviceScenarios/T-011-tao-du-an.txt` chờ tag này).
+    /** Two fingers moved: [centroid] is where their middle was, [pan] how far it went. */
+    fun transformedBy(
+        centroid: Offset,
+        pan: Offset,
+        zoom: Float,
+        rotation: Float,
+        area: Size,
+        box: Size,
+    ): CanvasViewport {
+        // A window too low for any canvas: dividing by its size would lose the viewport for good.
+        if (box.isEmpty()) return this
+        val held = toBox(centroid, area, box)
+        val newScale = (scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE)
+        val newRotation = (rotationDegrees + rotation).mod(360f)
+        val focus = held - (centroid + pan - area.center).rotated(-newRotation) / newScale
+        return CanvasViewport(
+            focusX = (focus.x / box.width).coerceIn(0f, 1f),
+            focusY = (focus.y / box.height).coerceIn(0f, 1f),
+            scale = newScale,
+            rotationDegrees = newRotation,
+        )
+    }
 
-**Ô canvas** (`EditorCanvas.kt`, composable `internal fun EditorCanvas(state: EditorUiState.Ready, canvasSize: DpSize, onStroke: (Stroke) -> Unit, modifier)`): thay khối `Box` có `Image` trong `EditorWorkspace`. Ô canvas vẫn có cỡ và màu nền như T-018, thêm `graphicsLayer` theo khung nhìn và `drawBehind`/`Canvas` gọi `frame.draw(nativeCanvas, activeLayer, live)`. Nét đang kéo là trạng thái trong composable (danh sách `StrokePoint` đã đổi qua `toCanvas`); `onStrokeEnd` gọi `onStroke(Stroke(...))` rồi xóa nét đang kéo trong cùng khung hình, `onStrokeCancel` chỉ xóa. Việc vẽ lại khi ảnh layer đổi tại chỗ dựa vào `state.revision`: khối vẽ (`drawBehind`) phải đọc `state.revision` ngay trong khối, không chỉ ở phần dựng composable, thì Compose mới vẽ lại. Khi `state.frame == null` thì `drawEnabled = false`, kéo một ngón không tạo nét đang kéo.
+    /** The fingers left: a canvas almost straight becomes straight. */
+    fun settled(): CanvasViewport {
+        val quarter = round(rotationDegrees / 90f) * 90f
+        return if (abs(rotationDegrees - quarter) <= SNAP_DEGREES) copy(rotationDegrees = quarter.mod(360f)) else this
+    }
 
-**Trạng thái** (`EditorUiState.Ready`): bỏ `frameImage: ImageBitmap?`, thêm `frame: FrameContent?` (`null` khi đang đọc hay đọc lỗi, canvas khi đó chỉ có màu nền như T-018), `activeLayerId: LayerId` (layer trên cùng của dự án) và `revision: Int` (tăng một sau mỗi nét ghi vào ảnh).
+    companion object {
+        const val MIN_SCALE = 0.5f
+        const val MAX_SCALE = 8f
+        const val SNAP_DEGREES = 5f
 
-**Kho** (`data/EditorRepository.kt`, `data/DefaultEditorRepository.kt`): bỏ `frameImage`. Thêm:
+        val Saver: Saver<CanvasViewport, Any> = listSaver(
+            save = { listOf(it.focusX, it.focusY, it.scale, it.rotationDegrees) },
+            restore = { CanvasViewport(it[0], it[1], it[2], it[3]) },
+        )
+    }
+}
 
-- `suspend fun loadFrame(project: Project, frameIndex: Int, edited: Map<LayerId, ByteArray>): FrameContent`: với mỗi layer, lấy PNG trong `edited` nếu có, không thì `store.readFile(project.id, ProjectFile.Cell(frame.id, layer.id))`; giải mã thành ảnh sửa được đúng cỡ canvas (ảnh khác cỡ thì vẽ lại cho vừa); ô không có tệp hay không giải mã được là ô trống. Nền: `FrameBackground.Solid(BackgroundPalette.Default.colorOf(...))`, hay ảnh "Photo" qua `BackgroundDecoder.decode` theo cỡ canvas, không đọc được thì nền trắng, như `StoreFrameRenderer`. Ném `IOException` khi kho ném. Chạy trên `Dispatchers.Default` (tham số của constructor `internal`, constructor `@Inject` truyền mặc định), nên việc cấp phát và giải mã ảnh 8 MB không còn nằm trên luồng chính (ghi chú rà soát của T-018).
-- `suspend fun packEdited(frame: FrameContent): Map<LayerId, ByteArray>`: nén PNG các ô `dirty`, cũng trên `Dispatchers.Default`, rồi xóa dấu `dirty` của các ô đó. Trong ViewModel, cất và đọc khung chạy nối tiếp qua một `Mutex`: lần đọc khung sau luôn chờ lần cất trước xong, nên quay lại đúng khung vừa rời trước khi `packEdited` trả về vẫn thấy nét.
-- `suspend fun firstStrokeDrawn(): Boolean` (`settings.firstStrokeDrawn.first()`) và `suspend fun markFirstStrokeDrawn(): Boolean`, chuyển tới `DeviceSettingsRepository` của `:core:data`.
-- `DefaultEditorRepository` không còn nhận `FrameRenderer`; nhận thêm `DeviceSettingsRepository`. Kho vẫn không ghi gì vào dự án.
+private fun Offset.rotated(degrees: Float): Offset {
+    val radians = Math.toRadians(degrees.toDouble())
+    val cos = cos(radians).toFloat()
+    val sin = sin(radians).toFloat()
+    return Offset(x * cos - y * sin, x * sin + y * cos)
+}
+```
 
-**ViewModel** (`EditorViewModel`):
+**Cử chỉ** (`drawing/CanvasGestures.kt`). Code đã chạy thử, bỏ phần `import`:
 
-- Giữ `editedCells: MutableMap<FrameId, Map<LayerId, ByteArray>>`: các ô đã sửa của những khung đã rời, dạng PNG (nét mảnh thường dưới vài trăm KB mỗi ô). Chỉ một khung được giải mã trong bộ nhớ tại một lúc. Đây cũng là dữ liệu T-020 sẽ ghi xuống kho.
-- `showFrame(project, index)`: trong một job, trước hết nếu khung đang giữ có ô `dirty` thì `packEdited` rồi cất vào `editedCells` trong `withContext(NonCancellable)` (đổi khung nhanh hai lần không làm mất nét), gộp kết quả vào map cũ của `editedCells[frameId]` (không thay cả map), sau đó `loadFrame(project, index, editedCells[frameId].orEmpty())` và đặt `frame`. Lỗi `IOException` xử lý như T-018 (`EditorEffect.FrameFailed`, log chỉ ghi tên lớp ngoại lệ).
-- `onFrameClick(index)`: chạm đúng khung đang chọn thì không làm gì (ghi chú rà soát của T-018: trước đây vẽ lại cả khung). Chạm khung khác như T-018: `frame = null` ngay, rồi `showFrame`.
-- `fun onStroke(stroke: Stroke)`: bỏ qua khi không ở `Ready`, `frame == null` hay công cụ không phải `BRUSH`; `frame.commit(activeLayerId, stroke)` ngay trên luồng gọi (một nét là vài mili giây), `revision + 1`, log `"Stroke: points=<n>"` (không ghi tọa độ), rồi `markFirstStrokeOnce()`.
-- `markFirstStrokeOnce()`: lúc `open()` thành công đọc `repository.firstStrokeDrawn()` vào `firstStrokeKnown`; cờ `markTried` của ViewModel. Nét đầu tiên khi `firstStrokeKnown == false` và `markTried == false`: đặt `markTried = true` trước khi `launch`, rồi gọi `repository.markFirstStrokeDrawn()`; trả `true` thì `logger.info("Editor", "First stroke: marked")`; trả `false` thì log `warn` và không gọi lại tới lần mở màn vẽ sau. `firstStrokeKnown` được đọc trước khi đặt trạng thái `Ready`, để nét đầu không tới trước khi biết mốc. Điều kiện nằm trong một hàm `private fun shouldMarkFirstStroke(): Boolean` mà `onStroke` là đường duy nhất gọi.
+```kotlin
+/** What the fingers do on the work area. Every [onStrokeStart] is followed by one [onStrokeEnd] or [onStrokeCancel]. */
+internal interface CanvasGestureListener {
+    fun onStrokeStart(position: Offset, pressure: Float)
+    fun onStrokeMove(position: Offset, pressure: Float)
+    fun onStrokeEnd()
+    fun onStrokeCancel()
+    fun onTransform(centroid: Offset, pan: Offset, zoom: Float, rotation: Float)
+    fun onTransformEnd()
+}
+
+/**
+ * One finger draws when [drawEnabled]; two fingers move, zoom and rotate, and drop the stroke begun by the first one.
+ * After two fingers nothing is drawn until every finger is up. The system taking the touch away (a call, the back
+ * gesture) and this block being cancelled (another frame or tool, the screen going away) drop the stroke too.
+ */
+internal suspend fun PointerInputScope.detectCanvasGestures(drawEnabled: Boolean, listener: CanvasGestureListener) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var drawing = drawEnabled
+        var transformed = false
+        try {
+            down.consume()
+            if (drawing) listener.onStrokeStart(down.position, down.pressure)
+            do {
+                val event = awaitPointerEvent()
+                // An up already consumed here is how Compose reports a touch taken away by the system.
+                val takenAway = event.changes.any { it.changedToUpIgnoreConsumed() && it.isConsumed }
+                val pressedCount = event.changes.count { it.pressed }
+                if (drawing && (takenAway || event.changes.size > 1)) {
+                    drawing = false
+                    listener.onStrokeCancel()
+                }
+                if (drawing) {
+                    val change = event.changes.single()
+                    change.historical.forEach { listener.onStrokeMove(it.position, change.pressure) }
+                    if (change.pressed) {
+                        listener.onStrokeMove(change.position, change.pressure)
+                    } else {
+                        drawing = false
+                        listener.onStrokeEnd()
+                    }
+                }
+                if (pressedCount > 1) {
+                    transformed = true
+                    listener.onTransform(
+                        centroid = event.calculateCentroid(useCurrent = false),
+                        pan = event.calculatePan(),
+                        zoom = event.calculateZoom(),
+                        rotation = event.calculateRotation(),
+                    )
+                }
+                event.changes.forEach { it.consume() }
+            } while (pressedCount > 0)
+        } finally {
+            if (drawing) listener.onStrokeCancel()
+            if (transformed) listener.onTransformEnd()
+        }
+    }
+}
+```
+
+Mọi đường làm mất nét dở đều đi qua `onStrokeCancel`:
+
+| Việc xảy ra khi ngón còn giữ | Kết quả | Vì sao |
+| --- | --- | --- |
+| Ngón thứ hai chạm vùng làm việc | Bỏ nét dở; tới khi nhấc hết ngón không vẽ nữa | KB-2 |
+| Cuộc gọi, cử chỉ quay lại của hệ thống, app ra nền (hệ thống gửi `ACTION_CANCEL`) | Bỏ nét dở | Cử chỉ quay lại từ mép màn cũng tới bằng đường này, giữ lại thì để vệt thừa. Compose báo bằng một lần nhấc đã `isConsumed` |
+| Chọn khung hay công cụ khác bằng ngón khác | Bỏ nét dở | `pointerInput` đổi khóa, khối cũ bị hủy, `finally` dọn. Nét không rơi sang khung mới |
+| Xoay máy | Bỏ nét dở; nét đã nhấc tay còn | Màn bị dựng lại; spec KB-21 chỉ giữ nét đã nhấc tay |
+
+**Ô canvas** (`EditorCanvas.kt`). `EditorWorkspace` gọi nó thay cho khối `Box` và `Image` hiện có, với `canvasSize = DpSize(canvasWidth, canvasWidth / ratio)` và `Modifier.fillMaxSize()`, trước hai thanh để hai thanh nằm trên và nhận chạm của mình. `clipToBounds()` giữ canvas đã phóng to khỏi đè thanh tiêu đề. Code đã chạy thử, bỏ phần `import`:
+
+```kotlin
+/**
+ * The canvas in the middle of the work area, [canvasSize] large before the user zooms. The gestures belong to the whole
+ * work area, so two fingers may land beside the canvas; a zoomed canvas is cut at the edge of the area.
+ */
+@Composable
+internal fun EditorCanvas(
+    state: EditorUiState.Ready,
+    canvasSize: DpSize,
+    onStroke: (FrameId, Stroke) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var viewport by rememberSaveable(state.project.id.value, stateSaver = CanvasViewport.Saver) {
+        mutableStateOf(CanvasViewport())
+    }
+    var livePoints by remember { mutableStateOf(emptyList<StrokePoint>()) }
+    val currentOnStroke by rememberUpdatedState(onStroke)
+    val frame = state.frame
+    val brush by rememberUpdatedState(EditorBrushDefaults.pencil(state.project.background))
+    Box(
+        modifier
+            .clipToBounds()
+            .testTag(EditorTestTags.CANVAS_AREA)
+            // Another frame or tool begins a new block, which drops the stroke under way.
+            .pointerInput(frame, state.tool, canvasSize) {
+                val box = canvasSize.toSize()
+                val listener = object : CanvasGestureListener {
+                    private fun add(position: Offset, pressure: Float) {
+                        if (frame == null) return
+                        val place = viewport.toBox(position, size.toSize(), box)
+                        livePoints = livePoints + StrokePoint(
+                            x = place.x * frame.width / box.width,
+                            y = place.y * frame.height / box.height,
+                            pressure = pressure,
+                        )
+                    }
+
+                    override fun onStrokeStart(position: Offset, pressure: Float) = add(position, pressure)
+
+                    override fun onStrokeMove(position: Offset, pressure: Float) = add(position, pressure)
+
+                    override fun onStrokeEnd() {
+                        if (frame != null) currentOnStroke(frame.frameId, Stroke(brush, livePoints))
+                        livePoints = emptyList()
+                    }
+
+                    override fun onStrokeCancel() {
+                        livePoints = emptyList()
+                    }
+
+                    override fun onTransform(centroid: Offset, pan: Offset, zoom: Float, rotation: Float) {
+                        viewport = viewport.transformedBy(centroid, pan, zoom, rotation, size.toSize(), box)
+                    }
+
+                    override fun onTransformEnd() {
+                        viewport = viewport.settled()
+                    }
+                }
+                detectCanvasGestures(drawEnabled = frame != null && state.tool == EditorTool.BRUSH, listener)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(canvasSize)
+                .graphicsLayer {
+                    val translation = viewport.translation(size)
+                    translationX = translation.x
+                    translationY = translation.y
+                    scaleX = viewport.scale
+                    scaleY = viewport.scale
+                    rotationZ = viewport.rotationDegrees
+                }
+                .background(state.project.backgroundColor())
+                .testTag(EditorTestTags.CANVAS)
+                .drawBehind { drawFrame(state, livePoints.takeIf { it.isNotEmpty() }?.let { Stroke(brush, it) }) },
+        )
+    }
+}
+
+private fun DrawScope.drawFrame(state: EditorUiState.Ready, live: Stroke?) {
+    val frame = state.frame ?: return
+    drawIntoCanvas {
+        val canvas = it.nativeCanvas
+        val saved = canvas.save()
+        canvas.scale(size.width / frame.width, size.height / frame.height)
+        frame.draw(canvas, state.activeLayerId, live)
+        canvas.restoreToCount(saved)
+    }
+}
+```
+
+Khối vẽ bắt `state`, nên `revision` đổi là vẽ lại. Nét đã xong vào ảnh trước khi `livePoints` về rỗng, trong cùng một lần gọi, nên không nháy.
+
+**Trạng thái** (`EditorUiState.Ready`): `frameImage: ImageBitmap?` thành `frame: FrameContent?`; thêm `revision: Int = 0` ở cuối và `val activeLayerId: LayerId get() = project.layers.last().id` (dự án mở được luôn có ít nhất một layer, `ProjectFormat` kiểm).
+
+**Kho** (`data/EditorRepository.kt`, `DefaultEditorRepository.kt`): bỏ `frameImage`. Lớp cài đặt nhận `ProjectStore`, `DeviceSettingsRepository`, `AppLogger` (không còn `FrameRenderer`); vẫn không ghi gì vào dự án. Bốn hàm mới:
+
+- `suspend fun loadFrame(project: Project, frameIndex: Int, edited: Map<LayerId, ByteArray>): FrameContent`, chạy trong `withContext(Dispatchers.Default)`: mỗi layer lấy PNG trong `edited`, không có thì `store.readFile(project.id, ProjectFile.Cell(frame.id, layer.id))`. Giải mã với `inMutable = true`, `ARGB_8888`; khác cỡ canvas thì vẽ lại cho vừa; không giải mã được thì log `warn` và là ô trống. Nền như `StoreFrameRenderer`: màu từ `BackgroundPalette.Default`, ảnh "Photo" qua `BackgroundDecoder.decode`, thiếu hay hỏng thì nền trắng kèm log `warn`. `IOException` của kho đi ra ngoài.
+- `suspend fun packEdited(frame: FrameContent): Map<LayerId, ByteArray>`: PNG của các ô `edited`, cũng ở `Dispatchers.Default`. Không đổi dấu `edited` (khung này đã bị bỏ).
+- `suspend fun firstStrokeDrawn(): Boolean`, `suspend fun markFirstStrokeDrawn(): Boolean`: chuyển tới `DeviceSettingsRepository`.
+
+**ViewModel** (`EditorViewModel`). Giữ `editedCells` (PNG các ô đã sửa của khung đã rời) và chỉ một khung giải mã tại một lúc:
+
+```kotlin
+/** PNG of the layers drawn on, for the frames left behind. Only in memory until T-020 saves them. */
+private val editedCells = mutableMapOf<FrameId, Map<LayerId, ByteArray>>()
+private val packing = Mutex()
+private var firstStrokeChecked = false
+
+/** A stroke done on frame [frameId]; dropped when that frame is no longer the open one. */
+fun onStroke(frameId: FrameId, stroke: Stroke) {
+    val current = state.value as? EditorUiState.Ready ?: return
+    val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
+    if (current.tool != EditorTool.BRUSH || !frame.commit(current.activeLayerId, stroke)) return
+    state.value = current.copy(revision = current.revision + 1)
+    logger.debug(LOG_TAG, "Stroke: points=${stroke.points.size}")
+    markFirstStrokeOnce()
+}
+
+/**
+ * Keeps the strokes of a frame left behind. Not part of [frameJob], so a third frame chosen quickly does not stop
+ * it; the lock is taken in the order the frames were left.
+ */
+private fun keepStrokes(frame: FrameContent?) {
+    if (frame == null || frame.layers.none { it.edited }) return
+    viewModelScope.launch {
+        packing.withLock {
+            editedCells[frame.frameId] = editedCells[frame.frameId].orEmpty() + repository.packEdited(frame)
+        }
+    }
+}
+
+/** At most one try each time the screen is opened, as `DeviceSettingsRepository` asks. */
+private fun markFirstStrokeOnce() {
+    if (firstStrokeChecked) return
+    firstStrokeChecked = true
+    viewModelScope.launch {
+        if (repository.firstStrokeDrawn()) return@launch
+        if (repository.markFirstStrokeDrawn()) {
+            logger.info(LOG_TAG, "First stroke: marked")
+        } else {
+            logger.warn(LOG_TAG, "First stroke: not marked")
+        }
+    }
+}
+```
+
+- `onFrameClick(index)`: chạm khung đang chọn mà `frame != null` thì không làm gì. `frame == null` (lần đọc trước lỗi) thì đọc lại: dự án mới chỉ có một khung, không cho đọc lại thì người dùng bị kẹt. Chạm khung khác: `keepStrokes(current.frame)`, đặt `frame = null`, rồi `showFrame`.
+- `showFrame`: trong khối `try` có sẵn, `val edited = packing.withLock { editedCells[project.frames[index].id].orEmpty() }` rồi `repository.loadFrame(project, index, edited)`. Khóa cấp theo thứ tự xin, nên khung quay lại ngay vẫn chờ PNG của nó nén xong. Phần xử lý lỗi và `ensureActive()` giữ như T-018.
+- `keepStrokes` không thuộc `frameJob`, nên đổi khung liên tiếp không hủy nó.
+- Log mỗi nét ở mức `debug`: mức `info` sẽ đẩy log có ích ra khỏi báo cáo Crashlytics.
 - `canUndo`, `canRedo` vẫn `false` (T-021). Không thêm sự kiện phân tích.
-- `EditorScreen` và `EditorRoute` thêm tham số `onStroke`, `EditorRoute` nối `viewModel::onStroke`. Chữ ký `EditorRoute` mà `AppNavHost` gọi không đổi.
 
-**Điều T-019 không làm, để ticket sau:** ghi nét vào dự án, dòng "saved", lưu khi rời màn, gọi `ProjectThumbnails.update` khi rời màn (T-020, vì chưa có gì được lưu); hoàn tác (T-021); chọn cọ, cỡ, màu, lực bút, chống rung (T-022); chọn layer (T-027); hình trong khung nhỏ của dòng thời gian (câu hỏi 2). Rời màn vẽ hay tiến trình bị dừng thì nét của lần mở đó mất (câu hỏi 1).
+**Nối màn:** `EditorScreen` và `EditorWorkspace` thêm tham số `onStroke: (FrameId, Stroke) -> Unit` ngay trước `onComingSoon`; `EditorRoute` truyền `viewModel::onStroke`. Thêm `EditorTestTags.CANVAS_AREA = "editor_canvas_area"`. Chữ ký `EditorRoute` và `AppNavHost.kt` không đổi.
 
-**Điều kiện dừng của T-018 "màn vẽ không ghi vào dự án"** vẫn giữ ở plan này (mục 7). Thứ duy nhất T-019 ghi xuống máy là mốc nét vẽ đầu tiên trong DataStore dùng chung, qua API có sẵn của T-005.
+**Để ticket sau:** ghi nét vào dự án, dòng "saved" thật, `ProjectThumbnails.update` (T-020); hoàn tác (T-021); chọn cọ, lực bút, bỏ qua lòng bàn tay (T-022); chọn layer (T-027); hình trong khung nhỏ của dòng thời gian (T-059).
+
+**Khung rỗng của bước 3** (để test biên dịch được và đỏ đúng lý do): các kiểu dữ liệu như trên; `touches` và `commit` trả `false`; `StrokeRasterizer.draw`, `FrameContent.draw`, `detectCanvasGestures`, `onStroke` của ViewModel để trống; `translation`, `toBox` trả `Offset.Zero`; `transformedBy`, `settled` trả `this`; `Saver.restore` trả `CanvasViewport()` (trả `null` làm test xoay máy có sẵn ném lỗi); `onFrameClick` giữ như T-018; kho trả khung không có ô, nền `FrameBackground.Solid(0)`, `packEdited` trả map rỗng, hai hàm mốc trả `false`. `EditorCanvas` chỉ vẽ nền như T-018.
 
 ### 3.2. Danh sách file
 
-Đường dẫn test viết tắt `…/test/` cho `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/` chỉ trong cột Nội dung; cột Đường dẫn ghi đủ.
-
 | Thao tác | Đường dẫn | Nội dung thay đổi |
 | --- | --- | --- |
-| Sửa | `feature/editor/build.gradle.kts` | Thêm `implementation(project(":core:data"))`, như `:feature:settings`, `:feature:projects` |
-| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/Stroke.kt` | `StrokePoint`, `BrushKind`, `BrushSpec`, `Stroke`, `EditorBrushDefaults` |
-| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/StrokeRasterizer.kt` | Vẽ một nét lên `android.graphics.Canvas` |
-| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/FrameContent.kt` | `FrameContent`, `LayerCell`, `draw`, `commit` |
-| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/CanvasViewport.kt` | Khung nhìn và phép đổi tọa độ, `Saver` |
-| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/CanvasGestures.kt` | `Modifier.canvasGestures` |
-| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorCanvas.kt` | Ô canvas: vẽ khung, nét đang kéo, khung nhìn |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorWorkspace.kt` | Thay khối `Box` và `Image` của canvas bằng `EditorCanvas` và `Box` cử chỉ `editor_canvas_area`; thêm tham số `onStroke`. Bố cục, cỡ canvas, hai thanh không đổi |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorScreen.kt` | `EditorRoute` nối `viewModel::onStroke`; `EditorScreen` thêm tham số `onStroke`; `EditorTestTags.CANVAS_AREA` |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorUiState.kt` | `Ready`: bỏ `frameImage`, thêm `frame`, `activeLayerId`, `revision`; sửa KDoc |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt` | `onStroke`, `editedCells`, `showFrame` mới, chạm khung đang chọn không làm gì, mốc nét đầu tiên; sửa KDoc "only reads" |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/EditorRepository.kt` | Bỏ `frameImage`; thêm `loadFrame`, `packEdited`, `firstStrokeDrawn`, `markFirstStrokeDrawn` |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/DefaultEditorRepository.kt` | Cài bốn hàm mới; bỏ `FrameRenderer`, thêm `DeviceSettingsRepository` và dispatcher |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorTimeline.kt` | Chỉ sửa chú thích "T-019 adds the drawing" theo câu trả lời của câu hỏi 2; không đổi code |
-| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/drawing/StrokeRasterizerTest.kt` | Mục 4 |
-| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/drawing/FrameContentTest.kt` | Mục 4 |
+| Sửa | `feature/editor/build.gradle.kts` | Thêm `implementation(project(":core:data"))`, như `:feature:projects` |
+| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/Stroke.kt` | Mô hình nét, cọ mặc định |
+| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/StrokeRasterizer.kt` | Vẽ một nét |
+| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/FrameContent.kt` | Khung trong bộ nhớ |
+| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/CanvasViewport.kt` | Khung nhìn |
+| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/CanvasGestures.kt` | Cử chỉ |
+| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorCanvas.kt` | Ô canvas và vùng cử chỉ |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorWorkspace.kt` | Gọi `EditorCanvas`; tham số `onStroke`. Bố cục không đổi |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorScreen.kt` | Tham số `onStroke`, tag `CANVAS_AREA` |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorUiState.kt` | `frame`, `revision`, `activeLayerId`; KDoc |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt` | Nét, cất nét khi đổi khung, mốc; KDoc "only reads" |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorTimeline.kt` | Chỉ chú thích "T-019 adds the drawing" thành "T-059 adds the drawing" |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/EditorRepository.kt` | Bốn hàm mới thay `frameImage` |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/DefaultEditorRepository.kt` | Cài bốn hàm |
 | Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/drawing/CanvasViewportTest.kt` | Mục 4 |
-| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorCanvasGestureTest.kt` | Test giao diện cử chỉ trên `EditorScreen`, lớp riêng |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModelTest.kt` | Test mới của mục 4; sáu test đổi trường đọc theo mục 3.5 |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultEditorRepositoryTest.kt` | `frameImage_projectSizeWithBackground` viết lại thành test của `loadFrame` (mục 3.5); test mới của mục 4; kho giả vẫn ném lỗi ở mọi hàm ghi |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorRouteTest.kt` | Dựng theo trạng thái mới; thêm `recreate_keepsStroke`, `recreate_keepsViewport`, `frameClick_keepsViewport` |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorScreenTest.kt` | Chỉ phần dựng: `readyState()` theo trường mới, truyền `onStroke = {}`. Không đổi câu khẳng định nào |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorScreenScreenshotTest.kt` | Phần dựng theo trường mới; thêm test `drawingStrokes_light` |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/Fakes.kt` | Kho giả theo interface mới: `contentOf(n)` thay `imageOf(n)`; `rendered` giữ tên và được ghi trong `loadFrame`; đếm lời gọi `markFirstStrokeDrawn` (`markCalls`); giữ `edited` của từng lần `loadFrame`; `packEdited` trả một `ByteArray` đánh dấu cho mỗi ô `dirty`, có `holdPack()` và `releasePack()`. Thêm `sampleFrameContent()`. Phần này vào commit test của bước 3 |
-| Tạo | `feature/editor/src/test/screenshots/EditorScreen_drawing-strokes_light.png` | Ảnh chuẩn mới: màn vẽ có ba nét Pencil trên canvas 9:16 |
+| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/drawing/FrameContentTest.kt` | Mục 4, gồm test của nét |
+| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorCanvasGestureTest.kt` | Mục 4 |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModelTest.kt` | Test mới; sáu test đổi trường đọc (mục 3.5) |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultEditorRepositoryTest.kt` | Test mới; một test viết lại (mục 3.5) |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorRouteTest.kt` | Thêm một test |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorScreenTest.kt` | Chỉ truyền `onStroke = { _, _ -> }` |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorScreenScreenshotTest.kt` | Truyền `onStroke`; thêm `drawingStrokes_light`; KDoc |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/Fakes.kt` | Kho giả theo interface mới (mục 4). Vào commit test của bước 3 |
+| Tạo | `feature/editor/src/test/screenshots/EditorScreen_drawing-strokes_light.png` | Ảnh chuẩn mới |
 
-Bốn ảnh chuẩn có sẵn của `feature/editor/src/test/screenshots/` không được đổi: trạng thái của chúng không có nét, canvas vẫn chỉ có màu nền. Không file nào ngoài `feature/editor/`. `app/src/deviceScenarios/T-011-tao-du-an.txt` không sửa: tag `editor_canvas` và các tag `editor_tool_` giữ nguyên.
-
-Nơi khác đọc `feature/editor/build.gradle.kts`: `checkModuleDependencies` (feature phụ thuộc core là hợp lệ, ADR-0001). `grep -rn "frameImage" --include=*.kt .` trên nhánh chính chỉ ra các file của `feature/editor` đã có trong bảng.
+Bốn ảnh chuẩn có sẵn của `:feature:editor` không được đổi; lần chạy thử ghi lại cả bộ và chúng không đổi một byte nào. `app/src/deviceScenarios/T-011-tao-du-an.txt` không sửa: tag `editor_canvas` giữ nguyên. Chuỗi `frameImage` trong code chỉ có ở các file của bảng.
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
-- Cờ tính năng: Không thêm. `feature_editor_enabled` và cờ Xuất dùng như T-018.
+- Cờ tính năng: Không thêm.
 - Quảng cáo: Không chạm.
-- Sự kiện phân tích: Không chạm. `project_open` giữ nguyên; nét vẽ không ghi sự kiện nào.
-- Dữ liệu trên máy: mốc "nét vẽ đầu tiên" (spec mục 6), khóa `first_stroke_drawn` đã có của `:core:data`, không thêm khóa, không chuyển đổi dữ liệu. Không ghi gì vào thư mục dự án.
+- Sự kiện phân tích: Không chạm.
+- Dữ liệu trên máy: mốc "nét vẽ đầu tiên" (spec mục 6), khóa có sẵn của `:core:data`. Không ghi gì vào thư mục dự án.
 - File R2: Không chạm.
-- **Quyền truy cập:** Không thêm. Các API dùng (`pointerInput`, `android.graphics.Canvas`, `Path`, `Paint`, `Bitmap`, `BitmapFactory`, DataStore qua `:core:data`) không cần quyền ở mọi phiên bản từ 26 tới 36.
-- **Thư viện và SDK:** Không thêm. `androidx.compose.foundation` (cử chỉ) và `androidx.compose.ui` đã có trên classpath biên dịch của module feature qua plugin `template.android.feature` (test tạm ở mục 4.1 biên dịch với đúng các lớp này); `:core:data` là module có sẵn, `feature/editor/build.gradle.kts` thêm phụ thuộc. Không đổi `gradle/libs.versions.toml`.
+- **Quyền truy cập:** Không thêm. Các API dùng không cần quyền ở mọi phiên bản từ 26 tới 36.
+- **Thư viện và SDK:** Không thêm. Code thử biên dịch với đúng các lớp này; `:core:data` là module có sẵn. Không đổi `gradle/libs.versions.toml`.
 
 ### 3.4. Phương án dự phòng
 
-- **Điểm chưa chắc:** vẽ khung bằng `FrameComposer.compose` trực tiếp lên canvas của Compose ở mỗi khung hình có thể chậm với ảnh 1080 × 1920 nhiều layer; và `graphicsLayer` xoay cộng `pointerInput` ở `Box` ngoài có thể cho tọa độ lệch nếu phép ngược sai.
-- **Điều kiện chuyển:** test `EditorCanvasGestureTest.drag_drawsInkUnderFinger` hay `rotatedViewport_strokeLandsUnderFinger` vẫn thất bại vì lệch tọa độ sau 2 lần sửa; hoặc test giao diện hết giờ chờ vì vẽ lại liên tục.
-- **Cách làm thay:** giữ một ảnh gộp sẵn của khung (nền cộng mọi layer, vẽ lại sau mỗi nét ghi) và hiện bằng `Image` như T-018, nét đang kéo vẽ đè bằng `Canvas` của Compose; cử chỉ gắn thẳng vào ô canvas chưa biến đổi, khung nhìn áp ở `Box` con. File vẫn là các file của mục 3.2 (`FrameContent.kt`, `EditorCanvas.kt`, `CanvasGestures.kt` (dự phòng)). Tiêu chí và test ở mục 4 giữ nguyên.
+Không có. Cách làm chính đã chạy trọn trên Robolectric (mục 4.1). Điều còn chưa biết là tốc độ trên máy thật, phiên không đo được; người thử ở mục 4, chậm thì thành phản hồi. Code ở mục 3.1 là bản đã chạy, không phải bắt buộc từng dòng: ktlint, lint hay rà soát cần đổi thì đổi, giữ hành vi và test.
 
 ### 3.5. Hành vi đã có bị đổi
 
-Từ `scripts/existing-tests.py docs/features/editor/plans/T-019-loi-net-ve-canvas.md` (kết quả ở cuối mục này).
-
 | Hành vi cũ | Hành vi mới (câu của mục 3.1) | Test có sẵn khẳng định hành vi cũ | Giữ, hay câu khẳng định mới |
 | --- | --- | --- | --- |
-| Kho trả ảnh khung đã gộp qua `FrameRenderer.render`, cỡ dự án, có nền | Kho trả `FrameContent`: từng ô là ảnh sửa được đúng cỡ canvas, nền theo dự án | `DefaultEditorRepositoryTest.frameImage_projectSizeWithBackground` | Viết lại tại chỗ, tên mới `loadFrame_cellsAtCanvasSizeWithBackground`: dự án `sampleProject().copy(resolution = Resolution.P720)` (9:16), kho giả có một ô PNG 720 × 1280 cho khung 3 và ghi lại mọi `ProjectFile` được đọc. Giữ hai điều test cũ kiểm: đúng khung được hỏi (`loadFrame(project, frameIndex = 3, edited = emptyMap())` đọc đúng một lần `ProjectFile.Cell(project.frames[3].id, layer.id)` cho mỗi layer, không ô của khung khác) và `store.reads` vẫn rỗng. Thêm: `loadFrame` trả `width == 720`, `height == 1280`, `layers.single().bitmap` cỡ 720 × 1280 và `isMutable`, `background == FrameBackground.Solid(BackgroundPalette.Default.colorOf(màu nền của dự án))` |
-| Kho không bao giờ ghi vào dự án | Giữ nguyên | `DefaultEditorRepositoryTest.open_onlyReadable` và kho giả `ReadOnlyStore` | Giữ |
-| Trạng thái `Ready` mang `frameImage` (ảnh kho giả phát cho khung n), `null` khi đang vẽ khung | `Ready` mang `frame` (`FrameContent` kho giả phát cho khung n), `null` khi đang đọc khung | `EditorViewModelTest.newViewModel_sameSavedState_keepsFrameAndTool`, `savedFrameGone_opensFirstFrame`, `frameClick_showsThatFrame`, `twoQuickFrames_lastWins`, `frameFails_dropsOldImageAndReports`, `flagTurnsOffWhileOpen_staysOpen` (11 câu đọc `frameImage`: `EditorViewModelTest.kt` dòng 92, 107, 114, 118, 130, 133, 136, 140, 149, 155, 283) | Giữ ý định từng test, đổi đúng trường đọc, không bớt câu: mỗi câu `assertSame(repository.imageOf(n), x.frameImage)` thành `assertSame(repository.contentOf(n), x.frame)`; mỗi câu `assertNull(x.frameImage)` thành `assertNull(x.frame)`. Kho giả của `Fakes.kt` đổi `imageOf(n)` thành `contentOf(n)`, vẫn trả cùng một đối tượng cho cùng một khung. `rendered` của kho giả giữ tên, ghi trong `loadFrame`; hai câu `assertEquals(listOf(0, 5), repository.rendered)` và `assertEquals(listOf(0, 1, 2), repository.rendered)` giữ nguyên. Sáu test này đổi theo câu viết sẵn ở đây, là làm theo plan, không tính vào giới hạn 3 câu của ADR-0031 |
-| Khung hiện qua camera ảo: `StoreFrameRenderer` gọi `cameraAt(project, frameIndex)` (plan T-004 cũng ghi màn vẽ dùng `cameraAt`) | Màn vẽ hiện cả canvas với `CAMERA_ORIGIN`, dù dự án bật camera (câu hỏi 5) | Không test có sẵn nào của `:feature:editor` khẳng định (kho giả của `DefaultEditorRepositoryTest` không kiểm camera) | Test mới `FrameContentTest.draw_ignoresProjectCamera`: dự án `camera.enabled = true`, khung có `cameraKey` zoom 2; một ô có chấm màu ở điểm canvas (100, 100); sau `loadFrame` và `draw` lên ảnh cỡ canvas, chấm vẫn ở (100, 100), điểm (200, 200) là nền |
-| Chạm khung nào cũng đọc lại khung, kể cả khung đang chọn | Chạm khung đang chọn không làm gì | Không test nào khẳng định (đã đọc `EditorViewModelTest`, `EditorScreenTest`) | Test mới `sameFrameClick_doesNotReload` ở mục 4 |
-| Các test còn lại của `EditorViewModelTest`, `EditorRouteTest`, `EditorScreenTest`, bốn ảnh chuẩn | Không đổi hành vi | Các test đó | Giữ; chỉ cập nhật phần dựng (`readyState()`, kho giả) theo trường và interface mới (ADR-0029) |
+| Kho trả ảnh khung đã gộp, đúng cỡ dự án, có nền | Kho trả `FrameContent` đúng cỡ canvas, có nền | `DefaultEditorRepositoryTest.frameImage_projectSizeWithBackground` | Viết lại tại chỗ, tên mới `loadFrame_cellsAtCanvasSizeWithBackground`: `loadFrame(sampleProject(), frameIndex = 3, edited = emptyMap())` cho `width == 1080`, `height == 1920`, `background == FrameBackground.Solid(ProjectBackgroundColors.WHITE)`; kho chỉ đọc đúng một tệp, `ProjectFile.Cell(project.frames[3].id, layer.id)`; `store.reads` vẫn rỗng. Lớp giả `RecordingRenderer` bỏ, vì `FrameRenderer` không còn dùng. `ReadOnlyStore.readFile` trả tệp trong `files` và ghi vào `fileReads` thay vì ném lỗi; các hàm ghi vẫn ném lỗi |
+| `Ready` mang `frameImage` của khung, `null` khi đang vẽ khung | `Ready` mang `frame`, `null` khi đang đọc khung | `EditorViewModelTest`: `newViewModel_sameSavedState_keepsFrameAndTool`, `savedFrameGone_opensFirstFrame`, `frameClick_showsThatFrame`, `twoQuickFrames_lastWins`, `frameFails_dropsOldImageAndReports`, `flagTurnsOffWhileOpen_staysOpen` | Giữ ý định và số câu. Chỉ đổi `.frameImage` thành `.frame` và `repository.imageOf(n)` thành `repository.contentOf(n)`. Các câu về `repository.rendered` giữ nguyên. Đổi theo câu viết sẵn ở đây nên không tính vào giới hạn 3 câu của ADR-0031. Chạy thử: sáu test qua với đúng cách đổi này |
+| Khung hiện qua camera ảo của dự án | Màn vẽ hiện cả canvas, không qua camera (câu hỏi 3) | Không test nào của `:feature:editor` | Không cần câu mới: `FrameContent` không nhận camera |
+| Chạm khung nào cũng đọc lại khung | Chạm khung đang chọn đã đọc được thì không làm gì | Không test nào | Test mới `failedFrame_clickedAgain_readsAgain` |
+| Bố cục, chữ, các nút | Không đổi | Các test còn lại của `EditorScreenTest`, `EditorRouteTest`, `EditorViewModelTest`, bốn ảnh chuẩn | Giữ; chỉ thêm tham số `onStroke` ở phần dựng (ADR-0029) |
 
-Kết quả `existing-tests.py`: xem mục 4.1, dòng "Test có sẵn".
+Kết quả `scripts/existing-tests.py`: 575 test dùng tên hay tag của các file plan sửa, "Cần xem trước" 47, "Nên xem" 149; hầu hết ở module khác và chỉ khớp vì từ chung như `frame`. Của `:feature:editor` là `EditorScreenTest.everyControl_reachable`, `allControls_present`, `currentFrame_visible`, `otherTool_selects` và `EditorRouteTest.frameFailed_showsMessage`: giữ nguyên câu khẳng định. Lần chạy thử cho thấy mọi test có sẵn của cả repo vẫn qua, ngoài các test ghi ở bảng trên.
 
 ## 4. Kiểm thử
 
-Test dùng Robolectric với `@GraphicsMode(GraphicsMode.Mode.NATIVE)` ở mọi lớp có `Bitmap` (bài học của T-018: `ImageBitmap` và `Bitmap` không dùng được ở đồ họa mặc định). Màu đọc bằng `getPixel` trên `Bitmap` do test tự vẽ, không dùng `captureToImage()`.
+Quy ước cho mọi test dưới đây, đều rút từ lần chạy thử:
+
+- `@GraphicsMode(GraphicsMode.Mode.NATIVE)` ở mọi lớp có `Bitmap`. `CanvasViewportTest` là JUnit thuần.
+- Đọc màu: vẽ `decorView` ra `Bitmap` bằng `draw(Canvas(bitmap))`, rồi `getPixel`. Chạy được cả khi ngón còn giữ và khi canvas đã xoay.
+- Chỗ của một điểm canvas trên màn: node `editor_canvas`, `fetchSemanticsNode().layoutInfo.coordinates.localToWindow(Offset(x * rộng / 1080, y * cao / 1920))`. Phép này đã gồm thu phóng và xoay, không dùng lại công thức của `CanvasViewport`, nên test bắt được công thức sai. Không dùng `boundsInRoot`, nó bị cắt theo màn.
+- Cử chỉ: `performTouchInput` trên `editor_canvas_area`, tọa độ trừ `positionInWindow` của vùng đó. Con trỏ giả có `pressure = 0`; không khẳng định `pressure`.
+- Không dùng `moveWithHistory`: nó đặt sai tọa độ điểm lịch sử (lệch đúng bằng vị trí của node). Điểm gộp được kiểm bằng `MotionEvent` thật.
+- Không cần dừng `mainClock`. Test nào vẫn dừng thì gọi `waitForIdle()` quanh mỗi `advanceTimeByFrame()`.
+
+`Fakes.kt`: `sampleFrameContent(project, frameIndex)` (khung trống đúng cỡ canvas); `readyState(frame = null)`; `FakeEditorRepository` có `contentOf(n)` trả cùng một đối tượng mỗi lần, `rendered` ghi trong `loadFrame`, `editedGiven[n]` là `edited` của lần đọc gần nhất, `holdPack()` và `releasePack()` treo `packEdited`, `packEdited` trả một `ByteArray` cho mỗi ô `edited`, `firstStrokeDrawn`, `markSucceeds`, `markCalls`.
 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
-| KB-2, vẽ một ngón: nét theo cọ, cỡ, màu | Unit test | `StrokeRasterizerTest.line_inkOnPathPaperAround`: ảnh 200 × 200 trong suốt, nét ngang y=100 từ x=20 tới 180, cỡ 8, màu `0xFF1A1C22`; `getPixel(100,100) == 0xFF1A1C22`, `getPixel(100,103)` cùng màu, `getPixel(100,110) == 0`, `getPixel(10,100) == 0x00` ở x=10 (ngoài đầu tròn). `singlePoint_isDot`: một điểm (50,50) cho mực ở (50,50), trong suốt ở (50,58). `opacity50_halfAlpha`: `alpha` của điểm giữa nét trong khoảng 126 đến 129. `emptyStroke_rejected`: `Stroke(brush, emptyList())` ném `IllegalArgumentException` |
-| KB-2, nét hiện trên khung và layer đang chọn | Unit test | `FrameContentTest.commit_drawsOnlyOnActiveLayer`: khung hai layer, `commit(layer2, nét)`; ảnh của layer 2 có mực tại điểm giữa nét, layer 1 vẫn `bitmap == null`. `commit_createsCellAtCanvasSize`: ô trống sau `commit` có ảnh 720 × 1280. `draw_backgroundThenLayersThenLive`: nền trắng, layer 1 có ô đỏ kín, layer 2 (đang chọn) trống, `live` là nét ngang; trên ảnh ra 72 × 128: điểm trên nét là màu mực, điểm ngoài nét là đỏ; đổi layer đang chọn thành layer 1 và cho layer 2 một ô xanh kín thì điểm trên nét là xanh (nét nằm dưới layer trên). `draw_hiddenLayerNotDrawn` |
-| KB-2, nét hiện ngay khi đang kéo, trên màn | Compose UI test | `EditorCanvasGestureTest.drag_drawsInkUnderFinger`: `EditorScreen` với `Ready` thật (`sampleFrameContent()` 9:16, công cụ `BRUSH`), `performTouchInput { down(a); moveTo(b) }` trên `editor_canvas_area` với a, b nằm trong ô canvas (tính từ `boundsInRoot` của `editor_canvas`), chưa `up`: vẽ `decorView` ra `Bitmap` (cách của `CLAUDE.md`, bước 10), điểm giữa a và b có màu mực, điểm cách đó 24 dp theo chiều dọc có màu nền. Sau `up()`: `onStroke` được gọi đúng một lần, `points` đầu và cuối đổi về tọa độ canvas đúng trong sai số 1 px (đối chiếu `toCanvas`) |
-| KB-2, chạm không kéo | Compose UI test | `EditorCanvasGestureTest.tap_givesOnePointStroke`: `down` rồi `up`, `onStroke` nhận nét một điểm |
-| KB-2, công cụ khác cọ không vẽ | Compose UI test và unit test | `EditorCanvasGestureTest.eraserTool_dragDrawsNothing`: công cụ `ERASER`, kéo một ngón, `onStroke` không được gọi. `EditorViewModelTest.strokeWithOtherTool_ignored`: `onToolClick(FILL)` rồi `onStroke`, `revision` không đổi, ô vẫn trống |
-| KB-2, hai ngón: di chuyển, thu phóng, xoay, không có nét | Compose UI test | `EditorCanvasGestureTest.twoFingers_transformAndDrawNothing`: `down(0, p0); down(1, p1)` với p0, p1 đối xứng qua tâm ô `editor_canvas` (tâm lấy từ `boundsInRoot`, mỗi điểm cách tâm 100 px theo chiều ngang), `updatePointerTo` cả hai sao cho khoảng cách gấp đôi và quay 90 độ quanh cùng tâm, `move()`, rồi dời cả hai 60 px sang phải, `move()`, `up(0); up(1)`. `onStroke` không được gọi. Khung nhìn đọc từ một `SemanticsPropertyKey` tên `EditorCanvasViewportKey` (`internal`, khai báo trong `EditorCanvas.kt`, node `editor_canvas` đặt giá trị): `scale` bằng 2 sai số 0,01, trị tuyệt đối `rotationDegrees` bằng 90 sai số 0,5, `offset.x` tăng 60 sai số 0,5, `offset.y` không đổi sai số 0,5. Lần chạy thử (mục 4.1) chỉ đo `zoom`, `rotation`, `pan` của cử chỉ; số `offset` là số tính cho trường hợp tâm hai ngón trùng tâm ô canvas (thu phóng và xoay quanh tâm ô không đổi `offset`), chưa đo. Thêm một câu trên điểm ảnh: một ô đỏ kín ở layer, sau cử chỉ, điểm cách tâm ô canvas ban đầu 60 px sang phải vẫn là đỏ, và một điểm trước đó là nền ngoài ô canvas nay là đỏ (canvas đã to ra). `secondFingerMidStroke_cancelsStroke`: `down(0)`, `moveTo(0, ...)`, `down(1)`, `up(0)`, `up(1)`: `onStroke` không được gọi, ảnh vẽ ra không còn mực ở điểm giữa nét dở. `afterTwoFingers_oneFingerLeft_drawsNothing`: nhấc một ngón, kéo ngón còn lại, nhấc: không có nét |
-| Nền không tràn ra ngoài ô canvas | Compose UI test | `EditorCanvasGestureTest.background_staysInsideCanvas`: dự án nền `BackgroundColor.DARK`, chế độ sáng; trên ảnh vẽ `decorView`, điểm ngoài mép ô canvas 8 dp có màu `surface` của theme, điểm trong ô có màu `#22262E`; lặp lại hai câu sau cử chỉ xoay 90 độ (điểm trong và ngoài tính theo ô đã xoay) |
-| KB-2, hai ngón dùng được với mọi công cụ | Compose UI test | `EditorCanvasGestureTest.twoFingers_withCameraTool_stillTransform` |
-| Khung nhìn: phép tính | Unit test | `CanvasViewportTest.toCanvas_identity`: `center = (500,800)`, `baseScale = 0.4`, canvas 720 × 1280: điểm `center` ra (360, 640), góc trên trái ô ra (0,0). `toCanvas_afterZoomAndPan`, `toCanvas_afterRotation90` (điểm ngay phải tâm 40 px màn ra điểm cách tâm 100 px canvas theo trục đã quay), `transformedBy_zoomsAroundCentroid` (điểm canvas dưới tâm hai ngón trước và sau khi thu phóng là một), `scale_clampedToLimits` (thu phóng 100 lần dừng ở 8, 0.001 dừng ở 0.5), `saver_roundTrips` |
-| Khung nhìn xoay rồi vẽ: nét rơi đúng chỗ ngón | Compose UI test | `EditorCanvasGestureTest.rotatedViewport_strokeLandsUnderFinger`: sau cử chỉ hai ngón của test trên, kéo một ngón; điểm ảnh dưới ngón trên ảnh vẽ `decorView` là màu mực |
-| KB-2, mốc nét vẽ đầu tiên | Unit test | `EditorViewModelTest.firstStroke_marksOnce`: kho giả có mốc `false`; hai lần `onStroke`, `markCalls == 1`, và `RecordingAppLogger` có đúng một dòng `info` thẻ `Editor` nội dung `First stroke: marked`. `markAlreadySet_neverCalls`: mốc `true` lúc mở, ba nét, `markCalls == 0`. `markFails_notRetriedInThisOpening`: `markFirstStrokeDrawn` trả `false`, nét thứ hai không gọi lại, có một dòng `warn` trong `RecordingAppLogger`. `twoStrokesBeforeMarkReturns_oneCall`: kho giả treo lời gọi đầu bằng `CompletableDeferred`, nét thứ hai tới trong lúc đó, `markCalls == 1` (hai yêu cầu chồng nhau). `lessonProject_marksToo`: dự án `ProjectKind.Lesson` vẫn ghi mốc. `reopenedScreen_triesAgain`: ViewModel mới với kho giả vẫn `false` thì nét đầu gọi lại một lần. `strokeIgnored_doesNotMark`: nét bị bỏ qua (công cụ khác, `frame == null`) không ghi mốc. Đối chứng: `firstStroke_marksOnce` phải đỏ khi kho giả mặc định mốc `true` |
-| Mốc đi tới kho dùng chung | Unit test | `DefaultEditorRepositoryTest.markFirstStroke_goesToDeviceSettings`: kho cài đặt giả trong bộ nhớ; `firstStrokeDrawn()` là `false`, sau `markFirstStrokeDrawn()` là `true` (ghi rồi đọc lại) |
-| Nét còn khi đổi khung rồi quay lại | Unit test | `EditorViewModelTest.strokeThenOtherFrameAndBack_keepsStroke`: nét ở khung 0, `onFrameClick(1)`, `onFrameClick(0)`; kho giả nhận `edited` có PNG của layer đang chọn cho khung 0. `strokeThenTwoQuickFrames_keepsStroke`: `onFrameClick(1)` rồi ngay `onFrameClick(2)` trước khi `packEdited` trả về; `editedCells` vẫn có khung 0 (kiểm qua `edited` của lần `loadFrame(0)` sau). `strokeThenAwayAndBackBeforePackReturns_keepsStroke` (hai yêu cầu chồng nhau): vẽ ở khung 0, `holdPack()`, `onFrameClick(1)`, `onFrameClick(0)` trước khi `packEdited` trả về, `releasePack()`; `edited` của lần `loadFrame(0)` thứ hai có dữ liệu của layer đang chọn. `DefaultEditorRepositoryTest.packThenLoad_roundTrips`: `commit` một nét, `packEdited`, `loadFrame` với `edited` đó: điểm giữa nét là màu mực; `loadFrame_editedWinsOverStore`; `loadFrame_undecodableCell_isEmpty`; `loadFrame_storeThrows_rethrowsIOException` (`assertTrue(error is IOException)`) |
-| Chạm khung đang chọn không đọc lại | Unit test | `EditorViewModelTest.sameFrameClick_doesNotReload`: `rendered` của kho giả không dài thêm, `frame` không về `null` |
-| Nét ghi vào ảnh làm màn vẽ lại | Unit test | `EditorViewModelTest.stroke_bumpsRevisionAndCommits`: `revision` tăng 1, ô của `activeLayerId` có mực; `activeLayerId == project.layers.last().id` |
-| KB-1, xoay máy: nét, khung, công cụ còn | Compose UI test | `EditorRouteTest.recreate_keepsStroke`: vẽ một nét qua `performTouchInput`, `activityRule.scenario.recreate()`, ảnh vẽ `decorView` vẫn có mực ở chỗ nét; `recreate_keepsFrameAndTool` có sẵn giữ nguyên. `recreate_keepsViewport`: sau cử chỉ hai ngón (thu phóng 2 lần), `recreate()`, `EditorCanvasViewportKey` của `editor_canvas` vẫn có `scale` bằng 2 sai số 0,01; đối chứng: trước cử chỉ `scale` là 1. `frameClick_keepsViewport`: sau cử chỉ, chạm khung khác, `scale` vẫn bằng 2 |
-| Màn vẽ không ghi vào dự án | Unit test | `DefaultEditorRepositoryTest`: kho giả `ReadOnlyStore` ném lỗi ở `write`, `writeFile`, `deleteFile`, `delete`; mọi test của lớp, gồm `packThenLoad_roundTrips`, chạy trên kho này |
-| Giao diện có nét | Screenshot test | `EditorScreenScreenshotTest.drawingStrokes_light`, khung `en-w411dp-h891dp-xxhdpi`, `captureRoboImage("src/test/screenshots/EditorScreen_drawing-strokes_light.png")`: `Ready` với `sampleFrameContent()` đã `commit` ba nét cố định |
+| KB-2, nét theo cọ, cỡ, màu, trên layer đang chọn | Unit test | `FrameContentTest`, khung 200 × 400 hai layer, nét ngang y = 100 từ x = 20 tới 180, cỡ 8. `commit_onlyActiveLayer`: layer dưới `bitmap == null`, không `edited`; layer trên có ảnh 200 × 400, màu mực ở (100,100), (100,102), (18,100), trong suốt ở (100,106), (14,100). `commit_besideCanvas_nothing`: nét nằm hẳn ngoài mép trái trả `false`, ô vẫn `null`; thêm một điểm bên trong thì trả `true`. `draw_liveStrokeBetweenLayers`: ô dưới đỏ kín, ô trên xanh kín; nét đang kéo ở layer trên thì thấy mực, ở layer dưới thì thấy xanh; layer trên ẩn thì nét ở layer dưới thấy mực và nét ở layer trên không hiện. `draw_backgroundStaysInside`: ảnh 300 × 500, nền trắng ở (199,399), trong suốt ở (201,399) và (199,401). `dot_opacity`: một điểm (50,50) cho mực ở đó, trong suốt ở (50,58); độ mờ 50% cho `alpha` 127 |
+| KB-2, nét đang kéo và nét đã xong giống nhau | Unit test | `FrameContentTest.liveAndCommitted_samePixels`: một nét cong 60 điểm, kênh đỏ lệch tối đa 2 (đo thật: 1); đối chứng: ảnh có nét khác ảnh không nét |
+| KB-2, nét hiện ngay dưới ngón | Compose UI test | `EditorCanvasGestureTest.drag_drawsInkUnderFinger`: từ điểm canvas (200,400) tới (800,400), chưa nhấc: giữa nét là màu mực, cách 72 px màn theo chiều dọc là trắng, chưa có nét nào được giao. Nhấc: đúng một nét, hai đầu lệch dưới 1 điểm ảnh canvas (đo thật: 0,625), mực vẫn còn |
+| KB-2, nét nhanh không mất điểm | Compose UI test | `EditorCanvasGestureTest.batchedMotionEvent_pointsUnderFinger`: gửi `ACTION_DOWN`, một `ACTION_MOVE` có `addBatch`, `ACTION_UP` vào `decorView.dispatchTouchEvent` trong `runOnUiThread`; nét có điểm giữa x = 500, mọi điểm có y = 400, sai số 1 |
+| KB-2, hai ngón di chuyển, thu phóng, xoay; nét sau đó rơi đúng dưới ngón | Compose UI test | `EditorCanvasGestureTest.rotatedViewport_strokeLandsUnderFinger`: hai ngón cách tâm 100 px hai bên, thành cách 200 px trên và dưới, rồi dời 60 px sang phải. Tâm canvas dời (60,0), sai số 2; 100 điểm ảnh canvas sang phải nay là (0,160) px màn, sai số 1 (phóng 2 lần, xoay 90 độ); chưa có nét nào. Rồi vẽ một ngón từ (300,900) tới (800,900) của canvas: mực giữa nét, cách 72 px theo chiều ngang là trắng, hai đầu lệch dưới 1 |
+| KB-2, hai ngón thì không có nét | Compose UI test | `secondFinger_dropsStroke`: đang kéo nét thì thấy mực; ngón hai chạm thì mực mất; nhấc ngón hai, kéo tiếp, nhấc: không nét nào được giao |
+| KB-2, hai ngón dùng được với mọi công cụ; công cụ khác không vẽ | Compose UI test | `otherTool_movesButDoesNotDraw`: chạm một cái với cọ cho một nét có các điểm trùng nhau; đổi sang `ERASER`, kéo một ngón: vẫn một nét; hai ngón: điểm canvas (100,100) dời hơn 50 px |
+| Nét dở khi bị ngắt | Compose UI test | `touchTakenAway_dropsStroke`: kéo (thấy mực), `cancel()`: không còn mực, không nét nào được giao, nét sau vẽ bình thường. `frameChangesMidStroke_dropsStroke`: kéo (thấy mực), đổi `frame`: không còn mực, kéo tiếp và nhấc: không nét nào được giao |
+| Canvas phóng to không đè thanh tiêu đề | Compose UI test | `zoomedCanvas_staysInWorkArea`: bốn lần cử chỉ hai ngón ở trên; ngay trong mép trên của vùng làm việc là trắng, ngay ngoài mép là màu `surface` |
+| Khung nhìn | Unit test | `CanvasViewportTest`, vùng 1000 × 1600, canvas 400 × 800. `toBox_untouched`: tâm vùng ra (200,400), (300,400) ra (0,0). `toBox_zoomedAndRotated` (phóng 2, xoay 90): tâm + (0,40) ra (220,400), tâm + (40,0) ra (200,380). `transform_keepsPointUnderFingers`: khung nhìn (0,4; 0,6; 1,5; 20 độ), tâm hai ngón (430,700), dời (30,-20), phóng 1,3, xoay 25: điểm dưới hai ngón giữ nguyên, sai số 0,01; `scale` 1,95; góc 45. `scale_stopsAtLimits`: 8 và 0,5. `farPan_keepsCanvasInSight`: dời 9000 px sang phải thì tâm vùng ra (0,400) và `translation` là (200,0); canvas cỡ 0 (cửa sổ quá thấp) thì khung nhìn giữ nguyên. `settled_straightensOnlyNearQuarterTurns`: 356 thành 0, 94 thành 90, 30 giữ. `saver_roundTrips` |
+| KB-1, xoay máy | Compose UI test | `EditorRouteTest.recreate_keepsStrokeAndViewport_dropsUnfinished`: vẽ nét qua tâm; hai ngón phóng 2 lần (`scale` đo qua tọa độ: trước 1, sau 2, sai số 0,01); kéo nét thứ hai không nhấc (thấy mực); `recreate()`: phóng vẫn 2, nét đầu còn, nét thứ hai mất. Chạm khung 2: phóng vẫn 2, không có nét. Test có sẵn `recreate_keepsFrameAndTool` giữ |
+| Nét ghi vào đúng khung, đúng lúc | Unit test | `EditorViewModelTest.stroke_bumpsRevisionOnTopLayer`. `strokeIgnored_changesNothing`: nét khi công cụ là `FILL`, nét của khung khác, nét ngoài canvas: `revision` 0, `markCalls` 0; đối chứng: một nét đúng cho 1 và 1 |
+| Nét còn khi đổi khung nhanh | Unit test | `EditorViewModelTest.strokeThenTwoQuickFrames_keepsStroke`: vẽ ở khung 0, `holdPack()`, chạm khung 1, 2, rồi 0, `releasePack()`: `editedGiven[0]` có layer trên cùng, `frame` là khung 0. `DefaultEditorRepositoryTest.packThenLoad_roundTrips`: vẽ, nén, đọc lại: màu mực ở (200,100), trong suốt ở (200,110), ảnh sửa được |
+| Khung đọc lỗi thì chạm lại để đọc | Unit test | `EditorViewModelTest.failedFrame_clickedAgain_readsAgain`: khung 0 lỗi, hết lỗi, chạm khung 0: có `frame`; chạm lần nữa: `rendered` vẫn `[0, 0]` |
+| Đọc khung từ kho | Unit test | `DefaultEditorRepositoryTest.loadFrame_editedThenStore_damagedIsEmpty_otherSizeScaled`: bốn layer: ô của kho (đỏ), ô có trong cả kho và `edited` (lấy `edited`, xanh), ô hỏng (`null`), ô 100 × 200 (thành 1080 × 1920, sửa được). `loadFrame_photoBackground_missingIsWhite`: thiếu ảnh thì nền trắng, có ảnh thì `FrameBackground.Photo`. `loadFrame_storeFails_throwsIOException`: lần đầu đọc được, lần hai kho ném; `assertTrue(error is IOException)` |
+| KB-2, mốc nét vẽ đầu tiên | Unit test | `EditorViewModelTest.firstStroke_marksOnce`: hai nét, `markCalls == 1`, một dòng `First stroke: marked`. `markAlreadySet_neverWritten`: ViewModel thứ hai trên cùng kho không ghi nữa. `markFails_triedAgainOnlyOnNextOpening`: hai nét, một lần gọi, một dòng `warn`; ViewModel mới gọi thêm một lần. `lessonProject_marksToo`. `DefaultEditorRepositoryTest.firstStroke_readAndWrittenOnDevice`: `false`, ghi, rồi `true` |
+| Màn vẽ không ghi vào dự án | Unit test | Mọi test của `DefaultEditorRepositoryTest` chạy trên `ReadOnlyStore`, kho ném lỗi ở mọi hàm ghi |
+| Giao diện có nét | Screenshot test | `EditorScreenScreenshotTest.drawingStrokes_light`, khung `en-w411dp-h891dp-xxhdpi`, `captureRoboImage("src/test/screenshots/EditorScreen_drawing-strokes_light.png")`: một vòng tròn 61 điểm bán kính 250 quanh (540,700), một đường sóng 41 điểm quanh y = 1300, một chấm ở (540,700) |
 | Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi`, trạng thái nhiều nội dung nhất | `EditorScreen_drawing-no-ad_small.png` có sẵn từ T-018, không đổi: nét vẽ không thêm phần tử bố cục nào |
 | Đúng thiết kế | Screenshot test cùng tên với từng ảnh thiết kế | Ticket không vẽ ảnh thiết kế mới. Hai ảnh của T-018 (dòng dưới) có sẵn, không ghi lại; `scripts/design-compare.sh editor` chạy lại, kết quả không đổi |
 | Ảnh thiết kế của ticket khác (T-018): `EditorScreen_drawing-no-ad_light`, `EditorScreen_drawing-no-ad_dark` | Screenshot test | T-018 đã vẽ; ảnh chuẩn có sẵn, plan này không đổi |
@@ -211,82 +480,78 @@ Test dùng Robolectric với `@GraphicsMode(GraphicsMode.Mode.NATIVE)` ở mọi
 | Ảnh thiết kế của ticket khác (T-040): `EditorScreen_drawing_light`, `EditorScreen_drawing_dark` | Screenshot test | T-040 vẽ |
 | Ảnh thiết kế của ticket khác (T-041): `EditorScreen_drawing_light_unfolded`, `EditorScreen_drawing_dark_unfolded` | Screenshot test | T-041 vẽ |
 | Chữ đúng bảng chữ của thiết kế | Compose UI test | Không thêm chữ; test chữ của T-018 giữ nguyên |
-| KB-2, hai ngón trên máy thật: di chuyển, thu phóng, xoay mượt, không để lại chấm khi đặt hai ngón lệch nhau một nhịp | Kiểm tra thủ công (máy thật: cử chỉ nhiều ngón) | Bản staging: mở một dự án, vẽ vài nét, đặt hai ngón lần lượt rồi xoay, phóng to hết cỡ, thu nhỏ hết cỡ, vẽ tiếp khi đang xoay; nét rơi đúng dưới ngón, không có chấm thừa |
-| KB-2, vẽ nhanh trên máy thật: nét liền, không gãy khúc, không trễ thấy rõ ở dự án 1080p | Kiểm tra thủ công (máy thật: FPS, khung hình) | Bản staging, dự án 1080p 9:16: vẽ các vòng tròn nhanh; nét tròn, theo kịp ngón |
-| Vẽ bằng bút cảm ứng | Kiểm tra thủ công (máy thật: khác, cần bút cảm ứng thật; Robolectric `performTouchInput` chỉ sinh con trỏ kiểu ngón) | Máy có bút: vẽ một nét bằng bút, nét hiện như vẽ bằng ngón; đặt lòng bàn tay rồi vẽ, ghi lại điều thấy |
-| Mốc nét đầu tiên trên máy | Kiểm tra thủ công (máy thật: khác, đọc log của bản staging) | `adb logcat -v threadtime \| grep ' VGL\.'`: sau nét đầu tiên của máy mới cài có dòng `First stroke: marked` (dòng `info` của `EditorViewModel.markFirstStrokeOnce`, ghi khi `markFirstStrokeDrawn()` trả `true`) và không có dòng `First-stroke mark not written`; đóng hẳn app, mở lại, vẽ thêm một nét: có dòng `Stroke: points=` nhưng không thấy lại `First stroke: marked` |
-| Kịch bản emulator có sẵn vẫn qua | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-011-tao-du-an.txt`) | Tệp có sẵn, không sửa; `device-session` cuối phiên chạy nó. Trình chạy kịch bản không có lệnh kéo ngón, nên vẽ nét không viết được thành kịch bản |
+| KB-2, hai ngón trên máy thật | Kiểm tra thủ công (máy thật: cử chỉ nhiều ngón) | Bản staging: vẽ vài nét, đặt hai ngón lệch nhau một nhịp rồi kéo, phóng hết cỡ, thu hết cỡ, xoay; vẽ tiếp khi đang xoay. Nét rơi đúng dưới ngón, không có chấm thừa, không kéo mất canvas |
+| KB-2, vẽ nhanh trên máy thật | Kiểm tra thủ công (máy thật: FPS, khung hình) | Dự án 1080p 9:16: vẽ vòng tròn nhanh, rồi một nét dài khoảng 20 giây không nhấc. Nét tròn, theo kịp ngón tới cuối |
+| Vẽ bằng bút cảm ứng | Kiểm tra thủ công (máy thật: khác, cần bút cảm ứng thật, test chỉ sinh con trỏ kiểu ngón) | Vẽ một nét bằng bút: hiện như vẽ bằng ngón. Tì lòng bàn tay rồi vẽ, ghi lại điều thấy cho T-022 |
+| Mốc trên máy | Kiểm tra thủ công (máy thật: khác, đọc log của bản staging) | `adb logcat -v threadtime \| grep ' VGL\.'`: nét đầu tiên của máy mới cài cho dòng `First stroke: marked` (`EditorViewModel.markFirstStrokeOnce`). Đóng hẳn app, mở lại, vẽ: có `Stroke: points=`, không lặp lại `First stroke: marked` |
+| Kịch bản emulator có sẵn vẫn qua | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-011-tao-du-an.txt`) | Tệp có sẵn, không sửa. Trình chạy kịch bản không có lệnh kéo ngón, nên vẽ nét không thành kịch bản được |
 
-**Đường tới lời gọi ghi mốc:** chỉ một đường, `onStroke` gọi `shouldMarkFirstStroke()`. Nét bị hủy (hai ngón) không tới `onStroke`. Các test ở dòng "mốc nét vẽ đầu tiên" phủ: nét đầu, nét sau, hai nét chồng nhau, mốc đã có, ghi lỗi, mở lại màn.
+**Đường tới lời gọi ghi mốc:** chỉ `onStroke`, sau khi nét đã vào ảnh. Nét bị bỏ không tới đó.
 
-**Đối chứng trong chính các test phủ định** (không có thì chúng qua ngay trên khung rỗng của bước 3):
+**Đối chứng sau code** (đã thử trên bản thử, mỗi phép đổi làm đỏ đúng test ghi cạnh; phiên làm lại hai phép đầu và ghi vào nhật ký): bỏ `takenAway ||` thì `touchTakenAway_dropsStroke`; bỏ `frame` khỏi khóa của `pointerInput` thì `frameChangesMidStroke_dropsStroke`; bỏ dòng `if (drawing) listener.onStrokeCancel()` trong `finally` thì cũng test đó; bỏ `packing.withLock` trong `showFrame` thì `strokeThenTwoQuickFrames_keepsStroke`; bỏ `clipToBounds()` thì `zoomedCanvas_staysInWorkArea`. Đổi tạm bằng `perl -pi -e '<thay thế>' <tệp>`, xem `git diff --stat -- <tệp>`, chạy test, rồi `git checkout -- <tệp>` (file đã commit trước khi thử).
 
-- `eraserTool_dragDrawsNothing`, `afterTwoFingers_oneFingerLeft_drawsNothing`, phần "không có nét" của `twoFingers_withCameraTool_stillTransform`: trước hết làm cùng cú kéo một ngón với công cụ `BRUSH` và khẳng định `onStroke` được gọi đúng một lần, rồi mới đổi công cụ hay làm cử chỉ hai ngón và khẳng định số lần gọi không tăng.
-- `strokeWithOtherTool_ignored`: một nét với `BRUSH` làm `revision` tăng 1 trước, rồi `onToolClick(FILL)` và nét thứ hai không làm tăng nữa.
-- `markAlreadySet_neverCalls`: cùng test dựng thêm một ViewModel với kho giả mốc `false`, một nét cho `markCalls == 1`.
-- `strokeIgnored_doesNotMark`: sau các nét bị bỏ qua, chọn lại `BRUSH`, một nét cho `markCalls == 1`.
-- `sameFrameClick_doesNotReload`: trước đó chạm một khung khác và khẳng định `rendered` dài thêm một.
-- `loadFrame_undecodableCell_isEmpty`: khung có hai layer, một ô PNG đúng cạnh một ô hỏng; ô đúng có ảnh, ô hỏng `bitmap == null`.
-- `background_staysInsideCanvas` (dòng mới của bảng): điểm trong ô phải có màu nền dự án, không chỉ điểm ngoài ô có màu `surface`.
-
-**Bước đối chứng sau code** (ghi vào nhật ký): bỏ `onStrokeCancel` trong `canvasGestures` thì `secondFingerMidStroke_cancelsStroke` đỏ; bỏ `markTried` thì `twoStrokesBeforeMarkReturns_oneCall` đỏ; bỏ `NonCancellable` thì `strokeThenTwoQuickFrames_keepsStroke` đỏ. Đổi tạm bằng `perl -pi -e '<thay thế>' <tệp>`, `git diff --stat -- <tệp>`, chạy test, rồi `git checkout -- <tệp>`.
-
-**Ngoại lệ viết test trước:** ảnh chuẩn `EditorScreen_drawing-strokes_light.png` (screenshot test qua khi chưa có ảnh chuẩn); phần nối `EditorRoute` với `viewModel::onStroke` được `EditorRouteTest.recreate_keepsStroke` kiểm, không phải ngoại lệ. Kiểm tay trên máy thật không viết trước được.
+**Ngoại lệ viết test trước:** ảnh chuẩn `EditorScreen_drawing-strokes_light.png` (screenshot test qua khi chưa có ảnh chuẩn) và các bước trên máy thật.
 
 ### 4.1. Chạy thử
 
-- **Đã chạy thử:** cử chỉ bằng `pointerInput` (`awaitEachGesture`, `awaitFirstDown`, `calculatePan`, `calculateZoom`, `calculateRotation`, `calculateCentroid`, `PointerInputChange.pressure`, `historical`, `type`) do `performTouchInput` một ngón và hai ngón (`down(id, …)`, `updatePointerTo`, `move()`, `up(id)`) điều khiển, dưới `graphicsLayer`; nét bằng `android.graphics.Path` (`quadTo`, đầu tròn) lên `Bitmap` rồi gộp bằng `FrameComposer.compose` với `FrameBackground.Solid`. Test tạm `feature/editor/src/test/.../TrialStrokeGestureTest.kt` (3 test, không commit), ngày 2026-12-03, trên `origin/main` 60bcbbc trong worktree riêng.
-- **Lệnh:** `scripts/check.sh`
-- **Kết quả:** lần 1 đỏ ở `:feature:editor:ktlintTestSourceSetCheck` vì một lệnh `println` của test tạm xuống dòng sai kiểu (không liên quan kỹ thuật); sửa định dạng, lần 2: `== Cổng chất lượng: QUA`, "Test JVM: 3379 test, 0 lỗi. Ảnh screenshot: 164" (3376 test của nhánh chính cộng 3 test tạm). Số đo đã thấy trong `TEST-…TrialStrokeGestureTest.xml`:
-  - Một ngón (`down`, hai `moveTo`, `up`): nhận đúng ba điểm `(30,30)`, `(90,30)`, `(150,90)`, một lần kết thúc nét, không lần hủy, `type = Touch`. `pressure` của con trỏ do `performTouchInput` sinh là `0.0`, không phải `1.0` như ngón thật: test của plan không khẳng định giá trị `pressure`, và code không được coi lực 0 là "không chạm".
-  - Hai ngón (khoảng cách gấp đôi, quay 90 độ quanh cùng tâm, rồi dời 60 px): `zoom = 2.0`, `rotation = 90.0`, `pan = (60.0, 0.0)`, nét dở bị hủy đúng một lần, không nét nào kết thúc. Điểm duy nhất ghi được trước khi hủy là điểm chạm của ngón đầu.
-  - Nét `Path` cỡ 8 màu đen trên ô 200 × 200, gộp qua `FrameComposer.compose` xuống 100 × 100 trên nền trắng: điểm trên nét `ff000000`, điểm ngoài nét `ffffffff`.
-  - Chưa chạy thử: bút cảm ứng (`performTouchInput` không sinh con trỏ kiểu bút), `graphicsLayer` có xoay cộng đổi tọa độ ngược (test tạm chỉ đặt `scale = 1`), vẽ `decorView` ra ảnh khi đang giữ ngón, tốc độ vẽ ở 1080p. Bút và tốc độ kiểm trên máy thật (mục 4). Phương án dự phòng ở mục 3.4 chưa thử, và nó chỉ đổi cách vẽ và chỗ gắn cử chỉ: nó không phủ rủi ro "không đọc được điểm ảnh từ `decorView` khi ngón còn giữ hay khi canvas đã xoay". Năm test dựa vào cách đọc đó (`drag_drawsInkUnderFinger`, `secondFingerMidStroke_cancelsStroke`, `rotatedViewport_strokeLandsUnderFinger`, câu điểm ảnh của `twoFingers_transformAndDrawNothing`, `recreate_keepsStroke`) vẫn là test viết trước ở cả hai phương án; nếu cách đọc không chạy thì phiên gặp điều kiện dừng 8 (câu hỏi 8). Cũng chưa kiểm bốn ảnh chuẩn của T-018 có giữ nguyên khi ô canvas bọc `graphicsLayer` đơn vị.
-- **Test có sẵn (`scripts/existing-tests.py`, 2026-12-03):** 575 test dùng tên hay tag của các file plan sửa; "Cần xem trước" 47, "Nên xem" 152. Phần lớn khớp chỉ vì từ chung `frame`, `Ready`, `Loading`, `Failed`, `open` ở module khác (`:core:ads`, `:feature:onboarding`, `:feature:sample`...), plan không chạm các module đó. Test của `:feature:editor` trong hai nhóm đã đọc: `EditorScreenTest.everyControl_reachable`, `allControls_present`, `currentFrame_visible`, `otherTool_selects` và `EditorScreenScreenshotTest.drawingNoAd_landscape`, `drawingNoAd_dark` (bố cục và tag `editor_canvas` giữ nguyên: giữ, chỉ đổi phần dựng); `EditorRouteTest.frameFailed_showsMessage` (giữ); `EditorViewModelTest.open_logsOnce` (giữ) và các test đọc `frameImage` (mục 3.5).
+- **Đã chạy thử:** toàn bộ code chính của mục 3.1 và test của mục 4, ngày 2026-12-04, trên `origin/main` a0be238, trong một worktree riêng trên macOS; code thử không commit.
+- **Lệnh:** `scripts/check.sh`; thêm `./gradlew :app:assembleStagingRelease` vì `:feature:editor` có thêm một module phụ thuộc.
+- **Kết quả:** `scripts/check.sh`: `== Cổng chất lượng: QUA`, "Test JVM: 3403 test, 0 lỗi. Ảnh screenshot: 165" (nhánh chính: 3376 test, 164 ảnh). `assembleStagingRelease`: `BUILD SUCCESSFUL`. Sau đó thêm 10 test nữa, chạy `./gradlew :feature:editor:testDebugUnitTest`: 78 test, 0 lỗi; code chính từ lần `check.sh` chỉ thêm dòng `if (box.isEmpty()) return this`.
+  - Test viết trước: thay code chính bằng khung rỗng ở cuối mục 3.1 thì đúng 36 test mới đỏ vì câu khẳng định của chúng, mọi test có sẵn vẫn qua.
+  - Đọc điểm ảnh từ `decorView` khi ngón còn giữ: được. Khi canvas phóng 2 lần và xoay 90 độ bằng `graphicsLayer`: được, nét lệch 0,31 điểm ảnh canvas.
+  - Hai ngón: tâm canvas dời (61,5; -0,5) px khi ngón dời (60; 0); 100 điểm ảnh canvas thành đúng 160 px màn ở hướng xuống. Phần 1,5 px là làm tròn nửa px của tâm ô canvas, nhân với độ phóng.
+  - Bốn ảnh chuẩn của T-018: ghi lại cả bộ, `git status` không thấy ảnh nào đổi.
+  - `MotionEvent` thật có điểm gộp: ba điểm đúng chỗ (200, 500, 800). Cùng thử bằng `moveWithHistory` thì điểm lịch sử lệch 197 điểm ảnh canvas: lỗi của công cụ test, không phải của code.
+  - Nén một ô 1080 × 1920 có một nét: 8,3 KB, khoảng 50 ms, ở luồng nền. Vẽ một nét 3000 điểm lên ảnh 1080 × 1920: 4 ms. Số đo trên máy Mac, điện thoại chậm hơn.
+  - Bộ nhớ: một ô có nét 8 MB ở 1080p, ngoài vùng nhớ Java từ Android 8. Dự án hiện có một layer; 10 layer là 80 MB, T-027 xét lại. Khung đã rời chỉ giữ PNG.
+- **Chưa chạy:** máy thật (tốc độ, hai ngón thật, bút cảm ứng); môi trường Linux của phiên cloud.
+- **Test có sẵn:** mục 3.5.
 
 ## 5. Chấm rủi ro
 
-**Điểm chặn bị chạm:** Không có. Đã xét: điểm 4 (thu thập dữ liệu) không chạm, vì mốc chỉ nằm trên máy, đã có trong spec mục 6 và không gửi đi; điểm 7 (module core, cấu hình build) không chạm, vì plan không sửa module core nào và chỉ thêm một dòng phụ thuộc vào `build.gradle.kts` của chính feature, như bốn feature khác (câu hỏi 7 để người duyệt xác nhận cách hiểu này); điểm 9 không chạm, vì không thêm hay đổi khóa DataStore.
+**Điểm chặn bị chạm:** Không có. Đã xét: điểm 4 không chạm, mốc chỉ nằm trên máy và có trong spec; điểm 7 không chạm, plan không sửa module core hay cấu hình build chung, chỉ thêm một dòng phụ thuộc vào file build của chính feature; điểm 9 không chạm, không thêm hay đổi khóa DataStore.
 
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
-| A. Phạm vi thay đổi | 2 | Nhiều phần trong một module: 6 file mới, 8 file sửa ngoài test; đổi giao diện công khai `EditorRepository` và `EditorUiState.Ready` |
-| B. Độ rõ của yêu cầu | 2 | Spec đã xác nhận, nhưng còn điều ảnh hưởng tới cách làm mà spec không nói: nét chưa lưu sống ở đâu trước T-020 (câu hỏi 1), hình ở khung nhỏ (câu hỏi 2), màu mực mặc định (câu hỏi 3), giới hạn thu phóng (câu hỏi 4), camera ảo trên màn vẽ, trái với plan T-004 đã duyệt (câu hỏi 5). Các câu được trả lời thì điểm này về 1 |
-| C. Khả năng kiểm chứng tự động | 2 | Logic, cử chỉ giả lập và điểm ảnh có test; cảm giác nét, tốc độ ở 1080p, cử chỉ hai ngón thật và bút phải kiểm trên máy thật. Không viết được kịch bản emulator vì trình chạy không có lệnh kéo |
-| D. Ảnh hưởng chéo | 1 | Dùng `:core:data` (mốc) và `:core:project` (`FrameComposer`, `BackgroundDecoder`, kho) mà không sửa. Không chạm file ngoài `feature/editor/` |
-| E. Độ mới của kỹ thuật | 2 | Cử chỉ nhiều con trỏ tự viết và vẽ nét lên ảnh lần đầu có trong dự án; là kỹ thuật phổ biến của Compose và Android |
+| A. Phạm vi thay đổi | 2 | Nhiều phần trong một module, đổi giao diện công khai `EditorRepository` và `EditorUiState.Ready` |
+| B. Độ rõ của yêu cầu | 2 | Còn ba câu hỏi cho người ở mục 8, và spec không ghi giới hạn thu phóng |
+| C. Khả năng kiểm chứng tự động | 2 | Logic, cử chỉ và điểm ảnh có test; tốc độ, cử chỉ thật và bút phải thử trên máy thật |
+| D. Ảnh hưởng chéo | 1 | Dùng `:core:data`, `:core:project` mà không sửa |
+| E. Độ mới của kỹ thuật | 2 | Cử chỉ nhiều ngón tự viết và vẽ lên ảnh lần đầu có trong dự án; đã chạy thử |
 | **Tổng** | 9 | **Mức: Cao** |
 
-Mức Cao vì tổng đạt 9, cần duyệt chéo. Ticket chấm sơ bộ Trung bình; plan không hạ điểm B khi các câu hỏi 1 tới 5 còn mở.
+Mức Cao, cần duyệt chéo. D thành 2 nếu T-042 chạy cùng đợt (cùng sửa `EditorScreen.kt`); mức không đổi.
 
 ## 6. Ảnh hưởng chéo
 
-- File hoặc thành phần dùng chung bị chạm: Không có file dùng chung nào bị sửa. Dùng (không sửa) `DeviceSettingsRepository`, `FrameComposer`, `BackgroundDecoder`, `BackgroundPalette`, `ProjectStore`.
-- Task khác có thể xung đột: T-020 (tự lưu) lấy `editedCells` và `packEdited` để ghi xuống kho, đổi dòng "saved"; T-021 (hoàn tác) bọc `FrameContent.commit`; T-022 thay `EditorBrushDefaults.PENCIL` bằng cọ đang chọn và dùng `StrokePoint.pressure`; T-027 thay `activeLayerId`; T-029 (onion skin) vẽ thêm trong `EditorCanvas`; T-037 (camera ảo) quyết cách hiện camera trên màn vẽ (câu hỏi 5). Mọi plan đó sửa `EditorViewModel.kt`, `EditorWorkspace.kt`: không chạy song song với T-019 trong một phiên mà không xếp sau.
-- Đề xuất thứ tự chạy: sau T-018 (đã merge), trước T-020, T-021, T-026, T-029, T-039.
+- File hoặc thành phần dùng chung bị chạm: Không có.
+- Task khác có thể xung đột:
+  - T-042 (màn Xuất) nối nút "Export" và có thể sửa callback của `EditorRoute`, `EditorScreen`. T-019 không sửa `AppNavHost.kt`, và ở `EditorScreen.kt` chỉ thêm một tham số cạnh `onComingSoon` cùng một tag. Chạy T-019 trước; task sau giữ cả hai tham số.
+  - T-020 (tự lưu) đọc lại plan theo code thật, vì bản nháp của nó viết trên bản nháp cũ của T-019: dấu của ô tên `edited` (không phải `dirty`), `packEdited` không xóa dấu, khóa tên `packing`, `onStroke(frameId, stroke)`, cất nét ở `keepStrokes` (một job riêng, không có `NonCancellable`), kho nhận `ProjectStore`, `DeviceSettingsRepository`, `AppLogger`.
+  - T-021 bọc `FrameContent.commit`; T-022 thay `EditorBrushDefaults`; T-027 thay `activeLayerId`; T-029 vẽ thêm trong `FrameContent.draw`; T-037 quyết cách hiện camera.
+- Đề xuất thứ tự chạy: sau T-018 (đã merge), trước mọi ticket khác của màn vẽ và trước T-042.
 
 ## 7. Điều kiện dừng riêng
 
-- Phải ghi vào thư mục dự án (`ProjectStore.write`, `writeFile`, `ProjectRepository.save`) để tiêu chí của plan đạt thì dừng: ghi dự án là T-020.
-- Phải sửa một module `:core:*` để vẽ hay để ghi mốc (ví dụ cần mở hàm `internal` của `FrameComposer`) thì dừng: plan được chấm không chạm điểm chặn 7.
-- Một trong bốn ảnh chuẩn có sẵn của `feature/editor` lệch thì dừng (quy tắc chung), không ghi lại.
+- Phải ghi vào thư mục dự án để một tiêu chí đạt thì dừng: đó là T-020.
+- Phải sửa một module `:core:*` để vẽ hay ghi mốc thì dừng.
+- Một trong bốn ảnh chuẩn có sẵn của `feature/editor` lệch thì dừng, không ghi lại.
 
 ## 8. Câu hỏi cho người duyệt
 
-Câu 1 tới 5 cần người quyết trước khi duyệt. Các câu còn lại là lựa chọn của AI, ghi để người duyệt biết.
+**Cần người quyết:**
 
-1. **Nét vẽ sống ở đâu trước khi có tự lưu (T-020)?** Ticket ghi "ghi mốc nét vẽ đầu tiên (chỉ ghi dữ liệu...)" và T-018 cấm màn vẽ ghi vào dự án; spec KB-16 thuộc T-020. Đề xuất: T-019 chỉ giữ nét trong bộ nhớ của màn vẽ (còn khi đổi khung và xoay máy; mất khi rời màn vẽ hay tiến trình bị dừng), không ghi gì vào dự án. Hệ quả: bản staging giữa T-019 và T-020 vẽ được nhưng không giữ được tranh. Phương án khác: T-019 ghi luôn ô đã sửa khi rời khung và rời màn; khi đó plan chạm đúng rủi ro T-018 đã nêu (dự án bị xóa lúc đang mở) và trùng việc của T-020, nên AI không đề xuất.
-2. **Hình trong khung nhỏ của dòng thời gian.** Plan T-018 ghi "hình trong khung nhỏ do T-019 thêm", ticket T-019 không nhắc. Đề xuất: không làm ở T-019 để giữ cỡ M; đưa vào T-020 (lúc đã có ô lưu để vẽ ảnh nhỏ từ kho) và sửa chú thích trong `EditorTimeline.kt` cho đúng. Phương án khác: làm ở đây, thêm khoảng 3 file và ghi lại bốn ảnh chuẩn. Nếu chọn chuyển đi thì người duyệt ghi việc "hình trong khung nhỏ" vào phạm vi ticket T-020 (hay một ticket mới) khi trả lời, vì hiện không ticket nào nhận việc này. Tương tự, plan T-004 giao việc gọi `ProjectThumbnails.update` khi rời màn vẽ cho T-019, T-020: plan này để cho T-020, vì ở T-019 chưa có gì được lưu.
-3. **Màu mực mặc định của Pencil trước khi có bảng màu (T-022).** Cột phải đang hiện ô màu `secondary` của theme, không phải màu của bản vẽ. Đề xuất: mực `#1A1C22` (vai trò `onCanvas` của thiết kế) trên nền trắng, xanh, ảnh; `#FFFFFF` trên nền xám đậm để thấy được nét; ô màu ở cột phải giữ nguyên tới T-022 (không đổi ảnh chuẩn). Phương án khác: mực theo đúng ô màu đang hiện (`#2F6FE0`), không thấy được trên nền xanh. Mã `0xFF1A1C22` và `0xFFFFFFFF` khi đó là hằng viết trong `:feature:editor` (quy ước code không cho viết cứng mã màu giao diện; AI coi đây là dữ liệu của bản vẽ như `ProjectBackgroundColors`): cần người xác nhận, hay chỉ định đặt hằng ở chỗ khác.
-4. **Giới hạn thu phóng và đặt lại khung nhìn.** Spec không ghi. Đề xuất: 0,5 đến 8 lần; không có nút hay cử chỉ đặt lại ở ticket này (thiết kế không có); khung nhìn giữ khi đổi khung, về mặc định khi mở lại màn vẽ.
-5. **Camera ảo trên màn vẽ.** Plan T-004 viết màn vẽ hiện khung qua `cameraAt`; T-018 vẽ qua `FrameRenderer` nên đã qua camera. Đề xuất: từ T-019 màn vẽ hiện cả canvas không qua camera ảo (camera mặc định tắt, chưa có công cụ camera), để nét rơi đúng chỗ ngón; T-037 quyết cách hiện khung camera. Hệ quả: dự án khôi phục từ file có khóa camera sẽ hiện khác T-018.
-6. **Cỡ cọ 8 là điểm ảnh của canvas dự án**, không đổi theo độ phân giải: nét ở dự án 1080p trông mảnh hơn ở 720p. Đề xuất giữ vậy tới T-022, vì thiết kế ghi cỡ theo "px".
-7. **Thêm `implementation(project(":core:data"))` vào `feature/editor/build.gradle.kts`** có bị coi là chạm điểm chặn 7 (cấu hình build) không? AI hiểu là không (file build của chính feature, phụ thuộc vào module có sẵn, như bốn feature khác). Nếu người duyệt coi là có thì ghi `blocking_points`; mức rủi ro vẫn là Cao.
-8. **Phần chưa chạy thử** (mục 4.1): đổi tọa độ khi canvas đã xoay, đọc điểm ảnh khi ngón còn giữ, bút cảm ứng. Mục 3.4 không phủ rủi ro đọc điểm ảnh, và năm test viết trước dựa vào cách đọc đó. Đề xuất: trước khi duyệt, chạy một test tạm bằng `scripts/check.sh`: một `Box` có `graphicsLayer(rotationZ = 90f, scaleX = 2f, scaleY = 2f)` vẽ nét bằng `drawIntoCanvas { it.nativeCanvas }`, `down` rồi `moveTo` chưa `up`, vẽ `decorView` ra `Bitmap`, đọc `getPixel`; cùng lần đó kiểm bốn ảnh chuẩn của T-018 không đổi khi ô canvas bọc `graphicsLayer` đơn vị. Không chạy thì phiên có thể gặp điều kiện dừng 8. Hiện trạng: chưa chạy.
-9. **Bộ nhớ.** Một khung giải mã giữ mỗi ô có nét một ảnh 8 MB ở 1080p (10 layer là 80 MB trong trường hợp xấu nhất). Đề xuất chấp nhận ở T-019 (dự án hiện chỉ có một layer); T-027 xét lại khi có nhiều layer. `editedCells` cũng không có trần: PNG của một ô vẽ dày có thể 1 tới 3 MB, nên phiên vẽ dài trên nhiều khung giữ hàng chục MB tới khi T-020 ghi xuống kho; đề xuất chấp nhận tới T-020.
-10. **Cỡ việc** (ghi chú rà soát): phạm vi lớn so với cỡ M. Có thể tách (a) nét một ngón, `FrameContent`, kho, mốc và (b) hai ngón, `CanvasViewport`, xoay. Đề xuất: giữ một plan, vì hai phần cùng sửa `EditorCanvas.kt` và `CanvasGestures.kt`; người duyệt muốn tách thì tách ticket trước khi duyệt.
-11. **Tiêu chí D có thể là 2** (ghi chú rà soát) nếu một ticket khác cùng sửa `EditorViewModel.kt` hay `EditorWorkspace.kt` được đưa vào cùng sprint. AI chấm 1 vì chưa có plan nào như vậy; mức rủi ro vẫn là Cao ở cả hai cách chấm.
-12. **Tên lớp `Stroke`** trùng `androidx.compose.ui.graphics.drawscope.Stroke`. Đề xuất: giữ tên, vì gói `drawing` không dùng lớp của Compose đó; phiên đổi thành `InkStroke` nếu trình biên dịch hay ktlint buộc (ADR-0032/L5).
+1. **Giữa T-019 và T-020, vẽ xong rời màn là mất tranh.** Dòng trên đầu màn vẫn ghi "saved", vì tự lưu là T-020. Đề xuất: chấp nhận trên bản staging, chạy T-020 ngay sau, và không phát bản production nào ở giữa. Hệ quả: người thử staging phải được báo trước. Phương án khác: lưu luôn ở T-019, khi đó plan gộp việc của T-020 và quá lớn cho một lượt.
+2. **Hình trong khung nhỏ của dòng thời gian.** Plan T-018 giao việc này cho T-019, nhưng ticket T-019 không có. Đề xuất: làm ở ticket mới T-059 (đã tạo, `backlog`), sau T-020. Hệ quả: dải khung nhỏ vẫn trắng tới lúc đó. Phương án khác: làm ở đây, plan lớn thêm và phải ghi lại ảnh chuẩn.
+3. **Màn vẽ không hiện qua camera ảo.** Plan T-004 ghi màn vẽ dùng camera của khung. Làm vậy thì ở dự án bật camera, nét không rơi dưới ngón, trái KB-2. Đề xuất: màn vẽ luôn hiện cả canvas; T-037 quyết cách hiện khung camera. Hệ quả: hôm nay không ai thấy khác, vì app chưa có công cụ bật camera.
+
+**Lựa chọn của AI, để biết, không cần trả lời:**
+
+- Mực màu xanh `#2F6FE0`, đúng ô màu đang hiện ở cột phải; trên nền xanh thì mực trắng. Cỡ 8 là điểm ảnh của canvas, nên nét ở 1080p trông mảnh hơn ở 720p. T-022 thay cả hai.
+- Thu phóng từ 0,5 tới 8 lần. Canvas lệch dưới 5 độ so với góc vuông thì tự thẳng khi nhấc ngón. Khung nhìn giữ khi đổi khung và xoay máy, về mặc định khi mở lại màn vẽ.
+- Nét dở bị ngắt (ngón thứ hai, cuộc gọi, xoay máy) thì bỏ, không giữ nửa nét.
+- Vẽ bằng bút mà lòng bàn tay chạm màn: nếu máy không tự lọc thì nét bị coi là hai ngón và bỏ. T-022 xử lý.
+- Giữ một plan, không tách: 24 file, 37 test mới, một module (T-018 làm 51 file trong một lượt), và code chính đã có bản chạy được.
 
 ## 9. Quyết định duyệt
 
