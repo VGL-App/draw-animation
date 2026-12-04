@@ -19,12 +19,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -40,6 +40,7 @@ import androidx.navigation.compose.composable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
 import com.vgl.draw.animation.feature.projects.ProjectCardUi
@@ -129,6 +130,9 @@ class AppNavHostFoldTest {
         },
         sample = {
             composable<SampleDestination> { Box(Modifier.fillMaxSize().testTag(SAMPLE)) }
+        },
+        lessons = {
+            composable<LessonsDestination> { Box(Modifier.fillMaxSize().testTag(LESSONS)) }
         },
     )
 
@@ -323,16 +327,41 @@ class AppNavHostFoldTest {
     }
 
     @Test
-    fun railLessonsTab_showsComingSoon() {
+    fun railLessonsTab_opensLessons_foldKeepsIt() {
         lessonsEnabled.value = true
         show()
+        // Control: the list is beside the rail, with its tab selected.
         assertTrue(exists(APP_NAVIGATION_RAIL_TAG))
-        composeRule.mainClock.autoAdvance = false
-        // Control: nothing shows before the tap.
-        composeRule.onAllNodesWithText(COMING_SOON).assertCountEquals(0)
+        assertFalse(exists(LESSONS))
+        composeRule.onNodeWithText("Projects").assertIsSelected()
+
         composeRule.onNodeWithText("Lessons").performClick()
-        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
-        composeRule.onNodeWithText(COMING_SOON).assertExists()
+        composeRule.waitForIdle()
+        assertTrue(exists(LESSONS))
+        assertFalse(exists(ProjectsTestTags.SCREEN))
+        assertTrue(exists(APP_NAVIGATION_RAIL_TAG))
+        assertFalse(exists(APP_NAVIGATION_BAR_TAG))
+        composeRule.onNodeWithText("Lessons").assertIsSelected()
+        composeRule.onNodeWithText("Projects").assertIsNotSelected()
+        val screen = bounds(LESSONS)
+        assertNearDp("content left", 96f, screen.left)
+        assertNearDp("content right", 673f, screen.right)
+
+        // Folded: the same screen, over the bottom bar.
+        resize(PHONE)
+        assertTrue(exists(LESSONS))
+        assertEquals(1, loadingRuns)
+        assertTrue(exists(APP_NAVIGATION_BAR_TAG))
+        assertFalse(exists(APP_NAVIGATION_RAIL_TAG))
+        composeRule.onNodeWithText("Lessons").assertIsSelected()
+        assertNearDp("content left", 0f, bounds(LESSONS).left)
+        assertNearDp("content bottom at bar top", dp(bounds(APP_NAVIGATION_BAR_TAG).top), bounds(LESSONS).bottom)
+        assertNearDp("content right", 411f, bounds(LESSONS).right)
+
+        back()
+        assertTrue(exists(ProjectsTestTags.SCREEN))
+        assertFalse(exists(LESSONS))
+        composeRule.onNodeWithText("Projects").assertIsSelected()
     }
 
     /**
@@ -361,8 +390,7 @@ class AppNavHostFoldTest {
         const val SAMPLE = "sample_screen"
         const val NEW_PROJECT = "new_project_screen"
         const val FAKE_CLOSE = "fake_new_project_close"
-        const val COMING_SOON = "Coming soon"
-        const val SNACKBAR_WAIT_MILLIS = 500L
+        const val LESSONS = "lessons_screen"
         const val CARD_TAG_PREFIX = "project_card_"
 
         fun projectId(n: Int): ProjectId = ProjectId("00000000-0000-4000-8000-%012d".format(n))

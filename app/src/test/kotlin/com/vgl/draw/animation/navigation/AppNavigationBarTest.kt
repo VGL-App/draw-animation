@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.projects.navigation.ProjectsDestination
 import com.vgl.draw.animation.feature.sample.navigation.SampleDestination
@@ -26,7 +27,11 @@ class AppNavigationBarTest {
         val projects = ProjectsDestination::class.qualifiedName
         val loading = LoadingDestination::class.qualifiedName
         val sample = SampleDestination::class.qualifiedName
+        val lessons = LessonsDestination::class.qualifiedName
         val expected = mapOf(
+            // On the Lessons screen the bar stays when the flag goes off, so the user keeps the way out (plan T-050).
+            Triple(lessons, true, "lessons, lessons on") to true,
+            Triple(lessons, false, "lessons, lessons off") to true,
             Triple(projects, true, "projects, lessons on") to true,
             Triple(loading, true, "loading, lessons on") to false,
             Triple(sample, true, "sample, lessons on") to false,

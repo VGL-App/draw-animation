@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.R
+import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
 import com.vgl.draw.animation.feature.projects.navigation.ProjectsDestination
 
 /** The top-level tabs of the app shell (design projects, BottomNav). */
@@ -125,9 +126,14 @@ private val TopLevelTab.label: Int
         TopLevelTab.Lessons -> R.string.app_nav_lessons
     }
 
+/** Whether [route] is the Lessons screen, the second top-level screen. */
+internal fun isLessonsRoute(route: String?): Boolean = route != null && route == LessonsDestination::class.qualifiedName
+
 /**
- * Whether the bottom bar shows on [route]: only on a top-level screen, and only with the Lessons flag on. The bar has
- * two tabs; without Lessons one would be left, so the whole bar hides (spec projects, KB-1).
+ * Whether the bottom bar shows on [route]: only on a top-level screen. On the project list, only with the Lessons flag
+ * on: the bar has two tabs; without Lessons one would be left, so the whole bar hides (spec projects, KB-1). On the
+ * Lessons screen always, also when the flag goes off while the user is there, so the way out stays until they leave
+ * (spec lessons, KB-10; plan T-050).
  */
 internal fun showsNavigationBar(route: String?, lessonsEnabled: Boolean): Boolean =
-    lessonsEnabled && route != null && route == ProjectsDestination::class.qualifiedName
+    isLessonsRoute(route) || (lessonsEnabled && route != null && route == ProjectsDestination::class.qualifiedName)
