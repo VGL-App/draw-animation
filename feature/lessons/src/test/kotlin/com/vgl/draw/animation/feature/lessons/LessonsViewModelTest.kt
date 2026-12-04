@@ -316,6 +316,26 @@ class LessonsViewModelTest {
     }
 
     @Test
+    fun retry_failsAgain_canRetryAgain() = runTest {
+        repository.libraryFor = { n ->
+            if (n < 3) flowOf(LessonLibraryState.Unavailable(LessonLoadFailure.NETWORK)) else flowOf(ready())
+        }
+        val viewModel = viewModel()
+        statesOf(viewModel)
+        assertEquals(LessonsUiState.Error, viewModel.uiState.value)
+
+        viewModel.onRetry()
+        runCurrent()
+        assertEquals(2, repository.libraryCollects)
+        assertEquals(LessonsUiState.Error, viewModel.uiState.value)
+
+        viewModel.onRetry()
+        runCurrent()
+        assertEquals(3, repository.libraryCollects)
+        assertEquals(18, viewModel.cards().size)
+    }
+
+    @Test
     fun retry_whileReady_doesNothing() = runTest {
         val viewModel = viewModel()
         val states = statesOf(viewModel)
