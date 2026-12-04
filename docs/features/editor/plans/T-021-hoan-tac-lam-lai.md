@@ -217,7 +217,7 @@ Hai lời gọi song song lên cùng lịch sử (hai lần bấm, nét trong l�
 
 - **Đã chạy thử:** chép vùng bằng `Bitmap.createBitmap(source, x, y, w, h)`, nén PNG, giải nén, vẽ lại bằng `PorterDuff.Mode.SRC`, xóa vùng bằng `PorterDuff.Mode.CLEAR`, vẽ lại nét bằng `StrokeRasterizer`; test tạm `PatchTrialTest` (3 test, Robolectric `NATIVE`, không commit) trong `feature/editor`, ngày 2026-12-04, trên c2fad56, trong phiên cloud.
 - **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests '*PatchTrialTest*'`, rồi `scripts/check.sh` với test tạm còn trong cây.
-- **Kết quả:** Chạy thử: chưa chạy xong (`scripts/check.sh` đang chạy lúc viết dòng này; kết quả ghi bên dưới khi có).
+- **Kết quả:** Chạy thử: chưa chạy xong (`scripts/check.sh` với test tạm đã chạy khoảng 12 phút, mới tới phần test của script, chưa tới Gradle, thì phiên soạn plan hết 35 phút và dừng lệnh; câu hỏi 5 ở mục 8). Phần đã thấy:
   - Lệnh Gradle riêng: 3 test qua, 0 lỗi. Canvas 1080 x 1920 đã có ba nét (mực 50%, mực đặc, mực có alpha riêng 0x80 ở 37%), vẽ thêm một nét mực 37% rộng 30 cắt qua: vẽ lại vùng bằng ảnh thô đúng từng điểm ảnh (`sameAs`); vẽ lại nét lần nữa đúng từng điểm ảnh như lần đầu; vẽ lại vùng bằng ảnh đã qua PNG cũng đúng từng điểm ảnh. Ô trống: xóa vùng đưa ảnh về đúng ảnh trống.
   - Số đo: vùng 834 x 684 của nét trên là 2 281 824 byte thô, 31 169 byte PNG. Cả canvas có một nét nguệch ngoạc 40 đoạn, rộng 24: 8 294 400 byte thô, 140 736 byte PNG, nén mất 84 ms trên máy của phiên (không phải máy thật).
   - Phương án dự phòng ở mục 3.4 chưa thử.
@@ -267,7 +267,8 @@ Ticket chấm sơ bộ `low`; plan ra Trung bình vì D và E.
 1. **Bấm hoàn tác khi bước gần nhất nằm ở khung khác khung đang mở thì sao?** Spec không nói. Ví dụ: vẽ ở khung 3, sang khung 7, bấm hoàn tác. Đề xuất của AI: app tự mở khung 3 và bỏ nét đó ngay trong một lần bấm, để người dùng thấy cái vừa mất. Phương án khác: (b) lần bấm đầu chỉ mở khung 3, lần sau mới bỏ nét; (c) lịch sử riêng cho từng khung, nút chỉ lùi các bước của khung đang mở. Plan viết theo đề xuất; chọn (b) hay (c) thì plan cần phiên bản mới.
 2. **Giữ ảnh vùng nén PNG ở nền, hay giữ thô với trần bộ nhớ?** Đề xuất của AI: nén PNG (mục 3.1), luôn đủ 50 bước; đổi lại có thêm việc nền và bước giải nén khi hoàn tác. Phương án khác: giữ ảnh thô, đặt trần (ví dụ 64 MB) và bỏ bước cũ nhất khi vượt; code gọn hơn, nhưng khi người dùng vẽ nhiều nét phủ cả canvas thì lùi được ít hơn 50 bước, trái tiêu chí 1 của KB-11 nếu spec không sửa.
 3. **Giới hạn đúng 50 bước?** Spec ghi "ít nhất 50". Đề xuất của AI: giữ đúng 50, bước cũ nhất tự rơi; muốn nhiều hơn thì đổi một hằng số.
-4. **Thứ tự với T-020:** đề xuất chạy T-020 trước (mục 6). Chạy thử `scripts/check.sh` của mục 4.1 chưa xong lúc viết plan thì người duyệt xem dòng Kết quả ở mục đó trước khi duyệt.
+4. **Thứ tự với T-020:** đề xuất chạy T-020 trước, rồi T-021 (mục 6). Khi đó plan này cần đọc lại theo code của T-020 trước khi duyệt. Anh chọn thứ tự.
+5. **Chạy thử bằng `scripts/check.sh` chưa xong (mục 4.1).** Tiêu chí E là 2, nên quy tắc đòi chạy thử bằng đúng `scripts/check.sh`; phiên soạn plan chỉ kịp chạy xong lệnh Gradle riêng của test tạm (3 test qua). Đề xuất: trước khi duyệt, một phiên chạy lại test tạm của mục 4.1 bằng `scripts/check.sh` trên nhánh chính và ghi kết quả vào mục 4.1; chưa có kết quả đó thì chưa duyệt.
 
 **Lựa chọn của AI, để biết, không cần trả lời:**
 
