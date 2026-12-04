@@ -2,8 +2,9 @@ package com.vgl.draw.animation.feature.editor
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.ui.graphics.ImageBitmap
+import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
+import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 
 /** Every state of the drawing screen (spec editor, KB-1, KB-22). */
 sealed interface EditorUiState {
@@ -17,19 +18,24 @@ sealed interface EditorUiState {
     data object Failed : EditorUiState
 
     /**
-     * [project] is open at frame [frameIndex] (from 0). [frameImage] is that frame drawn, null while it is being
-     * drawn and when drawing failed: the canvas then shows the background only. [exportEnabled] follows the Export
-     * flag. Nothing can be undone yet (T-021).
+     * [project] is open at frame [frameIndex] (from 0). [frame] is that frame in memory, null while it is being read
+     * and when reading failed: the canvas then shows the background only, and nothing can be drawn. The images of
+     * [frame] change in place when a stroke is drawn; [revision] then goes up, so the canvas draws again.
+     * [exportEnabled] follows the Export flag. Nothing can be undone yet (T-021).
      */
     data class Ready(
         val project: Project,
         val frameIndex: Int,
         val tool: EditorTool,
-        val frameImage: ImageBitmap?,
+        val frame: FrameContent?,
         val exportEnabled: Boolean,
         val canUndo: Boolean = false,
         val canRedo: Boolean = false,
-    ) : EditorUiState
+        val revision: Int = 0,
+    ) : EditorUiState {
+        /** The layer strokes are drawn into: the top one, until layers can be chosen (T-027). */
+        val activeLayerId: LayerId get() = project.layers.last().id
+    }
 }
 
 /** The tools of the toolbar, top to bottom. [CAMERA] is the virtual camera of the project, not the device's camera. */

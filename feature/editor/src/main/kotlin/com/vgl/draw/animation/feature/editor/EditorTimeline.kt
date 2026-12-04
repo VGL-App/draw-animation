@@ -218,7 +218,7 @@ private fun Chip(tag: String, text: String, icon: Int?, container: Color, conten
 
 /**
  * The strip of thumbnails, exactly a whole number of them wide, then the add button, which therefore always shows.
- * A thumbnail only has the project's background in this version (T-019 adds the drawing).
+ * A thumbnail only has the project's background in this version (T-059 adds the drawing).
  */
 @Composable
 private fun TimelineFrames(
