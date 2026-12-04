@@ -1,13 +1,13 @@
 ---
 feature: onboarding
-status: changed
+status: confirmed
 owner: Nhật
 product_owner: Nhật
 requests:
   - requests/2026-11-21-ban-dau.md
 design: design/README.md
 created: 2026-11-21
-confirmed: 2026-12-03
+confirmed: 2026-12-04
 ---
 
 # SPEC: ONBOARDING
@@ -248,3 +248,4 @@ Không có. Hình minh họa của 4 trang vẽ trong app theo số liệu thi�
 | 2026-12-03 | AI | Thêm ngoại lệ "khung để trống khi mọi nguồn quảng cáo đều trống" và "cửa sổ quá thấp thì không có thẻ" vào KB-4, theo plan T-015 (câu hỏi 5 và mục 3.1 của plan); chuyển `changed`, chờ xác nhận lại |
 | 2026-12-03 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261203-02: plan T-057, T-015, T-016 và danh sách RUN-20261203-02, bắt đầu phiên khi merge; xác nhận spec onboarding; đồng ý mọi đề xuất ở mục 8 của các plan; đóng PR #56. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
 | 2026-12-04 | AI | KB-4: nút của quảng cáo nền tím, đúng thẻ dùng chung của app. KB-6: màn nhỏ đọc hết chữ không phải cuộn, hình minh họa có thể ẩn, thay mức thấp nhất 96 dp của câu hỏi 7 (T-058, FB-20261203-03). Chuyển `changed`, chờ xác nhận lại |
+| 2026-12-04 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261204-01: plan T-058, T-019, T-050, T-042 và danh sách RUN-20261204-01, bắt đầu phiên khi merge; xác nhận spec onboarding; đồng ý mọi đề xuất ở mục 8 của các plan; đóng PR #69. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
