@@ -1,7 +1,7 @@
 ---
 ticket: T-058
 title: Onboarding đọc hết chữ trên màn nhỏ
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 4                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: low              # low | medium | high
@@ -369,3 +369,15 @@ index 187e944..652074b 100644
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). -->
+
+### RUN-20261204-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (commit 4e07de3 trên nhánh chính, 2026-12-04 07:19 UTC).
+- **Nhánh, PR:** `claude/T-058-chu-doc-het`, PR #73.
+- **Đã làm:** bốn file của mục 3.2. Code và test áp nguyên `diff` của mục 3.1 và mục 4 bằng công cụ sửa tệp; đối chiếu bằng `git apply -R --check` với hai `diff` của plan: khớp. Phiên chính tự làm bước 3 đến 5 trong worktree (task nhỏ, không giao phiên con).
+- **Test viết trước:** commit e6193f9, khung rỗng chỉ thêm hằng `SCROLL_HINT`. 3 test đỏ đúng lý do plan ghi: `small_everyPageReadableWithoutScroll` ("page 1 dots 1050.0 above the frame 882.0"), `smallWithBars_everyPageReadableWithoutScroll` ("page 0 dots 816.0 above the frame 666.0"), `fontScale2_hintUntilScrolledToEnd` ("hint before scrolling"). `firstFrame_noScrollHint` qua ngay như plan nêu; đối chứng sau code: bỏ điều kiện `maxValue != Int.MAX_VALUE` thì test đỏ, trả lại thì qua. Test JVM mọi module trên khung rỗng: 3379 test, chỉ đỏ đúng 3 test mới. 0 test viết chặt thêm. Không file test nào đổi sau commit test.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 3 ghi chú (mô tả PR #73 và báo cáo phiên). Không sửa gì sau rà soát.
+- **Kết quả CI:** `scripts/check.sh` trên 4e548db: QUA. `pr-check` của 4e548db xanh ở vòng đầu (lần chạy 47285678440). `main-guard` của commit merge: ghi ở báo cáo phiên.
+- **Lệch so với plan:** Không có. Không có file ngoài mục 3.2. Test cũ viết lại đúng hai dòng của mục 3.5 (`small_contentScrolls_noOverlap` thành `small_everyPageReadableWithoutScroll`; `nextPage_startsAtTop` đo theo tiêu đề).
+- **Việc còn lại:** không có.
+- **Cần người xem:** hai ảnh chuẩn ghi lại (`OnboardingScreen_page-2_small.png`, `OnboardingScreen_page-4_fontscale2_small.png`); ba ghi chú của rà soát: dư địa ở 360 × 568 chỉ khoảng 2 dp, test đo vị trí chỉ chạy tiếng Anh, dải mờ chỉ được kiểm có hay không.
