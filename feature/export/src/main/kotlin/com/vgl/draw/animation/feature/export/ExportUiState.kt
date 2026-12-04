@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.export
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.vgl.draw.animation.core.project.model.Project
+import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.model.ExportOptions
 
 /** Every state of the Export screen (spec export, KB-1 to KB-3). Later tickets add the states of an export. */
@@ -34,5 +35,18 @@ enum class ExportExtra(val code: String) {
     ;
 
     /** [options] with this extra chosen. */
-    fun applyTo(options: ExportOptions): ExportOptions = options
+    fun applyTo(options: ExportOptions): ExportOptions = when (this) {
+        NO_WATERMARK -> options.copy(watermark = false)
+        PNG_SEQUENCE -> options.copy(format = ExportFormat.PNG_SEQUENCE)
+        TRANSPARENT_GIF -> options.copy(format = ExportFormat.TRANSPARENT_GIF)
+    }
+
+    companion object {
+        /** The extra that choosing [format] needs; null for the free formats. */
+        fun of(format: ExportFormat): ExportExtra? = when (format) {
+            ExportFormat.MP4, ExportFormat.GIF -> null
+            ExportFormat.PNG_SEQUENCE -> PNG_SEQUENCE
+            ExportFormat.TRANSPARENT_GIF -> TRANSPARENT_GIF
+        }
+    }
 }
