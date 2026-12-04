@@ -1,6 +1,5 @@
 package com.vgl.draw.animation.feature.editor
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +26,6 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -35,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -43,7 +42,9 @@ import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.AspectRatio
 import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.BackgroundColor
+import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Project
+import com.vgl.draw.animation.feature.editor.drawing.Stroke
 
 // Numbers of design/context/EditorScreen_drawing-no-ad_*.md that have no Spacing token.
 private val ToolbarWidth = 52.dp
@@ -96,34 +97,26 @@ internal fun Project.backgroundColor(): Color = when (val background = backgroun
 /**
  * The work area: the canvas in the middle, as large as the space between the two bars allows at the project's aspect
  * ratio, the toolbar at the start and the options column at the end. Both bars scroll when the area is lower than
- * they are.
+ * they are. [onStroke] gets every stroke drawn, with the frame it was drawn on.
  */
 @Composable
 internal fun EditorWorkspace(
     state: EditorUiState.Ready,
     onToolClick: (EditorTool) -> Unit,
+    onStroke: (FrameId, Stroke) -> Unit,
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier) {
         val ratio = state.project.aspectRatio.ratio
         val canvasWidth = min(maxWidth - CanvasSideSpace, (maxHeight - CanvasVerticalSpace) * ratio).coerceAtLeast(0.dp)
-        Box(
-            Modifier
-                .align(Alignment.Center)
-                .size(canvasWidth, canvasWidth / ratio)
-                .background(state.project.backgroundColor())
-                .testTag(EditorTestTags.CANVAS),
-        ) {
-            state.frameImage?.let { image ->
-                Image(
-                    bitmap = image,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.FillBounds,
-                )
-            }
-        }
+        // Before the two bars: they lie over the gesture area and get their own touches.
+        EditorCanvas(
+            state = state,
+            canvasSize = DpSize(canvasWidth, canvasWidth / ratio),
+            onStroke = onStroke,
+            modifier = Modifier.fillMaxSize(),
+        )
         Toolbar(
             selected = state.tool,
             onToolClick = onToolClick,

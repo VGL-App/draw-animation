@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -100,6 +102,7 @@ internal fun EditorRoute(onBack: () -> Unit, onDisabled: () -> Unit, viewModel: 
         onRetry = viewModel::open,
         onToolClick = viewModel::onToolClick,
         onFrameClick = viewModel::onFrameClick,
+        onStroke = viewModel::onStroke,
         onComingSoon = { show(comingSoon) },
     )
 }
@@ -107,7 +110,8 @@ internal fun EditorRoute(onBack: () -> Unit, onDisabled: () -> Unit, viewModel: 
 /**
  * The drawing screen without state: top bar, work area (canvas, toolbar, options column) and timeline, laid out from
  * the space it is given. [onComingSoon] is called by every control whose ticket is not built yet, and by a tap on the
- * tool already chosen; [onToolClick] by a tap on another tool.
+ * tool already chosen; [onToolClick] by a tap on another tool; [onStroke] when a stroke is done, with the frame it was
+ * drawn on.
  *
  * The root is a [Surface]: it gives the icons and the project name their color in the dark theme.
  */
@@ -119,6 +123,7 @@ internal fun EditorScreen(
     onRetry: () -> Unit,
     onToolClick: (EditorTool) -> Unit,
     onFrameClick: (Int) -> Unit,
+    onStroke: (FrameId, Stroke) -> Unit,
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -134,7 +139,7 @@ internal fun EditorScreen(
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (uiState) {
                         is EditorUiState.Ready ->
-                            EditorWorkspace(uiState, onToolClick, onComingSoon, Modifier.fillMaxSize())
+                            EditorWorkspace(uiState, onToolClick, onStroke, onComingSoon, Modifier.fillMaxSize())
                         EditorUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
                         EditorUiState.Loading, EditorUiState.Disabled -> Unit
                     }
@@ -270,6 +275,9 @@ object EditorTestTags {
     const val REDO = "editor_redo"
     const val EXPORT = "editor_export"
     const val CANVAS = "editor_canvas"
+
+    /** The whole work area behind the two bars, where the fingers draw and move the canvas. */
+    const val CANVAS_AREA = "editor_canvas_area"
     const val TOOLBAR = "editor_toolbar"
     const val MORE = "editor_more"
     const val OPTIONS = "editor_options"

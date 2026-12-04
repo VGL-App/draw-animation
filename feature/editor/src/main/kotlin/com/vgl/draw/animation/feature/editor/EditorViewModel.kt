@@ -8,9 +8,11 @@ import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.logging.AppLogger
+import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -92,7 +94,7 @@ class EditorViewModel @Inject constructor(
                 project = project,
                 frameIndex = frameIndex,
                 tool = tool,
-                frameImage = null,
+                frame = null,
                 exportEnabled = false,
             )
             logger.info(LOG_TAG, "State: Ready")
@@ -105,8 +107,14 @@ class EditorViewModel @Inject constructor(
         val current = state.value as? EditorUiState.Ready ?: return
         val frame = current.project.frames.getOrNull(index) ?: return
         savedState[KEY_FRAME] = frame.id.value
-        state.value = current.copy(frameIndex = index, frameImage = null)
+        state.value = current.copy(frameIndex = index, frame = null)
         showFrame(current.project, index)
+    }
+
+    /** A stroke done on frame [frameId]; dropped when that frame is no longer the open one. */
+    @Suppress("UNUSED_PARAMETER")
+    fun onStroke(frameId: FrameId, stroke: Stroke) {
+        // Written after the tests (plan T-019, section 3.1).
     }
 
     fun onToolClick(tool: EditorTool) {
@@ -134,8 +142,8 @@ class EditorViewModel @Inject constructor(
     private fun showFrame(project: Project, index: Int) {
         frameJob?.cancel()
         frameJob = viewModelScope.launch {
-            val image = try {
-                repository.frameImage(project, index)
+            val frame = try {
+                repository.loadFrame(project, index, emptyMap())
             } catch (e: IOException) {
                 ensureActive()
                 // The exception is not logged: its message may hold a path with the id of the project.
@@ -146,7 +154,7 @@ class EditorViewModel @Inject constructor(
             // A read that could not be stopped may still come back after another frame was chosen.
             ensureActive()
             state.update {
-                if (it is EditorUiState.Ready && it.frameIndex == index) it.copy(frameImage = image) else it
+                if (it is EditorUiState.Ready && it.frameIndex == index) it.copy(frame = frame) else it
             }
         }
     }

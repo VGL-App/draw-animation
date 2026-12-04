@@ -1,0 +1,423 @@
+package com.vgl.draw.animation.feature.editor
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
+import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.feature.editor.drawing.Stroke
+import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The fingers on the canvas of the stateless [EditorScreen] (plan T-019, section 4; spec editor, KB-2): one finger
+ * draws, two fingers move, zoom and rotate. The project is the design's, 1080 x 1920, on its first frame.
+ *
+ * Colors are read from the whole window drawn into a bitmap, also while a finger is down. The place of a point of the
+ * canvas on screen comes from the layout ([onScreen]), which knows the zoom and the rotation, not from the formulas of
+ * the viewport: a wrong formula puts the ink somewhere else than the layout says. A stroke done goes into the image of
+ * the frame as the view model does it.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-w411dp-h891dp-xxhdpi")
+class EditorCanvasGestureTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private val project = sampleProject()
+    private val uiState = mutableStateOf(readyState(project, frameIndex = 0, frame = sampleFrameContent(project, 0)))
+    private val screenHeight = mutableStateOf(891.dp)
+    private val strokes = mutableListOf<Pair<FrameId, Stroke>>()
+    private var surface = 0
+
+    private fun show() {
+        composeRule.setContent {
+            AppTheme(darkTheme = false) {
+                surface = MaterialTheme.colorScheme.surface.toArgb()
+                Box(Modifier.requiredHeight(screenHeight.value)) {
+                    EditorScreen(
+                        uiState = uiState.value,
+                        snackbarHostState = remember { SnackbarHostState() },
+                        onBack = {},
+                        onRetry = {},
+                        onToolClick = {},
+                        onFrameClick = {},
+                        onStroke = ::onStroke,
+                        onComingSoon = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun onStroke(frameId: FrameId, stroke: Stroke) {
+        strokes += frameId to stroke
+        val state = uiState.value
+        val frame = state.frame ?: return
+        if (frame.frameId == frameId && frame.commit(state.activeLayerId, stroke)) {
+            uiState.value = state.copy(revision = state.revision + 1)
+        }
+    }
+
+    private fun canvas(): SemanticsNode = composeRule.onNodeWithTag(EditorTestTags.CANVAS).fetchSemanticsNode()
+
+    private fun area(): SemanticsNode = composeRule.onNodeWithTag(EditorTestTags.CANVAS_AREA).fetchSemanticsNode()
+
+    /** Where point ([x], [y]) of the 1080 x 1920 canvas is in the window, through the zoom and the rotation. */
+    private fun onScreen(x: Float, y: Float): Offset {
+        val coordinates = canvas().layoutInfo.coordinates
+        return coordinates.localToWindow(
+            Offset(x * coordinates.size.width / CANVAS_WIDTH, y * coordinates.size.height / CANVAS_HEIGHT),
+        )
+    }
+
+    private fun areaCenter(): Offset {
+        val area = area()
+        return area.positionInWindow + Offset(area.size.width / 2f, area.size.height / 2f)
+    }
+
+    /** Fingers on the work area; [origin] is its top left corner in the window, to turn window places into its own. */
+    private fun touch(block: TouchInjectionScope.(origin: Offset) -> Unit) {
+        val origin = area().positionInWindow
+        composeRule.onNodeWithTag(EditorTestTags.CANVAS_AREA).performTouchInput { block(origin) }
+        composeRule.waitForIdle()
+    }
+
+    private fun down(pointer: Int, at: Offset) = touch { down(pointer, at - it) }
+
+    private fun move(pointer: Int, to: Offset) = touch { moveTo(pointer, to - it) }
+
+    private fun up(pointer: Int) = touch { up(pointer) }
+
+    /** Fingers 0 and 1 move in the same event. */
+    private fun moveBoth(first: Offset, second: Offset) = touch {
+        updatePointerTo(0, first - it)
+        updatePointerTo(1, second - it)
+        move()
+    }
+
+    /** Two fingers go down beside [center], move to their new places and leave. */
+    private fun twoFingers(center: Offset, from: Offset, to: Offset) {
+        down(0, center - from)
+        down(1, center + from)
+        moveBoth(center - to, center + to)
+        up(0)
+        up(1)
+    }
+
+    /** One finger from [from] through [through] to [to], still down at the end. */
+    private fun drag(from: Offset, through: Offset, to: Offset) {
+        down(0, from)
+        move(0, through)
+        move(0, to)
+    }
+
+    private fun window(): Bitmap {
+        composeRule.waitForIdle()
+        val view = composeRule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        return bitmap
+    }
+
+    private fun assertColor(message: String, expected: Int, at: Offset) {
+        val actual = window().getPixel(at.x.toInt(), at.y.toInt())
+        val close = abs(Color.red(expected) - Color.red(actual)) <= 2 &&
+            abs(Color.green(expected) - Color.green(actual)) <= 2 &&
+            abs(Color.blue(expected) - Color.blue(actual)) <= 2
+        assertTrue(
+            "$message: expected #${Integer.toHexString(expected)} at $at, was #${Integer.toHexString(actual)}",
+            close,
+        )
+    }
+
+    /** Less than one pixel of the canvas away. */
+    private fun assertPoint(message: String, x: Float, y: Float, actual: StrokePoint) {
+        assertTrue(
+            "$message: expected ($x, $y), was (${actual.x}, ${actual.y})",
+            abs(actual.x - x) < 1f && abs(actual.y - y) < 1f,
+        )
+    }
+
+    @Test
+    fun drag_drawsInkUnderFinger() {
+        show()
+        val middle = onScreen(500f, 400f)
+        // Control: nothing is drawn before the finger comes.
+        assertColor("canvas before", WHITE, middle)
+
+        drag(onScreen(200f, 400f), middle, onScreen(800f, 400f))
+        assertColor("ink under the finger", INK, middle)
+        assertColor("beside the stroke", WHITE, middle + Offset(0f, 72f))
+        assertTrue("no stroke while the finger is down", strokes.isEmpty())
+
+        up(0)
+        assertEquals(1, strokes.size)
+        val (frameId, stroke) = strokes.single()
+        assertEquals(project.frames[0].id, frameId)
+        assertPoint("first point", 200f, 400f, stroke.points.first())
+        assertPoint("last point", 800f, 400f, stroke.points.last())
+        assertColor("ink after the finger left", INK, middle)
+        assertColor("beside the stroke, after", WHITE, middle + Offset(0f, 72f))
+    }
+
+    @Test
+    fun batchedMotionEvent_pointsUnderFinger() {
+        show()
+        val start = onScreen(200f, 400f)
+        val middle = onScreen(500f, 400f)
+        val end = onScreen(800f, 400f)
+        val view = composeRule.activity.window.decorView
+        val downTime = SystemClock.uptimeMillis()
+
+        fun event(action: Int, at: Offset, millis: Long): MotionEvent =
+            MotionEvent.obtain(downTime, downTime + millis, action, at.x, at.y, 0).apply {
+                source = InputDevice.SOURCE_TOUCHSCREEN
+            }
+        // A fast finger: the system hands over two places in one event, the older one as history.
+        composeRule.runOnUiThread {
+            val events = listOf(
+                event(MotionEvent.ACTION_DOWN, start, 0),
+                event(MotionEvent.ACTION_MOVE, middle, 10).apply { addBatch(downTime + 20, end.x, end.y, 1f, 1f, 0) },
+                event(MotionEvent.ACTION_UP, end, 30),
+            )
+            events.forEach {
+                view.dispatchTouchEvent(it)
+                it.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, strokes.size)
+        val points = strokes.single().second.points
+        assertPoint("first point", 200f, 400f, points.first())
+        assertTrue("a point at x = 500, were ${points.map { it.x }}", points.any { abs(it.x - 500f) <= 1f })
+        assertPoint("last point", 800f, 400f, points.last())
+        assertTrue("every point at y = 400, were ${points.map { it.y }}", points.all { abs(it.y - 400f) <= 1f })
+    }
+
+    @Test
+    fun rotatedViewport_strokeLandsUnderFinger() {
+        show()
+        val center = areaCenter()
+        val before = onScreen(540f, 960f)
+        // Two fingers 100 px left and right of the center go to 200 px above and below it (twice as far apart, a
+        // quarter turn clockwise), then 60 px to the right.
+        down(0, center + Offset(-100f, 0f))
+        down(1, center + Offset(100f, 0f))
+        moveBoth(center + Offset(0f, -200f), center + Offset(0f, 200f))
+        moveBoth(center + Offset(60f, -200f), center + Offset(60f, 200f))
+        up(0)
+        up(1)
+
+        val after = onScreen(540f, 960f)
+        assertEquals("center of the canvas, x", 60f, after.x - before.x, 2f)
+        assertEquals("center of the canvas, y", 0f, after.y - before.y, 2f)
+        // 100 pixels of the canvas to the right were 80 px to the right; now they are 160 px down.
+        val right = onScreen(640f, 960f) - after
+        assertEquals(0f, right.x, 1f)
+        assertEquals(160f, right.y, 1f)
+        assertTrue("two fingers draw nothing", strokes.isEmpty())
+
+        val middle = onScreen(550f, 900f)
+        drag(onScreen(300f, 900f), middle, onScreen(800f, 900f))
+        assertColor("ink under the finger", INK, middle)
+        // The stroke goes down the screen now.
+        assertColor("beside the stroke", WHITE, middle + Offset(72f, 0f))
+        up(0)
+        assertEquals(1, strokes.size)
+        val points = strokes.single().second.points
+        assertPoint("first point", 300f, 900f, points.first())
+        assertPoint("last point", 800f, 900f, points.last())
+        assertColor("ink after the finger left", INK, middle)
+    }
+
+    @Test
+    fun areaChangesSize_strokeStillUnderFinger() {
+        show()
+        // The gesture block only starts with the first touch: without it nothing old could be left over.
+        val dot = onScreen(540f, 960f)
+        down(0, dot)
+        up(0)
+        assertEquals(1, strokes.size)
+
+        val widthBefore = canvas().size.width
+        screenHeight.value = 600.dp
+        composeRule.waitForIdle()
+        val widthAfter = canvas().size.width
+        assertTrue("canvas from $widthBefore to $widthAfter px", widthBefore - widthAfter > 50)
+
+        drag(onScreen(200f, 400f), onScreen(500f, 400f), onScreen(800f, 400f))
+        up(0)
+        assertEquals(2, strokes.size)
+        val points = strokes.last().second.points
+        assertPoint("first point", 200f, 400f, points.first())
+        assertPoint("last point", 800f, 400f, points.last())
+    }
+
+    @Test
+    fun smallTurn_straightensWhenFingersLeave() {
+        show()
+        val center = areaCenter()
+
+        // How much lower the right edge of the canvas is than the left one.
+        fun tilt(): Float = onScreen(1080f, 960f).y - onScreen(0f, 960f).y
+        assertEquals(0f, tilt(), 0.5f)
+
+        val turn = Math.toRadians(3.0)
+        val turned = Offset(200f * cos(turn).toFloat(), 200f * sin(turn).toFloat())
+        down(0, center - Offset(200f, 0f))
+        down(1, center + Offset(200f, 0f))
+        moveBoth(center - turned, center + turned)
+        assertTrue("turned while the fingers are down: ${tilt()} px", tilt() > 30f)
+
+        up(0)
+        up(1)
+        assertEquals(0f, tilt(), 0.5f)
+    }
+
+    @Test
+    fun secondFinger_dropsStroke() {
+        show()
+        val inStroke = onScreen(350f, 400f)
+        down(0, onScreen(200f, 400f))
+        move(0, onScreen(500f, 400f))
+        assertColor("ink under the finger", INK, inStroke)
+
+        down(1, onScreen(800f, 1500f))
+        assertColor("no ink once a second finger is down", WHITE, inStroke)
+
+        // The first finger goes on alone: still nothing is drawn until every finger was up.
+        up(1)
+        move(0, onScreen(800f, 400f))
+        assertColor("no ink after the second finger left", WHITE, onScreen(650f, 400f))
+        up(0)
+        assertTrue("no stroke", strokes.isEmpty())
+        assertColor("no ink at the end", WHITE, inStroke)
+    }
+
+    @Test
+    fun otherTool_movesButDoesNotDraw() {
+        show()
+        // A tap with the brush: one stroke, all its points at the same place.
+        val dot = onScreen(540f, 960f)
+        down(0, dot)
+        up(0)
+        assertEquals(1, strokes.size)
+        val points = strokes.single().second.points
+        assertPoint("the dot", 540f, 960f, points.first())
+        assertTrue("points at one place: $points", points.all { it.x == points.first().x && it.y == points.first().y })
+
+        uiState.value = uiState.value.copy(tool = EditorTool.ERASER)
+        composeRule.waitForIdle()
+        drag(onScreen(200f, 400f), onScreen(500f, 400f), onScreen(800f, 400f))
+        up(0)
+        assertEquals("one finger with another tool draws nothing", 1, strokes.size)
+
+        // Two fingers still move the canvas.
+        val before = onScreen(100f, 100f)
+        val center = areaCenter()
+        down(0, center + Offset(-100f, 0f))
+        down(1, center + Offset(100f, 0f))
+        moveBoth(center + Offset(-100f, 100f), center + Offset(100f, 100f))
+        up(0)
+        up(1)
+        val moved = (onScreen(100f, 100f) - before).getDistance()
+        assertTrue("canvas moved by $moved px", moved > 50f)
+        assertEquals(1, strokes.size)
+    }
+
+    @Test
+    fun touchTakenAway_dropsStroke() {
+        show()
+        val inStroke = onScreen(350f, 400f)
+        down(0, onScreen(200f, 400f))
+        move(0, onScreen(500f, 400f))
+        assertColor("ink under the finger", INK, inStroke)
+
+        // The system takes the touch away: a call, the back gesture from the edge.
+        touch { cancel() }
+        assertColor("no ink", WHITE, inStroke)
+        assertTrue("no stroke", strokes.isEmpty())
+
+        // The next stroke is drawn as usual.
+        drag(onScreen(200f, 400f), onScreen(500f, 400f), onScreen(800f, 400f))
+        up(0)
+        assertEquals(1, strokes.size)
+        assertPoint("first point", 200f, 400f, strokes.single().second.points.first())
+        assertPoint("last point", 800f, 400f, strokes.single().second.points.last())
+        assertColor("ink of the next stroke", INK, inStroke)
+    }
+
+    @Test
+    fun frameChangesMidStroke_dropsStroke() {
+        show()
+        val inStroke = onScreen(350f, 400f)
+        down(0, onScreen(200f, 400f))
+        move(0, onScreen(500f, 400f))
+        assertColor("ink under the finger", INK, inStroke)
+
+        // Another frame opens while the finger is down (a second finger on the timeline).
+        uiState.value = uiState.value.copy(frameIndex = 1, frame = sampleFrameContent(project, 1))
+        composeRule.waitForIdle()
+        assertColor("no ink on the new frame", WHITE, inStroke)
+
+        move(0, onScreen(800f, 400f))
+        up(0)
+        assertTrue("no stroke on either frame", strokes.isEmpty())
+        assertColor("no ink at the end", WHITE, inStroke)
+    }
+
+    @Test
+    fun zoomedCanvas_staysInWorkArea() {
+        show()
+        val center = areaCenter()
+        // Four times twice as large: the zoom stops at 8, and the canvas is far larger than the work area.
+        repeat(4) { twoFingers(center, from = Offset(100f, 0f), to = Offset(200f, 0f)) }
+        val scale = (onScreen(1080f, 960f).x - onScreen(0f, 960f).x) / canvas().size.width
+        assertEquals(8f, scale, 0.01f)
+
+        val top = area().positionInWindow.y
+        assertColor("canvas just inside the work area", WHITE, Offset(center.x, top + 3f))
+        assertColor("top bar just outside", surface, Offset(center.x, top - 3f))
+    }
+
+    private companion object {
+        const val CANVAS_WIDTH = 1080f
+        const val CANVAS_HEIGHT = 1920f
+        const val WHITE = ProjectBackgroundColors.WHITE
+        const val INK = ProjectBackgroundColors.BLUE
+    }
+}

@@ -15,6 +15,13 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
+import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.Stroke
+import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -24,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
  * Screenshot tests (Roborazzi) of the drawing screen. The two named after the design images in
  * docs/features/editor/design/screens/ use the English texts of the design, leave the design's 28 dp for the status
  * bar at the top, and show the design's project: 48 frames at frame 12, onion skin on, something to undo and redo,
- * and a white canvas (drawing comes with T-019).
+ * and a white canvas. [drawingStrokes_light] is the same screen with strokes on the canvas (plan T-019).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -62,18 +69,42 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /**
+     * A frame with strokes of the pencil: a circle of 61 points, a wave of 41 points under it and a dot in the middle
+     * of the circle. No design image has strokes; this one keeps how they look.
+     */
+    @Test
+    fun drawingStrokes_light() {
+        val project = sampleProject()
+        val frame = sampleFrameContent(project)
+        val brush = EditorBrushDefaults.pencil(project.background)
+        val circle = (0..60).map {
+            val angle = Math.toRadians(it * 6.0)
+            StrokePoint(540f + 250f * cos(angle).toFloat(), 700f + 250f * sin(angle).toFloat(), pressure = 1f)
+        }
+        val wave = (0..40).map {
+            StrokePoint(140f + it * 20f, 1300f + 80f * sin(it * PI / 10).toFloat(), pressure = 1f)
+        }
+        val dot = listOf(StrokePoint(540f, 700f, pressure = 1f))
+        listOf(circle, wave, dot).forEach { frame.commit(project.layers.last().id, Stroke(brush, it)) }
+        captureRoboImage("src/test/screenshots/EditorScreen_drawing-strokes_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, frame = frame)
+        }
+    }
+
     @Composable
-    private fun Screen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+    private fun Screen(darkTheme: Boolean, statusBar: Dp = 0.dp, frame: FrameContent? = null) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 Spacer(Modifier.height(statusBar))
                 EditorScreen(
-                    uiState = readyState(canUndo = true, canRedo = true),
+                    uiState = readyState(frame = frame, canUndo = true, canRedo = true),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
                     onRetry = {},
                     onToolClick = {},
                     onFrameClick = {},
+                    onStroke = { _, _ -> },
                     onComingSoon = {},
                 )
             }

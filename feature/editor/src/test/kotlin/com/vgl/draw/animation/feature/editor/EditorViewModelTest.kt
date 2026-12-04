@@ -6,7 +6,12 @@ import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.logging.LogLevel
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
+import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.BackgroundColor
 import com.vgl.draw.animation.core.project.model.ProjectKind
+import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
+import com.vgl.draw.animation.feature.editor.drawing.Stroke
+import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -15,6 +20,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -24,8 +30,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * [EditorViewModel] over a repository in memory (plan T-018, section 4). Runs on Robolectric with NATIVE graphics only
- * because the fake repository hands out real `ImageBitmap`s (the default mode creates none). The saved state starts with the project id under `projectId`, as
+ * [EditorViewModel] over a repository in memory (plan T-018 and T-019, section 4). Runs on Robolectric with NATIVE
+ * graphics because strokes are drawn into real bitmaps. The saved state starts with the project id under `projectId`, as
  * navigation fills it from `EditorDestination`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -89,7 +95,7 @@ class EditorViewModelTest {
         val (second, _) = newViewModel(savedState)
         assertEquals(2, second.ready().frameIndex)
         assertEquals(EditorTool.FILL, second.ready().tool)
-        assertSame(repository.imageOf(2), second.ready().frameImage)
+        assertSame(repository.contentOf(2), second.ready().frame)
     }
 
     @Test
@@ -104,18 +110,18 @@ class EditorViewModelTest {
         repository.project = sampleProject(frameCount = 2)
         val (second, _) = newViewModel(savedState)
         assertEquals(0, second.ready().frameIndex)
-        assertSame(repository.imageOf(0), second.ready().frameImage)
+        assertSame(repository.contentOf(0), second.ready().frame)
     }
 
     @Test
     fun frameClick_showsThatFrame() = runTest {
         val (viewModel, effects) = newViewModel()
         assertEquals(0, viewModel.ready().frameIndex)
-        assertSame(repository.imageOf(0), viewModel.ready().frameImage)
+        assertSame(repository.contentOf(0), viewModel.ready().frame)
 
         viewModel.onFrameClick(5)
         assertEquals(5, viewModel.ready().frameIndex)
-        assertSame(repository.imageOf(5), viewModel.ready().frameImage)
+        assertSame(repository.contentOf(5), viewModel.ready().frame)
         assertEquals(listOf(0, 5), repository.rendered)
         assertTrue(effects.isEmpty())
     }
@@ -127,17 +133,17 @@ class EditorViewModelTest {
         viewModel.onFrameClick(1)
         // The image of the frame left behind is dropped at once.
         assertEquals(1, viewModel.ready().frameIndex)
-        assertNull(viewModel.ready().frameImage)
+        assertNull(viewModel.ready().frame)
         viewModel.onFrameClick(2)
         assertEquals(2, viewModel.ready().frameIndex)
-        assertNull(viewModel.ready().frameImage)
+        assertNull(viewModel.ready().frame)
 
         repository.release(2)
-        assertSame(repository.imageOf(2), viewModel.ready().frameImage)
+        assertSame(repository.contentOf(2), viewModel.ready().frame)
         // The first frame comes back after the second one: it must not replace it.
         repository.release(1)
         assertEquals(2, viewModel.ready().frameIndex)
-        assertSame(repository.imageOf(2), viewModel.ready().frameImage)
+        assertSame(repository.contentOf(2), viewModel.ready().frame)
         assertEquals(listOf(0, 1, 2), repository.rendered)
     }
 
@@ -146,13 +152,13 @@ class EditorViewModelTest {
         val (viewModel, effects) = newViewModel()
         // Control: a frame that can be drawn has its image and reports nothing.
         viewModel.onFrameClick(1)
-        assertSame(repository.imageOf(1), viewModel.ready().frameImage)
+        assertSame(repository.contentOf(1), viewModel.ready().frame)
         assertTrue(effects.isEmpty())
 
         repository.failFrames = setOf(3)
         viewModel.onFrameClick(3)
         assertEquals(3, viewModel.ready().frameIndex)
-        assertNull(viewModel.ready().frameImage)
+        assertNull(viewModel.ready().frame)
         assertEquals(listOf<EditorEffect>(EditorEffect.FrameFailed), effects)
         val warnings = logger.entries.filter { it.level == LogLevel.WARN }
         assertEquals(1, warnings.size)
@@ -280,6 +286,192 @@ class EditorViewModelTest {
         // The screen still works.
         viewModel.onFrameClick(4)
         assertEquals(4, viewModel.ready().frameIndex)
-        assertSame(repository.imageOf(4), viewModel.ready().frameImage)
+        assertSame(repository.contentOf(4), viewModel.ready().frame)
     }
+
+    @Test
+    fun stroke_bumpsRevisionOnTopLayer() = runTest {
+        repository.project = sampleProject(layerCount = 2)
+        val (viewModel, _) = newViewModel()
+        assertEquals(0, viewModel.ready().revision)
+        assertEquals(sampleLayerId(2), viewModel.ready().activeLayerId)
+
+        viewModel.onStroke(sampleFrameId(1), line())
+        assertEquals(1, viewModel.ready().revision)
+        assertSame(repository.contentOf(0), viewModel.ready().frame)
+        val (bottom, top) = repository.contentOf(0).layers
+        assertTrue(top.edited)
+        assertNotNull(top.bitmap)
+        assertFalse(bottom.edited)
+        assertNull(bottom.bitmap)
+        // Each stroke is logged for developers only, with nothing of what was drawn.
+        assertEquals(
+            listOf("Stroke: points=2"),
+            logger.entries.filter { it.level == LogLevel.DEBUG }.map { it.message },
+        )
+    }
+
+    @Test
+    fun strokeIgnored_changesNothing() = runTest {
+        val (viewModel, _) = newViewModel()
+        // Another tool than the brush.
+        viewModel.onToolClick(EditorTool.FILL)
+        viewModel.onStroke(sampleFrameId(1), line())
+        viewModel.onToolClick(EditorTool.BRUSH)
+        // A stroke of a frame that is not the open one.
+        viewModel.onStroke(sampleFrameId(2), line())
+        // A stroke wholly beside the canvas.
+        viewModel.onStroke(sampleFrameId(1), Stroke(brush, listOf(point(-50f, 100f), point(-20f, 300f))))
+        assertEquals(0, viewModel.ready().revision)
+        assertEquals(0, repository.markCalls)
+        assertNull(repository.contentOf(0).layers.single().bitmap)
+
+        // Control: a stroke with the brush, on the open frame, on the canvas.
+        viewModel.onStroke(sampleFrameId(1), line())
+        assertEquals(1, viewModel.ready().revision)
+        assertEquals(1, repository.markCalls)
+    }
+
+    @Test
+    fun strokeThenTwoQuickFrames_keepsStroke() = runTest {
+        val (viewModel, _) = newViewModel()
+        viewModel.onStroke(sampleFrameId(1), line())
+        assertEquals(1, viewModel.ready().revision)
+
+        // The strokes of frame 0 are still being packed while the user goes through frames 1 and 2 and back.
+        repository.holdPack()
+        viewModel.onFrameClick(1)
+        viewModel.onFrameClick(2)
+        viewModel.onFrameClick(0)
+        repository.releasePack()
+
+        assertEquals(setOf(sampleLayerId(1)), repository.editedGiven[0]?.keys)
+        assertEquals(0, viewModel.ready().frameIndex)
+        assertSame(repository.contentOf(0), viewModel.ready().frame)
+    }
+
+    @Test
+    fun packingOneFrame_doesNotHoldAnother() = runTest {
+        val (viewModel, _) = newViewModel()
+        viewModel.onStroke(sampleFrameId(1), line())
+        repository.holdPack()
+
+        // Another frame opens at once and can be drawn on.
+        viewModel.onFrameClick(1)
+        assertSame(repository.contentOf(1), viewModel.ready().frame)
+        viewModel.onStroke(sampleFrameId(2), line())
+        assertEquals(2, viewModel.ready().revision)
+
+        // The frame whose strokes are being packed waits for them.
+        viewModel.onFrameClick(0)
+        assertNull(viewModel.ready().frame)
+        assertEquals(listOf(0, 1), repository.rendered)
+        repository.releasePack()
+        assertSame(repository.contentOf(0), viewModel.ready().frame)
+        assertEquals(setOf(sampleLayerId(1)), repository.editedGiven[0]?.keys)
+    }
+
+    @Test
+    fun layersEditedInTurn_allKept() = runTest {
+        repository.project = sampleProject(layerCount = 2)
+        val (viewModel, _) = newViewModel()
+        val frame = repository.contentOf(0)
+        assertSame(frame, viewModel.ready().frame)
+
+        // The bottom layer is drawn on (the screen itself only draws on the top one), then the frame is left.
+        assertTrue(frame.commit(sampleLayerId(1), line()))
+        viewModel.onFrameClick(1)
+        viewModel.onFrameClick(0)
+        assertEquals(setOf(sampleLayerId(1)), repository.editedGiven[0]?.keys)
+
+        // The frame read again has no layer marked; the fake hands out the same object, so the marks are reset here.
+        frame.layers.forEach { it.edited = false }
+        viewModel.onStroke(sampleFrameId(1), line())
+        viewModel.onFrameClick(1)
+        viewModel.onFrameClick(0)
+        assertEquals(setOf(sampleLayerId(1), sampleLayerId(2)), repository.editedGiven[0]?.keys)
+    }
+
+    @Test
+    fun failedFrame_clickedAgain_readsAgain() = runTest {
+        repository.failFrames = setOf(0)
+        val (viewModel, effects) = newViewModel()
+        assertNull(viewModel.ready().frame)
+        assertEquals(listOf<EditorEffect>(EditorEffect.FrameFailed), effects)
+
+        // A project may have one frame only: a tap on it is the way to read it again.
+        repository.failFrames = emptySet()
+        viewModel.onFrameClick(0)
+        assertSame(repository.contentOf(0), viewModel.ready().frame)
+
+        // Once it is read, a tap on the open frame does nothing.
+        viewModel.onFrameClick(0)
+        assertEquals(listOf(0, 0), repository.rendered)
+        assertSame(repository.contentOf(0), viewModel.ready().frame)
+    }
+
+    @Test
+    fun firstStroke_marksOnce() = runTest {
+        val (viewModel, _) = newViewModel()
+        assertEquals(0, repository.markCalls)
+
+        viewModel.onStroke(sampleFrameId(1), line())
+        viewModel.onStroke(sampleFrameId(1), line())
+        assertEquals(2, viewModel.ready().revision)
+        assertEquals(1, repository.markCalls)
+        assertTrue(repository.firstStrokeDrawn)
+        assertEquals(
+            listOf(LogLevel.INFO),
+            logger.entries.filter { it.message == "First stroke: marked" }.map { it.level },
+        )
+    }
+
+    @Test
+    fun markAlreadySet_neverWritten() = runTest {
+        val (first, _) = newViewModel()
+        first.onStroke(sampleFrameId(1), line())
+        // Control: the first stroke of the device is written.
+        assertEquals(1, repository.markCalls)
+
+        // The screen is opened again: the mark is there, so it is not written again.
+        val (second, _) = newViewModel(newSavedState())
+        second.onStroke(sampleFrameId(1), line())
+        assertEquals(1, second.ready().revision)
+        assertEquals(1, repository.markCalls)
+    }
+
+    @Test
+    fun markFails_triedAgainOnlyOnNextOpening() = runTest {
+        repository.markSucceeds = false
+        val (first, _) = newViewModel()
+        first.onStroke(sampleFrameId(1), line())
+        first.onStroke(sampleFrameId(1), line())
+        assertEquals(1, repository.markCalls)
+        assertEquals(
+            listOf(LogLevel.WARN),
+            logger.entries.filter { it.message == "First stroke: not marked" }.map { it.level },
+        )
+
+        val (second, _) = newViewModel(newSavedState())
+        second.onStroke(sampleFrameId(1), line())
+        assertEquals(2, repository.markCalls)
+    }
+
+    @Test
+    fun lessonProject_marksToo() = runTest {
+        repository.project = sampleProject(kind = ProjectKind.Lesson(lessonId = "ball", step = 1))
+        val (viewModel, _) = newViewModel()
+        assertEquals(0, repository.markCalls)
+
+        viewModel.onStroke(sampleFrameId(1), line())
+        assertEquals(1, repository.markCalls)
+        assertTrue(repository.firstStrokeDrawn)
+    }
+
+    private val brush = EditorBrushDefaults.pencil(Background.Solid(BackgroundColor.WHITE))
+
+    private fun point(x: Float, y: Float) = StrokePoint(x, y, pressure = 1f)
+
+    /** A short stroke inside the canvas. */
+    private fun line() = Stroke(brush, listOf(point(100f, 100f), point(300f, 300f)))
 }

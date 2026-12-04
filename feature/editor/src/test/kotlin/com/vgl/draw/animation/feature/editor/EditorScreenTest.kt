@@ -93,6 +93,7 @@ class EditorScreenTest {
                             onRetry = { retryClicks++ },
                             onToolClick = { tools += it },
                             onFrameClick = { frames += it },
+                            onStroke = { _, _ -> },
                             onComingSoon = { comingSoonCalls++ },
                         )
                     }
