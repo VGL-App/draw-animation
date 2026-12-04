@@ -178,7 +178,27 @@ Dữ liệu chung: `StrokeStepTest` dùng khung 200 x 400 hai layer và cọ r�
 | Lịch sử còn sau khi xoay máy | Compose UI test | `EditorRouteTest.recreate_keepsHistory`: một nét, `scenario.recreate()` và đặt lại nội dung như test có sẵn: `editor_undo` bật; bấm: màu tại giữa nét là `WHITE` |
 | KB-11, tiêu chí 3: nút mờ | Screenshot test, khung `en-w411dp-h891dp-xxhdpi` | `EditorScreenScreenshotTest.drawingNothingToUndo_light` ghi `"src/test/screenshots/EditorScreen_drawing-nothing-to-undo_light.png"`: `canUndo = false, canRedo = false` |
 | Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi` | `EditorScreen_drawing-no-ad_small.png` có sẵn, không đổi: plan không đổi bố cục |
-| Đúng thiết kế | Screenshot test cùng tên ảnh thiết kế có sẵn (`drawing-no-ad` sáng, tối), không đổi; `scripts/design-compare.sh editor` không đổi `design/review/` | Ảnh thiết kế của ticket khác: mọi ảnh còn lại của `design/screens/` thuộc ticket của công cụ tương ứng, như plan T-019 đã ghi |
+| Đúng thiết kế | `scripts/design-compare.sh editor` | Plan không vẽ ảnh thiết kế nào; lệnh chạy xong thì `design/review/` không đổi |
+| Ảnh thiết kế của ticket khác (T-018): `EditorScreen_drawing-no-ad_light`, `EditorScreen_drawing-no-ad_dark` | Screenshot test | T-018 đã vẽ; ảnh chuẩn có sẵn, plan này không đổi |
+| Ảnh thiết kế của ticket khác (T-022): `EditorScreen_tool-brush_light`, `EditorScreen_tool-brush_dark`, `EditorScreen_tool-eraser_light`, `EditorScreen_tool-eraser_dark`, `EditorScreen_color-picker_light`, `EditorScreen_color-picker_dark` | Screenshot test | T-022 vẽ |
+| Ảnh thiết kế của ticket khác (T-023): `EditorScreen_brush-locked_light`, `EditorScreen_brush-locked_dark` | Screenshot test | T-023 vẽ |
+| Ảnh thiết kế của ticket khác (T-024): `EditorScreen_tool-fill_light`, `EditorScreen_tool-fill_dark` | Screenshot test | T-024 vẽ |
+| Ảnh thiết kế của ticket khác (T-025): `EditorScreen_tool-select_light`, `EditorScreen_tool-select_dark`, `EditorScreen_tool-shape_light`, `EditorScreen_tool-shape_dark`, `EditorScreen_tool-text_light`, `EditorScreen_tool-text_dark` | Screenshot test | T-025 vẽ |
+| Ảnh thiết kế của ticket khác (T-026): `EditorScreen_more-menu_light`, `EditorScreen_more-menu_dark`, `EditorScreen_ruler_light`, `EditorScreen_ruler_dark`, `EditorScreen_symmetry_light`, `EditorScreen_symmetry_dark` | Screenshot test | T-026 vẽ |
+| Ảnh thiết kế của ticket khác (T-027): `EditorScreen_layers_light`, `EditorScreen_layers_dark` | Screenshot test | T-027 vẽ |
+| Ảnh thiết kế của ticket khác (T-028): `EditorScreen_layer-locked_light`, `EditorScreen_layer-locked_dark` | Screenshot test | T-028 vẽ |
+| Ảnh thiết kế của ticket khác (T-029): `EditorScreen_onion-settings_light`, `EditorScreen_onion-settings_dark` | Screenshot test | T-029 vẽ |
+| Ảnh thiết kế của ticket khác (T-030): `EditorScreen_timeline-multiselect_light`, `EditorScreen_timeline-multiselect_dark` | Screenshot test | T-030 vẽ |
+| Ảnh thiết kế của ticket khác (T-031): `EditorScreen_frame-rate_light`, `EditorScreen_frame-rate_dark`, `EditorScreen_hold-frame_light`, `EditorScreen_hold-frame_dark` | Screenshot test | T-031 vẽ |
+| Ảnh thiết kế của ticket khác (T-032): `EditorScreen_sound_light`, `EditorScreen_sound_dark` | Screenshot test | T-032 vẽ |
+| Ảnh thiết kế của ticket khác (T-034): `EditorScreen_sound-locked_light`, `EditorScreen_sound-locked_dark` | Screenshot test | T-034 vẽ |
+| Ảnh thiết kế của ticket khác (T-035): `EditorScreen_playing_light`, `EditorScreen_playing_dark` | Screenshot test | T-035 vẽ |
+| Ảnh thiết kế của ticket khác (T-036): `EditorScreen_reference_light`, `EditorScreen_reference_dark` | Screenshot test | T-036 vẽ |
+| Ảnh thiết kế của ticket khác (T-037): `EditorScreen_camera_light`, `EditorScreen_camera_dark` | Screenshot test | T-037 vẽ |
+| Ảnh thiết kế của ticket khác (T-038): `EditorScreen_tour_light`, `EditorScreen_tour_dark` | Screenshot test | T-038 vẽ |
+| Ảnh thiết kế của ticket khác (T-039): `EditorScreen_lesson-step_light`, `EditorScreen_lesson-step_dark` | Screenshot test | T-039 vẽ |
+| Ảnh thiết kế của ticket khác (T-040): `EditorScreen_drawing_light`, `EditorScreen_drawing_dark` | Screenshot test | T-040 vẽ |
+| Ảnh thiết kế của ticket khác (T-041): `EditorScreen_drawing_light_unfolded`, `EditorScreen_drawing_dark_unfolded` | Screenshot test | T-041 vẽ |
 | Bộ nhớ thật khi lịch sử đầy | Kiểm tra thủ công (máy thật: khác, giới hạn bộ nhớ của app chỉ có trên máy; Robolectric không có) | Trên bản staging, dự án 1080p: vẽ 50 nét nguệch ngoạc phủ gần cả canvas, liên tục; bấm hoàn tác 50 lần, rồi làm lại 50 lần. App không dừng, tranh về trống rồi đủ lại |
 | Ảnh chuẩn mới đúng ý | Kiểm tra thủ công (người: xem ảnh chuẩn) | Mở `EditorScreen_drawing-nothing-to-undo_light.png`: hai nút hoàn tác, làm lại mờ hơn nút quay lại, các phần khác như `EditorScreen_drawing-no-ad_light.png` |
 
