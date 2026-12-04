@@ -270,6 +270,20 @@ Ticket chấm sơ bộ `low`; plan ra Trung bình vì D và E.
 4. **Thứ tự với T-020:** đề xuất chạy T-020 trước, rồi T-021 (mục 6). Khi đó plan này cần đọc lại theo code của T-020 trước khi duyệt. Anh chọn thứ tự.
 5. **Chạy thử bằng `scripts/check.sh` chưa xong (mục 4.1).** Tiêu chí E là 2, nên quy tắc đòi chạy thử bằng đúng `scripts/check.sh`; phiên soạn plan chỉ kịp chạy xong lệnh Gradle riêng của test tạm (3 test qua). Đề xuất: trước khi duyệt, một phiên chạy lại test tạm của mục 4.1 bằng `scripts/check.sh` trên nhánh chính và ghi kết quả vào mục 4.1; chưa có kết quả đó thì chưa duyệt.
 
+**Điểm của rà soát độc lập (2026-12-04) chưa sửa vào plan vì hết 45 phút soạn plan; cần sửa trong plan trước khi duyệt:**
+
+6. **Chặn: mục 4.1 chưa có kết quả `scripts/check.sh`** (cùng câu hỏi 5; `docs/ops/pre-run-review.md`, mục 2.3).
+7. **Nên sửa: `applyStep` bước 2 và 3 mâu thuẫn với test `undo_frameFails_keepsStep`.** Sau lần đọc lỗi, trạng thái đã là khung của bước với `frame == null`; lần bấm sau thấy "cùng khung" nên không đọc lại, và câu "bấm lần nữa thì nét mất" không đạt được. Đề xuất: bước 2 chuyển hay đọc lại khi khác khung hoặc `frame == null` (như điều kiện của `onFrameClick`), và chờ `frameJob` khi khung của bước đang được đọc.
+8. **Nên sửa: mục 4 thiếu test "hoàn tác khi khung của bước đang đọc".** Nét ở khung 1, sang khung 5, quay lại khung 1 với `hold(0)`, bấm hoàn tác; sau `release(0)` nét phải mất.
+9. **Nên sửa: mục 4 thiếu test hoàn tác khi job nén của `keepStrokes` đang chạy** (`holdPack()` có sẵn). Đề xuất `undo_whileFramePacking_waitsThenUndoes`: nét ở khung 1, `holdPack()`, sang khung 5, `onUndoClick()`, `releasePack()`: về khung 1, nét mất.
+10. **Nên sửa: `UndoHistory` thiếu hàm bỏ bước.** `applyStep` bước 4 ghi "`false` thì bỏ bước khỏi ngăn", nhưng API chỉ có `push`, `peek*`, `undone`, `redone`, `clear`. Đề xuất: thêm `dropUndo()`, `dropRedo()` kèm test ở `UndoHistoryTest`.
+11. **Nên sửa: `open()` không nói gì về `historyJob`.** Một `applyStep` đang chờ giải nén sẽ gọi `history.undone()` trên lịch sử vừa `clear()`. Đề xuất: `open()` hủy `historyJob`; mở rộng `openAgain_clearsHistory` với `holdPatch()`.
+12. **Nên sửa: log `Undo`, `Redo` ở mức `info`.** `EditorViewModel.onStroke` ghi nét ở `debug` để không đẩy log khác khỏi báo cáo crash; 50 lần hoàn tác gặp đúng vấn đề đó. Đề xuất: dùng `debug`, sửa câu của `undo_removesStroke_enablesRedo` theo.
+13. **Nên sửa: khung rỗng của bước 3 chưa nói `onStroke` xử lý `commitStep` trả `null` thế nào.** Đề xuất: khung rỗng giữ `onStroke` gọi `commit` như hôm nay, để `stroke_bumpsRevisionOnTopLayer`, `firstStroke_marksOnce` không đỏ ở commit test.
+14. **Nên sửa: nét xong khi `historyJob` còn chạy chưa nói kiểm lại khung.** Hoàn tác có thể tự chuyển khung, nên nét bị hoãn phải kiểm lại `frameId` và công cụ lúc chạy. Đề xuất: thêm test nét hoãn trong lúc hoàn tác chuyển khung thì bị bỏ; mục 3.5 dòng `onStroke` thêm "khi không có `historyJob`".
+15. **Câu hỏi thêm của rà soát:** trong lúc hoàn tác phải tự mở khung khác (câu hỏi 1) mà khung đọc chậm hay lỗi, nút vẫn bật và lần bấm không có phản hồi; có cần thông báo ngoài `FrameFailed` không?
+16. **Ghi chú của rà soát:** test bước của khung khác chỉ chạy trên kho giả (`loadFrame` trả cùng một đối tượng), nên thêm một test đường thật `packEdited`, `loadFrame`, `undo`, `sameAs`; thêm test nét phủ cả canvas để chặn `Bitmap.createBitmap` trả chính ảnh nguồn; KB-11 chưa đạt đủ sau ticket này (tô, vùng chọn, khung, layer thuộc ticket sau).
+
 **Lựa chọn của AI, để biết, không cần trả lời:**
 
 - Lịch sử mất khi hệ thống dừng app ở nền rồi mở lại, không chỉ khi rời màn vẽ.
