@@ -28,6 +28,7 @@ import com.vgl.draw.animation.R
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import com.vgl.draw.animation.feature.editor.navigation.editorScreen
+import com.vgl.draw.animation.feature.export.navigation.exportScreen
 import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
 import com.vgl.draw.animation.feature.lessons.navigation.lessonsScreen
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
@@ -200,8 +201,10 @@ fun AppNavHost(
                         onDisabled = {
                             if (navController.popBackStack<EditorDestination>(inclusive = true)) showComingSoon()
                         },
+                        onExport = {},
                     ),
                 )
+                screens.export(this, ExportCallbacks(onClose = {}))
                 screens.settings(
                     this,
                     // Popping the Settings entry itself: a second call never leaves more than one screen.
@@ -244,9 +247,13 @@ data class NewProjectCallbacks(val onClose: () -> Unit, val onOpenProject: (Proj
 
 /**
  * What the drawing screen asks of the shell: [onBack] goes back to the project list; [onDisabled] does the same and
- * shows "Coming soon", when the editor flag was off as the screen opened.
+ * shows "Coming soon", when the editor flag was off as the screen opened; [onExport] opens the Export screen on the
+ * project being drawn.
  */
-data class EditorCallbacks(val onBack: () -> Unit, val onDisabled: () -> Unit)
+data class EditorCallbacks(val onBack: () -> Unit, val onDisabled: () -> Unit, val onExport: (ProjectId) -> Unit)
+
+/** What the Export screen asks of the shell: [onClose] goes back to the screen that opened it. */
+data class ExportCallbacks(val onClose: () -> Unit)
 
 /** The destinations [AppNavHost] wires. Tests pass fakes, because the real routes need Hilt ViewModels. */
 data class AppScreens(
@@ -268,8 +275,9 @@ data class AppScreens(
         settingsScreen(onBack = it.onBack, onRestoreFile = it.onRestoreFile)
     },
     val editor: NavGraphBuilder.(EditorCallbacks) -> Unit = {
-        editorScreen(onBack = it.onBack, onDisabled = it.onDisabled)
+        editorScreen(onBack = it.onBack, onDisabled = it.onDisabled, onExport = it.onExport)
     },
     val sample: NavGraphBuilder.() -> Unit = { sampleScreen() },
     val lessons: NavGraphBuilder.(LessonsCallbacks) -> Unit = { lessonsScreen(onLessonClick = it.onLessonClick) },
+    val export: NavGraphBuilder.(ExportCallbacks) -> Unit = { exportScreen(onClose = it.onClose) },
 )

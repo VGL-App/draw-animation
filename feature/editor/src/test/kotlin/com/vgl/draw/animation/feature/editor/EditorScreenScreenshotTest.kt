@@ -106,6 +106,7 @@ class EditorScreenScreenshotTest {
                     onFrameClick = {},
                     onStroke = { _, _ -> },
                     onComingSoon = {},
+                    onExport = {},
                 )
             }
         }

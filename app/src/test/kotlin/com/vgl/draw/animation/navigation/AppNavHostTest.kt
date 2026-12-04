@@ -30,6 +30,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
+import com.vgl.draw.animation.feature.export.navigation.ExportDestination
 import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
@@ -66,6 +67,8 @@ class AppNavHostTest {
     private var onOpenSettings: (() -> Unit)? = null
     private var onOpenProject: ((ProjectId) -> Unit)? = null
     private var onEditorBack: (() -> Unit)? = null
+    private var onEditorExport: ((ProjectId) -> Unit)? = null
+    private var onExportClose: (() -> Unit)? = null
     private var onOpenLessons: (() -> Unit)? = null
 
     /** True: the fake onboarding hands over at once, as the real one does with its flag off or once completed. */
@@ -153,8 +156,27 @@ class AppNavHostTest {
                         Modifier.padding(top = 64.dp, start = 64.dp).size(48.dp).testTag(FAKE_EDITOR_DISABLED)
                             .clickable { callbacks.onDisabled() },
                     )
+                    // "Export" of the real screen: the project it draws.
+                    Box(
+                        Modifier.padding(top = 64.dp, start = 128.dp).size(48.dp).testTag(FAKE_EDITOR_EXPORT)
+                            .clickable { callbacks.onExport(ProjectId(entry.toRoute<EditorDestination>().projectId)) },
+                    )
                 }
                 onEditorBack = callbacks.onBack
+                onEditorExport = callbacks.onExport
+            }
+        },
+        export = { callbacks ->
+            composable<ExportDestination> { entry ->
+                Box(Modifier.fillMaxSize().testTag(EXPORT)) {
+                    // The project the real screen would export.
+                    BasicText(EXPORT_OF + entry.toRoute<ExportDestination>().projectId)
+                    Box(
+                        Modifier.padding(top = 64.dp).size(48.dp).testTag(FAKE_EXPORT_CLOSE)
+                            .clickable { callbacks.onClose() },
+                    )
+                }
+                onExportClose = callbacks.onClose
             }
         },
         settings = { callbacks ->
@@ -859,6 +881,125 @@ class AppNavHostTest {
         assertFalse(composeRule.activity.isFinishing)
     }
 
+    /** Shows the app, opens the drawing screen on [PROJECT_A] and, from its "Export", the Export screen. */
+    private fun showExport() {
+        show()
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the drawing screen is open", exists(EDITOR))
+        assertFalse(exists(EXPORT))
+        composeRule.onNodeWithTag(FAKE_EDITOR_EXPORT).performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun export_opensFromEditor() {
+        showExport()
+        assertTrue(exists(EXPORT))
+        assertFalse(exists(EDITOR))
+        composeRule.onNodeWithText(EXPORT_OF + PROJECT_A.value).assertExists()
+        assertFalse(exists(APP_NAVIGATION_BAR_TAG))
+    }
+
+    @Test
+    fun export_twiceFast_oneEntry() {
+        show()
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        // Two taps on "Export" before the first navigation shows: one entry in the back stack.
+        composeRule.runOnUiThread {
+            onEditorExport!!.invoke(PROJECT_A)
+            onEditorExport!!.invoke(PROJECT_A)
+        }
+        composeRule.waitForIdle()
+        assertTrue(exists(EXPORT))
+        composeRule.onNodeWithTag(FAKE_EXPORT_CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        assertFalse(exists(EXPORT))
+        composeRule.onNodeWithText(PROJECT_A.value).assertExists()
+    }
+
+    @Test
+    fun export_whileEditorLeaves_staysOnList() {
+        showExport()
+        // Control: from the drawing screen itself the callback opens the Export screen.
+        assertTrue(exists(EXPORT))
+        composeRule.onNodeWithTag(FAKE_EXPORT_CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        assertFalse(exists(EXPORT))
+
+        // Back, then "Export" on the drawing screen that still receives taps while it animates away.
+        composeRule.runOnUiThread {
+            onEditorBack!!.invoke()
+            onEditorExport!!.invoke(PROJECT_A)
+        }
+        composeRule.waitForIdle()
+        assertTrue(exists(PROJECTS))
+        assertFalse(exists(EXPORT))
+        assertFalse(exists(EDITOR))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun export_closeTwice_backToEditor() {
+        showExport()
+        assertTrue(exists(EXPORT))
+        // Two taps on the close button before the first one shows: only the Export screen leaves.
+        composeRule.runOnUiThread {
+            onExportClose!!.invoke()
+            onExportClose!!.invoke()
+        }
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        assertFalse(exists(EXPORT))
+        assertFalse(exists(PROJECTS))
+        composeRule.onNodeWithText(PROJECT_A.value).assertExists()
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun export_backReturnsToEditor() {
+        showExport()
+        assertTrue(exists(EXPORT))
+        back()
+        assertTrue(exists(EDITOR))
+        assertFalse(exists(EXPORT))
+        composeRule.onNodeWithText(PROJECT_A.value).assertExists()
+        assertFalse(composeRule.activity.isFinishing)
+
+        // The drawing screen is still over the list.
+        back()
+        assertTrue(exists(PROJECTS))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun recreate_keepsExportScreen() {
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            AppTheme(darkTheme = false) { AppNavHost(screens = fakeScreens) }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FAKE_EDITOR_EXPORT).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EXPORT))
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        assertTrue(exists(EXPORT))
+        composeRule.onNodeWithText(EXPORT_OF + PROJECT_A.value).assertExists()
+        assertEquals(1, loadingRuns)
+        back()
+        assertTrue(exists(EDITOR))
+        assertFalse(exists(EXPORT))
+        composeRule.onNodeWithText(PROJECT_A.value).assertExists()
+    }
+
     private companion object {
         const val LESSONS = "lessons_screen"
         const val FAKE_LESSON = "fake_lesson_card"
@@ -868,6 +1009,12 @@ class AppNavHostTest {
         const val FAKE_CREATE = "fake_new_project_create"
         const val FAKE_EDITOR_BACK = "fake_editor_back"
         const val FAKE_EDITOR_DISABLED = "fake_editor_disabled"
+        const val FAKE_EDITOR_EXPORT = "fake_editor_export"
+        const val EXPORT = "export_screen"
+        const val FAKE_EXPORT_CLOSE = "fake_export_close"
+
+        /** Before the project id on the fake Export screen, so its text differs from the fake drawing screen's. */
+        const val EXPORT_OF = "export of "
         val PROJECT_A = ProjectId("00000000-0000-0000-0000-00000000000a")
         val PROJECT_B = ProjectId("00000000-0000-0000-0000-00000000000b")
         const val PROJECTS = "projects_screen"

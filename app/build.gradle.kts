@@ -219,6 +219,7 @@ dependencies {
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:editor"))
+    implementation(project(":feature:export"))
     implementation(project(":feature:lessons"))
 
     implementation(libs.androidx.core.ktx)

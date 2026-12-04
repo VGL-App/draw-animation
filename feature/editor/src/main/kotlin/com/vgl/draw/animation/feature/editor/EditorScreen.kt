@@ -41,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -70,7 +71,12 @@ private val OneRowTimelineMaxHeight = 480.dp
  * Messages ("Coming soon", a frame that could not be shown) replace each other at the bottom of the work area.
  */
 @Composable
-internal fun EditorRoute(onBack: () -> Unit, onDisabled: () -> Unit, viewModel: EditorViewModel = hiltViewModel()) {
+internal fun EditorRoute(
+    onBack: () -> Unit,
+    onDisabled: () -> Unit,
+    onExport: (ProjectId) -> Unit,
+    viewModel: EditorViewModel = hiltViewModel(),
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -126,6 +132,7 @@ internal fun EditorScreen(
     onStroke: (FrameId, Stroke) -> Unit,
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
+    onExport: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier.fillMaxSize().testTag(EditorTestTags.SCREEN),

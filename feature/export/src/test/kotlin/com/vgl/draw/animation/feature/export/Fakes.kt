@@ -1,0 +1,155 @@
+package com.vgl.draw.animation.feature.export
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.vgl.draw.animation.core.analytics.Analytics
+import com.vgl.draw.animation.core.analytics.AnalyticsEvent
+import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
+import com.vgl.draw.animation.core.project.model.AspectRatio
+import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.BackgroundColor
+import com.vgl.draw.animation.core.project.model.CameraSettings
+import com.vgl.draw.animation.core.project.model.Frame
+import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.FrameRate
+import com.vgl.draw.animation.core.project.model.Layer
+import com.vgl.draw.animation.core.project.model.LayerId
+import com.vgl.draw.animation.core.project.model.OnionSkinSettings
+import com.vgl.draw.animation.core.project.model.Project
+import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.ProjectKind
+import com.vgl.draw.animation.core.project.model.Resolution
+import com.vgl.draw.animation.feature.export.data.ExportRepository
+import com.vgl.draw.animation.feature.export.model.ExportFormat
+import com.vgl.draw.animation.feature.export.model.ExportOptions
+import java.io.IOException
+
+/** The id of [sampleProject]. */
+val SAMPLE_PROJECT_ID = ProjectId("00000000-0000-0000-0000-000000000001")
+
+/**
+ * The project of the design: "Bouncing ball", 48 frames, 12 fps, 9:16 at 1080 x 1920, white background. [holds] gives
+ * the hold of each frame instead of [frameCount] frames held once.
+ */
+fun sampleProject(
+    frameCount: Int = 48,
+    holds: List<Int> = List(frameCount) { 1 },
+    aspectRatio: AspectRatio = AspectRatio.PORTRAIT_9_16,
+    resolution: Resolution = Resolution.P1080,
+    name: String = "Bouncing ball",
+): Project = Project(
+    id = SAMPLE_PROJECT_ID,
+    kind = ProjectKind.Regular,
+    name = name,
+    aspectRatio = aspectRatio,
+    resolution = resolution,
+    frameRate = FrameRate.FPS_12,
+    background = Background.Solid(BackgroundColor.WHITE),
+    layers = listOf(Layer(LayerId("00000000-0000-0000-0002-000000000001"), "Layer 1", visible = true)),
+    frames = holds.mapIndexed { index, hold ->
+        Frame(FrameId("00000000-0000-0000-0001-%012d".format(index + 1)), hold)
+    },
+    sounds = emptyList(),
+    camera = CameraSettings(),
+    onionSkin = OnionSkinSettings(),
+    reference = null,
+    extraLayersUnlocked = false,
+    createdAtMillis = 0L,
+    updatedAtMillis = 0L,
+)
+
+/** The options the screen opens with for [project]: MP4, the project's resolution, watermark on. */
+fun defaultOptions(project: Project = sampleProject()): ExportOptions =
+    ExportOptions(format = ExportFormat.MP4, resolution = project.resolution, watermark = true)
+
+/** The Export screen of the design: [sampleProject] with its defaults, extras locked. */
+fun optionsState(
+    project: Project = sampleProject(),
+    preview: ImageBitmap? = null,
+    options: ExportOptions = defaultOptions(project),
+    extrasUnlocked: Boolean = false,
+): ExportUiState.Options = ExportUiState.Options(project, preview, options, extrasUnlocked)
+
+/** The first frame of the design: a blue ball over a line, on white, 288 x 512. */
+fun ballPreview(): ImageBitmap {
+    val bitmap = Bitmap.createBitmap(288, 512, Bitmap.Config.ARGB_8888)
+    bitmap.eraseColor(ProjectBackgroundColors.WHITE)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = 0xFF1A1C22.toInt()
+    canvas.drawRect(24f, 420f, 264f, 430f, paint)
+    paint.color = ProjectBackgroundColors.BLUE
+    canvas.drawCircle(146f, 384f, 34f, paint)
+    return bitmap.asImageBitmap()
+}
+
+/**
+ * [ExportRepository] in memory. [project] is the one saved project (null: none). [opens] and [previews] count the
+ * reads; a preview throws an [IOException] while [previewFails].
+ */
+class FakeExportRepository(var project: Project? = sampleProject()) : ExportRepository {
+    var opens = 0
+        private set
+    var previews = 0
+        private set
+    var previewFails = false
+    val image: ImageBitmap by lazy { ballPreview() }
+
+    override suspend fun open(id: ProjectId): Project? {
+        opens++
+        return project?.takeIf { it.id == id }
+    }
+
+    override suspend fun preview(project: Project): ImageBitmap {
+        previews++
+        if (previewFails) throw IOException("unreadable cell")
+        return image
+    }
+}
+
+/** Records every analytics event. */
+class RecordingAnalytics : Analytics {
+    private val recorded = mutableListOf<AnalyticsEvent>()
+
+    val events: List<AnalyticsEvent> get() = synchronized(recorded) { recorded.toList() }
+
+    override fun log(event: AnalyticsEvent) {
+        synchronized(recorded) { recorded += event }
+    }
+}
+
+/** Tag of the 300 dp wide frame inside [FakeMrec]. */
+const val FAKE_MREC_FRAME_TAG = "fake_mrec_frame"
+
+/**
+ * A fixed ad with the structure of `AdSlot` for an MREC: a box as wide as it is given and [height] high, holding a
+ * frame of 300 dp x [height]. At 0 dp it takes no space, as the real slot whose load failed.
+ */
+@Composable
+fun FakeMrec(modifier: Modifier, height: Dp = 250.dp) {
+    BoxWithConstraints(modifier) {
+        Box(Modifier.height(height), contentAlignment = Alignment.TopStart) {
+            Box(
+                Modifier
+                    .size(300.dp, height)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .testTag(FAKE_MREC_FRAME_TAG),
+            )
+        }
+    }
+}

@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.editor.navigation
 
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.EditorRoute
 import kotlinx.serialization.Serializable
 
@@ -16,8 +17,8 @@ data class EditorDestination(val projectId: String)
  * [onBack] leaves the screen (back button). [onDisabled] is called once when the editor flag is off as the screen
  * opens: the shell goes back and shows "Coming soon" (spec editor, KB-22).
  */
-fun NavGraphBuilder.editorScreen(onBack: () -> Unit, onDisabled: () -> Unit) {
+fun NavGraphBuilder.editorScreen(onBack: () -> Unit, onDisabled: () -> Unit, onExport: (ProjectId) -> Unit) {
     composable<EditorDestination> {
-        EditorRoute(onBack = onBack, onDisabled = onDisabled)
+        EditorRoute(onBack = onBack, onDisabled = onDisabled, onExport = onExport)
     }
 }

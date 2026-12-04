@@ -27,6 +27,7 @@ import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
+import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -56,6 +57,7 @@ class EditorRouteTest {
     private val logger = RecordingAppLogger()
     private var backCalls = 0
     private var disabledCalls = 0
+    private val exported = mutableListOf<ProjectId>()
 
     @Composable
     private fun Content() {
@@ -68,7 +70,12 @@ class EditorRouteTest {
                     val viewModel = viewModel {
                         EditorViewModel(createSavedStateHandle(), repository, flags, analytics, logger)
                     }
-                    EditorRoute(onBack = { backCalls++ }, onDisabled = { disabledCalls++ }, viewModel = viewModel)
+                    EditorRoute(
+                        onBack = { backCalls++ },
+                        onDisabled = { disabledCalls++ },
+                        onExport = { exported += it },
+                        viewModel = viewModel,
+                    )
                 }
             }
         }
@@ -242,6 +249,18 @@ class EditorRouteTest {
         composeRule.onNodeWithTag(EditorTestTags.BACK).performClick()
         composeRule.waitForIdle()
         assertEquals(1, backCalls)
+    }
+
+    @Test
+    fun export_opensThisProject() {
+        show()
+        assertTrue(exported.isEmpty())
+        composeRule.onNodeWithTag(EditorTestTags.EXPORT).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(SAMPLE_PROJECT_ID), exported)
+        assertEquals(0, backCalls)
+        // The button no longer says "Coming soon".
+        assertTrue(!hasText("Coming soon"))
     }
 
     @Test
