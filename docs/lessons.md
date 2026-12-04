@@ -172,3 +172,33 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** làm cùng L-012: cho mọi workflow build (`pr-check`, `main-guard`, `device-session`, `staging`) dùng cùng mirror Google như init script của `scripts/cloud-setup.sh`, hay giữ các jar này trong bộ nhớ đệm Gradle của CI; `auto-run.md` mục 4, bước 1 nói rõ lần đỏ khớp PB-09 của `device-session` thì chạy lại theo lịch của PB-09.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-016. Phiên chính chạy lại commit test của phiên con để kiểm "thất bại đúng lý do"
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261204-01, T-019 (PR #74), T-050 (PR #75), T-042 (PR #76).
+- **Chuyện gì:** commit test và commit code của phiên con cách nhau 3 tới 6 phút (T-019: 07:33 và 07:36; T-050: 09:10 và 09:16; T-042: 10:51 và 10:57), ngắn hơn thời gian viết code của một task cỡ M, nên chỉ từ lịch sử git phiên chính không biết test có thật được chạy trên khung rỗng trước khi có code hay không. Phiên chính tạo một worktree tách rời ở đúng commit test (`git worktree add --detach ../verify-T-NNN <commit test>`), chạy test của các module task chạm và đếm test đỏ theo loại ngoại lệ từ tệp XML kết quả. Cả ba lần khớp báo cáo của phiên con (40, 40 và 44 test đỏ, đều vì câu khẳng định). Mỗi lần mất khoảng 3 tới 5 phút và chạy song song với rà soát độc lập.
+- **Bằng chứng:** báo cáo phiên RUN-20261204-01, Dòng thời gian và cột "Test viết trước"; nhật ký plan T-019, T-050, T-042.
+- **Đề xuất:** thêm vào `auto-run.md`, mục Giao bước 3 đến 5 cho phiên con, ý "Phiên con xong": phiên chính chạy lại test của module task chạm trên commit test, trong worktree tách rời, song song với rà soát độc lập, và ghi số test đỏ theo loại ngoại lệ vào nhật ký; số không khớp báo cáo của phiên con thì quay lại bước 3.
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-017. `check.sh` trong phiên cloud bị kernel dừng một tiến trình vì thiếu bộ nhớ
+
+- **Trạng thái:** proposed. **Loại:** môi trường. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261204-01, T-050 và T-042.
+- **Chuyện gì:** hai lần, trong lúc phiên con chạy `scripts/check.sh` (lần chạy đầu của T-050 và của T-042), công cụ chạy lệnh báo "the kernel killed at least one process for lack of memory"; mọi lệnh của phiên dùng chung một giới hạn bộ nhớ. Cả hai lần `check.sh` vẫn in `== Cổng chất lượng: QUA` (Gradle thay tiến trình test bị dừng) hoặc lần chạy lại không gặp. Lúc đó phiên chính chỉ chạy một vòng chờ, không chạy Gradle. Ở hai task đầu (ít module hơn, 3379 và 3419 test) không gặp. Chưa đo tiến trình nào bị dừng.
+- **Bằng chứng:** đầu ra lệnh chờ của phiên chính lúc 09:28 UTC; báo cáo của phiên con T-050 và T-042 (mục Kiểm tra cục bộ); nhật ký plan T-042.
+- **Đề xuất:** đo bộ nhớ của `check.sh` trên môi trường cloud (số worker test của Gradle, `org.gradle.jvmargs`, `maxParallelForks`) và đặt trần ở `scripts/cloud-setup.sh` nếu cần; ghi vào `auto-run.md`, mục Giao bước 3 đến 5 cho phiên con: không chạy hai lệnh Gradle cùng lúc ở phiên chính và phiên con (lần kiểm lại commit test của L-016 chạy sau khi phiên con đã xong `check.sh`).
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-018. Phiên con lại sửa tệp bằng `perl -pi`; nhắc đích danh trong lời giao thì không lặp lại
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261204-01, T-050 (PR #75); cùng loại với L-014.
+- **Chuyện gì:** lời giao chung của phiên này đã tách hai việc như L-014 đề xuất (viết nội dung tệp chỉ bằng công cụ ghi và sửa tệp; `perl -pi` chỉ để đổi tạm khi đối chứng). Phiên con của T-019 làm đúng. Phiên con của T-050 vẫn dùng `perl -0pi` một lần để sửa `LessonsViewModelTest.kt` trước commit test, và tự báo ở dòng Lệch so với plan. Lời giao của T-042 thêm một câu nhắc đích danh ("phiên con của task trước đã vi phạm"): phiên con của T-042 chỉ dùng `perl -pi` cho 8 phép đột biến rồi `git checkout`. Lệnh không lần nào bị môi trường từ chối.
+- **Bằng chứng:** báo cáo của ba phiên con; nhật ký plan T-050, dòng Lệch so với plan.
+- **Đề xuất:** khi làm L-014, đặt vế cấm ở đầu phần giao việc chung, thành một dòng riêng có chữ "không", kèm lý do (một lần bị môi trường từ chối làm dừng cả task), và giữ yêu cầu phiên con tự báo mọi lần sửa tệp bằng lệnh shell.
+- **Áp dụng:**
+- **Kiểm chứng:**
