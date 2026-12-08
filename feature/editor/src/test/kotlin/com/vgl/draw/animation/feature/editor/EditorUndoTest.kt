@@ -309,6 +309,44 @@ class EditorUndoTest {
     }
 
     @Test
+    fun undoAgain_unpacksAgain() = runTest {
+        val (viewModel, _) = newViewModel()
+        viewModel.onStroke(sampleFrameId(1), line())
+        viewModel.onStroke(sampleFrameId(1), horizontal(600f))
+
+        viewModel.onUndoClick()
+        assertEquals(1, repository.patchUnpacks)
+        viewModel.onRedoClick()
+        assertInk("after redo", 300, 600)
+
+        // The step undone was packed again: its pixels do not stay raw in memory, so this undo unpacks once more.
+        viewModel.onUndoClick()
+        assertEquals(2, repository.patchUnpacks)
+        assertClear("the stroke undone again", 300, 600)
+        assertInk("stroke A", 200, 200)
+    }
+
+    @Test
+    fun undoGivenUpWhileUnpacking_packsAgain() = runTest {
+        val (viewModel, _) = newViewModel()
+        viewModel.onStroke(sampleFrameId(1), line())
+        viewModel.onStroke(sampleFrameId(1), horizontal(600f))
+        repository.holdPatch()
+        viewModel.onUndoClick()
+        viewModel.onFrameClick(4)
+        repository.releasePatch()
+        assertEquals(1, repository.patchUnpacks)
+        assertTrue(viewModel.ready().canUndo)
+
+        // The undo given up packed its step again: back on the frame, undoing it unpacks once more.
+        viewModel.onFrameClick(0)
+        viewModel.onUndoClick()
+        assertEquals(2, repository.patchUnpacks)
+        assertClear("the stroke undone", 300, 600)
+        assertInk("stroke A", 200, 200)
+    }
+
+    @Test
     fun undoTwiceQuickly_inOrder() = runTest {
         val (viewModel, _) = newViewModel()
         viewModel.onStroke(sampleFrameId(1), line())
