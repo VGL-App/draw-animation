@@ -1,7 +1,7 @@
 ---
 ticket: T-020
 title: Tự lưu và khôi phục sau khi app tắt đột ngột
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -612,3 +612,15 @@ Mức Cao vì chạm điểm chặn 7 và tổng 12; cần duyệt chéo. Ticket
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ.
 Đường làm nhanh (ADR-0048): tiêu đề "Làm nhanh YYYY-MM-DD, phiên bản plan N", ghi trong lần đẩy cuối của PR, sau rà soát độc lập và trước CI; Kết quả ghi "merge bằng PR này", Kết quả CI ghi "CI của PR này", bỏ dòng Cần người xem sáng nay, ghi việc cần người kiểm. -->
+
+### RUN-20261208-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #81, commit merge 82e2a07, 2026-12-08 06:41 UTC)
+- **Nhánh, PR:** `claude/T-020-tu-luu-khoi-phuc`, PR #81; commit test e3cab01, commit code abecd25
+- **Đã làm:** đủ mục 3.1 trên 24 file của mục 3.2: `ProjectRepository.saveCells` ở `:core:project`; tự lưu trong `EditorViewModel` (đồng hồ 25 giây, ra nền, `onCleared`, quay lại, Export), `FrameContent.takeEdited`, `SaveStatus`, ba hiệu ứng mới, dòng phụ theo trạng thái lưu, sáu chuỗi hai ngôn ngữ; ảnh chuẩn mới `EditorScreen_drawing-not-saved_light.png`; các bước tự lưu ở cuối tệp kịch bản T-011. Phần nguyên văn của mục 3.1 dùng được như viết, bước 4 không có vòng sửa nào. Phiên con làm bước 3 đến 5 trong worktree riêng.
+- **Test viết trước:** 66 test (`EditorAutosaveTest` 39, `DefaultProjectRepositoryTest` 9, `EditorRouteTest` 7, `DefaultEditorRepositoryTest` 5, `EditorScreenTest` 3, `FrameContentTest` 2, `EditorScreenScreenshotTest` 1). 65 đỏ đúng lý do trên khung rỗng (ví dụ `stroke_savesAfter25Seconds`: `expected:<1> but was:<0>`); phiên chính chạy lại hai module trên commit test: 224 test, 9 đỏ; 141 test, 56 đỏ. `drawingNotSaved_light` qua ngay (ảnh chuẩn, ngoại lệ của plan). 1 test viết chặt lại trước commit test: `frameOpenedWhileSavePacks_waitsForPacking` qua ngay trên khung rỗng vì đường nén `packEdited` của T-019 cho cùng kết quả; thêm câu dấu `edited` đã tắt sau `onBackground()` và `saves.size == 1` với đúng ô đó sau `releasePack()`. Test JVM mọi module trên khung rỗng: 3582 test, chỉ 65 test mới đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 6 ghi chú, để người xem (nguyên văn trong PR #81 và báo cáo phiên): chép ô hỏng thì quay lại và Export vẫn rời màn không báo; ảnh thu nhỏ có thể cũ khi lần ghi chạy lúc danh sách đang hiện; `leaveUnsavedArmed` chỉ tắt khi một lần ghi được; thông báo `GONE` không kịp thấy khi tới từ lần quay lại; `encode` bỏ qua giá trị trả về của `Bitmap.compress`; bước đối chứng `saveJob?.takeIf` của mục 4 nêu sai tên test.
+- **Kết quả CI:** `scripts/check.sh` cục bộ qua ngay lần đầu (3582 test, 0 lỗi, 181 ảnh; 569 giây). `pr-check` xanh ở vòng đầu (lần chạy 48002016153). `main-guard` của commit merge: ghi ở Dòng thời gian của báo cáo phiên.
+- **Lệch so với plan:** không có file ngoài mục 3.2; không test cũ nào bị xóa hay đổi câu khẳng định; sau commit test, file test chỉ thêm ảnh chuẩn mới. Bước 4 (chi tiết test): câu khẳng định thêm, không nới (log `trigger=BACKGROUND` ở `background_savesAtOnce`; `!exists(CANVAS)` ở `navigatedAwayWithoutBack_savesStroke`; ảnh gốc không bị `recycle` ở `pack_encodesPngAndRecycles`; hai câu của test viết chặt lại). `backgroundTwice_noStroke_savesOnce` hiểu là: vẽ một nét, ra nền (1 lần ghi), trở lại, ra nền và trở lại lần nữa không có nét mới, vẫn 1 lần ghi và 1 ảnh thu nhỏ. Bước đối chứng "bỏ nhánh `saveJob?.takeIf { it.isActive }`": test plan nêu (`strokeDuringSave_savedByNextRound`) không đỏ, vì trong test đó hai vòng ghi không chồng nhau; ba test khác đỏ (`backDuringTimerSave_waitsForExtraRound_thenLeaves`, `clearedDuringSave_writeFinishes`, `backgroundDuringTimerSave_oneExtraRoundAtMost`). Ba bước đối chứng còn lại khớp plan. Tệp kịch bản T-011: 15 dòng thêm, 1 dòng bỏ (plan ghi 12 dòng, chưa tính hai bước dời chỗ và dòng `criterion`). Phương án dự phòng 3.4 không cần.
+- **Việc còn lại:** ba tiêu chí kiểm tay trên máy thật của mục 4 (tắt app đột ngột, ra nền rồi hệ thống dừng app, máy đầy); kịch bản T-011 chạy ở `device-session` cuối phiên.
+- **Cần người xem:** ảnh chuẩn mới; sáu ghi chú của rà soát, nhất là ghi chú 1 (hết bộ nhớ khi chép ô) và 5 (`Bitmap.compress`); sáu chuỗi mới (người viết nội dung, câu hỏi 2).
