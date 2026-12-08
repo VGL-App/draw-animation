@@ -202,3 +202,33 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** khi làm L-014, đặt vế cấm ở đầu phần giao việc chung, thành một dòng riêng có chữ "không", kèm lý do (một lần bị môi trường từ chối làm dừng cả task), và giữ yêu cầu phiên con tự báo mọi lần sửa tệp bằng lệnh shell.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-019. Bước đối chứng ghi trong plan phải được chạy thật và nêu đúng test đỏ
+
+- **Trạng thái:** proposed. **Loại:** plan. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261208-01, T-020 (PR #81) và T-021 (PR #82).
+- **Chuyện gì:** mục 4 của plan T-020 ghi bước đối chứng "bỏ nhánh `saveJob?.takeIf { it.isActive }` thì `strokeDuringSave_savedByNextRound` đỏ". Khi phiên chạy bước đó, test ấy vẫn xanh, vì trong nó hai vòng ghi không chồng nhau; ba test khác đỏ (`backDuringTimerSave_waitsForExtraRound_thenLeaves`, `clearedDuringSave_writeFinishes`, `backgroundDuringTimerSave_oneExtraRoundAtMost`). Hành vi vẫn được canh, nhưng tên test trong plan sai. Cùng loại: ở mỗi task có một test viết trước qua ngay trên khung rỗng, vì đường cũ hay giá trị mặc định cho cùng kết quả (`frameOpenedWhileSavePacks_waitsForPacking`, `unpackPatch_notAnImage_null`); phiên con phải thêm câu đối chứng vào chính test. Rà soát độc lập của T-021 còn thấy hai lời gọi `packLater(step)` không có test nào canh.
+- **Bằng chứng:** nhật ký plan T-020 và T-021, dòng Test viết trước, Rà soát độc lập và Lệch so với plan; mô tả PR #81, #82.
+- **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: mỗi bước đối chứng ghi ở mục 4 được chạy thật trong lần chạy thử và ghi đúng tên test đỏ; test của hành vi mà đường cũ hay giá trị mặc định cũng cho cùng kết quả thì câu đối chứng nằm trong chính test, không dựa vào test bên cạnh; mỗi lời gọi chỉ để tiết kiệm bộ nhớ hay dọn dẹp (kết quả nhìn thấy không đổi khi bỏ nó) có một test đếm.
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-020. `token-usage.py` tính token của phiên con vào dòng Chung khi transcript mở đầu bằng tin do môi trường chèn
+
+- **Trạng thái:** proposed. **Loại:** môi trường. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261208-01.
+- **Chuyện gì:** lời giao của cả năm phiên con có dòng riêng `Task: T-NNN`, nhưng `scripts/token-usage.py report` ghi T-020 5.8M, T-021 8.2M và Chung 29.6M: token của các phiên con vào dòng Chung. Transcript của phiên con trong phiên routine này mở đầu bằng một tin `user` do môi trường chèn (bản chép lời giao của routine, bắt đầu bằng "[SCHEDULED TASK"); lời giao thật là tin `user` thứ hai. Hàm `requests` của script chỉ tìm dòng `Task:` ở tin `user` đầu tiên (cờ `first_user`), nên không thấy, và request của phiên con mang nhánh của thư mục chính (nhánh báo cáo). Phiên không ghi dòng nào vào `docs/metrics/token-usage.csv`, để `estimate` không lấy số thiếu làm mẫu.
+- **Bằng chứng:** báo cáo phiên RUN-20261208-01, mục Token (bảng của script và bảng cộng tay theo phiên con: 15.8M, 1.9M, 8.3M, 1.6M, 0.5M).
+- **Đề xuất:** `scripts/token-usage.py`: tìm dòng `Task: T-NNN` trong vài tin `user` đầu của transcript phiên con, hay bỏ qua tin do môi trường chèn; thêm test với transcript mẫu có tin chèn đứng trước lời giao. Sau khi sửa, ghi dòng của RUN-20261208-01 vào CSV từ máy còn transcript, hoặc thêm tay theo bảng cộng tay.
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-021. Phiên con dùng heredoc để đọc kết quả test dù lời giao cấm
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261208-01, T-020 và T-021; cùng loại với L-014, L-018.
+- **Chuyện gì:** dòng cấm sửa tệp bằng shell đứng đầu lời giao, thành một dòng riêng có lý do, như L-018 đề xuất. Không phiên con nào sửa tệp của repo bằng shell. Nhưng cả hai phiên con viết code đều gõ lệnh có heredoc (`python3 - <<EOF`) để đọc tệp XML kết quả test rồi in ra, và tự báo điều đó; lời giao của T-021 đã cấm cả heredoc chỉ để đọc mà vẫn lặp lại một lần.
+- **Bằng chứng:** báo cáo của hai phiên con (mục Điều đáng ghi thành bài học, Lệnh bị từ chối); nhật ký plan T-021.
+- **Đề xuất:** khi làm L-014 và L-018, phần giao việc chung nêu luôn cách đọc kết quả test thay cho heredoc: `scripts/test-summary.sh jvm`, hay `grep` trên tệp XML trong `build/test-results/`; lời cấm kèm cách thay thì dễ theo hơn lời cấm trơn.
+- **Áp dụng:**
+- **Kiểm chứng:**
