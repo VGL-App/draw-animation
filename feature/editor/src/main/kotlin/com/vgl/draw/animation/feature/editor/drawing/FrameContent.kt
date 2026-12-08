@@ -10,7 +10,8 @@ import com.vgl.draw.animation.core.project.render.FrameComposer
 
 /**
  * One layer of the open frame. [bitmap] is null for an empty cell: the image, 8 MB at 1080p, is only made by the first
- * stroke. [edited] is true once a stroke was drawn on it since the frame was read.
+ * stroke. [edited] is true once a stroke was drawn on it since the frame was read, or since its image was last taken
+ * for saving ([FrameContent.takeEdited]).
  */
 class LayerCell(val layerId: LayerId, val visible: Boolean, bitmap: Bitmap?) {
     var bitmap: Bitmap? = bitmap
@@ -26,6 +27,9 @@ class LayerCell(val layerId: LayerId, val visible: Boolean, bitmap: Bitmap?) {
  *
  * The frame shows the whole canvas, never through the virtual camera of the project: a stroke has to land under the
  * finger (plan T-019, section 8).
+ *
+ * The frame also copies the cells drawn on, for saving ([takeEdited]); `copyImage` makes those copies, and a test
+ * replaces it with one that fails, as a device short of memory does.
  */
 class FrameContent(
     val frameId: FrameId,
@@ -35,14 +39,6 @@ class FrameContent(
     val layers: List<LayerCell>,
     private val copyImage: (Bitmap) -> Bitmap? = copyForSaving,
 ) {
-    // Skeleton of plan T-020: nothing is copied yet.
-    fun takeEdited(copy: (Bitmap) -> Bitmap? = copyImage): Map<LayerId, Bitmap> = emptyMap()
-
-    companion object {
-        /** How [takeEdited] copies a cell unless told otherwise: an image that cannot be changed, null without memory. */
-        val copyForSaving: (Bitmap) -> Bitmap? = { it.copy(Bitmap.Config.ARGB_8888, false) }
-    }
-
     /**
      * Draws [stroke] into the cell of [layerId]. False, and nothing changes, when the stroke is wholly beside the
      * canvas or the frame has no such layer.
@@ -54,6 +50,23 @@ class FrameContent(
         StrokeRasterizer.draw(Canvas(image), stroke)
         cell.edited = true
         return true
+    }
+
+    /**
+     * Copies of the images of the layers drawn on ([LayerCell.edited]), and clears their marks: a stroke drawn after
+     * this goes into the next copy, never into one being packed. On the main thread, as [commit]. The copies cannot be
+     * changed; whoever packs them recycles them. A copy that cannot be made ([Bitmap.copy] gives null when memory is
+     * short, 8 MB a cell at 1080p) is left out and its cell stays marked, so the next save tries again.
+     */
+    fun takeEdited(copy: (Bitmap) -> Bitmap? = copyImage): Map<LayerId, Bitmap> {
+        val taken = mutableMapOf<LayerId, Bitmap>()
+        for (cell in layers) {
+            val image = cell.bitmap
+            if (!cell.edited || image == null) continue
+            taken[cell.layerId] = copy(image) ?: continue
+            cell.edited = false
+        }
+        return taken
     }
 
     /**
@@ -84,5 +97,10 @@ class FrameContent(
             layers = cells.map { cell -> cell.bitmap.takeIf { cell.visible } },
             camera = CAMERA_ORIGIN,
         )
+    }
+
+    companion object {
+        /** How [takeEdited] copies a cell unless told otherwise: an image that cannot be changed, null without memory. */
+        val copyForSaving: (Bitmap) -> Bitmap? = { it.copy(Bitmap.Config.ARGB_8888, false) }
     }
 }

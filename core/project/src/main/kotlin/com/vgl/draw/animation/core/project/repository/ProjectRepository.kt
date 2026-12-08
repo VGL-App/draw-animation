@@ -91,10 +91,10 @@ sealed interface ProjectResult<out T> {
 }
 
 enum class ProjectFailure {
-    /** The device has no space left; nothing half-written was kept. */
+    /** The device has no space left; nothing half-written was kept, except by [ProjectRepository.saveCells]. */
     NO_SPACE,
 
-    /** Any other write error; nothing half-written was kept. */
+    /** Any other write error; nothing half-written was kept, except by [ProjectRepository.saveCells]. */
     WRITE_FAILED,
 
     /** No project with this id. */

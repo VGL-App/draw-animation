@@ -8,8 +8,9 @@ import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 
 /**
- * What the drawing screen reads of a saved project, and the "first stroke" mark of the device (spec editor, KB-1,
- * KB-2). Nothing is written into the project by this version: saving comes with T-020.
+ * What the drawing screen reads of a saved project and writes into it, and the "first stroke" mark of the device (spec
+ * editor, KB-1, KB-2, KB-16). The screen writes only the cells drawn on, and only through
+ * `ProjectRepository.saveCells`, which checks that the project is still there.
  */
 interface EditorRepository {
     /** The project, or null when it cannot be opened: missing, unreadable, or saved by a newer version of the app. */

@@ -13,13 +13,18 @@ import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,13 +35,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
  * The drawing screen (spec editor, KB-1, KB-2, KB-22). It shows a frame, remembers the frame and the tool chosen, and
- * draws the strokes of the pencil into the open frame. Nothing is written into the project by this version: the
- * strokes live in memory, also those of the frames left behind, and are lost when the screen is left (saving comes
- * with T-020). The first stroke on the device is remembered on the device (spec editor, KB-2).
+ * draws the strokes of the pencil into the open frame. The first stroke on the device is remembered on the device
+ * (spec editor, KB-2).
+ *
+ * The strokes are saved by the screen itself (spec editor, KB-16): the cells drawn on are written into the project
+ * [AUTOSAVE_DELAY_MILLIS] after the first stroke not saved yet, at once when the app goes to the background
+ * ([onBackground]) and when the screen is cleared, and before the screen is left by Back ([onBackClick]) or for the
+ * Export screen ([onExportClick]). Every write goes through [requestSave], one round at a time. A write that fails is
+ * reported, the strokes stay in memory and on the screen, and the timer tries again.
  *
  * The editor flag is read once each time the project is opened ([open]); turning it off while the screen is open
  * does not close the screen, so nobody loses work in the middle of a drawing (plan T-018, question 2). The Export flag
@@ -67,12 +78,41 @@ class EditorViewModel @Inject constructor(
     private var openJob: Job? = null
     private var frameJob: Job? = null
 
-    /** PNG of the layers drawn on, for the frames left behind. Only in memory until T-020 saves them. */
+    /**
+     * Packing and writing strokes not saved yet: on the main thread like [viewModelScope], but never cancelled, so
+     * strokes being packed or written when the screen goes still reach the project.
+     */
+    private val workScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** PNG of the layers drawn on and not saved yet, by frame. A cell leaves once written. */
     private val editedCells = mutableMapOf<FrameId, Map<LayerId, ByteArray>>()
 
     /** The frames whose strokes are still being packed. */
     private val packJobs = mutableMapOf<FrameId, Job>()
     private var firstStrokeChecked = false
+
+    private var timerJob: Job? = null
+    private var saveJob: Job? = null
+
+    /** The strongest trigger asked for while a round was running; that round then runs once more with it. */
+    private var pendingTrigger: SaveTrigger? = null
+
+    /** The latest round failed (not [projectGone]). */
+    private var lastSaveFailed = false
+
+    /** A failure was already reported since the latest write that worked: the retries of the timer stay quiet. */
+    private var failureReported = false
+
+    /** The project was deleted or became unreadable while open: nothing is written any more. */
+    private var projectGone = false
+
+    /** Cells were written since the thumbnail was last drawn. */
+    private var thumbnailStale = false
+
+    /** Back failed to save: the next Back leaves without saving. */
+    private var leaveUnsavedArmed = false
+    private var leaving = false
+    private var exporting = false
 
     init {
         open()
@@ -137,14 +177,55 @@ class EditorViewModel @Inject constructor(
         // For developers only: at the info level the strokes would push everything else out of a crash report.
         logger.debug(LOG_TAG, "Stroke: points=${stroke.points.size}")
         markFirstStrokeOnce()
+        markUnsaved()
     }
 
-    // Skeletons of plan T-020: nothing is saved yet.
-    fun onBackground() = Unit
+    /** The app went to the background (or the activity is being built again): saves at once. */
+    fun onBackground() {
+        requestSave(SaveTrigger.BACKGROUND)
+    }
 
-    fun onBackClick() = Unit
+    /**
+     * Back, from the top bar or the device: what is not saved is written first, then the screen is left. When that
+     * write fails the screen stays and says so; the next Back leaves without saving.
+     */
+    fun onBackClick() {
+        // While Export waits for its write, Back does nothing: Leave would close the Export screen it opens.
+        if (leaving || exporting) return
+        if (state.value !is EditorUiState.Ready || projectGone || leaveUnsavedArmed) {
+            effectChannel.trySend(EditorEffect.Leave)
+            return
+        }
+        leaving = true
+        viewModelScope.launch {
+            requestSave(SaveTrigger.BACK).join()
+            leaving = false
+            if (lastSaveFailed) {
+                leaveUnsavedArmed = true
+            } else {
+                logger.info(LOG_TAG, "Leave")
+                effectChannel.trySend(EditorEffect.Leave)
+            }
+        }
+    }
 
-    fun onExportClick() = Unit
+    /** "Export": what is not saved is written first, then the Export screen opens; not when that write fails. */
+    fun onExportClick() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        // Only the first of Back and Export waiting for the same write has its effect.
+        if (exporting || leaving) return
+        exporting = true
+        viewModelScope.launch {
+            requestSave(SaveTrigger.EXPORT).join()
+            exporting = false
+            if (!lastSaveFailed && !projectGone) effectChannel.trySend(EditorEffect.Export(current.project.id))
+        }
+    }
+
+    /** The screen is gone for good, maybe without Back (the shell went elsewhere): what is left is written. */
+    override fun onCleared() {
+        requestSave(SaveTrigger.BACKGROUND)
+    }
 
     fun onToolClick(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
@@ -174,13 +255,135 @@ class EditorViewModel @Inject constructor(
      */
     private fun keepStrokes(frame: FrameContent?) {
         if (frame == null || frame.layers.none { it.edited }) return
-        val id = frame.frameId
-        val job = viewModelScope.launch {
-            val packed = repository.packEdited(frame)
-            editedCells[id] = editedCells[id].orEmpty() + packed
+        startPacking(frame.frameId) { repository.packEdited(frame) }
+    }
+
+    /** Packs on [workScope] and adds the PNG to [editedCells]; after the packing of [frameId] already running. */
+    private fun startPacking(frameId: FrameId, pack: suspend () -> Map<LayerId, ByteArray>) {
+        val before = packJobs[frameId]
+        val job = workScope.launch {
+            before?.join()
+            val packed = pack()
+            editedCells[frameId] = editedCells[frameId].orEmpty() + packed
         }
-        packJobs[id] = job
-        job.invokeOnCompletion { packJobs.remove(id, job) }
+        packJobs[frameId] = job
+        job.invokeOnCompletion { packJobs.remove(frameId, job) }
+    }
+
+    /** A stroke changed the open frame: the status line says so, and the timer starts unless it runs already. */
+    private fun markUnsaved() {
+        state.update {
+            if (it is EditorUiState.Ready && it.saveStatus == SaveStatus.SAVED) {
+                it.copy(saveStatus = SaveStatus.UNSAVED)
+            } else {
+                it
+            }
+        }
+        armTimer()
+    }
+
+    private fun armTimer() {
+        if (projectGone || timerJob?.isActive == true) return
+        timerJob = viewModelScope.launch {
+            delay(AUTOSAVE_DELAY_MILLIS)
+            timerJob = null
+            requestSave(SaveTrigger.TIMER)
+        }
+    }
+
+    /**
+     * The only way to a write. While a round runs, no second one starts: the running one runs once more, with the
+     * strongest trigger asked for meanwhile, and its job is returned, so whoever joins it waits for that last round.
+     */
+    private fun requestSave(trigger: SaveTrigger): Job {
+        saveJob?.takeIf { it.isActive }?.let { running ->
+            pendingTrigger = maxOf(pendingTrigger ?: trigger, trigger)
+            return running
+        }
+        val job = workScope.launch {
+            var next: SaveTrigger? = trigger
+            while (next != null) {
+                saveRound(next)
+                next = pendingTrigger
+                pendingTrigger = null
+            }
+        }
+        saveJob = job
+        return job
+    }
+
+    /**
+     * One round: takes the strokes of the open frame, waits for every packing, writes every cell not saved yet, then
+     * the thumbnail when leaving or going to the background. On the main thread between suspensions.
+     */
+    private suspend fun saveRound(trigger: SaveTrigger) {
+        timerJob?.cancel()
+        timerJob = null
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (projectGone) return
+        current.frame?.let { frame ->
+            val images = frame.takeEdited()
+            if (images.isNotEmpty()) startPacking(frame.frameId) { repository.pack(images) }
+            // A cell that could not be copied (no memory) is still marked: the timer tries it again.
+            if (frame.layers.any { it.edited }) armTimer()
+        }
+        packJobs.values.toList().joinAll()
+        val cells = editedCells.toMap()
+        if (cells.isNotEmpty()) {
+            val outcome = repository.saveCells(current.project.id, cells)
+            onSaveOutcome(outcome, cells, trigger)
+        }
+        updateSaveStatus()
+        if (thumbnailStale && !lastSaveFailed && !projectGone && trigger.drawsThumbnail) {
+            thumbnailStale = false
+            repository.updateThumbnail(current.project.id)
+        }
+    }
+
+    private fun onSaveOutcome(
+        outcome: SaveOutcome,
+        cells: Map<FrameId, Map<LayerId, ByteArray>>,
+        trigger: SaveTrigger,
+    ) {
+        when (outcome) {
+            SaveOutcome.SAVED -> {
+                // Only the PNG written leave: a cell packed again meanwhile holds newer strokes.
+                cells.forEach { (frameId, written) ->
+                    val left = editedCells[frameId].orEmpty().filter { (layerId, bytes) -> written[layerId] !== bytes }
+                    if (left.isEmpty()) editedCells.remove(frameId) else editedCells[frameId] = left
+                }
+                lastSaveFailed = false
+                failureReported = false
+                leaveUnsavedArmed = false
+                thumbnailStale = true
+                logger.info(LOG_TAG, "Save: ok cells=${cells.values.sumOf { it.size }} trigger=${trigger.name}")
+            }
+            SaveOutcome.NO_SPACE, SaveOutcome.FAILED -> {
+                lastSaveFailed = true
+                logger.warn(LOG_TAG, "Save: ${outcome.name} trigger=${trigger.name}")
+                if (trigger.reportsEveryFailure || !failureReported) {
+                    failureReported = true
+                    effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
+                }
+                armTimer()
+            }
+            SaveOutcome.GONE -> {
+                projectGone = true
+                logger.warn(LOG_TAG, "Save: GONE trigger=${trigger.name}")
+                effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
+            }
+        }
+    }
+
+    private fun updateSaveStatus() {
+        val frame = (state.value as? EditorUiState.Ready)?.frame
+        val unsaved = editedCells.isNotEmpty() || packJobs.isNotEmpty() || frame?.layers?.any { it.edited } == true
+        val status = when {
+            projectGone || lastSaveFailed -> SaveStatus.FAILED
+            unsaved -> SaveStatus.UNSAVED
+            else -> SaveStatus.SAVED
+        }
+        state.update { if (it is EditorUiState.Ready) it.copy(saveStatus = status) else it }
     }
 
     /** At most one try each time the screen is opened, as `DeviceSettingsRepository` asks. */
@@ -221,8 +424,22 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    /** Why a round runs, weakest first: a round asked for twice runs with the stronger one. */
+    private enum class SaveTrigger(val drawsThumbnail: Boolean, val reportsEveryFailure: Boolean) {
+        TIMER(drawsThumbnail = false, reportsEveryFailure = false),
+        BACKGROUND(drawsThumbnail = true, reportsEveryFailure = false),
+        EXPORT(drawsThumbnail = false, reportsEveryFailure = true),
+        BACK(drawsThumbnail = true, reportsEveryFailure = true),
+    }
+
     internal companion object {
         const val LOG_TAG = "Editor"
+
+        /**
+         * From the first stroke not saved yet to the start of its write: 25 seconds, so that packing and writing end
+         * within the 30 seconds of work the spec allows to lose (spec editor, KB-16; plan T-020, question 4).
+         */
+        const val AUTOSAVE_DELAY_MILLIS = 25_000L
 
         /** The analytics event written when the drawing screen opens a project (spec editor, section 6). */
         const val EVENT_PROJECT_OPEN = "project_open"
