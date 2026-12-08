@@ -19,7 +19,7 @@ created: 2026-11-22
 
 ## Mô tả
 
-Phần đầu của KB-2: mô hình 8 cọ và tẩy, chọn cọ hay tẩy ở cột phải, bảng "Brush" 8 cọ (Size, Opacity, Stabilizer, Pressure from stylus riêng từng cọ, mặc định theo Cài đặt). Bảng "Eraser", bảng "Color" và hút màu thuộc T-060.
+Phần đầu của KB-2: mô hình 8 cọ và tẩy, chọn cọ hay tẩy ở thanh công cụ như thiết kế, ô cỡ ở cột phải hiện cỡ của công cụ đang chọn, bảng "Brush" 8 cọ (Size, Opacity, Stabilizer, Pressure from stylus riêng từng cọ, mặc định theo Cài đặt). Bảng "Eraser", bảng "Color" và hút màu thuộc T-060.
 
 ## Phạm vi
 
