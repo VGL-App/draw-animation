@@ -10,7 +10,7 @@ risk: low
 size: M
 depends_on: [T-021]
 sprint:
-plan:
+plan: features/editor/plans/T-022-co-tay-chon-mau.md
 auto_run:
 created: 2026-11-22
 ---
