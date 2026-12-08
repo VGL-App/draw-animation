@@ -1,16 +1,16 @@
 ---
 ticket: T-021
 title: Hoàn tác, làm lại
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
 token_estimate: 26.8M        # tổng token dự kiến, ví dụ 20M; số gợi ý: scripts/token-usage.py estimate (docs/ops/token-usage.md)
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
-run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
+run_order: 2 # AI điền khi lập danh sách chạy
+reviewer: Nhật # người duyệt
 cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+approved_at: 2026-12-08
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -602,9 +602,9 @@ Ticket chấm sơ bộ `low`; plan ra Trung bình vì A, D và E.
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). Plan `lane: quick`: ghi "Duyệt trong phiên làm nhanh" kèm lời đồng ý. -->
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật (rủi ro trung bình, không cần duyệt chéo)
+- **Ghi chú:** Duyệt cả đợt 20261208-01 ngày 2026-12-08, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261208-01: plan T-020, T-021 và danh sách RUN-20261208-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan; đóng PR #70 và #78. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
 
