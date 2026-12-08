@@ -1,6 +1,7 @@
 package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.vgl.draw.animation.core.analytics.Analytics
 import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
@@ -26,6 +27,7 @@ import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -133,6 +135,11 @@ fun readyState(
  * call whose caller was cancelled stores nothing, and leaves the queue, so a later [releaseSave] does not release it.
  * [maxActiveSaves] is the most calls ever running at once. [thumbnailUpdates] counts [updateThumbnail]; [calls] lists
  * "save" and "thumbnail" in the order they were called. While [copyFails], the frames cannot copy a cell for saving.
+ *
+ * The patches of the history: [packPatch] and [unpackPatch] are real PNG, made on the thread that calls. [patchPacks]
+ * and [patchUnpacks] count the calls, as soon as they are made. Between [holdPatch] and [releasePatch] every call of
+ * both waits, even when its caller was cancelled meanwhile, as an unpacking that cannot be stopped. While
+ * [patchesUnreadable], [unpackPatch] answers null.
  */
 class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepository {
     var opens = 0
@@ -153,6 +160,12 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         private set
     val calls = mutableListOf<String>()
     var copyFails = false
+    var patchPacks = 0
+        private set
+    var patchUnpacks = 0
+        private set
+    var patchesUnreadable = false
+    private var patchGate: CompletableDeferred<Unit>? = null
     private val gates = mutableMapOf<Int, CompletableDeferred<Unit>>()
     private val contents = mutableMapOf<Int, FrameContent>()
     private var packGate: CompletableDeferred<Unit>? = null
@@ -194,6 +207,17 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     fun releaseSave(keepHolding: Boolean = false) {
         holdingSaves = keepHolding
         saveGates.removeFirstOrNull()?.complete(Unit)
+    }
+
+    /** From now on every [packPatch] and [unpackPatch] waits for [releasePatch]. */
+    fun holdPatch() {
+        patchGate = CompletableDeferred()
+    }
+
+    fun releasePatch() {
+        val gate = patchGate
+        patchGate = null
+        gate?.complete(Unit)
     }
 
     override suspend fun open(id: ProjectId): Project? {
@@ -258,6 +282,24 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         markCalls++
         if (markSucceeds) firstStrokeDrawn = true
         return markSucceeds
+    }
+
+    override suspend fun packPatch(image: Bitmap): ByteArray {
+        patchPacks++
+        patchGate?.let { gate -> withContext(NonCancellable) { gate.await() } }
+        return ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, it) }.toByteArray()
+    }
+
+    override suspend fun unpackPatch(bytes: ByteArray): Bitmap? {
+        patchUnpacks++
+        patchGate?.let { gate -> withContext(NonCancellable) { gate.await() } }
+        if (patchesUnreadable) return null
+        val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }
+
+    private companion object {
+        const val PNG_QUALITY = 100
     }
 }
 

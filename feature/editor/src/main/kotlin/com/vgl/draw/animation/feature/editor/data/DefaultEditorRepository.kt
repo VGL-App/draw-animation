@@ -38,6 +38,9 @@ import kotlinx.coroutines.withContext
  * and the repository checks under its lock that the project is still there. The thumbnail is drawn by
  * [ProjectThumbnails]. The "first stroke" mark is the one of [DeviceSettingsRepository]. Logs never hold project, frame
  * or layer ids, names or file contents (ADR-0019).
+ *
+ * The patches of the history ([packPatch], [unpackPatch]) are PNG in memory, made off the main thread; none is ever
+ * written into a project.
  */
 internal class DefaultEditorRepository @Inject constructor(
     private val store: ProjectStore,
@@ -116,6 +119,13 @@ internal class DefaultEditorRepository @Inject constructor(
     override suspend fun firstStrokeDrawn(): Boolean = settings.firstStrokeDrawn.first()
 
     override suspend fun markFirstStrokeDrawn(): Boolean = settings.markFirstStrokeDrawn()
+
+    override suspend fun packPatch(image: Bitmap): ByteArray = withContext(Dispatchers.Default) { encode(image) }
+
+    override suspend fun unpackPatch(bytes: ByteArray): Bitmap? = withContext(Dispatchers.Default) {
+        val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }
 
     private fun encode(image: Bitmap): ByteArray {
         val png = ByteArrayOutputStream()

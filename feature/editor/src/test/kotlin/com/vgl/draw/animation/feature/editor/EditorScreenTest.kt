@@ -74,6 +74,8 @@ class EditorScreenTest {
     private var retryClicks = 0
     private var comingSoonCalls = 0
     private var exportCalls = 0
+    private var undoCalls = 0
+    private var redoCalls = 0
     private val tools = mutableListOf<EditorTool>()
     private val frames = mutableListOf<Int>()
 
@@ -98,6 +100,8 @@ class EditorScreenTest {
                             onStroke = { _, _ -> },
                             onComingSoon = { comingSoonCalls++ },
                             onExport = { exportCalls++ },
+                            onUndo = { undoCalls++ },
+                            onRedo = { redoCalls++ },
                         )
                     }
                 }
@@ -548,6 +552,24 @@ class EditorScreenTest {
         composeRule.onNodeWithTag(EditorTestTags.REDO).assertIsNotEnabled()
         composeRule.onNodeWithTag(EditorTestTags.UNDO).performClick()
         composeRule.onNodeWithTag(EditorTestTags.REDO).performClick()
+        assertEquals(0, comingSoonCalls)
+        assertEquals(0, undoCalls)
+        assertEquals(0, redoCalls)
+    }
+
+    @Test
+    fun undoRedo_callTheirCallbacks() {
+        show(readyState(canUndo = true, canRedo = true))
+
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, undoCalls)
+        assertEquals(0, redoCalls)
+
+        composeRule.onNodeWithTag(EditorTestTags.REDO).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, undoCalls)
+        assertEquals(1, redoCalls)
         assertEquals(0, comingSoonCalls)
     }
 
