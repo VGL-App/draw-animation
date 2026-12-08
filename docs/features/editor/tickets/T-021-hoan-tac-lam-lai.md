@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-11]
 owner: Nhật
-status: backlog
+status: approved
 risk: low
 size: M
-depends_on: [T-019]
+depends_on: [T-019, T-020]
 sprint:
-plan:
+plan: features/editor/plans/T-021-hoan-tac-lam-lai.md
 auto_run:
 created: 2026-11-22
 ---
@@ -27,7 +27,7 @@ created: 2026-11-22
 
 **Không bao gồm:**
 
-- Không có.
+- Bước của tô màu (T-024), vùng chọn (T-025), thêm, xóa layer (T-027), thêm, xóa khung (T-030): mỗi ticket đó đăng ký bước của mình vào khung lịch sử của ticket này. Ticket này chỉ đăng ký bước của nét cọ.
 
 ## Rủi ro sơ bộ
 
