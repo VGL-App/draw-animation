@@ -1,5 +1,5 @@
 ticket: T-011
-criterion: Từ danh sách trống bấm "New animation" rồi "Create" thì mở màn vẽ; Back về danh sách có một dự án mới; chạm thẻ mở lại màn vẽ; "Export" mở màn Xuất, đóng thì về màn vẽ
+criterion: Từ danh sách trống bấm "New animation" rồi "Create" thì mở màn vẽ; Back về danh sách có một dự án mới; chạm thẻ mở lại màn vẽ; "Export" mở màn Xuất, đóng thì về màn vẽ; T-020: chạm canvas thì dòng phụ bỏ chữ "saved", "Export" lưu xong trước khi mở màn Xuất, mở lại dự án từ danh sách vẫn "saved"
 timeout: 180
 # Same entry as T-009: the first-open app open ad may show over loading, and loading may stop with a retry button.
 fresh
@@ -46,10 +46,24 @@ wait idp=project_card_ 20
 count idp=project_card_ 1
 tap idp=project_card_
 wait id=editor_canvas 20
+# T-020: one tap on the canvas is a stroke of one point; the status line loses "saved" until the stroke is written.
+expect text="Frame 1 / 1 · saved"
+tap id=editor_canvas
+wait text="Frame 1 / 1" 10
 tap id=editor_export
 wait id=export_start 20
 shot export
 tap id=export_close
 wait id=editor_canvas 20
+# T-020: "Export" wrote the stroke before the Export screen opened; the project opened again still has it.
+expect text="Frame 1 / 1 · saved"
+shot drawn
+back
+wait id=projects_screen 20
+shot list_after_draw
+tap idp=project_card_
+wait id=editor_canvas 20
+expect text="Frame 1 / 1 · saved"
+shot reopened
 back
 wait id=projects_screen 20

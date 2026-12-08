@@ -1,13 +1,16 @@
 package com.vgl.draw.animation.feature.editor.data
 
+import android.graphics.Bitmap
+import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 
 /**
- * What the drawing screen reads of a saved project, and the "first stroke" mark of the device (spec editor, KB-1,
- * KB-2). Nothing is written into the project by this version: saving comes with T-020.
+ * What the drawing screen reads of a saved project and writes into it, and the "first stroke" mark of the device (spec
+ * editor, KB-1, KB-2, KB-16). The screen writes only the cells drawn on, and only through
+ * `ProjectRepository.saveCells`, which checks that the project is still there.
  */
 interface EditorRepository {
     /** The project, or null when it cannot be opened: missing, unreadable, or saved by a newer version of the app. */
@@ -23,9 +26,38 @@ interface EditorRepository {
     /** The PNG of every layer of [frame] drawn on since it was read. The marks of [frame] stay as they are. */
     suspend fun packEdited(frame: FrameContent): Map<LayerId, ByteArray>
 
+    /**
+     * The PNG of [images], the copies [FrameContent.takeEdited] made of the open frame. Every image is recycled, also
+     * when packing fails.
+     */
+    suspend fun pack(images: Map<LayerId, Bitmap>): Map<LayerId, ByteArray>
+
+    /**
+     * Writes the PNG [cells], by frame and layer, into project [id]. Never throws. When the outcome is not
+     * [SaveOutcome.SAVED] the caller keeps its cells and calls again with all of them.
+     */
+    suspend fun saveCells(id: ProjectId, cells: Map<FrameId, Map<LayerId, ByteArray>>): SaveOutcome
+
+    /** Draws the thumbnail of project [id] again from its saved cells. Never throws. */
+    suspend fun updateThumbnail(id: ProjectId)
+
     /** Whether a first stroke was already drawn on this device. */
     suspend fun firstStrokeDrawn(): Boolean
 
     /** Remembers that a stroke was drawn on this device; false when that could not be written. */
     suspend fun markFirstStrokeDrawn(): Boolean
+}
+
+/** How [EditorRepository.saveCells] ended. */
+enum class SaveOutcome {
+    SAVED,
+
+    /** The device has no space left. */
+    NO_SPACE,
+
+    /** Any other write error. */
+    FAILED,
+
+    /** The project was deleted or can no longer be read: nothing was written, and nothing will be. */
+    GONE,
 }

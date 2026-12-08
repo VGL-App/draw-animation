@@ -23,9 +23,10 @@ import kotlinx.coroutines.sync.withLock
  * [ProjectRepository] on a [ProjectStore]. Disk work runs on the store's own dispatcher.
  *
  * Locks: [writeLock] serializes create, duplicate and the one-time clean-up, so two duplicates get distinct names and
- * the clean-up never deletes the folder of a create in progress. A lock per project serializes save, rename (read
- * then write), delete and reading the source of a duplicate, so a rename never overwrites a save made meanwhile and a
- * copy never loses files it has not read yet. [writeLock] is always taken before a project lock.
+ * the clean-up never deletes the folder of a create in progress. A lock per project serializes save, saving cells (read
+ * then write), rename (read then write), delete and reading the source of a duplicate, so a rename never overwrites a
+ * save made meanwhile, cells never bring back a project deleted meanwhile, and a copy never loses files it has not
+ * read yet. [writeLock] is always taken before a project lock.
  *
  * Logs never hold a project name, id or exception message (which may hold a path with the id): only the failure kind
  * and the exception class.
@@ -141,6 +142,28 @@ internal class DefaultProjectRepository(
             writeFailure("Project not deleted", e, removeOnFailure = null)
         }
     }
+
+    override suspend fun saveCells(id: ProjectId, cells: Map<ProjectFile.Cell, ByteArray>): ProjectResult<Project> =
+        withProjectLock(id) {
+            // Read under the lock: a project deleted meanwhile is not brought back by writing its cells.
+            val stored = when (val result = store.read(id)) {
+                ProjectReadResult.NotFound -> return@withProjectLock ProjectResult.Failure(ProjectFailure.NOT_FOUND)
+                is ProjectReadResult.Corrupt, is ProjectReadResult.NewerVersion ->
+                    return@withProjectLock ProjectResult.Failure(ProjectFailure.UNREADABLE)
+                is ProjectReadResult.Ok -> result.project
+            }
+            if (cells.isEmpty()) return@withProjectLock ProjectResult.Success(stored)
+            val saved = stored.copy(updatedAtMillis = clock())
+            try {
+                // Files first, project.json last, as ProjectStore asks.
+                cells.forEach { (cell, bytes) -> store.writeFile(id, cell, bytes) }
+                store.write(saved)
+            } catch (e: IOException) {
+                return@withProjectLock writeFailure("Cells not saved", e, removeOnFailure = null)
+            }
+            changed()
+            ProjectResult.Success(saved)
+        }
 
     override fun refresh() {
         changed()
