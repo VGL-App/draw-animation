@@ -138,6 +138,8 @@ internal fun EditorRoute(
         onStroke = viewModel::onStroke,
         onComingSoon = { show(comingSoon) },
         onExport = viewModel::onExportClick,
+        onUndo = viewModel::onUndoClick,
+        onRedo = viewModel::onRedoClick,
     )
 }
 
@@ -145,7 +147,8 @@ internal fun EditorRoute(
  * The drawing screen without state: top bar, work area (canvas, toolbar, options column) and timeline, laid out from
  * the space it is given. [onComingSoon] is called by every control whose ticket is not built yet, and by a tap on the
  * tool already chosen; [onToolClick] by a tap on another tool; [onStroke] when a stroke is done, with the frame it was
- * drawn on; [onExport] by "Export".
+ * drawn on; [onExport] by "Export". [onUndo] and [onRedo] are called by the two buttons of the top bar, which are
+ * dimmed and take no tap while there is nothing to undo or redo (spec editor, KB-11).
  *
  * The root is a [Surface]: it gives the icons and the project name their color in the dark theme.
  */
@@ -161,6 +164,8 @@ internal fun EditorScreen(
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
     onExport: () -> Unit = {},
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier.fillMaxSize().testTag(EditorTestTags.SCREEN),
@@ -170,7 +175,7 @@ internal fun EditorScreen(
             val exportWithText = maxWidth >= ExportTextMinWidth
             val oneRowTimeline = maxWidth >= OneRowTimelineMinWidth && maxHeight < OneRowTimelineMaxHeight
             Column(Modifier.fillMaxSize()) {
-                EditorTopBar(uiState, exportWithText, onBack, onComingSoon, onExport)
+                EditorTopBar(uiState, exportWithText, onBack, onUndo, onRedo, onExport)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (uiState) {
                         is EditorUiState.Ready ->
@@ -197,7 +202,8 @@ private fun EditorTopBar(
     uiState: EditorUiState,
     exportWithText: Boolean,
     onBack: () -> Unit,
-    onComingSoon: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onExport: () -> Unit,
 ) {
     Row(
@@ -236,16 +242,15 @@ private fun EditorTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            // Nothing to undo yet (T-021): both stay off in this version.
             IconButton(
-                onClick = onComingSoon,
+                onClick = onUndo,
                 modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.UNDO),
                 enabled = uiState.canUndo,
             ) {
                 Icon(painterResource(R.drawable.ic_editor_undo), stringResource(R.string.editor_undo))
             }
             IconButton(
-                onClick = onComingSoon,
+                onClick = onRedo,
                 modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.REDO),
                 enabled = uiState.canRedo,
             ) {

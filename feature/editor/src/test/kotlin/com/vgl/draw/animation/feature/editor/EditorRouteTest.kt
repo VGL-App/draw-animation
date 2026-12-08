@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -432,6 +434,46 @@ class EditorRouteTest {
         composeRule.waitForIdle()
         assertEquals(1, backCalls)
         assertEquals(1, repository.saves.size)
+    }
+
+    @Test
+    fun undoRedo_onCanvas() {
+        show()
+        // Nothing drawn since the project was opened: nothing to undo or redo.
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).assertIsNotEnabled()
+        composeRule.onNodeWithTag(EditorTestTags.REDO).assertIsNotEnabled()
+
+        drawStroke()
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).assertIsEnabled()
+        composeRule.onNodeWithTag(EditorTestTags.REDO).assertIsNotEnabled()
+
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).performClick()
+        composeRule.waitForIdle()
+        assertColor("after undo", WHITE, onScreen(540f, 960f))
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).assertIsNotEnabled()
+        composeRule.onNodeWithTag(EditorTestTags.REDO).assertIsEnabled()
+
+        composeRule.onNodeWithTag(EditorTestTags.REDO).performClick()
+        composeRule.waitForIdle()
+        assertColor("after redo", INK, onScreen(540f, 960f))
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).assertIsEnabled()
+        composeRule.onNodeWithTag(EditorTestTags.REDO).assertIsNotEnabled()
+    }
+
+    @Test
+    fun recreate_keepsHistory() {
+        show()
+        drawStroke()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        composeRule.waitForIdle()
+
+        // The history lives as long as the view model: the stroke drawn before the rotation can be taken back.
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).assertIsEnabled()
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).performClick()
+        composeRule.waitForIdle()
+        assertColor("after undo", WHITE, onScreen(540f, 960f))
     }
 
     private companion object {

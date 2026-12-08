@@ -100,18 +100,33 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /** Nothing to undo or redo: both buttons are dimmed (plan T-021). No design image has this state. */
+    @Test
+    fun drawingNothingToUndo_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_drawing-nothing-to-undo_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, canUndo = false, canRedo = false)
+        }
+    }
+
     @Composable
     private fun Screen(
         darkTheme: Boolean,
         statusBar: Dp = 0.dp,
         frame: FrameContent? = null,
         saveStatus: SaveStatus = SaveStatus.SAVED,
+        canUndo: Boolean = true,
+        canRedo: Boolean = true,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 Spacer(Modifier.height(statusBar))
                 EditorScreen(
-                    uiState = readyState(frame = frame, canUndo = true, canRedo = true, saveStatus = saveStatus),
+                    uiState = readyState(
+                        frame = frame,
+                        canUndo = canUndo,
+                        canRedo = canRedo,
+                        saveStatus = saveStatus,
+                    ),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
                     onRetry = {},

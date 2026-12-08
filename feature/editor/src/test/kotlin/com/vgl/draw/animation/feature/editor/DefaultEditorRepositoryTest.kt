@@ -29,6 +29,7 @@ import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
+import com.vgl.draw.animation.feature.editor.drawing.commitStep
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -289,6 +292,74 @@ class DefaultEditorRepositoryTest {
         repository.updateThumbnail(SAMPLE_PROJECT_ID)
         assertEquals(listOf(SAMPLE_PROJECT_ID), thumbnails.updated)
     }
+
+    @Test
+    fun patch_roundTrip() = runTest {
+        // One solid pixel, two of ink that lets the layer under it show, the rest empty.
+        val image = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        image.setPixel(3, 4, 0xFF2F6FE0.toInt())
+        image.setPixel(20, 30, 0x802F6FE0.toInt())
+        image.setPixel(40, 10, 0x2F2F6FE0)
+
+        val unpacked = repository.unpackPatch(repository.packPatch(image))
+
+        assertNotNull(unpacked)
+        assertTrue("the same pixels", image.sameAs(unpacked))
+        assertFalse(image.isRecycled)
+    }
+
+    @Test
+    fun unpackPatch_notAnImage_null() = runTest {
+        // Control: bytes that are an image are unpacked.
+        assertNotNull(repository.unpackPatch(png(4, 4, Color.RED)))
+
+        assertNull(repository.unpackPatch(byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
+    fun undo_onFrameReadAgain_restoresExactly() = runTest {
+        val project = sampleProject()
+        val layerId = project.layers.single().id
+        val brush = EditorBrushDefaults.pencil(project.background)
+        val frame = repository.loadFrame(project, frameIndex = 0, edited = emptyMap())
+        val vertical = Stroke(brush, listOf(StrokePoint(200f, 50f, 1f), StrokePoint(200f, 400f, 1f)))
+        assertTrue(frame.commit(layerId, vertical))
+        val beforeStep = copyOf(frame.layers.single().bitmap)
+
+        val horizontal = Stroke(brush, listOf(StrokePoint(100f, 100f, 1f), StrokePoint(300f, 100f, 1f)))
+        val step = frame.commitStep(layerId, horizontal)
+        assertNotNull(step)
+        step!!
+        val afterStep = copyOf(frame.layers.single().bitmap)
+        assertFalse("the stroke changed the cell", afterStep.sameAs(beforeStep))
+        step.pack(repository)
+
+        // The frame left and opened again before anything was saved: another object, from the PNG kept in memory.
+        val readAgain = repository.loadFrame(project, frameIndex = 0, edited = repository.packEdited(frame))
+        // The frame after the app was opened again: from the project, by another repository.
+        val packed = repository.pack(frame.takeEdited())
+        assertEquals(SaveOutcome.SAVED, repository.saveCells(project.id, mapOf(frame.frameId to packed)))
+        val fromProject = newRepository().loadFrame(project, frameIndex = 0, edited = emptyMap())
+
+        listOf("read again" to readAgain, "from the project" to fromProject).forEach { (name, other) ->
+            assertNotSame(name, frame, other)
+            val cell = other.layers.single()
+            assertFalse(name, cell.edited)
+            assertTrue("$name: the cell shows the stroke", afterStep.sameAs(cell.bitmap))
+
+            assertTrue("$name: prepare", step.prepare(repository))
+            assertTrue("$name: undo", step.undo(other))
+            assertTrue("$name: the pixels before the stroke", beforeStep.sameAs(cell.bitmap))
+            assertTrue("$name: marked for saving", cell.edited)
+
+            assertTrue("$name: redo", step.redo(other))
+            assertTrue("$name: the pixels after the stroke", afterStep.sameAs(cell.bitmap))
+            // Packed again, as the screen does after each undo: the next frame has to unpack too.
+            step.pack(repository)
+        }
+    }
+
+    private fun copyOf(image: Bitmap?): Bitmap = checkNotNull(image).copy(Bitmap.Config.ARGB_8888, false)
 
     private fun warnings(): List<String> = logger.entries.filter { it.level == LogLevel.WARN }.map { it.message }
 

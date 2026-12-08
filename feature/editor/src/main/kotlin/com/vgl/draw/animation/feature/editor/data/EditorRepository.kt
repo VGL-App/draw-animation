@@ -6,13 +6,17 @@ import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.PatchCodec
 
 /**
  * What the drawing screen reads of a saved project and writes into it, and the "first stroke" mark of the device (spec
  * editor, KB-1, KB-2, KB-16). The screen writes only the cells drawn on, and only through
  * `ProjectRepository.saveCells`, which checks that the project is still there.
+ *
+ * It also packs the pixels the steps of the history keep ([PatchCodec]; spec editor, KB-11): in memory only, never
+ * into a project.
  */
-interface EditorRepository {
+interface EditorRepository : PatchCodec {
     /** The project, or null when it cannot be opened: missing, unreadable, or saved by a newer version of the app. */
     suspend fun open(id: ProjectId): Project?
 

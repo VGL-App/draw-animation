@@ -24,7 +24,7 @@ sealed interface EditorUiState {
      * and when reading failed: the canvas then shows the background only, and nothing can be drawn. The images of
      * [frame] change in place when a stroke is drawn; [revision] then goes up, so the canvas draws again.
      * [exportEnabled] follows the Export flag. [saveStatus] says whether every stroke is in the project (spec editor,
-     * KB-16). Nothing can be undone yet (T-021).
+     * KB-16). [canUndo] and [canRedo] follow the history of steps (KB-11).
      */
     data class Ready(
         val project: Project,
