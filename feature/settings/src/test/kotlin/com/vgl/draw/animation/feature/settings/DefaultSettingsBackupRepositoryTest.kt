@@ -17,6 +17,7 @@ import com.vgl.draw.animation.core.project.repository.NewProject
 import com.vgl.draw.animation.core.project.repository.ProjectListItem
 import com.vgl.draw.animation.core.project.repository.ProjectRepository
 import com.vgl.draw.animation.core.project.repository.ProjectResult
+import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.feature.settings.data.DefaultSettingsBackupRepository
 import java.time.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -114,6 +115,11 @@ class DefaultSettingsBackupRepositoryTest {
         override suspend fun duplicate(id: ProjectId): ProjectResult<Project> = error("not used")
 
         override suspend fun delete(id: ProjectId): ProjectResult<Unit> = error("not used")
+
+        override suspend fun saveCells(
+            id: ProjectId,
+            cells: Map<ProjectFile.Cell, ByteArray>,
+        ): ProjectResult<Project> = error("not used")
 
         override fun refresh() = Unit
     }

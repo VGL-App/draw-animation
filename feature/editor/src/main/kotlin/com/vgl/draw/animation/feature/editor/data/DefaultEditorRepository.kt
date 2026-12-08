@@ -8,6 +8,7 @@ import android.graphics.RectF
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
@@ -15,25 +16,33 @@ import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.BackgroundDecoder
 import com.vgl.draw.animation.core.project.render.BackgroundPalette
 import com.vgl.draw.animation.core.project.render.FrameBackground
+import com.vgl.draw.animation.core.project.render.ProjectThumbnails
+import com.vgl.draw.animation.core.project.repository.ProjectFailure
+import com.vgl.draw.animation.core.project.repository.ProjectRepository
+import com.vgl.draw.animation.core.project.repository.ProjectResult
 import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
- * Reads through [ProjectStore] and never writes into a project: saving a project that was deleted meanwhile would
- * bring it back without its drawings (plan T-018, section 6); saving comes with T-020. The "first stroke" mark is
- * the one of [DeviceSettingsRepository]. Logs never hold project, frame or layer ids, names or file contents
- * (ADR-0019).
+ * Reads through [ProjectStore] and writes only through [ProjectRepository.saveCells], never into the store itself:
+ * writing into a project that was deleted meanwhile would bring it back without its drawings (plan T-018, section 6),
+ * and the repository checks under its lock that the project is still there. The thumbnail is drawn by
+ * [ProjectThumbnails]. The "first stroke" mark is the one of [DeviceSettingsRepository]. Logs never hold project, frame
+ * or layer ids, names or file contents (ADR-0019).
  */
 internal class DefaultEditorRepository @Inject constructor(
     private val store: ProjectStore,
+    private val projects: ProjectRepository,
+    private val thumbnails: ProjectThumbnails,
     private val settings: DeviceSettingsRepository,
     private val logger: AppLogger,
 ) : EditorRepository {
@@ -62,18 +71,57 @@ internal class DefaultEditorRepository @Inject constructor(
         buildMap {
             frame.layers.forEach { cell ->
                 val image = cell.bitmap
-                if (cell.edited && image != null) {
-                    val png = ByteArrayOutputStream()
-                    image.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, png)
-                    put(cell.layerId, png.toByteArray())
-                }
+                if (cell.edited && image != null) put(cell.layerId, encode(image))
             }
         }
+    }
+
+    override suspend fun pack(images: Map<LayerId, Bitmap>): Map<LayerId, ByteArray> =
+        withContext(Dispatchers.Default) {
+            try {
+                images.mapValues { (_, image) -> encode(image) }
+            } finally {
+                images.values.forEach { it.recycle() }
+            }
+        }
+
+    override suspend fun saveCells(id: ProjectId, cells: Map<FrameId, Map<LayerId, ByteArray>>): SaveOutcome {
+        val files: Map<ProjectFile.Cell, ByteArray> = buildMap {
+            cells.forEach { (frameId, layers) ->
+                layers.forEach { (layerId, bytes) -> put(ProjectFile.Cell(frameId, layerId), bytes) }
+            }
+        }
+        val result = try {
+            projects.saveCells(id, files)
+        } catch (e: IOException) {
+            // The repository answers with a failure; this is for a layer below that throws all the same. The exception
+            // is not logged: its message may hold a path with the id of the project.
+            logger.warn(TAG, "Cells not saved: ${e.javaClass.simpleName}")
+            return SaveOutcome.FAILED
+        }
+        return when (result) {
+            is ProjectResult.Success -> SaveOutcome.SAVED
+            is ProjectResult.Failure -> when (result.reason) {
+                ProjectFailure.NO_SPACE -> SaveOutcome.NO_SPACE
+                ProjectFailure.WRITE_FAILED -> SaveOutcome.FAILED
+                ProjectFailure.NOT_FOUND, ProjectFailure.UNREADABLE -> SaveOutcome.GONE
+            }
+        }
+    }
+
+    override suspend fun updateThumbnail(id: ProjectId) {
+        thumbnails.update(id)
     }
 
     override suspend fun firstStrokeDrawn(): Boolean = settings.firstStrokeDrawn.first()
 
     override suspend fun markFirstStrokeDrawn(): Boolean = settings.markFirstStrokeDrawn()
+
+    private fun encode(image: Bitmap): ByteArray {
+        val png = ByteArrayOutputStream()
+        image.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, png)
+        return png.toByteArray()
+    }
 
     /** The cell as an image strokes can be drawn into, at the size of the canvas; null when [bytes] are no image. */
     private fun decodeCell(bytes: ByteArray, width: Int, height: Int): Bitmap? {

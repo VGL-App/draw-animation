@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -383,6 +384,66 @@ class EditorScreenTest {
             status.bottom <= canvas.top,
         )
         assertInside("status inside the screen", status, rect(EditorTestTags.SCREEN))
+    }
+
+    @Test
+    fun statusLine_followsSaveStatus() {
+        show()
+        // The text of the design.
+        composeRule.onNodeWithTag(EditorTestTags.STATUS).assertTextEquals("Frame 12 / 48 · saved")
+
+        uiState.value = readyState(saveStatus = SaveStatus.UNSAVED)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.STATUS).assertTextEquals("Frame 12 / 48")
+
+        uiState.value = readyState(saveStatus = SaveStatus.FAILED)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.STATUS).assertTextEquals("Frame 12 / 48 · unsaved")
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun statusLine_longestText_notCut() {
+        assertStatusLinesNotCut(
+            saved = "Frame %1\$d / %2\$d · saved",
+            unsaved = "Frame %1\$d / %2\$d",
+            failed = "Frame %1\$d / %2\$d · unsaved",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "vi-w360dp-h640dp-xxhdpi")
+    fun statusLine_longestText_notCut_vi() {
+        assertStatusLinesNotCut(
+            saved = "Khung %1\$d / %2\$d · đã lưu",
+            unsaved = "Khung %1\$d / %2\$d",
+            failed = "Khung %1\$d / %2\$d · chưa lưu",
+        )
+    }
+
+    /**
+     * The status line on the last frame of a project of 99 frames, in every save status, and of 240 frames, saved and
+     * not saved yet: the text is the one of that status ([saved], [unsaved], [failed] with the two numbers), on one
+     * line, not cut.
+     */
+    private fun assertStatusLinesNotCut(saved: String, unsaved: String, failed: String) {
+        val texts = mapOf(SaveStatus.SAVED to saved, SaveStatus.UNSAVED to unsaved, SaveStatus.FAILED to failed)
+        val cases = SaveStatus.entries.map { 99 to it } + listOf(240 to SaveStatus.SAVED, 240 to SaveStatus.UNSAVED)
+        show(readyState(project = sampleProject(frameCount = 99), frameIndex = 98))
+        cases.forEach { (frameCount, status) ->
+            uiState.value = readyState(
+                project = sampleProject(frameCount = frameCount),
+                frameIndex = frameCount - 1,
+                saveStatus = status,
+            )
+            composeRule.waitForIdle()
+            val expected = texts.getValue(status).format(frameCount, frameCount)
+            // Control: the line measured is the one of this status.
+            composeRule.onNodeWithTag(EditorTestTags.STATUS).assertTextEquals(expected)
+            val layout = textLayout(node(EditorTestTags.STATUS))
+            assertEquals("\"$expected\" on one line", 1, layout.lineCount)
+            assertFalse("\"$expected\" is cut", layout.isLineEllipsized(0))
+        }
     }
 
     @Test

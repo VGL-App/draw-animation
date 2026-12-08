@@ -8,6 +8,10 @@
     <string name="editor_frame_counter" translatable="false">%1$d / %2$d</string>
     <string name="editor_brush_size_value" translatable="false">%1$d</string>
 
+    <!-- The status line while strokes are not saved yet, and after a write that failed; not on the design -->
+    <string name="editor_status_unsaved">Frame %1$d / %2$d</string>
+    <string name="editor_status_failed">Frame %1$d / %2$d · unsaved</string>
+
     <!-- Descriptions for screen readers -->
     <string name="editor_back">Back</string>
     <string name="editor_undo">Undo</string>
@@ -34,4 +38,8 @@
     <string name="editor_open_failed">Can\'t open this project.</string>
     <string name="editor_retry">Try again</string>
     <string name="editor_frame_failed">Couldn\'t show this frame.</string>
+    <string name="editor_save_failed">Couldn\'t save your drawing. Trying again soon.</string>
+    <string name="editor_save_no_space">Storage is full. Free up space to save your drawing.</string>
+    <string name="editor_save_leave_again">Couldn\'t save. Press back again to leave without saving.</string>
+    <string name="editor_save_gone">This project no longer exists.</string>
 </resources>

@@ -17,8 +17,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -28,8 +30,10 @@ import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import kotlin.math.abs
+import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -59,11 +63,20 @@ class EditorRouteTest {
     private var disabledCalls = 0
     private val exported = mutableListOf<ProjectId>()
 
+    /** How many writes the repository had seen each time `onBack` was called. */
+    private val savesAtBack = mutableListOf<Int>()
+
+    /** How many writes the repository had seen each time `onExport` was called. */
+    private val savesAtExport = mutableListOf<Int>()
+    private lateinit var navController: NavHostController
+
     @Composable
     private fun Content() {
         AppTheme(darkTheme = false) {
+            val controller = rememberNavController()
+            navController = controller
             NavHost(
-                navController = rememberNavController(),
+                navController = controller,
                 startDestination = EditorDestination(SAMPLE_PROJECT_ID.value),
             ) {
                 composable<EditorDestination> {
@@ -71,12 +84,20 @@ class EditorRouteTest {
                         EditorViewModel(createSavedStateHandle(), repository, flags, analytics, logger)
                     }
                     EditorRoute(
-                        onBack = { backCalls++ },
+                        onBack = {
+                            backCalls++
+                            savesAtBack += repository.saves.size
+                        },
                         onDisabled = { disabledCalls++ },
-                        onExport = { exported += it },
+                        onExport = {
+                            exported += it
+                            savesAtExport += repository.saves.size
+                        },
                         viewModel = viewModel,
                     )
                 }
+                // Somewhere the shell goes without Back, for navigatedAwayWithoutBack_savesStroke.
+                composable<ElsewhereDestination> {}
             }
         }
     }
@@ -280,9 +301,146 @@ class EditorRouteTest {
         assertEquals(0, backCalls)
     }
 
+    /** A finished stroke through the middle of the canvas; (540, 960) of the canvas is on it. */
+    private fun drawStroke() {
+        dragTo(onScreen(340f, 960f), onScreen(740f, 960f))
+        touch { up() }
+        assertColor("the stroke", INK, onScreen(540f, 960f))
+    }
+
+    /** The activity goes to the background (stopped) or comes back (resumed). */
+    private fun moveTo(state: Lifecycle.State) {
+        composeRule.activityRule.scenario.moveToState(state)
+    }
+
+    @Test
+    fun background_savesStroke() {
+        show()
+        drawStroke()
+        // Not saved yet: the status line lost its "saved".
+        assertTrue(hasText("Frame 1 / 48"))
+        assertTrue(repository.saves.isEmpty())
+
+        moveTo(Lifecycle.State.CREATED)
+        assertEquals(1, repository.saves.size)
+        assertEquals(1, repository.thumbnailUpdates)
+
+        moveTo(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+        assertEquals(1, repository.saves.size)
+        assertTrue(hasText("Frame 1 / 48 · saved"))
+        assertColor("the stroke after coming back", INK, onScreen(540f, 960f))
+    }
+
+    @Test
+    fun backgroundTwice_noStroke_savesOnce() {
+        show()
+        drawStroke()
+        moveTo(Lifecycle.State.CREATED)
+        // Control: the stroke is written when the app goes to the background.
+        assertEquals(1, repository.saves.size)
+        moveTo(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+
+        // To the background and back again with no new stroke: nothing more is written.
+        moveTo(Lifecycle.State.CREATED)
+        moveTo(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+        assertEquals(1, repository.saves.size)
+        assertEquals(1, repository.thumbnailUpdates)
+        assertEquals(0, backCalls)
+    }
+
+    @Test
+    fun systemBack_savesThenCallsOnBack() {
+        show()
+        drawStroke()
+        assertTrue(repository.saves.isEmpty())
+
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+
+        assertEquals(1, backCalls)
+        // The write was done when the screen was left.
+        assertEquals(listOf(1), savesAtBack)
+        assertEquals(1, repository.thumbnailUpdates)
+    }
+
+    @Test
+    fun topBarBack_savesThenCallsOnBack() {
+        show()
+        drawStroke()
+        assertTrue(repository.saves.isEmpty())
+
+        composeRule.onNodeWithTag(EditorTestTags.BACK).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, backCalls)
+        assertEquals(listOf(1), savesAtBack)
+        assertEquals(1, repository.thumbnailUpdates)
+    }
+
+    @Test
+    fun navigatedAwayWithoutBack_savesStroke() {
+        show()
+        drawStroke()
+        assertTrue(repository.saves.isEmpty())
+
+        // The shell goes elsewhere and takes the drawing screen off the back stack.
+        composeRule.runOnUiThread {
+            navController.navigate(ElsewhereDestination) { popUpTo<EditorDestination> { inclusive = true } }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(!exists(EditorTestTags.CANVAS))
+        assertEquals(1, repository.saves.size)
+        assertEquals(0, backCalls)
+    }
+
+    @Test
+    fun export_savesThenOpensExport() {
+        show()
+        drawStroke()
+        assertTrue(repository.saves.isEmpty())
+
+        composeRule.onNodeWithTag(EditorTestTags.EXPORT).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(SAMPLE_PROJECT_ID), exported)
+        // The Export screen reads the saved project: the write was done before it opened.
+        assertEquals(listOf(1), savesAtExport)
+        assertEquals(0, backCalls)
+    }
+
+    @Test
+    fun saveFails_staysWithMessageAndStroke_secondBackLeaves() {
+        repository.outcomes += SaveOutcome.NO_SPACE
+        show()
+        drawStroke()
+
+        assertMessageAfter("Couldn't save. Press back again to leave without saving.") {
+            composeRule.onNodeWithTag(EditorTestTags.BACK).performClick()
+        }
+        assertEquals(0, backCalls)
+        assertEquals(1, repository.saves.size)
+        assertTrue(hasText("Frame 1 / 48 · unsaved"))
+        assertColor("the stroke after the failed write", INK, onScreen(540f, 960f))
+
+        // The second Back leaves, without another try.
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithTag(EditorTestTags.BACK).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, backCalls)
+        assertEquals(1, repository.saves.size)
+    }
+
     private companion object {
         const val SNACKBAR_WAIT_MILLIS = 500L
         const val WHITE = ProjectBackgroundColors.WHITE
         const val INK = ProjectBackgroundColors.BLUE
     }
 }
+
+/** A second destination of the test's graph. Internal: navigation builds its serializer by reflection. */
+@Serializable
+internal data object ElsewhereDestination

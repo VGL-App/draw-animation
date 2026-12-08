@@ -9,6 +9,7 @@ import com.vgl.draw.animation.core.project.model.BackgroundColor
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.FrameRate
+import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.ProjectKind
@@ -836,6 +837,198 @@ class DefaultProjectRepositoryTest {
         assertEquals(1, warnings.size)
         assertNull(warnings.single().error)
     }
+
+    @Test
+    fun saveCells_writesCellsThenProject() = runTest {
+        val store = fileStore()
+        val p = project("A", updatedAt = 100)
+        store.write(p)
+        clock.now = 500
+        val first = cellOf(p)
+        val second = ProjectFile.Cell(p.frames.single().id, LayerId.random())
+
+        val result = repo(store).saveCells(p.id, mapOf(first to byteArrayOf(1, 2, 3), second to byteArrayOf(4)))
+
+        assertEquals(ProjectResult.Success(p.copy(updatedAtMillis = 500)), result)
+        // A new process: another store on the same folder reads what was written.
+        val reopened = fileStore(root)
+        assertArrayEquals(byteArrayOf(1, 2, 3), reopened.readFile(p.id, first))
+        assertArrayEquals(byteArrayOf(4), reopened.readFile(p.id, second))
+        assertEquals(ProjectReadResult.Ok(p.copy(updatedAtMillis = 500)), reopened.read(p.id))
+    }
+
+    @Test
+    fun saveCells_movesProjectFirst() = runTest {
+        val store = fileStore()
+        val a = project("A", updatedAt = 100)
+        store.write(a)
+        store.write(project("B", updatedAt = 200))
+        clock.now = 500
+        val repo = repo(store)
+        // Control: the project saved later is first.
+        assertEquals(listOf<String?>("B", "A"), repo.projects.first().names())
+
+        repo.saveCells(a.id, mapOf(cellOf(a) to byteArrayOf(1))).successValue()
+
+        assertEquals(listOf<String?>("A", "B"), repo.projects.first().names())
+    }
+
+    @Test
+    fun saveCells_empty_writesNothing() = runTest {
+        val store = fileStore()
+        val p = project()
+        store.write(p)
+        clock.now = 500
+        val file = File(root, "${p.id.value}/project.json")
+        val before = file.readBytes()
+
+        val result = repo(store).saveCells(p.id, emptyMap())
+
+        assertEquals(ProjectResult.Success(p), result)
+        assertArrayEquals(before, file.readBytes())
+        assertFalse(File(root, "${p.id.value}/cells").exists())
+    }
+
+    @Test
+    fun saveCells_missingProject_notFound_nothingWritten() = runTest {
+        val store = fileStore()
+        val p = project()
+        store.write(p)
+        val repo = repo(store)
+        val cells = mapOf(cellOf(p) to byteArrayOf(1, 2, 3))
+        // Control: while the project is there, the same call writes.
+        repo.saveCells(p.id, cells).successValue()
+        repo.delete(p.id).successValue()
+
+        val result = repo.saveCells(p.id, cells)
+
+        assertEquals(ProjectResult.Failure(ProjectFailure.NOT_FOUND), result)
+        // The project was not brought back by its cells.
+        assertEquals(emptyList<ProjectId>(), store.ids())
+        assertFalse(File(root, p.id.value).exists())
+    }
+
+    @Test
+    fun saveCells_unreadableProject_unreadable() = runTest {
+        val store = fileStore()
+        val broken = ProjectId.random()
+        writeRaw(broken, """{"formatVersion":1,"project":{"name":"Broken"""")
+        val file = File(root, "${broken.value}/project.json")
+        val before = file.readBytes()
+        val cell = ProjectFile.Cell(FrameId.random(), LayerId.random())
+
+        val result = repo(store).saveCells(broken, mapOf(cell to byteArrayOf(1)))
+
+        assertEquals(ProjectResult.Failure(ProjectFailure.UNREADABLE), result)
+        assertArrayEquals(before, file.readBytes())
+        assertFalse(File(root, "${broken.value}/cells").exists())
+    }
+
+    @Test
+    fun saveCells_noSpace_keepsProjectJson() = runTest {
+        val store = fileStore()
+        val p = project()
+        store.write(p)
+        clock.now = 500
+        val file = File(root, "${p.id.value}/project.json")
+        val before = file.readBytes()
+        val first = cellOf(p)
+        val second = ProjectFile.Cell(p.frames.single().id, LayerId.random())
+        val failing = FailingProjectStore(store).apply {
+            failWriteFileAt = 2
+            writeFileMessage = "write failed: ENOSPC (No space left on device)"
+        }
+        val repo = repo(failing)
+        failing.arm()
+
+        val result = repo.saveCells(p.id, mapOf(first to byteArrayOf(1, 2, 3), second to byteArrayOf(4)))
+
+        assertEquals(ProjectResult.Failure(ProjectFailure.NO_SPACE), result)
+        // project.json is the previous one; the cell written before the error is whole, the other is not there.
+        assertArrayEquals(before, file.readBytes())
+        assertEquals(ProjectReadResult.Ok(p), store.read(p.id))
+        assertArrayEquals(byteArrayOf(1, 2, 3), store.readFile(p.id, first))
+        assertNull(store.readFile(p.id, second))
+        val warning = repoWarnings().single()
+        assertTrue(warning.message, warning.message.startsWith("Cells not saved: NO_SPACE"))
+        assertNull(warning.error)
+        assertFalse(warning.message, root.path in warning.message)
+        assertFalse(warning.message, UUID_PATTERN.containsMatchIn(warning.message))
+    }
+
+    @Test
+    fun saveCells_projectWriteFails_writeFailed() = runTest {
+        val store = fileStore()
+        val p = project()
+        store.write(p)
+        clock.now = 500
+        val cell = cellOf(p)
+        val failing = FailingProjectStore(store).apply { failWriteAt = 1 }
+        val repo = repo(failing)
+        failing.arm()
+
+        val result = repo.saveCells(p.id, mapOf(cell to byteArrayOf(1, 2, 3)))
+
+        assertEquals(ProjectResult.Failure(ProjectFailure.WRITE_FAILED), result)
+        // The cell already written is whole; project.json is the previous one.
+        assertArrayEquals(byteArrayOf(1, 2, 3), store.readFile(p.id, cell))
+        assertEquals(ProjectReadResult.Ok(p), store.read(p.id))
+    }
+
+    @Test
+    fun saveCells_concurrentWithRename_keepsBoth() = runTest {
+        val store = fileStore()
+        val p = project("Old")
+        store.write(p)
+        clock.now = 500
+        val cell = cellOf(p)
+        val failing = FailingProjectStore(store).apply { pauseWriteAt = 1 }
+        val repo = repo(failing)
+        failing.arm()
+
+        val saving = async { repo.saveCells(p.id, mapOf(cell to byteArrayOf(1, 2, 3))) }
+        val renaming = async { repo.rename(p.id, "New") }
+        runCurrent()
+        assertTrue(failing.writeReached.isCompleted)
+        failing.releaseWrite.complete(Unit)
+        awaitAll(saving, renaming).forEach { it.successValue() }
+
+        val stored = (store.read(p.id) as ProjectReadResult.Ok).project
+        assertEquals("New", stored.name)
+        assertEquals(500, stored.updatedAtMillis)
+        assertArrayEquals(byteArrayOf(1, 2, 3), store.readFile(p.id, cell))
+    }
+
+    @Test
+    fun saveCells_concurrentWithDelete_projectStaysGone() = runTest {
+        val store = fileStore()
+        val p = project()
+        store.write(p)
+        val cells = mapOf(cellOf(p) to byteArrayOf(1, 2, 3))
+        val failing = FailingProjectStore(store).apply { pauseWriteAt = 1 }
+        val repo = repo(failing)
+        failing.arm()
+
+        val saving = async { repo.saveCells(p.id, cells) }
+        val deleting = async { repo.delete(p.id) }
+        runCurrent()
+        // The write stands at project.json; the delete waits for it.
+        assertTrue(failing.writeReached.isCompleted)
+        assertFalse(deleting.isCompleted)
+        assertTrue(File(root, p.id.value).exists())
+        failing.releaseWrite.complete(Unit)
+        saving.await().successValue()
+        assertEquals(ProjectResult.Success(Unit), deleting.await())
+
+        // Cells that come after the delete do not bring the project back.
+        assertEquals(ProjectResult.Failure(ProjectFailure.NOT_FOUND), repo.saveCells(p.id, cells))
+        assertFalse(File(root, p.id.value).exists())
+        assertEquals(emptyList<ProjectId>(), store.ids())
+    }
+
+    /** The cell of the one frame and the one layer of a project made by [project]. */
+    private fun cellOf(project: Project): ProjectFile.Cell =
+        ProjectFile.Cell(project.frames.single().id, project.layers.single().id)
 
     /** A regular project with 5 of its 12 cells drawn, written through the inner store (not counted). */
     private suspend fun fiveCellSource(store: ProjectStore): Project {

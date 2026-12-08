@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.editor
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,10 +39,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -66,9 +70,13 @@ private val OneRowTimelineMinWidth = 560.dp
 private val OneRowTimelineMaxHeight = 480.dp
 
 /**
- * Stateful entry point used by navigation (spec editor, KB-1, KB-22). [onBack] leaves the screen; the system Back is
- * left to the navigation host. [onDisabled] is called once when the editor flag was off as the screen opened.
- * [onExport] is called by "Export", with the project being drawn (spec export, KB-1). Messages ("Coming soon", a frame that could not be shown) replace each other at the bottom of the work area.
+ * Stateful entry point used by navigation (spec editor, KB-1, KB-16, KB-20, KB-22). [onBack] leaves the screen: it is
+ * called after Back, from the top bar or the device, once the strokes not saved yet are written; when they cannot be
+ * written the screen stays with a message, and the next Back leaves without saving. [onDisabled] is called once when
+ * the editor flag was off as the screen opened. [onExport] is called after "Export", with the project being drawn,
+ * once the strokes are written (spec export, KB-1); not when they cannot be. When the app goes to the background
+ * (the activity stops) the strokes are written at once. Messages ("Coming soon", a frame that could not be shown, a
+ * write that failed) replace each other at the bottom of the work area.
  */
 @Composable
 internal fun EditorRoute(
@@ -88,30 +96,48 @@ internal fun EditorRoute(
     }
     val comingSoon = stringResource(R.string.editor_coming_soon)
     val frameFailed by rememberUpdatedState(stringResource(R.string.editor_frame_failed))
+    val saveFailed by rememberUpdatedState(stringResource(R.string.editor_save_failed))
+    val saveNoSpace by rememberUpdatedState(stringResource(R.string.editor_save_no_space))
+    val saveLeaveAgain by rememberUpdatedState(stringResource(R.string.editor_save_leave_again))
+    val saveGone by rememberUpdatedState(stringResource(R.string.editor_save_gone))
     val currentOnDisabled by rememberUpdatedState(onDisabled)
+    val currentOnBack by rememberUpdatedState(onBack)
+    val currentOnExport by rememberUpdatedState(onExport)
 
     if (uiState is EditorUiState.Disabled) {
         // On the main thread, with no suspension before it: the shell navigates from here.
         LaunchedEffect(Unit) { currentOnDisabled() }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
+    BackHandler(enabled = uiState is EditorUiState.Ready) { viewModel.onBackClick() }
+    // On the main thread: Leave and Export navigate from here, after a write that suspended.
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 EditorEffect.FrameFailed -> show(frameFailed)
+                is EditorEffect.SaveFailed -> show(
+                    when {
+                        effect.outcome == SaveOutcome.GONE -> saveGone
+                        effect.leaving -> saveLeaveAgain
+                        effect.outcome == SaveOutcome.NO_SPACE -> saveNoSpace
+                        else -> saveFailed
+                    },
+                )
+                EditorEffect.Leave -> currentOnBack()
+                is EditorEffect.Export -> currentOnExport(effect.projectId)
             }
         }
     }
     EditorScreen(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
-        onBack = onBack,
+        onBack = viewModel::onBackClick,
         onRetry = viewModel::open,
         onToolClick = viewModel::onToolClick,
         onFrameClick = viewModel::onFrameClick,
         onStroke = viewModel::onStroke,
         onComingSoon = { show(comingSoon) },
-        // Only an open project has the button; its saved version is what the Export screen reads (T-020 saves first).
-        onExport = { (uiState as? EditorUiState.Ready)?.let { onExport(it.project.id) } },
+        onExport = viewModel::onExportClick,
     )
 }
 
@@ -193,10 +219,13 @@ private fun EditorTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // Nothing is written by this version, so the project is always saved (T-020 adds the real state).
                 Text(
                     text = stringResource(
-                        R.string.editor_status_saved,
+                        when (uiState.saveStatus) {
+                            SaveStatus.SAVED -> R.string.editor_status_saved
+                            SaveStatus.UNSAVED -> R.string.editor_status_unsaved
+                            SaveStatus.FAILED -> R.string.editor_status_failed
+                        },
                         uiState.frameIndex + 1,
                         uiState.project.frames.size,
                     ),
