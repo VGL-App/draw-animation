@@ -14,8 +14,11 @@ import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.EditorStep
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
+import com.vgl.draw.animation.feature.editor.drawing.UndoHistory
+import com.vgl.draw.animation.feature.editor.drawing.commitStep
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -39,9 +42,15 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
- * The drawing screen (spec editor, KB-1, KB-2, KB-22). It shows a frame, remembers the frame and the tool chosen, and
- * draws the strokes of the pencil into the open frame. The first stroke on the device is remembered on the device
- * (spec editor, KB-2).
+ * The drawing screen (spec editor, KB-1, KB-2, KB-11, KB-22). It shows a frame, remembers the frame and the tool
+ * chosen, and draws the strokes of the pencil into the open frame. The first stroke on the device is remembered on the
+ * device (spec editor, KB-2).
+ *
+ * Every stroke is a step of the history (spec editor, KB-11): [onUndoClick] takes the latest step back, [onRedoClick]
+ * does it again, for the latest [MAX_UNDO_STEPS] steps. The history lives as long as this view model: it survives a
+ * rotation, and is gone once the screen is left or the system stopped the app. Undos, redos and the strokes done
+ * while one of them runs go one after the other; a step of another frame opens that frame first. A step applied
+ * marks the drawing as not saved, as a stroke does.
  *
  * The strokes are saved by the screen itself (spec editor, KB-16): the cells drawn on are written into the project
  * [AUTOSAVE_DELAY_MILLIS] after the first stroke not saved yet, at once when the app goes to the background
@@ -114,6 +123,18 @@ class EditorViewModel @Inject constructor(
     private var leaving = false
     private var exporting = false
 
+    /** What can be undone and redone since the project was opened (spec editor, KB-11). */
+    private val history = UndoHistory<EditorStep>(MAX_UNDO_STEPS)
+
+    /** The latest of the undos, redos and waiting strokes, each one after the one before. */
+    private var historyJob: Job? = null
+
+    /**
+     * Goes up at each opening. Every link of [historyJob] checks it after waiting: cancelling the latest link alone
+     * would leave the links before it running.
+     */
+    private var historyGeneration = 0
+
     init {
         open()
     }
@@ -122,6 +143,11 @@ class EditorViewModel @Inject constructor(
     fun open() {
         openJob?.cancel()
         frameJob?.cancel()
+        // No undo, redo or stroke still waiting applies to the history of the new opening.
+        historyGeneration++
+        historyJob?.cancel()
+        historyJob = null
+        history.clear()
         state.value = EditorUiState.Loading
         openJob = viewModelScope.launch {
             if (!featureFlags.enabled(FeatureFlag.EDITOR).first()) {
@@ -160,31 +186,153 @@ class EditorViewModel @Inject constructor(
      */
     fun onFrameClick(index: Int) {
         val current = state.value as? EditorUiState.Ready ?: return
-        val frame = current.project.frames.getOrNull(index) ?: return
+        current.project.frames.getOrNull(index) ?: return
         if (index == current.frameIndex && current.frame != null) return
-        savedState[KEY_FRAME] = frame.id.value
+        goToFrame(current, index)
+    }
+
+    /**
+     * A stroke done on frame [frameId]; dropped when that frame is no longer the open one. It becomes a step of the
+     * history. While an undo or a redo is still running, the stroke waits for it and is checked again then: drawn
+     * at once, the pixels the undo puts back could go over it.
+     */
+    fun onStroke(frameId: FrameId, stroke: Stroke) {
+        val running = historyJob?.takeIf { it.isActive }
+        if (running == null) {
+            commitStroke(frameId, stroke)
+            return
+        }
+        val generation = historyGeneration
+        historyJob = viewModelScope.launch {
+            running.join()
+            if (generation == historyGeneration) commitStroke(frameId, stroke)
+        }
+    }
+
+    /** Takes back the latest step of the history (spec editor, KB-11); nothing happens when there is none. */
+    fun onUndoClick() {
+        enqueueHistory(undo = true)
+    }
+
+    /** Does the step just taken back again (spec editor, KB-11); nothing happens when there is none. */
+    fun onRedoClick() {
+        enqueueHistory(undo = false)
+    }
+
+    /** Leaves the open frame, its strokes kept, and opens frame [index]: from the timeline, and from an undo. */
+    private fun goToFrame(current: EditorUiState.Ready, index: Int) {
+        savedState[KEY_FRAME] = current.project.frames[index].id.value
         keepStrokes(current.frame)
         state.value = current.copy(frameIndex = index, frame = null)
         showFrame(current.project, index)
     }
 
-    /** A stroke done on frame [frameId]; dropped when that frame is no longer the open one. */
-    fun onStroke(frameId: FrameId, stroke: Stroke) {
+    private fun commitStroke(frameId: FrameId, stroke: Stroke) {
         val current = state.value as? EditorUiState.Ready ?: return
         val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
-        if (current.tool != EditorTool.BRUSH || !frame.commit(current.activeLayerId, stroke)) return
-        state.value = current.copy(revision = current.revision + 1)
+        if (current.tool != EditorTool.BRUSH) return
+        val step = frame.commitStep(current.activeLayerId, stroke) ?: return
+        history.push(step)
+        state.value = current.copy(
+            revision = current.revision + 1,
+            canUndo = history.canUndo,
+            canRedo = history.canRedo,
+        )
         // For developers only: at the info level the strokes would push everything else out of a crash report.
         logger.debug(LOG_TAG, "Stroke: points=${stroke.points.size}")
         markFirstStrokeOnce()
         markUnsaved()
+        packLater(step)
     }
 
-    /** Takes back the latest step of the history (spec editor, KB-11). */
-    fun onUndoClick() = Unit
+    private fun enqueueHistory(undo: Boolean) {
+        if (state.value !is EditorUiState.Ready) return
+        val before = historyJob?.takeIf { it.isActive }
+        // Nothing to do and nothing running that could change that: nothing happens, nothing is logged.
+        if (before == null && !(if (undo) history.canUndo else history.canRedo)) return
+        val generation = historyGeneration
+        historyJob = viewModelScope.launch {
+            before?.join()
+            if (generation == historyGeneration) applyStep(undo, generation)
+        }
+    }
 
-    /** Does the step just taken back again (spec editor, KB-11). */
-    fun onRedoClick() = Unit
+    /**
+     * Undoes or redoes the step on top of its side: the only place a step is applied. The step is applied only when,
+     * right before, its frame is the open one and fully read ([frameFor]), the project was not opened again
+     * ([generation]), and the open frame is still the one just taken. Otherwise the history stays as it is. A step
+     * that cannot be applied at all leaves the history.
+     */
+    private suspend fun applyStep(undo: Boolean, generation: Int) {
+        val step = (if (undo) history.peekUndo() else history.peekRedo()) ?: return
+        val frame = frameFor(step) ?: return
+        if (undo && !step.prepare(repository)) {
+            // The packed pixels cannot be read: the step can never be undone.
+            history.dropUndo()
+            logger.warn(LOG_TAG, "Undo: ${step.label} dropped")
+            updateHistoryState(bumpRevision = false)
+            return
+        }
+        // Unpacking may not be stoppable: a new opening, or another frame chosen meanwhile, wins.
+        val current = state.value as? EditorUiState.Ready
+        if (generation != historyGeneration || current == null || current.frame !== frame) {
+            packLater(step)
+            return
+        }
+        val applied = if (undo) step.undo(frame) else step.redo(frame)
+        when {
+            applied && undo -> history.undone()
+            applied -> history.redone()
+            undo -> history.dropUndo()
+            else -> history.dropRedo()
+        }
+        updateHistoryState(bumpRevision = applied)
+        val name = if (undo) "Undo" else "Redo"
+        if (!applied) {
+            logger.warn(LOG_TAG, "$name: ${step.label} dropped")
+            return
+        }
+        // For developers only, as strokes: 50 undos at the info level would push the rest out of a crash report.
+        logger.debug(LOG_TAG, "$name: ${step.label}")
+        markUnsaved()
+        if (undo) packLater(step)
+    }
+
+    /**
+     * The open frame once it is the frame of [step], read: opens that frame when another one is open, or when reading
+     * it failed; only waits when it is being read already. Null when it could not be read, or when the user chose
+     * another frame meanwhile.
+     */
+    private suspend fun frameFor(step: EditorStep): FrameContent? {
+        val start = state.value as? EditorUiState.Ready ?: return null
+        val frameId = step.frameId ?: return start.frame
+        val index = start.project.frames.indexOfFirst { it.id == frameId }
+        if (index < 0) return null
+        val reading = start.frameIndex == index && start.frame == null && frameJob?.isActive == true
+        if (start.frameIndex != index || (start.frame == null && !reading)) goToFrame(start, index)
+        frameJob?.join()
+        val current = state.value as? EditorUiState.Ready ?: return null
+        return current.frame?.takeIf { current.frameIndex == index && it.frameId == frameId }
+    }
+
+    private fun updateHistoryState(bumpRevision: Boolean) {
+        state.update {
+            if (it is EditorUiState.Ready) {
+                it.copy(
+                    revision = if (bumpRevision) it.revision + 1 else it.revision,
+                    canUndo = history.canUndo,
+                    canRedo = history.canRedo,
+                )
+            } else {
+                it
+            }
+        }
+    }
+
+    /** Packs what [step] keeps raw, so 50 steps fit in memory. */
+    private fun packLater(step: EditorStep) {
+        viewModelScope.launch { step.pack(repository) }
+    }
 
     /** The app went to the background (or the activity is being built again): saves at once. */
     fun onBackground() {
@@ -446,6 +594,9 @@ class EditorViewModel @Inject constructor(
          * within the 30 seconds of work the spec allows to lose (spec editor, KB-16; plan T-020, question 4).
          */
         const val AUTOSAVE_DELAY_MILLIS = 25_000L
+
+        /** How many steps can be undone in one opening of a project; step 51 pushes the oldest out (KB-11). */
+        const val MAX_UNDO_STEPS = 50
 
         /** The analytics event written when the drawing screen opens a project (spec editor, section 6). */
         const val EVENT_PROJECT_OPEN = "project_open"
