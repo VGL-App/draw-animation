@@ -149,7 +149,7 @@ frame.draw(canvas, top, live = null)
 - `EditorCanvas`: `brush` lấy từ `state.strokeSpec()`; `drawEnabled = frame != null && (state.strokeSpec() != null || state.eyedropper)`. Khi `state.eyedropper`: không vẽ nét đang kéo, lúc nhấc ngón gọi `onColorPick(frameId, x, y)` với điểm cuối. `pointerInput` thêm khóa `state.eyedropper`. Nét tẩy đang kéo truyền `eraseLayers` vào `FrameContent.draw`.
 - `EditorWorkspace`: chạm lại công cụ đang chọn gọi `onToolAgain(tool)`; nút "thêm" gọi `onSheetOpen(MORE)` và hiện ở dạng được chọn khi `state.eyedropper` (chạm lần nữa thì tắt hút màu qua `onToolClick(state.tool)`). Cột phải: ô màu hiện `brush.argb` (chưa chọn thì `secondary` như hiện nay), số cỡ là cỡ của công cụ đang chọn (tẩy thì cỡ tẩy); ô màu mở `COLOR`, ô cỡ mở bảng của công cụ đang chọn (`ERASER` khi là tẩy, còn lại `BRUSH`), ô độ mờ mở `COLOR` (câu hỏi 4); ô layer vẫn "Coming soon" (T-027).
 - File mới `EditorSheets.kt`: `EditorSheetHost(state, callbacks)` đặt trong `Box` gốc của `EditorScreen`, căn `BottomCenter`, phủ lên dòng thời gian; không dùng `ModalBottomSheet`, vì nó mở cửa sổ riêng, Roborazzi khi đó chụp cả màn hình và ảnh khác lệch (`CLAUDE.md`, bước 10). Không có lớp mờ che canvas (thiết kế không có). Số liệu theo `design/context/EditorScreen_tool-brush_light.md`:
-  - Khung bảng: rộng cả màn, nền `surfaceContainerHigh`, các phần cách nhau 12 dp, lề dưới 24 dp (`Spacing.lg`); tay nắm 411 × 24 với vạch 32 × 4 màu `outline`, bo 2; tiêu đề cao 48, lề trái 24, lề phải 12, chữ `titleLarge`, nút "close" 48 × 48 với biểu tượng 24; thân lề hai bên 24, các khối cách nhau 16 (`Spacing.md`), cuộn dọc. Bảng "Brush" cao 496, "Eraser" 290, "Color" 316 ở khung 411 × 891.
+  - Khung bảng: rộng cả màn, nền `surfaceContainerHigh`, các phần cách nhau 12 dp, lề dưới 24 dp (`Spacing.lg`); tay nắm 411 × 24 với vạch 32 × 4 màu `outline`, bo 2; tiêu đề cao 48, lề trái 24, lề phải 12, chữ `titleLarge`, nút "close" 48 × 48 với biểu tượng 24; thân lề hai bên 24, các khối cách nhau 16 (`Spacing.md`), cuộn dọc. Ở khung 411 × 891 thiết kế vẽ bảng "Brush" cao 496, "Eraser" 290, "Color" 316; bảng "Brush" của plan cao 492 vì ô cọ đang chọn không cao thêm 4 dp (dưới đây).
   - Lưới cọ: hai hàng bốn ô, cách nhau 8; ô cao 62 chia đều bề rộng (thiết kế: 84 tới 88), bo 14, nền `surfaceContainer`, lề trên 10, dưới 8, biểu tượng 24, chữ `labelSmall` màu `onSurfaceVariant`; ô đang chọn nền `primaryContainer`, viền `primary` dày 2, chữ và biểu tượng `onPrimaryContainer`. Thiết kế vẽ ô đang chọn lớn hơn 4 dp (88 × 66); plan giữ mọi ô cùng cỡ 62 và vẽ viền bên trong, để hàng không xô lệch (ghi ở câu hỏi 7). Vùng chạm mỗi ô cao 62, đủ 48.
   - Thanh trượt `EditorSlider(label, valueText, value, range, onChange, tag)`: khối cao 48: hàng nhãn cao 20 (nhãn `labelLarge` màu `onSurface`, số `labelLarge` màu `onSurfaceVariant`), cách 8, vùng rãnh cao 20 với rãnh 4 dp bo 2 màu `surfaceContainerHighest`, phần đã chọn màu `primary`, núm tròn 20 màu `primary`. Tự vẽ bằng `Box` và `pointerInput` (`detectTapGestures`, `detectHorizontalDragGestures`) trên cả khối cao 48, vì `Slider` của Material 3 có hình khác thiết kế. Ngữ nghĩa: `progressBarRangeInfo`, `setProgress`, `contentDescription` là nhãn, để TalkBack và test đổi được giá trị.
   - Hàng công tắc: chữ `bodyLarge`, dòng phụ `bodySmall` màu `onSurfaceVariant` (chỉ bảng tẩy), cách công tắc 12; `Switch` của Material 3 (52 × 32, đã dùng ở `ExportOptionsContent`), cả hàng là `toggleable(role = Role.Switch)`, cao ít nhất 48.
@@ -218,6 +218,8 @@ frame.draw(canvas, top, live = null)
 
 Bảy ảnh chuẩn có sẵn của `feature/editor/src/test/screenshots/` không đổi (mục 7). Nơi đọc ảnh chuẩn: `scripts/check.sh` (theo đường dẫn trong test) và `scripts/design-compare.sh`; không script nào khác đọc tên các ảnh mới.
 
+`docs/features/editor/design/review/summary.md` do `scripts/design-compare.sh editor` ghi lại. Bốn nơi khác có chữ `summary.md` không bị ảnh hưởng: `scripts/design-compare/DesignCompare.java` là chương trình ghi ra chính tệp này (plan không sửa nó, chỉ chạy nó); `scripts/device-session.sh` và `.github/workflows/device-session.yml` nói tới `summary.md` của thư mục phiên thử (`test-sessions/TS-.../summary.md`), một tệp khác cùng tên; `scripts/tests/run.sh` kiểm các script đó trên dữ liệu thử của riêng nó, không đọc tệp trong `docs/features/editor/design/review/`.
+
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
 - Cờ tính năng: Không có cờ mới. Màn vẽ đi sau `feature_editor_enabled` có sẵn.
@@ -245,6 +247,7 @@ Bảy ảnh chuẩn có sẵn của `feature/editor/src/test/screenshots/` khôn
 | Kéo một ngón khi công cụ là tẩy không sinh nét | "`drawEnabled = frame != null && (state.strokeSpec() != null \|\| state.eyedropper)`": tẩy sinh nét | `EditorCanvasGestureTest.otherTool_movesButDoesNotDraw` (dùng `EditorTool.ERASER` làm "công cụ khác") | Giữ ý định (công cụ không vẽ thì một ngón không sinh nét, hai ngón vẫn di chuyển canvas): đổi dữ liệu `EditorTool.ERASER` thành `EditorTool.FILL`, mọi câu khẳng định giữ nguyên. Tẩy sinh nét kiểm ở test mới `EditorCanvasGestureTest.eraser_dragGivesEraseStroke` |
 | `commitStroke` bỏ nét khi công cụ không phải cọ | "nhận nét khi công cụ là `BRUSH` hay `ERASER` và `stroke.brush.erase == (tool == ERASER)`" | `EditorViewModelTest.strokeIgnored_changesNothing` (dùng `EditorTool.FILL`) | Giữ nguyên: `FILL` vẫn không vẽ. Thêm ở test mới `EditorToolsTest.strokeOfOtherTool_dropped`: nét cọ đến khi công cụ là tẩy, và nét tẩy đến khi công cụ là cọ, đều bị bỏ |
 | `EditorBrushDefaults.pencil(background)` là cọ duy nhất | "`argb == null` là chưa chọn màu: mực như T-019" | `EditorCanvasGestureTest.drag_drawsInkUnderFinger`, `EditorRouteTest.undoRedo_onCanvas`, `EditorScreenScreenshotTest.drawingStrokes_light`, `DefaultEditorRepositoryTest.*` dùng `EditorBrushDefaults` | Giữ nguyên: `EditorBrushDefaults.pencil` còn đó, trạng thái mặc định cho đúng nét đó (Pencil, 8, 100%, mực xanh, lực bút không đổi nét của ngón). Nhánh Pencil của `StrokeRasterizer` không đổi nên mọi câu so điểm ảnh giữ |
+| Nét vẽ qua màn hình không qua bước làm mượt | "`points = stabilize(stroke.points, brush.stabilizerPercent)`", mặc định 30% | `EditorCanvasGestureTest.drag_drawsInkUnderFinger`, `rotatedViewport_strokeLandsUnderFinger`, `areaChangesSize_strokeStillUnderFinger`, `EditorRouteTest.undoRedo_onCanvas`, `recreate_keepsStrokeAndViewport_dropsUnfinished` (đo màu dưới ngón sau một lần kéo qua màn thật) | Giữ nguyên mọi câu: `stabilize` giữ điểm đầu, điểm cuối và giữ các điểm thẳng hàng trên cùng đường thẳng, nên nét kéo thẳng của các test này không dời; điểm trao cho `onStroke` là điểm thô. Một câu trong các test này đỏ vì làm mượt thì sửa `stabilize`, không sửa test; không sửa được thì dừng |
 | `Stroke.touches`, `Stroke.bounds` tính theo `sizePx / 2` | "`touches` và `bounds` dùng `reachPx()`" | `FrameContentTest.commit_besideCanvas_nothing`, `StrokeStepTest.patch_coversStrokeOnly`, `StrokeStepTest.patch_wholeCanvas_isCopy` | Giữ nguyên số: với Pencil không mờ `reachPx()` bằng `sizePx / 2` |
 | `StrokePoint.pressure` là lực Compose báo, kể cả của ngón | "`StrokePoint.pressure` của ngón tay luôn là 1" | Không test nào khẳng định lực của điểm (`assertPoint` chỉ so x, y) | Test mới `BrushesTest.pointerPressure_onlyStylus` |
 | `DefaultEditorRepository(store, projects, thumbnails, settings, logger)` | Thêm tham số `DataStore<Preferences>` | `DefaultEditorRepositoryTest.newRepository()` | Cập nhật phần dựng (thêm DataStore trong thư mục tạm của test), không đổi câu khẳng định nào (ADR-0029, quyết định 2) |
@@ -296,7 +299,7 @@ Dữ liệu chung. `BrushesTest`, `EraserTest`: `@GraphicsMode(NATIVE)`, khung 2
 | KB-1, tiêu chí 5: bảng ở màn thấp | Compose UI test, khung 360 × 640 | `EditorSheetsTest.small_brushSheetScrollsToSwitch_closeVisible`: bảng không cao quá vùng dưới thanh tiêu đề; `editor_sheet_close` nằm trọn trong màn; `editor_pressure` sau `performScrollTo()` nằm trọn trong vùng thấy được của bảng và chạm được (`pressureChanges == [false]`) |
 | Vùng chạm | Compose UI test `NATIVE` | `EditorSheetsTest.touchTargets_atLeast48dp`: `editor_sheet_close`, từng `editor_brush_<cọ>`, từng `editor_slider_*`, `editor_pressure`, `editor_erase_all`, từng `editor_swatch_<n>`, `editor_eyedropper`: rộng và cao ít nhất 48 dp; các ô cọ không chồng nhau |
 | Thanh trượt | Compose UI test | `EditorSheetsTest.slider_setProgressAndDrag`: `performSemanticsAction(SetProgress) { it(40f) }` trên `editor_slider_size`: `sizeChanges == [40]`; kéo ngang từ mép trái tới giữa: giá trị cuối trong 49 tới 52; chạm mép phải: 100 |
-| Số liệu bảng theo thiết kế | Compose UI test `NATIVE`, khung 411 × 891 | `EditorSheetsTest.brushSheet_matchesDesignNumbers`: `editor_sheet` cao 496 dp (cộng trừ 1), đáy trùng đáy màn; tiêu đề cách mép trái 24; lưới cọ: ô đầu cách trái 24, ô cao 62, hai ô cạnh nhau cách 8; thanh "Size" cao 48, cách lưới 16; công tắc rộng 52, cao 32. `eraserSheet_height290`, `colorSheet_height316` (cộng trừ 1) |
+| Số liệu bảng theo thiết kế | Compose UI test `NATIVE`, khung 411 × 891 | `EditorSheetsTest.brushSheet_matchesDesignNumbers`: `editor_sheet` cao 492 dp (cộng trừ 1; thiết kế 496, trừ 4 dp vì ô cọ đang chọn không cao hơn ô khác, câu hỏi 7), đáy trùng đáy màn; tiêu đề cách mép trái 24; lưới cọ: ô đầu cách trái 24, ô cao 62, hai ô cạnh nhau cách 8; thanh "Size" cao 48, cách lưới 16; công tắc rộng 52, cao 32. `eraserSheet_height290`, `colorSheet_height316` (cộng trừ 1) |
 | Chữ không bị cắt | Compose UI test `NATIVE` | `EditorSheetsTest.labels_notCut`: qua `GetTextLayoutResult`, "Calligraphy" (ô 84 dp), "Pressure from stylus", "Off erases only the selected layer.", dòng mẹo của bảng màu: không dòng nào `isLineEllipsized`, `getLineRight` không vượt bề rộng node; lặp lại với `vi` |
 | Giao diện bảng cọ | Screenshot test, khung `en-w411dp-h891dp-xxhdpi` | `EditorScreenScreenshotTest.toolBrush_light`, `toolBrush_dark`: `captureRoboImage("src/test/screenshots/EditorScreen_tool-brush_light.png")` và `captureRoboImage("src/test/screenshots/EditorScreen_tool-brush_dark.png")`; trạng thái: `sheet = BRUSH`, `brush.kind = INK`, cỡ 8, 100%, 30%, lực bật |
 | Giao diện bảng tẩy | Screenshot test, khung `en-w411dp-h891dp-xxhdpi` | `toolEraser_light`, `toolEraser_dark`: `captureRoboImage("src/test/screenshots/EditorScreen_tool-eraser_light.png")` và `captureRoboImage("src/test/screenshots/EditorScreen_tool-eraser_dark.png")`; `tool = ERASER, sheet = ERASER`, mặc định |
@@ -310,6 +313,19 @@ Dữ liệu chung. `BrushesTest`, `EraserTest`: `@GraphicsMode(NATIVE)`, khung 2
 | Ảnh thiết kế của ticket khác (T-025): `EditorScreen_tool-select_light`, `EditorScreen_tool-select_dark`, `EditorScreen_tool-shape_light`, `EditorScreen_tool-shape_dark`, `EditorScreen_tool-text_light`, `EditorScreen_tool-text_dark` | Screenshot test | T-025 vẽ |
 | Ảnh thiết kế của ticket khác (T-026): `EditorScreen_more-menu_light`, `EditorScreen_more-menu_dark`, `EditorScreen_ruler_light`, `EditorScreen_ruler_dark`, `EditorScreen_symmetry_light`, `EditorScreen_symmetry_dark` | Screenshot test | T-026 vẽ |
 | Ảnh thiết kế của ticket khác (T-027): `EditorScreen_layers_light`, `EditorScreen_layers_dark` | Screenshot test | T-027 vẽ |
+| Ảnh thiết kế của ticket khác (T-028): `EditorScreen_layer-locked_light`, `EditorScreen_layer-locked_dark` | Screenshot test | T-028 vẽ |
+| Ảnh thiết kế của ticket khác (T-029): `EditorScreen_onion-settings_light`, `EditorScreen_onion-settings_dark` | Screenshot test | T-029 vẽ |
+| Ảnh thiết kế của ticket khác (T-030): `EditorScreen_timeline-multiselect_light`, `EditorScreen_timeline-multiselect_dark` | Screenshot test | T-030 vẽ |
+| Ảnh thiết kế của ticket khác (T-031): `EditorScreen_frame-rate_light`, `EditorScreen_frame-rate_dark`, `EditorScreen_hold-frame_light`, `EditorScreen_hold-frame_dark` | Screenshot test | T-031 vẽ |
+| Ảnh thiết kế của ticket khác (T-032): `EditorScreen_sound_light`, `EditorScreen_sound_dark` | Screenshot test | T-032 vẽ |
+| Ảnh thiết kế của ticket khác (T-034): `EditorScreen_sound-locked_light`, `EditorScreen_sound-locked_dark` | Screenshot test | T-034 vẽ |
+| Ảnh thiết kế của ticket khác (T-035): `EditorScreen_playing_light`, `EditorScreen_playing_dark` | Screenshot test | T-035 vẽ |
+| Ảnh thiết kế của ticket khác (T-036): `EditorScreen_reference_light`, `EditorScreen_reference_dark` | Screenshot test | T-036 vẽ |
+| Ảnh thiết kế của ticket khác (T-037): `EditorScreen_camera_light`, `EditorScreen_camera_dark` | Screenshot test | T-037 vẽ |
+| Ảnh thiết kế của ticket khác (T-038): `EditorScreen_tour_light`, `EditorScreen_tour_dark` | Screenshot test | T-038 vẽ |
+| Ảnh thiết kế của ticket khác (T-039): `EditorScreen_lesson-step_light`, `EditorScreen_lesson-step_dark` | Screenshot test | T-039 vẽ |
+| Ảnh thiết kế của ticket khác (T-040): `EditorScreen_drawing_light`, `EditorScreen_drawing_dark` | Screenshot test | T-040 vẽ |
+| Ảnh thiết kế của ticket khác (T-041): `EditorScreen_drawing_light_unfolded`, `EditorScreen_drawing_dark_unfolded` | Screenshot test | T-041 vẽ |
 | Chữ đúng bảng chữ của thiết kế | Compose UI test | `EditorSheetsTest.texts_matchDesignTable`: so `stringResource` với chữ trong bảng chữ của `design/README.md`: "Brush", 8 tên cọ, "Size", "Opacity", "Stabilizer", "Pressure from stylus", "Eraser", "Softness", "Erase on all layers", "Off erases only the selected layer.", "Color", "Tip: use the eyedropper in the More menu to pick a color from the canvas.", "Eyedropper", "Pick a color from the canvas"; số: `"%1$d px"`, `"%1$d%%"` (`translatable="false"`) |
 | Bản tiếng Việt không ngược nghĩa | Unit test Robolectric, `@Config(qualifiers = "vi")` | `EditorSheetsTest.vi_sliderWordsKeepTheirDirection`: "Opacity" là "Độ đậm" (đã có; 100% là đặc nhất) và không chứa "trong suốt"; "Softness" là "Độ mềm" (100% là mép mềm nhất) và không chứa "cứng"; "Stabilizer" là "Chống rung" (100% là mượt nhất); "Size" là "Cỡ" |
 | Bảng mở được trên máy ảo | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-022-bang-co-tay-mau.txt`) | Mở app như `T-011-tao-du-an.txt` tới `wait id=editor_canvas`; `tap id=editor_tool_brush`; `wait id=editor_sheet 10`; `expect text="Pressure from stylus"`; `count idp=editor_brush_ 8`; `shot brush`; `tap id=editor_sheet_close`; `tap id=editor_tool_eraser`; `tap id=editor_tool_eraser`; `wait text="Erase on all layers" 10`; `shot eraser`; `back`; `wait id=editor_canvas 10`; `tap id=editor_color`; `wait id=editor_swatch_0 10`; `count idp=editor_swatch_ 12`; `shot color`; `tap id=editor_sheet_close`; `tap id=editor_more`; `wait id=editor_eyedropper 10`; `shot more`. Phiên chạy `scripts/device-scenario.py check app/src/deviceScenarios/T-022-bang-co-tay-mau.txt` |
@@ -327,34 +343,85 @@ Chưa có lần đối chứng hay đột biến nào được chạy khi viết
 
 ### 4.1. Chạy thử
 
-- **Đã chạy thử:** Chạy thử: chưa chạy xong (đang chạy lúc commit này).
-- **Lệnh:** `scripts/check.sh`
-- **Kết quả:** chưa có.
+- **Đã chạy thử:** các kỹ thuật vẽ lần đầu dùng trong dự án và khóa DataStore từ module editor, bằng một test tạm không commit `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/drawing/BrushTrialTest.kt` (7 test, `@GraphicsMode(NATIVE)`), ngày 2026-12-08, trong worktree riêng tạo từ `origin/main` b3a6a92 (`git worktree add ../trial-T-022 origin/main`), đã xóa sau khi chạy (`git worktree remove --force ../trial-T-022`). Test tạm chỉ dùng lớp có sẵn (`FrameContent`, `LayerCell`, `Stroke`) và API của nền tảng; code của mục 3.1 chưa được viết.
+- **Lệnh:** `export ANDROID_HOME=$HOME/android-sdk` rồi `scripts/check.sh`
+- **Kết quả:** `== Cổng chất lượng: QUA`, "Test JVM: 3636 test, 0 lỗi. Ảnh screenshot: 182" (3629 test có sẵn cộng 7 test tạm; `BrushTrialTest`: 7 test, 0 lỗi), `BUILD SUCCESSFUL in 1m 46s`, một lượt, không sửa lần nào (ktlint của bộ test qua). Số đo test tạm ghi ra, khung 200 x 400, mực `FF2F6FE0`, nét ngang y = 100 rộng 24:
+  - Tẩy cứng bằng `PorterDuff.Mode.CLEAR` trên ô có nét dọc x = 60: dưới tẩy (60, 100) là `0`; cạnh tẩy (60, 200) là `FF2F6FE0`; layer dưới tại (60, 100) vẫn `FF2F6FE0`.
+  - Tẩy mềm (`CLEAR` cùng `BlurMaskFilter(6f, NORMAL)`) trên ô tô đặc: tâm (100, 100) `0`; mép danh nghĩa (100, 112) alpha `8D`; ngoài mép 6 điểm ảnh (100, 118) alpha `F8`; xa (100, 140) `FF2F6FE0`.
+  - Cọ mép mờ (`BlurMaskFilter(6f, NORMAL)`) trên ô trống: tâm `FF2F6FE0`; (100, 112) alpha `72`; (100, 118) alpha `07`; (100, 140) `0`. Mép mờ còn tới ít nhất 18 điểm ảnh từ tâm khi nửa bề rộng là 12, nên `reachPx()` cộng `2 * bán kính mờ + 2` (26 ở đây). Ở alpha thấp màu đọc lại lệch (`07246DFF` thay cho mực `2F6FE0`) do làm tròn khi nhân alpha: test không so màu ở điểm alpha thấp, chỉ so alpha.
+  - Nét tẩy đang kéo trong `canvas.saveLayer(null, null)` trên nền trắng: (60, 100) là `FFFFFFFF` (nền hiện ra, không đen, không trong suốt); (60, 200) `FF2F6FE0`; (100, 100) `FFFFFFFF`.
+  - Hút màu bằng ảnh 1 x 1 và `canvas.translate(-x, -y)` qua `FrameContent.draw`: tại nét `FF2F6FE0`, tại nền `FFFFFFFF`.
+  - Bề rộng theo đoạn: đoạn rộng 6 không chạm (50, 108) (`0`), đoạn rộng 24 phủ (150, 108) (`FF2F6FE0`).
+  - `PreferenceDataStoreFactory`, `booleanPreferencesKey("editor_brush_pressure_ink")`, `edit`, `data.first()` biên dịch và chạy được từ bộ test của `:feature:editor`: chưa ghi thì `null`, ghi `false` đọc lại `false`.
+- **Chưa chạy thử:** hình của Marker, Airbrush (tâm nét khi bán kính mờ bằng nửa cỡ), Pixel, Calligraphy, Chalk; `saveLayerAlpha` cho độ mờ; thanh trượt tự vẽ với `setProgress`; `FlowRow`; bảng nằm trong cây giao diện trên ảnh Roborazzi; con trỏ kiểu bút. Các khoảng số của Airbrush, Marker, Chalk ở mục 4 là ước lượng, chưa đo; test viết trước lệch số thì phiên chỉnh theo số đo thật và ghi vào nhật ký (ADR-0032, L4), miễn là vẫn phân biệt được các cọ. Phương án dự phòng ở mục 3.4 chưa thử (câu hỏi 9).
 
 ## 5. Chấm rủi ro
 
-**Điểm chặn bị chạm:** Không có.
+**Điểm chặn bị chạm:** Không có. Đã xét: điểm 7 không chạm (chỉ `:feature:editor` và một tệp kịch bản ở `app/src/deviceScenarios/`; không sửa `:core:*`, build hay CI; `DeviceSettingsRepository.stylusPressure` và DataStore dùng chung chỉ được đọc, ghi qua giao diện có sẵn); điểm 9 không chạm (8 khóa DataStore mới, không khóa cũ nào đổi nghĩa, không chuyển dữ liệu); điểm 1, 2, 3, 4 không chạm (mục 3.3). Nếu người duyệt chọn đặt kho lực bút ở một module core (câu hỏi 2) thì chạm điểm 7.
 
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
-| A. Phạm vi thay đổi | 2 | Viết ở commit sau |
-| B. Độ rõ của yêu cầu | 2 | Viết ở commit sau |
-| C. Khả năng kiểm chứng tự động | 1 | Viết ở commit sau |
-| D. Ảnh hưởng chéo | 2 | Viết ở commit sau |
-| E. Độ mới của kỹ thuật | 2 | Viết ở commit sau |
+| A. Phạm vi thay đổi | 2 | Một module nhưng gần như mọi phần của nó: 3 file mới và 12 file sửa ở main, 9 biểu tượng, 4 file test mới, 7 ảnh chuẩn; giao diện `EditorRepository`, `EditorUiState.Ready`, `EditorScreen`, `BrushSpec` đều thêm thành phần |
+| B. Độ rõ của yêu cầu | 2 | Spec `confirmed` và có thiết kế, nhưng còn điều ảnh hưởng cách làm mà spec không nói: lối vào hút màu thuộc menu của ticket khác chưa có plan (câu hỏi 1), hình dáng 8 cọ (câu hỏi 3), ô cỡ và ô độ mờ mở gì (câu hỏi 4), thiết kế bảng màu tự lệch nhau (câu hỏi 5) |
+| C. Khả năng kiểm chứng tự động | 1 | Mọi tiêu chí có test tự động; lực bút thật, độ mượt và tốc độ của cọ mờ cần máy thật, ảnh chuẩn cần người xem |
+| D. Ảnh hưởng chéo | 2 | Không sửa ngoài module, nhưng sửa `EditorViewModel.kt`, `EditorScreen.kt`, `EditorWorkspace.kt`, `EditorCanvas.kt`, `StrokeRasterizer.kt`, `Fakes.kt` mà T-023, T-024, T-025, T-026, T-027 cũng sẽ sửa; đọc giá trị "Stylus pressure" của feature Cài đặt |
+| E. Độ mới của kỹ thuật | 2 | Lần đầu trong dự án: nhiều kiểu cọ, mép mờ `BlurMaskFilter`, tẩy bằng `PorterDuff.Mode.CLEAR` trong lớp riêng, làm mượt điểm, thanh trượt tự vẽ, bảng đáy nằm trong cây giao diện. Kỹ thuật phổ biến; phần vẽ đã chạy thử (mục 4.1), phần giao diện chưa |
 | **Tổng** | 9 | **Mức: Cao** |
+
+Ticket chấm sơ bộ `low`, cỡ M. Plan ra Cao vì tổng điểm 9 (A, B, D, E đều 2), nên cần duyệt chéo; nhóm một dev thì người duyệt ghi lý do ở mục 9 (`risk-scoring.md`, mục 3). `risk-scoring.md` cũng nhắc cân nhắc tách task nhỏ hơn trước khi duyệt: xem câu hỏi 10.
 
 ## 6. Ảnh hưởng chéo
 
-Viết ở commit sau.
+- File hoặc thành phần dùng chung bị chạm: không sửa file nào ngoài `:feature:editor`, trừ tệp kịch bản mới ở `app/src/deviceScenarios/`. Dùng mà không sửa: `DeviceSettingsRepository.stylusPressure` (`:core:data`), `DataStore<Preferences>` dùng chung, `Spacing`, `AppTheme`. Thêm 8 khóa `editor_brush_pressure_*` vào tệp `app_preferences`; tiền tố `editor_` chưa module nào dùng (`grep -rn '"editor_' core feature app --include=*.kt` ngoài test không có khóa DataStore nào).
+- Task khác có thể xung đột:
+  - T-023 (gói cọ nâng cao, phụ thuộc ticket này): thêm 4 cọ vào `BrushKind` và `profile()`, thẻ mời vào `BrushSheet` của `EditorSheets.kt`, mốc 24 giờ vào DataStore. Lưới cọ viết theo danh sách (`BrushKind.entries` lọc theo nhóm), nên T-023 thêm nhóm "nâng cao" mà không sửa lưới. Khóa lực bút theo tên cọ nên cọ mới tự có khóa. Câu trả lời câu hỏi 6 của spec (hết hạn thì lần mở sau về "Pencil") cần `open()` kiểm cọ đọc từ `SavedStateHandle`: T-023 làm.
+  - T-026 (menu "thêm", thước, đối xứng): thêm 5 dòng vào `MoreMenu` của `EditorSheets.kt` và ảnh chuẩn `more-menu`; plan này để sẵn `EditorSheet.MORE` và thẻ `editor_more_menu`. Thước và đối xứng đổi điểm của nét: chèn trước `stabilize` trong `StrokeRasterizer`, hay ở `EditorCanvas`.
+  - T-024 (tô), T-025 (vùng chọn, hình, chữ): đọc màu và độ mờ từ `Ready.brush`; bảng của chúng thêm giá trị vào `EditorSheet` và dùng khung bảng, `EditorSlider`, hàng công tắc của `EditorSheets.kt`. `onToolAgain` của các công cụ đó hôm nay gửi `ComingSoon`.
+  - T-027 (layer): thay `activeLayerId`; "Erase on all layers" đã lọc theo `visible`, nên layer ẩn của T-027 tự được giữ. Tẩy không tạo ảnh cho ô trống, hợp với ghi chú của plan T-019 (không giải mã ô của layer ẩn).
+  - T-029 (onion skin) vẽ thêm trong `FrameContent.draw`: lớp onion phải nằm ngoài lớp riêng của nét tẩy đang kéo, và `colorAt` không được hút màu của onion skin.
+  - T-041 (màn gập): bảng neo ở đáy và rộng cả màn; trên màn gập mở ra có thể cần bề rộng tối đa, T-041 quyết.
+  - T-059 (hình trong khung nhỏ): tẩy đổi tranh, đi theo `revision` như nét.
+- Đề xuất thứ tự chạy: sau T-021 (đã merge), trước T-023 và T-026. Không chạy cùng phiên với T-024, T-025, T-027 trước ticket này, vì cùng sửa `EditorViewModel.kt`, `EditorScreen.kt`, `Fakes.kt`; nếu cùng phiên thì ticket này chạy trước.
 
 ## 7. Điều kiện dừng riêng
 
-Viết ở commit sau.
+- Một trong bảy ảnh chuẩn có sẵn của `feature/editor` lệch thì dừng, không ghi lại: nét Pencil mặc định và bố cục màn vẽ không được đổi vì ticket này.
+- Một test so điểm ảnh có sẵn của T-019, T-020, T-021 (`FrameContentTest`, `StrokeStepTest`, `EditorUndoTest`, `EditorAutosaveTest`, `DefaultEditorRepositoryTest`) đỏ vì nhánh Pencil của `StrokeRasterizer` đổi thì dừng.
+- Phải sửa một module `:core:*` (thêm khóa vào `DeviceSettingsRepository`, thêm thành phần vào `:core:designsystem`, thêm màu vào `tokens.json`) để một tiêu chí đạt thì dừng: đó là điểm chặn 7 mà plan chưa nêu.
+- Phải thêm đường thứ hai ghi vào ô ngoài `commitStep`, `commitEraseAll` và các bước của lịch sử, hay đổi hành vi tự lưu (`requestSave`, `saveRound`, `takeEdited`) thì dừng.
+- Phải sửa `CellPatch.kt` hay `UndoHistory.kt` thì dừng (câu hỏi 6).
+- Cần dựng hơn một dòng của menu "thêm", hay cần ảnh chuẩn `more-menu`, thì dừng: đó là T-026.
+- Sau khi viết xong mô hình cọ, tẩy và ViewModel (phần a và b của mục 3.1) mà phiên con đã dùng quá nửa thời gian của một lượt thì dừng theo điều kiện 6 của `risk-scoring.md` và ghi phần còn lại, không cắt bớt test để kịp.
 
 ## 8. Câu hỏi cho người duyệt
 
-Viết ở commit sau.
+**Cần người quyết:**
+
+1. **Lối vào hút màu khi menu "thêm" (T-026) chưa có.** Spec mục 4 ghi hút màu chọn từ menu "thêm"; menu thuộc T-026, chưa có plan, và T-022 không phụ thuộc T-026. Đề xuất của AI: T-022 dựng menu "thêm" với riêng dòng "Eyedropper" theo số liệu `more-menu`; T-026 thêm năm dòng còn lại và ảnh chuẩn `more-menu`. Phương án khác: (b) T-022 chỉ làm phần logic hút màu (`onEyedropperClick`, `onColorPick`, `colorAt`) và test, không có lối vào trên màn; tiêu chí 10 của KB-2 chỉ kiểm được trên staging sau T-026; (c) xếp T-026 trước T-022.
+2. **"DataStore riêng của module editor" là khóa riêng trong tệp dùng chung, hay một tệp DataStore riêng?** Ticket ghi lực bút lưu "trong DataStore riêng của module editor". Đề xuất của AI: khóa `editor_brush_pressure_<cọ>` do module editor khai báo, trong DataStore dùng chung `app_preferences`, như `:feature:onboarding` và `:feature:sample` đang làm; xử lý tệp hỏng có sẵn một chỗ ở `:core:data`. Phương án khác: tệp riêng `editor_preferences` do module editor tự tạo (cần một `@Qualifier` Hilt mới và tự xử lý tệp hỏng). Cả hai đều không chạm module core.
+3. **Hình dáng 8 cọ.** Spec và thiết kế chỉ có tên và biểu tượng. Đề xuất của AI: bảng ở mục 3.1 (Pencil như hiện nay; Ink nhọn theo lực; Marker đầu vuông, đậm 60%; Airbrush mờ rộng, đậm 35%; Soft mép mềm; Pixel không khử răng cưa; Calligraphy ngòi dẹt 45 độ; Chalk đậm nhạt theo đoạn). Anh muốn cọ nào khác đi thì ghi ở mục 9; chỉnh số trong `profile()` sau này không đổi cấu trúc.
+4. **Ô cỡ và ô độ mờ ở cột phải mở gì?** Thiết kế không có bảng riêng cho hai ô này. Đề xuất của AI: ô cỡ mở bảng của công cụ đang chọn ("Eraser" khi là tẩy, còn lại "Brush"); ô độ mờ mở bảng "Color" (có thanh "Opacity"). Phương án khác: cả hai mở "Brush"; hay giữ "Coming soon" tới khi có thiết kế.
+5. **Thiết kế `color-picker` tự lệch: ô đang chọn trong bảng là `#3E9BF5`, còn ô màu ở cột phải là `#2F6FE0` (không có trong 12 ô).** Mực mặc định của T-019 cũng là `#2F6FE0`. Đề xuất của AI: giữ mực mặc định `#2F6FE0` tới khi người dùng chọn màu (không ô nào có viền chọn lúc đó); ảnh chuẩn `color-picker` dùng màu đã chọn `#3E9BF5`, nên ô cột phải trên ảnh là `#3E9BF5`, lệch ảnh thiết kế ở đúng ô đó. Phương án khác: đổi mực mặc định sang `#3E9BF5` (đổi ảnh chuẩn `drawing-strokes` và các test so mực của T-019 tới T-021, plan phải sửa lại); hay sửa thiết kế. Kèm theo: 12 màu của bảng đặt trong module editor, không vào `tokens.json`, vì là màu của tranh; anh muốn chúng thành token thì đó là thay đổi ở `:core:designsystem` (điểm chặn 7).
+6. **Hai điểm của lần rà soát độc lập T-021 có làm trong ticket này không?** (a) `CellPatch.capture` chép vùng bằng `Bitmap.createBitmap` trên luồng chính và ném `OutOfMemoryError` khi thiếu bộ nhớ; cỡ 100 và mép mờ của ticket này làm vùng chép lớn hơn, nên dễ gặp hơn. (b) Hoàn tác nét đầu trên ô trống để lại ảnh trong suốt cả canvas mà tự lưu ghi ra. Đề xuất của AI: không làm ở đây, mở một ticket riêng cỡ S cho cả hai (sửa `CellPatch.kt`, `StrokeStep.kt`, có test thiếu bộ nhớ), chạy trước hay ngay sau T-022; ticket này chỉ bảo đảm tẩy không tạo ảnh cho ô trống. Phương án khác: gộp (a) vào T-022 (thêm `CellPatch.kt` vào mục 3.2, nét vẫn được vẽ nhưng không hoàn tác được khi thiếu bộ nhớ).
+7. **Ba chỗ plan lệch số của thiết kế có chủ ý.** Ô cọ đang chọn giữ cỡ như ô khác (thiết kế vẽ lớn hơn 4 dp, làm hàng xô lệch); ô màu 36 dp có vùng chạm 48 dp chồng mép; phần đã chọn của thanh trượt theo giá trị thật (thiết kế vẽ cả ba thanh cùng 110 dp). Đề xuất của AI: giữ như plan, ghi vào mô tả PR để người xem ảnh so sánh biết trước.
+8. **Bỏ qua lòng bàn tay khi vẽ bằng bút.** Plan T-019 ghi "T-022 xử lý", nhưng KB-2 không có tiêu chí nào về việc này và test không sinh được con trỏ kiểu bút. Đề xuất của AI: không làm trong ticket này; bước kiểm trên máy thật ghi lại điều thấy; nếu máy không tự lọc thì mở ticket riêng kèm yêu cầu vào spec.
+9. **Mép mờ bằng `BlurMaskFilter` có thể cho điểm ảnh khác nhau giữa macOS và Linux.** Lần chạy thử trên Linux của phiên cloud qua; chưa thử trên máy dev macOS. Đề xuất của AI: test của cọ mờ so khoảng alpha, không so đúng giá trị; sáu ảnh chuẩn cùng tên thiết kế không có nét mờ nào (bảng che canvas trống); gặp lệch thì chuyển phương án dự phòng ở mục 3.4.
+10. **Ticket cỡ M nhưng phần việc gần cỡ L (rủi ro Cao, 9 điểm).** Đề xuất của AI: giữ một ticket và một plan, `token_estimate` 26.8M (số gợi ý cho cỡ M của `scripts/token-usage.py estimate`, trung vị 18 task; cỡ L chưa đủ mẫu, số tạm 30.0M), kèm điều kiện dừng cuối ở mục 7. Phương án khác, giảm rủi ro: tách thành hai ticket nối bằng `depends_on`: T-022 còn mô hình cọ, tẩy, ViewModel, kho lực bút (phần a, b) với bảng "Brush"; ticket mới làm bảng "Eraser", "Color", menu "thêm" và hút màu. Việc tách do anh quyết, vì đổi ticket.
+
+**Lựa chọn của AI, để biết, không cần trả lời:**
+
+- Cọ, cỡ, độ mờ, chống rung, màu và cài đặt tẩy không lưu vào dự án hay DataStore (spec mục 6 chỉ liệt kê lực bút): giữ khi xoay máy và khi hệ thống dừng app, về mặc định ở lần mở dự án sau.
+- Một cỡ chung cho 8 cọ, tẩy có cỡ riêng; "Opacity" ở bảng "Brush" và "Color" là một giá trị. Cỡ tính bằng điểm ảnh của canvas như T-019; giới hạn 1 tới 100, độ mờ 1 tới 100%.
+- "Stabilizer" mặc định 30% như thiết kế, nên nét mặc định sau ticket này mượt hơn nét của T-019 một chút ở chỗ rung; nét thẳng và các test có sẵn (dựng `Stroke` với `BrushSpec` mặc định, `stabilizerPercent = 0`) không đổi.
+- Lực bút chỉ áp cho con trỏ kiểu bút; ngón tay và chuột luôn cho nét đều.
+- "Erase on all layers" chỉ tẩy layer đang hiện. Tẩy làm trong suốt, không tô màu nền. Tẩy không tính là "nét vẽ đầu tiên".
+- Màu hút là màu thấy trên màn tại điểm đó, luôn đặc; chạm ngoài canvas thì vẫn ở chế độ hút; nút "thêm" hiện dạng được chọn khi đang hút, chạm lại thì thoát. Không có chỉ báo nào khác vì thiết kế không có.
+- Bảng không có lớp mờ che canvas; khi bảng mở vẫn vẽ được ở phần canvas còn thấy. Back đóng bảng trước khi rời màn.
+- Ghi lực bút lỗi thì báo "Couldn't save this setting." (chuỗi mới, không có trên thiết kế) và giữ giá trị trong lần mở này.
+- Bản tiếng Việt của chuỗi mới do AI đề xuất: "Cọ", "Tẩy", "Màu", "Cỡ", "Độ đậm", "Chống rung", "Lực nhấn của bút", "Độ mềm", "Tẩy trên mọi layer", "Khi tắt, chỉ tẩy layer đang chọn.", "Hút màu", "Chọn màu từ tranh"; tên 8 cọ giữ tiếng Anh.
+- Không thêm sự kiện phân tích, cờ hay khóa Remote Config. Kéo thanh trượt không ghi log.
+- Test ViewModel của ticket nằm ở tệp mới `EditorToolsTest.kt`; test giao diện của bảng ở `EditorSheetsTest.kt`.
+- Kịch bản emulator đặt ở `app/src/deviceScenarios/` như các tệp có sẵn, vì đường vào màn vẽ đi qua vỏ app.
 
 ## 9. Quyết định duyệt
 
