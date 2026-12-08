@@ -117,6 +117,10 @@ internal class DefaultEditorRepository @Inject constructor(
 
     override suspend fun markFirstStrokeDrawn(): Boolean = settings.markFirstStrokeDrawn()
 
+    override suspend fun packPatch(image: Bitmap): ByteArray = ByteArray(0)
+
+    override suspend fun unpackPatch(bytes: ByteArray): Bitmap? = null
+
     private fun encode(image: Bitmap): ByteArray {
         val png = ByteArrayOutputStream()
         image.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, png)

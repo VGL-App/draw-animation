@@ -161,6 +161,8 @@ internal fun EditorScreen(
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
     onExport: () -> Unit = {},
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier.fillMaxSize().testTag(EditorTestTags.SCREEN),

@@ -180,6 +180,12 @@ class EditorViewModel @Inject constructor(
         markUnsaved()
     }
 
+    /** Takes back the latest step of the history (spec editor, KB-11). */
+    fun onUndoClick() = Unit
+
+    /** Does the step just taken back again (spec editor, KB-11). */
+    fun onRedoClick() = Unit
+
     /** The app went to the background (or the activity is being built again): saves at once. */
     fun onBackground() {
         requestSave(SaveTrigger.BACKGROUND)
