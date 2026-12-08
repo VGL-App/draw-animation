@@ -1,6 +1,7 @@
 package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
@@ -11,12 +12,20 @@ import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.render.FrameBackground
+import com.vgl.draw.animation.core.project.render.ProjectThumbnails
+import com.vgl.draw.animation.core.project.render.ThumbnailResult
+import com.vgl.draw.animation.core.project.repository.NewProject
+import com.vgl.draw.animation.core.project.repository.ProjectFailure
+import com.vgl.draw.animation.core.project.repository.ProjectListItem
+import com.vgl.draw.animation.core.project.repository.ProjectRepository
+import com.vgl.draw.animation.core.project.repository.ProjectResult
 import com.vgl.draw.animation.core.project.storage.CorruptReason
 import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.core.project.storage.ProjectImport
 import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
 import com.vgl.draw.animation.feature.editor.data.DefaultEditorRepository
+import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
@@ -28,22 +37,29 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * [DefaultEditorRepository] over a store and device settings in memory (plan T-018 and T-019, section 4). The store
- * fails on every call that writes: the drawing screen of this version writes nothing into a project.
+ * [DefaultEditorRepository] over a store and device settings in memory (plan T-018, T-019 and T-020, section 4). The
+ * store fails on every call that writes: the drawing screen writes cells only through `ProjectRepository.saveCells`
+ * ([MemoryProjects] here, which puts them where the store reads them), never into the store itself.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DefaultEditorRepositoryTest {
     private val store = ReadOnlyStore()
+    private val projects = MemoryProjects(store.files)
+    private val thumbnails = CountingThumbnails()
     private val settings = MemorySettings()
     private val logger = RecordingAppLogger()
-    private val repository = DefaultEditorRepository(store, settings, logger)
+    private val repository = newRepository()
+
+    /** Another repository over the same project files, as after the app was opened again. */
+    private fun newRepository() = DefaultEditorRepository(store, projects, thumbnails, settings, logger)
 
     @Test
     fun open_onlyReadable() = runTest {
@@ -170,6 +186,110 @@ class DefaultEditorRepositoryTest {
         assertEquals(1, settings.marks)
     }
 
+    @Test
+    fun savedCells_comeBackInNewRepository() = runTest {
+        val project = sampleProject()
+        val layerId = project.layers.single().id
+        // Control: before anything is saved, a new repository reads an empty cell.
+        assertNull(newRepository().loadFrame(project, frameIndex = 0, edited = emptyMap()).layers.single().bitmap)
+
+        val frame = repository.loadFrame(project, frameIndex = 0, edited = emptyMap())
+        val brush = EditorBrushDefaults.pencil(project.background)
+        val line = Stroke(brush, listOf(StrokePoint(100f, 100f, 1f), StrokePoint(300f, 100f, 1f)))
+        assertTrue(frame.commit(layerId, line))
+        val packed = repository.pack(frame.takeEdited())
+        assertEquals(setOf(layerId), packed.keys)
+        assertEquals(SaveOutcome.SAVED, repository.saveCells(project.id, mapOf(frame.frameId to packed)))
+
+        // The app is opened again: nothing in memory, the stroke comes from the project.
+        val again = newRepository().loadFrame(project, frameIndex = 0, edited = emptyMap())
+        val image = again.layers.single().bitmap
+        assertEquals(brush.argb, image?.getPixel(200, 100))
+        assertEquals(Color.TRANSPARENT, image?.getPixel(200, 110))
+        assertFalse(again.layers.single().edited)
+        assertSame(packed.getValue(layerId), store.files[ProjectFile.Cell(frame.frameId, layerId)])
+    }
+
+    @Test
+    fun saveCells_passesCellsToProjectRepository() = runTest {
+        val first = ByteArray(1)
+        val second = ByteArray(2)
+        val third = ByteArray(3)
+        val cells = mapOf(
+            sampleFrameId(1) to mapOf(sampleLayerId(1) to first, sampleLayerId(2) to second),
+            sampleFrameId(2) to mapOf(sampleLayerId(1) to third),
+        )
+
+        assertEquals(SaveOutcome.SAVED, repository.saveCells(SAMPLE_PROJECT_ID, cells))
+
+        val (id, given) = projects.saved.single()
+        assertEquals(SAMPLE_PROJECT_ID, id)
+        assertEquals(3, given.size)
+        assertSame(first, given[ProjectFile.Cell(sampleFrameId(1), sampleLayerId(1))])
+        assertSame(second, given[ProjectFile.Cell(sampleFrameId(1), sampleLayerId(2))])
+        assertSame(third, given[ProjectFile.Cell(sampleFrameId(2), sampleLayerId(1))])
+    }
+
+    @Test
+    fun saveCells_failures_mapToOutcomes() = runTest {
+        val cells = mapOf(sampleFrameId(1) to mapOf(sampleLayerId(1) to ByteArray(1)))
+        // Control: a write that works.
+        assertEquals(SaveOutcome.SAVED, repository.saveCells(SAMPLE_PROJECT_ID, cells))
+
+        val expected = mapOf(
+            ProjectFailure.NO_SPACE to SaveOutcome.NO_SPACE,
+            ProjectFailure.WRITE_FAILED to SaveOutcome.FAILED,
+            ProjectFailure.NOT_FOUND to SaveOutcome.GONE,
+            ProjectFailure.UNREADABLE to SaveOutcome.GONE,
+        )
+        assertEquals(ProjectFailure.entries.toSet(), expected.keys)
+        expected.forEach { (failure, outcome) ->
+            projects.failure = failure
+            assertEquals("$failure", outcome, repository.saveCells(SAMPLE_PROJECT_ID, cells))
+        }
+        assertTrue(warnings().isEmpty())
+
+        // A layer below that throws is a failed write too, logged without any id.
+        projects.failure = null
+        projects.throws = true
+        assertEquals(SaveOutcome.FAILED, repository.saveCells(SAMPLE_PROJECT_ID, cells))
+        assertEquals(listOf("Cells not saved: IOException"), warnings())
+        assertEquals(6, projects.saved.size)
+    }
+
+    @Test
+    fun pack_encodesPngAndRecycles() = runTest {
+        val project = sampleProject()
+        val layerId = project.layers.single().id
+        val frame = repository.loadFrame(project, frameIndex = 0, edited = emptyMap())
+        val brush = EditorBrushDefaults.pencil(project.background)
+        val line = Stroke(brush, listOf(StrokePoint(100f, 100f, 1f), StrokePoint(300f, 100f, 1f)))
+        assertTrue(frame.commit(layerId, line))
+        val images = frame.takeEdited()
+        assertEquals(setOf(layerId), images.keys)
+        assertFalse(images.getValue(layerId).isRecycled)
+
+        val packed = repository.pack(images)
+
+        assertEquals(setOf(layerId), packed.keys)
+        assertTrue(images.getValue(layerId).isRecycled)
+        val bytes = packed.getValue(layerId)
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        assertEquals(1080, decoded.width)
+        assertEquals(1920, decoded.height)
+        assertEquals(brush.argb, decoded.getPixel(200, 100))
+        assertEquals(Color.TRANSPARENT, decoded.getPixel(200, 110))
+        // The cell on the screen is not the image that was packed.
+        assertEquals(false, frame.layers.single().bitmap?.isRecycled)
+    }
+
+    @Test
+    fun updateThumbnail_drawsIt() = runTest {
+        assertTrue(thumbnails.updated.isEmpty())
+        repository.updateThumbnail(SAMPLE_PROJECT_ID)
+        assertEquals(listOf(SAMPLE_PROJECT_ID), thumbnails.updated)
+    }
+
     private fun warnings(): List<String> = logger.entries.filter { it.level == LogLevel.WARN }.map { it.message }
 
     private fun png(width: Int, height: Int, color: Int): ByteArray {
@@ -204,6 +324,57 @@ class DefaultEditorRepositoryTest {
             marks++
             mark.value = true
             return true
+        }
+    }
+
+    /**
+     * The project repository of the drawing screen: only [saveCells] is used. It lists what it was given in [saved];
+     * a call that works puts the cells into [files], the map the store reads from. [failure] is the failure it
+     * answers with instead, and while [throws] it throws an [IOException].
+     */
+    private class MemoryProjects(private val files: MutableMap<ProjectFile, ByteArray>) : ProjectRepository {
+        val saved = mutableListOf<Pair<ProjectId, Map<ProjectFile.Cell, ByteArray>>>()
+        var failure: ProjectFailure? = null
+        var throws = false
+
+        override val projects: Flow<List<ProjectListItem>> get() = error("not used by the drawing screen")
+        override val createdCount: Flow<Int> get() = error("not used by the drawing screen")
+
+        override suspend fun create(request: NewProject): ProjectResult<Project> =
+            error("not used by the drawing screen")
+
+        override suspend fun save(project: Project): ProjectResult<Project> = error("not used by the drawing screen")
+
+        override suspend fun rename(id: ProjectId, name: String): ProjectResult<Project> =
+            error("not used by the drawing screen")
+
+        override suspend fun duplicate(id: ProjectId): ProjectResult<Project> = error("not used by the drawing screen")
+
+        override suspend fun delete(id: ProjectId): ProjectResult<Unit> = error("not used by the drawing screen")
+
+        override suspend fun saveCells(
+            id: ProjectId,
+            cells: Map<ProjectFile.Cell, ByteArray>,
+        ): ProjectResult<Project> {
+            saved += id to cells
+            if (throws) throw IOException("write failed below the repository")
+            failure?.let { return ProjectResult.Failure(it) }
+            files.putAll(cells)
+            return ProjectResult.Success(sampleProject())
+        }
+
+        override fun refresh() {
+            error("not used by the drawing screen")
+        }
+    }
+
+    /** Lists the projects whose thumbnail was asked for. */
+    private class CountingThumbnails : ProjectThumbnails {
+        val updated = mutableListOf<ProjectId>()
+
+        override suspend fun update(id: ProjectId): ThumbnailResult {
+            updated += id
+            return ThumbnailResult.WRITTEN
         }
     }
 

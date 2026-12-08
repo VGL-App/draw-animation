@@ -18,6 +18,7 @@ import com.vgl.draw.animation.core.project.repository.ProjectFailure
 import com.vgl.draw.animation.core.project.repository.ProjectListItem
 import com.vgl.draw.animation.core.project.repository.ProjectRepository
 import com.vgl.draw.animation.core.project.repository.ProjectResult
+import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.feature.projects.create.FakeNewProjectRepository
 import com.vgl.draw.animation.feature.projects.testProjectId
 import kotlinx.coroutines.flow.Flow
@@ -177,6 +178,9 @@ private class CreatingProjectRepository : ProjectRepository {
     override suspend fun duplicate(id: ProjectId): ProjectResult<Project> = error("not used")
 
     override suspend fun delete(id: ProjectId): ProjectResult<Unit> = error("not used")
+
+    override suspend fun saveCells(id: ProjectId, cells: Map<ProjectFile.Cell, ByteArray>): ProjectResult<Project> =
+        error("not used")
 
     override fun refresh() = Unit
 }

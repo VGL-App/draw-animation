@@ -174,6 +174,52 @@ class FrameContentTest {
         assertTrue("red differs by $worst", worst <= 2)
     }
 
+    @Test
+    fun takeEdited_copiesAndClears() {
+        val frame = frame()
+        // Control: nothing drawn, nothing to take.
+        assertTrue(frame.takeEdited().isEmpty())
+
+        // Stroke A.
+        assertTrue(frame.commit(top, line()))
+        val first = frame.takeEdited()
+        assertEquals(setOf(top), first.keys)
+        val copy = first.getValue(top)
+        assertFalse(copy.isMutable)
+        assertFalse(frame.layers[1].edited)
+        assertPixel("A in the copy", INK, copy, 100, 100)
+
+        // Stroke B, a vertical line at x = 50, goes into the cell and not into the copy already taken.
+        assertTrue(frame.commit(top, Stroke(brush, listOf(point(50f, 200f), point(50f, 300f)))))
+        assertTrue(frame.layers[1].edited)
+        assertPixel("B in the cell", INK, frame.layers[1].bitmap!!, 50, 250)
+        assertPixel("B not in the copy", Color.TRANSPARENT, copy, 50, 250)
+
+        // The next copy has both strokes; after it nothing is left to take.
+        val second = frame.takeEdited()
+        assertEquals(setOf(top), second.keys)
+        assertPixel("A in the second copy", INK, second.getValue(top), 100, 100)
+        assertPixel("B in the second copy", INK, second.getValue(top), 50, 250)
+        assertFalse(frame.layers[1].edited)
+        assertTrue(frame.takeEdited().isEmpty())
+    }
+
+    @Test
+    fun takeEdited_copyFails_keepsMark() {
+        val frame = frame()
+        assertTrue(frame.commit(top, line()))
+
+        // No memory for the copy: the cell is left out and stays marked.
+        assertTrue(frame.takeEdited(copy = { null }).isEmpty())
+        assertTrue(frame.layers[1].edited)
+
+        // Control: the next time, with memory, the cell is taken and its mark cleared.
+        val taken = frame.takeEdited()
+        assertEquals(setOf(top), taken.keys)
+        assertPixel("the stroke in the copy", INK, taken.getValue(top), 100, 100)
+        assertFalse(frame.layers[1].edited)
+    }
+
     private companion object {
         const val WIDTH = 200
         const val HEIGHT = 400

@@ -142,6 +142,10 @@ internal class DefaultProjectRepository(
         }
     }
 
+    // Skeleton of plan T-020: nothing is written yet.
+    override suspend fun saveCells(id: ProjectId, cells: Map<ProjectFile.Cell, ByteArray>): ProjectResult<Project> =
+        ProjectResult.Failure(ProjectFailure.WRITE_FAILED)
+
     override fun refresh() {
         changed()
     }

@@ -33,7 +33,16 @@ class FrameContent(
     val height: Int,
     val background: FrameBackground,
     val layers: List<LayerCell>,
+    private val copyImage: (Bitmap) -> Bitmap? = copyForSaving,
 ) {
+    // Skeleton of plan T-020: nothing is copied yet.
+    fun takeEdited(copy: (Bitmap) -> Bitmap? = copyImage): Map<LayerId, Bitmap> = emptyMap()
+
+    companion object {
+        /** How [takeEdited] copies a cell unless told otherwise: an image that cannot be changed, null without memory. */
+        val copyForSaving: (Bitmap) -> Bitmap? = { it.copy(Bitmap.Config.ARGB_8888, false) }
+    }
+
     /**
      * Draws [stroke] into the cell of [layerId]. False, and nothing changes, when the stroke is wholly beside the
      * canvas or the frame has no such layer.

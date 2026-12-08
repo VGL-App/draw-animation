@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.graphics.Bitmap
 import com.vgl.draw.animation.core.analytics.Analytics
 import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
@@ -22,6 +23,7 @@ import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
 import java.io.IOException
@@ -74,8 +76,15 @@ fun sampleProject(
 /** Frame 12 of the design. */
 const val SAMPLE_FRAME_INDEX = 11
 
-/** Frame [frameIndex] of [project] with nothing drawn: every cell empty, at the size of the project's canvas. */
-fun sampleFrameContent(project: Project = sampleProject(), frameIndex: Int = SAMPLE_FRAME_INDEX): FrameContent {
+/**
+ * Frame [frameIndex] of [project] with nothing drawn: every cell empty, at the size of the project's canvas.
+ * [copyImage] copies a cell for saving; a test gives one that answers null, as a device without memory does.
+ */
+fun sampleFrameContent(
+    project: Project = sampleProject(),
+    frameIndex: Int = SAMPLE_FRAME_INDEX,
+    copyImage: (Bitmap) -> Bitmap? = FrameContent.copyForSaving,
+): FrameContent {
     val size = canvasSize(project.aspectRatio, project.resolution)
     return FrameContent(
         frameId = project.frames[frameIndex].id,
@@ -83,6 +92,7 @@ fun sampleFrameContent(project: Project = sampleProject(), frameIndex: Int = SAM
         height = size.height,
         background = FrameBackground.Solid(ProjectBackgroundColors.WHITE),
         layers = project.layers.map { LayerCell(it.id, it.visible, bitmap = null) },
+        copyImage = copyImage,
     )
 }
 
@@ -95,6 +105,7 @@ fun readyState(
     exportEnabled: Boolean = true,
     canUndo: Boolean = false,
     canRedo: Boolean = false,
+    saveStatus: SaveStatus = SaveStatus.SAVED,
 ): EditorUiState.Ready = EditorUiState.Ready(
     project = project,
     frameIndex = frameIndex,
@@ -103,6 +114,7 @@ fun readyState(
     exportEnabled = exportEnabled,
     canUndo = canUndo,
     canRedo = canRedo,
+    saveStatus = saveStatus,
 )
 
 /**
@@ -112,8 +124,15 @@ fun readyState(
  * as a slow file read would.
  *
  * [editedGiven] is, for each frame index, the `edited` of its latest read. Between [holdPack] and [releasePack] every
- * [packEdited] waits. [firstStrokeDrawn] is the mark of the device; [markCalls] counts the tries to write it, which
- * fail while [markSucceeds] is false.
+ * [packEdited] and every [pack] waits. [firstStrokeDrawn] is the mark of the device; [markCalls] counts the tries to
+ * write it, which fail while [markSucceeds] is false.
+ *
+ * Saving: [saves] lists the cells of every [saveCells] call, in order, as soon as it is called; [stored] holds the
+ * cells of the calls that ended [SaveOutcome.SAVED]. [outcomes] is the queue of the outcomes to come; once it is empty
+ * a call ends SAVED. After [holdSave] every call waits for a [releaseSave] of its own. That wait can be cancelled: a
+ * call whose caller was cancelled stores nothing, and leaves the queue, so a later [releaseSave] does not release it.
+ * [maxActiveSaves] is the most calls ever running at once. [thumbnailUpdates] counts [updateThumbnail]; [calls] lists
+ * "save" and "thumbnail" in the order they were called. While [copyFails], the frames cannot copy a cell for saving.
  */
 class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepository {
     var opens = 0
@@ -125,13 +144,28 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     var markSucceeds = true
     var markCalls = 0
         private set
+    val saves = mutableListOf<Map<FrameId, Map<LayerId, ByteArray>>>()
+    val stored = mutableMapOf<FrameId, Map<LayerId, ByteArray>>()
+    val outcomes = ArrayDeque<SaveOutcome>()
+    var maxActiveSaves = 0
+        private set
+    var thumbnailUpdates = 0
+        private set
+    val calls = mutableListOf<String>()
+    var copyFails = false
     private val gates = mutableMapOf<Int, CompletableDeferred<Unit>>()
     private val contents = mutableMapOf<Int, FrameContent>()
     private var packGate: CompletableDeferred<Unit>? = null
+    private var holdingSaves = false
+    private val saveGates = ArrayDeque<CompletableDeferred<Unit>>()
+    private var activeSaves = 0
 
     /** Frame [frameIndex] in memory; the same object each time, so tests compare by identity and strokes stay. */
-    fun contentOf(frameIndex: Int): FrameContent =
-        contents.getOrPut(frameIndex) { sampleFrameContent(checkNotNull(project), frameIndex) }
+    fun contentOf(frameIndex: Int): FrameContent = contents.getOrPut(frameIndex) {
+        sampleFrameContent(checkNotNull(project), frameIndex) {
+            if (copyFails) null else FrameContent.copyForSaving(it)
+        }
+    }
 
     fun hold(vararg frames: Int) {
         frames.forEach { gates[it] = CompletableDeferred() }
@@ -151,6 +185,17 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         gate?.complete(Unit)
     }
 
+    /** From now on every [saveCells] waits for a [releaseSave] of its own. */
+    fun holdSave() {
+        holdingSaves = true
+    }
+
+    /** Lets the oldest waiting [saveCells] go on. The calls after it wait again only when [keepHolding]. */
+    fun releaseSave(keepHolding: Boolean = false) {
+        holdingSaves = keepHolding
+        saveGates.removeFirstOrNull()?.complete(Unit)
+    }
+
     override suspend fun open(id: ProjectId): Project? {
         opens++
         return project?.takeIf { it.id == id }
@@ -168,6 +213,43 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         val packed = frame.layers.filter { it.edited }.associate { it.layerId to ByteArray(1) }
         packGate?.await()
         return packed
+    }
+
+    override suspend fun pack(images: Map<LayerId, Bitmap>): Map<LayerId, ByteArray> {
+        val packed = images.mapValues { ByteArray(1) }
+        images.values.forEach { it.recycle() }
+        packGate?.await()
+        return packed
+    }
+
+    override suspend fun saveCells(id: ProjectId, cells: Map<FrameId, Map<LayerId, ByteArray>>): SaveOutcome {
+        saves += cells
+        calls += "save"
+        activeSaves++
+        maxActiveSaves = maxOf(maxActiveSaves, activeSaves)
+        try {
+            if (holdingSaves) {
+                val gate = CompletableDeferred<Unit>()
+                saveGates += gate
+                try {
+                    gate.await()
+                } finally {
+                    saveGates.remove(gate)
+                }
+            }
+            val outcome = outcomes.removeFirstOrNull() ?: SaveOutcome.SAVED
+            if (outcome == SaveOutcome.SAVED) {
+                cells.forEach { (frameId, layers) -> stored[frameId] = stored[frameId].orEmpty() + layers }
+            }
+            return outcome
+        } finally {
+            activeSaves--
+        }
+    }
+
+    override suspend fun updateThumbnail(id: ProjectId) {
+        thumbnailUpdates++
+        calls += "thumbnail"
     }
 
     override suspend fun firstStrokeDrawn(): Boolean = firstStrokeDrawn

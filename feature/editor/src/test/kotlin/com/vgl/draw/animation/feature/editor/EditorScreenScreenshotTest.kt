@@ -92,13 +92,26 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /** The latest write failed: the status line says "unsaved" (plan T-020). No design image has this state. */
+    @Test
+    fun drawingNotSaved_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_drawing-not-saved_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, saveStatus = SaveStatus.FAILED)
+        }
+    }
+
     @Composable
-    private fun Screen(darkTheme: Boolean, statusBar: Dp = 0.dp, frame: FrameContent? = null) {
+    private fun Screen(
+        darkTheme: Boolean,
+        statusBar: Dp = 0.dp,
+        frame: FrameContent? = null,
+        saveStatus: SaveStatus = SaveStatus.SAVED,
+    ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 Spacer(Modifier.height(statusBar))
                 EditorScreen(
-                    uiState = readyState(frame = frame, canUndo = true, canRedo = true),
+                    uiState = readyState(frame = frame, canUndo = true, canRedo = true, saveStatus = saveStatus),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
                     onRetry = {},

@@ -287,5 +287,8 @@ private class RecordingProjectRepository : ProjectRepository {
         return deleteResult
     }
 
+    override suspend fun saveCells(id: ProjectId, cells: Map<ProjectFile.Cell, ByteArray>): ProjectResult<Project> =
+        error("not used")
+
     override fun refresh() = Unit
 }

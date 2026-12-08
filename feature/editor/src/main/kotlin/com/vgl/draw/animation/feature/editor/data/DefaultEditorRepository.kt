@@ -8,6 +8,7 @@ import android.graphics.RectF
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
@@ -15,6 +16,8 @@ import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.BackgroundDecoder
 import com.vgl.draw.animation.core.project.render.BackgroundPalette
 import com.vgl.draw.animation.core.project.render.FrameBackground
+import com.vgl.draw.animation.core.project.render.ProjectThumbnails
+import com.vgl.draw.animation.core.project.repository.ProjectRepository
 import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
@@ -34,6 +37,8 @@ import kotlinx.coroutines.withContext
  */
 internal class DefaultEditorRepository @Inject constructor(
     private val store: ProjectStore,
+    private val projects: ProjectRepository,
+    private val thumbnails: ProjectThumbnails,
     private val settings: DeviceSettingsRepository,
     private val logger: AppLogger,
 ) : EditorRepository {
@@ -70,6 +75,14 @@ internal class DefaultEditorRepository @Inject constructor(
             }
         }
     }
+
+    // Skeletons of plan T-020: nothing is packed, written or drawn yet.
+    override suspend fun pack(images: Map<LayerId, Bitmap>): Map<LayerId, ByteArray> = emptyMap()
+
+    override suspend fun saveCells(id: ProjectId, cells: Map<FrameId, Map<LayerId, ByteArray>>): SaveOutcome =
+        SaveOutcome.FAILED
+
+    override suspend fun updateThumbnail(id: ProjectId) = Unit
 
     override suspend fun firstStrokeDrawn(): Boolean = settings.firstStrokeDrawn.first()
 

@@ -139,6 +139,13 @@ class EditorViewModel @Inject constructor(
         markFirstStrokeOnce()
     }
 
+    // Skeletons of plan T-020: nothing is saved yet.
+    fun onBackground() = Unit
+
+    fun onBackClick() = Unit
+
+    fun onExportClick() = Unit
+
     fun onToolClick(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
         savedState[KEY_TOOL] = tool.name

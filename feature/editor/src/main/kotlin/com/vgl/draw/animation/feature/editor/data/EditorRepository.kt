@@ -1,5 +1,7 @@
 package com.vgl.draw.animation.feature.editor.data
 
+import android.graphics.Bitmap
+import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
@@ -23,9 +25,38 @@ interface EditorRepository {
     /** The PNG of every layer of [frame] drawn on since it was read. The marks of [frame] stay as they are. */
     suspend fun packEdited(frame: FrameContent): Map<LayerId, ByteArray>
 
+    /**
+     * The PNG of [images], the copies [FrameContent.takeEdited] made of the open frame. Every image is recycled, also
+     * when packing fails.
+     */
+    suspend fun pack(images: Map<LayerId, Bitmap>): Map<LayerId, ByteArray>
+
+    /**
+     * Writes the PNG [cells], by frame and layer, into project [id]. Never throws. When the outcome is not
+     * [SaveOutcome.SAVED] the caller keeps its cells and calls again with all of them.
+     */
+    suspend fun saveCells(id: ProjectId, cells: Map<FrameId, Map<LayerId, ByteArray>>): SaveOutcome
+
+    /** Draws the thumbnail of project [id] again from its saved cells. Never throws. */
+    suspend fun updateThumbnail(id: ProjectId)
+
     /** Whether a first stroke was already drawn on this device. */
     suspend fun firstStrokeDrawn(): Boolean
 
     /** Remembers that a stroke was drawn on this device; false when that could not be written. */
     suspend fun markFirstStrokeDrawn(): Boolean
+}
+
+/** How [EditorRepository.saveCells] ended. */
+enum class SaveOutcome {
+    SAVED,
+
+    /** The device has no space left. */
+    NO_SPACE,
+
+    /** Any other write error. */
+    FAILED,
+
+    /** The project was deleted or can no longer be read: nothing was written, and nothing will be. */
+    GONE,
 }

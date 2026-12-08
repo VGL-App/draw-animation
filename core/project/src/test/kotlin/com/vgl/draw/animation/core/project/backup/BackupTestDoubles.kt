@@ -281,6 +281,9 @@ internal class RefreshCountingRepository : ProjectRepository {
 
     override suspend fun delete(id: ProjectId): ProjectResult<Unit> = error("not used")
 
+    override suspend fun saveCells(id: ProjectId, cells: Map<ProjectFile.Cell, ByteArray>): ProjectResult<Project> =
+        error("not used")
+
     override fun refresh() {
         count++
     }

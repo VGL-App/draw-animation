@@ -7,6 +7,7 @@ import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.ProjectKind
 import com.vgl.draw.animation.core.project.model.Resolution
+import com.vgl.draw.animation.core.project.storage.ProjectFile
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -39,6 +40,15 @@ interface ProjectRepository {
 
     /** Deletes the project folder. A missing project is a success. Does not decrease [createdCount]. */
     suspend fun delete(id: ProjectId): ProjectResult<Unit>
+
+    /**
+     * Writes [cells] of an existing project, then `project.json` with `updatedAtMillis` set to now; nothing else of
+     * `project.json` changes. NOT_FOUND when the project is gone and UNREADABLE when its `project.json` cannot be read:
+     * nothing is written then. An empty map writes nothing and succeeds with the stored project. On NO_SPACE or
+     * WRITE_FAILED some cells may already be written, each one whole, while `project.json` is still the previous one:
+     * the caller keeps its cells and calls again with all of them.
+     */
+    suspend fun saveCells(id: ProjectId, cells: Map<ProjectFile.Cell, ByteArray>): ProjectResult<Project>
 
     /** Reloads the list after another writer (restore, cells written by the editor) changed projects. */
     fun refresh()

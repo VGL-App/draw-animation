@@ -98,6 +98,8 @@ internal fun EditorRoute(
         viewModel.effects.collect { effect ->
             when (effect) {
                 EditorEffect.FrameFailed -> show(frameFailed)
+                // Skeleton of plan T-020: the new effects do nothing yet.
+                is EditorEffect.SaveFailed, EditorEffect.Leave, is EditorEffect.Export -> Unit
             }
         }
     }
