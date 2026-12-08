@@ -8,7 +8,7 @@ owner: Nhật
 status: backlog
 risk: low
 size: S
-depends_on: [T-019]
+depends_on: [T-019, T-060]
 sprint:
 plan:
 auto_run:
@@ -23,7 +23,7 @@ Menu "thêm" (hút màu, thước, đối xứng, nhập ảnh hay video, âm th
 
 ## Phạm vi
 
-- Trạng thái `more-menu`, `ruler`, `symmetry`.
+- Trạng thái `more-menu`, `ruler`, `symmetry`. Khung menu "thêm" và dòng "Eyedropper" đã có từ T-060; ticket này thêm các dòng còn lại và ảnh chuẩn `more-menu`.
 
 **Không bao gồm:**
 
