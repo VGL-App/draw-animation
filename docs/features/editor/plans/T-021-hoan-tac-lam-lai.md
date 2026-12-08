@@ -207,10 +207,17 @@ internal fun Stroke.bounds(width: Int, height: Int): Rect {
     /** The latest of the undos, redos and waiting strokes, each one after the one before. */
     private var historyJob: Job? = null
 
+    /**
+     * Goes up at each opening. Every link of [historyJob] checks it after waiting: cancelling the latest link alone
+     * would leave the links before it running.
+     */
+    private var historyGeneration = 0
+
     fun open() {
         openJob?.cancel()
         frameJob?.cancel()
-        // An undo still waiting must not apply to the history of the new opening.
+        // No undo, redo or stroke still waiting applies to the history of the new opening.
+        historyGeneration++
         historyJob?.cancel()
         historyJob = null
         history.clear()
@@ -226,9 +233,10 @@ internal fun Stroke.bounds(width: Int, height: Int): Rect {
             commitStroke(frameId, stroke)
             return
         }
+        val generation = historyGeneration
         historyJob = viewModelScope.launch {
             running.join()
-            commitStroke(frameId, stroke)
+            if (generation == historyGeneration) commitStroke(frameId, stroke)
         }
     }
 
@@ -271,13 +279,14 @@ internal fun Stroke.bounds(width: Int, height: Int): Rect {
         val before = historyJob?.takeIf { it.isActive }
         // Nothing to do and nothing running that could change that: nothing happens, nothing is logged.
         if (before == null && !(if (undo) history.canUndo else history.canRedo)) return
+        val generation = historyGeneration
         historyJob = viewModelScope.launch {
             before?.join()
-            applyStep(undo)
+            if (generation == historyGeneration) applyStep(undo, generation)
         }
     }
 
-    private suspend fun applyStep(undo: Boolean) {
+    private suspend fun applyStep(undo: Boolean, generation: Int) {
         val step = (if (undo) history.peekUndo() else history.peekRedo()) ?: return
         val frame = frameFor(step) ?: return
         if (undo && !step.prepare(repository)) {
@@ -288,9 +297,8 @@ internal fun Stroke.bounds(width: Int, height: Int): Rect {
             return
         }
         // Unpacking may not be stoppable: a new opening, or another frame chosen meanwhile, wins.
-        currentCoroutineContext().ensureActive()
         val current = state.value as? EditorUiState.Ready
-        if (current == null || current.frame !== frame) {
+        if (generation != historyGeneration || current == null || current.frame !== frame) {
             packLater(step)
             return
         }
@@ -353,7 +361,8 @@ Ghi chú về thứ tự và luồng (mọi thứ dưới đây chạy trên lu�
 - Nét bị hoãn được kiểm lại lúc chạy (`commitStroke` đọc lại khung đang mở và công cụ): hoàn tác vừa mở khung khác thì nét của khung cũ bị bỏ, như nét của khung không còn mở hôm nay.
 - `applyStep` mở khung của bước khi khung đang mở là khung khác, hoặc khi đúng khung đó mà `frame == null` và không có lần đọc nào đang chạy (lần đọc trước lỗi): cùng điều kiện đọc lại của `onFrameClick`. Đúng khung đó đang được đọc thì chỉ chờ `frameJob`, không đọc lần hai. Khung đó đang được nén sau khi rời đi thì `showFrame` chờ job nén của nó (có sẵn từ T-019, T-020).
 - Đọc lỗi (đã phát `FrameFailed` như thường), hay người dùng chọn khung khác trong lúc chờ: `frameFor` trả `null`, lịch sử không đổi, nút vẫn bật. Bấm lần nữa thì đọc lại.
-- Giải nén có thể không dừng được (giống đọc tệp): sau `prepare`, `ensureActive()` bảo đảm một lần `open()` mới (đã hủy `historyJob`) thắng; rồi so `current.frame !== frame`, nên một khung khác được chọn trong lúc giải nén cũng thắng. Phần áp sau đó không có điểm dừng, nên không có lần nén khung nào (`keepStrokes`) đọc ô trong lúc nó đang bị sửa.
+- Mở lại dự án (`open()`) tăng `historyGeneration`. `historyJob?.cancel()` chỉ hủy mắt cuối của chuỗi; các mắt trước vẫn chạy. Vì thế mỗi mắt so số thế hệ của nó ngay sau khi chờ mắt trước, và `applyStep` so lần nữa sau `prepare`: mắt nào của lần mở trước cũng không áp gì vào lịch sử mới. Hôm nay `open()` chỉ được gọi từ `init` và từ "Try again" ở trạng thái `Failed` (lịch sử trống), nên đây là phòng xa; test `openAgain_clearsHistory`, `openAgain_twoUndosWaiting_noneApplied` vẫn kiểm nó.
+- Giải nén có thể không dừng được (giống đọc tệp): sau `prepare`, phép so số thế hệ bảo đảm một lần `open()` mới thắng; rồi so `current.frame !== frame`, nên một khung khác được chọn trong lúc giải nén cũng thắng. Phần áp sau đó không có điểm dừng, nên không có lần nén khung nào (`keepStrokes`) đọc ô trong lúc nó đang bị sửa.
 - Bước không áp được: ảnh nén không đọc lại được (`prepare` sai), hay khung không còn layer của bước (`undo`, `redo` sai; chỉ xảy ra khi T-027 cho xóa layer): bỏ bước khỏi ngăn, log `warn` `"Undo: stroke dropped"`, không tăng `revision`.
 - Log: `Undo: stroke`, `Redo: stroke` ở mức `debug` như dòng `Stroke`, để 50 lần hoàn tác không đẩy log khác khỏi báo cáo crash. Không có gì để làm thì không log.
 - Nén ảnh vùng chạy trên `viewModelScope` (`packLater`): ViewModel bị xóa thì lịch sử cũng mất, nên không cần `workScope` của T-020.
@@ -384,7 +393,7 @@ Danh sách tính trên nhánh chính sau khi T-020 đã merge.
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorScreen.kt` | Tham số `onUndo`, `onRedo`; `EditorTopBar` nhận chúng thay `onComingSoon`; `EditorRoute` nối ViewModel; bỏ chú thích "Nothing to undo yet"; KDoc |
 | Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/drawing/UndoHistoryTest.kt` | 6 test JUnit thuần của mục 4 |
 | Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/drawing/StrokeStepTest.kt` | 10 test Robolectric `NATIVE` của mục 4 |
-| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorUndoTest.kt` | 21 unit test ViewModel của mục 4 |
+| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorUndoTest.kt` | 22 unit test ViewModel của mục 4 |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/Fakes.kt` | `FakeEditorRepository` cài `packPatch`, `unpackPatch` bằng PNG thật trên luồng gọi; `holdPatch()`, `releasePatch()` giữ mọi lời gọi của hai hàm (chờ trong `NonCancellable`, như một lần giải nén không dừng được); `patchPacks`, `patchUnpacks` đếm; `patchesUnreadable` cho `unpackPatch` trả `null`; KDoc. Vào commit test của bước 3, cùng khung rỗng của mục 4 |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultEditorRepositoryTest.kt` | Ba test mới của mục 4; import `commitStep`, `assertNotSame` |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorScreenTest.kt` | Phần dựng truyền `onUndo`, `onRedo` và đếm (`undoCalls`, `redoCalls`); test mới; `undoRedo_disabled` thêm câu (mục 3.5) |
@@ -402,7 +411,7 @@ Sáu ảnh chuẩn có sẵn của `feature/editor/src/test/screenshots/` (năm 
 - Dữ liệu trên máy: Không thêm. Ảnh vùng chỉ nằm trong bộ nhớ; ô sau khi hoàn tác được ghi bằng đường tự lưu của T-020, cùng tệp ô.
 - File R2: Không chạm.
 - **Quyền truy cập:** Không thêm. `Bitmap`, `Canvas`, `BitmapFactory`, `PorterDuffXfermode`, `Rect` chỉ làm việc trong bộ nhớ, không cần quyền ở phiên bản nào từ 26 tới 36.
-- **Thư viện và SDK:** Không thêm. Các lớp trên thuộc Android SDK; coroutine (`currentCoroutineContext`, `ensureActive`) đã có trên classpath biên dịch của module qua plugin `template.android.feature` (ViewModel hôm nay đã dùng; lần chạy thử biên dịch được).
+- **Thư viện và SDK:** Không thêm. Các lớp trên thuộc Android SDK; coroutine (`Job`, `launch`, `join`) đã có trên classpath biên dịch của module qua plugin `template.android.feature` (ViewModel hôm nay đã dùng; lần chạy thử biên dịch được).
 
 ### 3.4. Phương án dự phòng
 
@@ -465,12 +474,13 @@ Dữ liệu chung: `StrokeStepTest` dùng khung 200 x 400 hai layer và cọ r�
 | Khung của bước đang được đọc | Unit test ViewModel | `EditorUndoTest.undo_whileStepFrameIsRead_waitsThenUndoes`: nét ở khung 1, sang khung 5, `hold(0)`, `onFrameClick(0)`, `onUndoClick()`: (200, 200) vẫn là mực; `release(0)`: `rendered == [0, 4, 0]` (không đọc lần hai), (200, 200) trong suốt, `canRedo` đúng |
 | Khung của bước đang được nén sau khi rời | Unit test ViewModel | `EditorUndoTest.undo_whileFramePacking_waitsThenUndoes`: nét ở khung 1, `holdPack()`, sang khung 5, `onUndoClick()`: `frameIndex` 0, `frame` `null`, (200, 200) vẫn mực; `releasePack()`: `frame` là `contentOf(0)`, `editedGiven[0]` có layer 1, (200, 200) trong suốt |
 | Người dùng chọn khung khác giữa chừng | Unit test ViewModel | `EditorUndoTest.undo_otherFramePickedMeanwhile_keepsStep`: nét ở khung 1, sang khung 5, `hold(0)`, `onUndoClick()`, `onFrameClick(7)`, `release(0)`: `frameIndex` 7, `frame` là `contentOf(7)`, `canUndo` đúng, `canRedo` sai, (200, 200) của `contentOf(0)` vẫn mực |
+| Người dùng chọn khung khác trong lúc giải nén | Unit test ViewModel | `EditorUndoTest.undo_otherFramePickedWhileUnpacking_keepsStep`: nét A, nét `horizontal(600)` (đã nén); `holdPatch()`; `onUndoClick()`; `onFrameClick(4)`; `releasePatch()`: `frameIndex` 4, (300, 600) của `contentOf(0)` vẫn mực, `canUndo` đúng, `canRedo` sai |
 | Hai lần bấm nhanh | Unit test ViewModel | `EditorUndoTest.undoTwiceQuickly_inOrder`: nét A, nét `horizontal(600)` (đã nén: `patchPacks` là 1, vùng của A là ô trống nên không nén); chép ô; `holdPatch()`; hai lần `onUndoClick()`; `releasePatch()`: ô `sameAs` ảnh trống, `canUndo` sai; hai lần `onRedoClick()`: ô `sameAs` bản chép |
 | Nét xong khi đang hoàn tác | Unit test ViewModel | `EditorUndoTest.strokeWhileUndoRuns_committedAfter`: nét A, nét `horizontal(600)`; `holdPatch()`; `onUndoClick()`; `onStroke` nét dọc (500, 400) tới (500, 800); `releasePatch()`: (300, 600) trong suốt, (500, 500) và (500, 600) là mực, `canRedo` sai; thêm hai lần hoàn tác thì `canUndo` sai |
 | Nét bị hoãn khi hoàn tác mở khung khác | Unit test ViewModel | `EditorUndoTest.strokeWhileUndoOpensOtherFrame_dropped`: nét ở khung 1, sang khung 5, `hold(0)`, `onUndoClick()`, `onStroke(sampleFrameId(5), line())`, `release(0)`: `frameIndex` 0, ô của `contentOf(4)` không có ảnh, `canUndo` sai, `canRedo` đúng |
 | Hoàn tác trước khi nén xong | Unit test ViewModel | `EditorUndoTest.undoBeforePacked_usesRawPatch`: nét A; `holdPatch()`; nét `horizontal(600)`; `onUndoClick()`: `patchUnpacks` 0, (300, 600) trong suốt, (200, 200) mực; `releasePatch()`: (300, 600) vẫn trong suốt; `onRedoClick()`: (300, 600) là mực |
 | Ảnh nén không đọc được | Unit test ViewModel | `EditorUndoTest.unreadablePatch_dropsStep`: nét A, nét `horizontal(600)`, `patchesUnreadable = true`; `onUndoClick()`: (300, 600) vẫn mực, `revision` không đổi, log đúng (`WARN`, `"Undo: stroke dropped"`), `canUndo` đúng; `onUndoClick()` lần nữa: (200, 200) trong suốt, `canRedo` đúng |
-| Mở lại xóa lịch sử, hủy hoàn tác đang chờ | Unit test ViewModel | `EditorUndoTest.openAgain_clearsHistory`: nét A, nét `horizontal(600)` (đối chứng: `canUndo` đúng); `holdPatch()`; `onUndoClick()`; `open()`; `releasePatch()`: `canUndo`, `canRedo` sai, (300, 600) vẫn mực; `onUndoClick()` không đổi gì |
+| Mở lại xóa lịch sử, hủy hoàn tác đang chờ | Unit test ViewModel | `EditorUndoTest.openAgain_clearsHistory`: nét A, nét `horizontal(600)` (đối chứng: `canUndo` đúng); `holdPatch()`; `onUndoClick()`; `open()`; `releasePatch()`: `canUndo`, `canRedo` sai, (300, 600) vẫn mực; `onUndoClick()` không đổi gì. `openAgain_twoUndosWaiting_noneApplied`: nét A, `horizontal(600)`, `horizontal(800)`; `holdPatch()`; hai lần `onUndoClick()` (mắt thứ hai chờ mắt thứ nhất); `open()`; `releasePatch()`: (300, 800) và (300, 600) vẫn mực, `canUndo`, `canRedo` sai |
 | Tự lưu thấy thay đổi của hoàn tác (T-020) | Unit test ViewModel | `EditorUndoTest.undo_afterSave_marksUnsavedAndSavesAgain`: nét, `advanceTimeBy(25_001)`: một lần ghi, `SAVED`, `edited` sai; `onUndoClick()`: `UNSAVED`, `edited` đúng; `advanceTimeBy(25_001)`: hai lần ghi, lần hai có ô layer 1 của khung 1, `SAVED`. `strokeThenUndo_oneSaveAfter25Seconds`: nét, 10 giây, hoàn tác, thêm 15 001 ms: đúng một lần ghi có ô đó; thêm 60 giây vẫn một, `SAVED` |
 | KB-11, tiêu chí 3: nút mờ không nhận bấm | Compose UI test | `EditorScreenTest.undoRedo_disabled` (có sẵn, thêm câu ở mục 3.5) |
 | KB-11: nút bật gọi đúng hàm | Compose UI test | `EditorScreenTest.undoRedo_callTheirCallbacks`: `canUndo = true, canRedo = true`; bấm `editor_undo`: `undoCalls` 1, `redoCalls` 0; bấm `editor_redo`: `undoCalls` 1, `redoCalls` 1; `comingSoonCalls` 0 |
@@ -504,11 +514,11 @@ Dữ liệu chung: `StrokeStepTest` dùng khung 200 x 400 hai layer và cọ r�
 
 Không viết tệp kịch bản emulator: mọi tiêu chí đã có test tự động trên JVM với cử chỉ thật, và các tệp kịch bản hiện có đã dùng hết ngân sách thời gian của `device-session` (plan T-020 gộp phần của nó vào tệp T-011 vì lý do đó).
 
-**Hai yêu cầu chồng nhau** (lịch sử là trạng thái theo đối tượng, dùng bởi nhiều lời gọi song song): hai lần bấm (`undoTwiceQuickly_inOrder`), nét trong lúc hoàn tác (`strokeWhileUndoRuns_committedAfter`, `strokeWhileUndoOpensOtherFrame_dropped`), hoàn tác trong lúc nén ảnh vùng (`undoBeforePacked_usesRawPatch`), hoàn tác trong lúc đọc hay nén khung (`undo_whileStepFrameIsRead_waitsThenUndoes`, `undo_whileFramePacking_waitsThenUndoes`), chọn khung khác giữa chừng (`undo_otherFramePickedMeanwhile_keepsStep`), mở lại giữa chừng (`openAgain_clearsHistory`), vòng tự lưu của T-020 (`undo_afterSave_marksUnsavedAndSavesAgain`, `strokeThenUndo_oneSaveAfter25Seconds`).
+**Hai yêu cầu chồng nhau** (lịch sử là trạng thái theo đối tượng, dùng bởi nhiều lời gọi song song): hai lần bấm (`undoTwiceQuickly_inOrder`), nét trong lúc hoàn tác (`strokeWhileUndoRuns_committedAfter`, `strokeWhileUndoOpensOtherFrame_dropped`), hoàn tác trong lúc nén ảnh vùng (`undoBeforePacked_usesRawPatch`), hoàn tác trong lúc đọc hay nén khung (`undo_whileStepFrameIsRead_waitsThenUndoes`, `undo_whileFramePacking_waitsThenUndoes`), chọn khung khác giữa chừng (`undo_otherFramePickedMeanwhile_keepsStep`, `undo_otherFramePickedWhileUnpacking_keepsStep`), mở lại giữa chừng (`openAgain_clearsHistory`, `openAgain_twoUndosWaiting_noneApplied`), vòng tự lưu của T-020 (`undo_afterSave_marksUnsavedAndSavesAgain`, `strokeThenUndo_oneSaveAfter25Seconds`).
 
-**Đường tới lời áp bước:** `step.undo`, `step.redo` chỉ được gọi trong `applyStep`, chỉ chạy qua `enqueueHistory` (từ `onUndoClick`, `onRedoClick`). Mỗi lần áp đi qua ba cổng, kiểm ngay trước lời áp chứ không chỉ lúc bấm: khung của bước đang mở và đã đọc xong (`frameFor`), job chưa bị hủy bởi `open()` (`ensureActive`), khung đang mở vẫn là khung vừa lấy (`current.frame !== frame`). Mỗi cổng có test đóng giữa chừng: `undo_frameFails_keepsStep`, `openAgain_clearsHistory`, `undo_otherFramePickedMeanwhile_keepsStep`.
+**Đường tới lời áp bước:** `step.undo`, `step.redo` chỉ được gọi trong `applyStep`, chỉ chạy qua `enqueueHistory` (từ `onUndoClick`, `onRedoClick`). Mỗi lần áp đi qua ba cổng, kiểm ngay trước lời áp chứ không chỉ lúc bấm: khung của bước đang mở và đã đọc xong (`frameFor`), chưa có lần mở dự án mới (`generation == historyGeneration`, so sau khi chờ mắt trước và sau `prepare`), khung đang mở vẫn là khung vừa lấy (`current.frame !== frame`). Mỗi cổng có test đóng giữa chừng: `undo_frameFails_keepsStep`, `undo_otherFramePickedMeanwhile_keepsStep` (cổng đầu); `openAgain_clearsHistory`, `openAgain_twoUndosWaiting_noneApplied` (cổng hai); `undo_otherFramePickedWhileUnpacking_keepsStep` (cổng ba).
 
-**Bước đối chứng sau code** (ghi vào nhật ký): đổi `val running = historyJob?.takeIf { it.isActive }` thành `val running: Job? = null` thì `strokeWhileUndoRuns_committedAfter` đỏ; đổi dòng `currentCoroutineContext().ensureActive()` thành `Unit` thì `openAgain_clearsHistory` đỏ; đổi `(start.frame == null && !reading)` thành `false` thì `undo_frameFails_keepsStep` đỏ. Đổi tạm bằng `perl -pi -e 's/\Q<chữ cũ>\E/<chữ mới>/' feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt`, `git diff --stat -- <tệp>` để chắc tệp đã đổi, chạy `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorUndoTest*'`, rồi `git checkout -- <tệp>`. Lần chạy thử đã làm đúng ba lần đổi này: mỗi lần đúng một test đỏ, đúng test ghi trên.
+**Bước đối chứng sau code** (ghi vào nhật ký): đổi `val running = historyJob?.takeIf { it.isActive }` thành `val running: Job? = null` thì đúng một test đỏ, `strokeWhileUndoRuns_committedAfter`; đổi `if (generation != historyGeneration || current == null || current.frame !== frame)` thành `if (current == null || current.frame !== frame)` thì đúng hai test đỏ, `openAgain_clearsHistory` và `openAgain_twoUndosWaiting_noneApplied`; đổi `(start.frame == null && !reading)` thành `false` (cổng đầu) thì đúng một test đỏ, `undo_frameFails_keepsStep`; đổi `|| current == null || current.frame !== frame)` thành `|| current == null)` thì đúng một test đỏ, `undo_otherFramePickedWhileUnpacking_keepsStep`. Đổi tạm bằng `perl -pi -e 's/\Q<chữ cũ>\E/<chữ mới>/' feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt`, `git diff --stat -- <tệp>` để chắc tệp đã đổi, chạy `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorUndoTest*'`, rồi `git checkout -- <tệp>`. Lần chạy thử đã làm đúng bốn lần đổi này, kết quả đúng như trên.
 
 **Ngoại lệ viết test trước:**
 
@@ -520,12 +530,12 @@ Không viết tệp kịch bản emulator: mọi tiêu chí đã có test tự �
 ### 4.1. Chạy thử
 
 - **Đã chạy thử:** toàn bộ code của mục 3.1 và mọi test của mục 4, viết thật trong worktree riêng từ `origin/main` 48c377b cộng diff chạy thử của T-020 (một commit cục bộ, không đẩy), ngày 2026-12-08, trên máy dev (macOS). Diff giữ ở thư mục tạm của phiên lập plan. Bản nháp trước còn chạy thử riêng phần chép, nén, vẽ lại vùng trong phiên cloud Linux (test tạm `PatchTrialTest`, 3 test qua, 2026-12-04).
-- **Lệnh:** `scripts/check.sh`; trước đó `./gradlew :feature:editor:recordRoborazziDebug :feature:editor:testDebugUnitTest --rerun` (ghi ảnh chuẩn mới; `git status --short -- '*/src/test/screenshots/*'` chỉ có ảnh mới, không ảnh có sẵn nào đổi) và ba lần đối chứng ở mục 4.
-- **Kết quả:** `== Cổng chất lượng: QUA`, "Test JVM: 3621 test, 0 lỗi. Ảnh screenshot: 182" (nhánh thử chỉ có T-020, cùng máy: 3578 test, 181 ảnh; thêm 43 test, đều ở `:feature:editor` từ 137 lên 180: 6 `UndoHistoryTest`, 10 `StrokeStepTest`, 21 `EditorUndoTest`, 3 `DefaultEditorRepositoryTest`, 1 `EditorScreenTest`, 2 `EditorRouteTest`; thêm 1 ảnh). Lần chạy đầu đỏ ở `:feature:editor:ktlintTestSourceSetCheck` vì một dòng test dài hơn 120 ký tự; đã tách dòng, lần hai qua. Không gặp lỗi mockk "Could not self-attach" của `:feature:lessons`. Phương án dự phòng ở mục 3.4 chưa cần thử.
-- **Chạy lại trên diff T-020 đã sửa sau rà soát (2026-12-08):** worktree mới từ 48c377b, áp diff T-020 mới (chờ trong `saveCells` của kho giả hủy được), rồi áp diff T-021: chỉ `Fakes.kt` cần gộp ba chiều, không xung đột, code và test của T-021 không đổi. `./gradlew :feature:editor:ktlintCheck :feature:editor:testDebugUnitTest`: qua, 183 test của `:feature:editor`, 0 lỗi. Không chạy lại `check.sh` vì chỉ `:feature:editor` khác lần trước.
+- **Lệnh:** `scripts/check.sh`; trước đó `./gradlew :feature:editor:recordRoborazziDebug :feature:editor:testDebugUnitTest --rerun` (ghi ảnh chuẩn mới; `git status --short -- '*/src/test/screenshots/*'` chỉ có ảnh mới, không ảnh có sẵn nào đổi) và bốn lần đối chứng ở mục 4.
+- **Kết quả `check.sh` (2026-12-08, trên diff T-020 trước khi T-020 sửa sau rà soát):** `== Cổng chất lượng: QUA`, "Test JVM: 3621 test, 0 lỗi. Ảnh screenshot: 182"; thêm 1 ảnh so với nhánh chỉ có T-020. Lần chạy đầu đỏ ở `:feature:editor:ktlintTestSourceSetCheck` vì một dòng test dài hơn 120 ký tự; đã tách dòng, lần hai qua. Không gặp lỗi mockk "Could not self-attach" của `:feature:lessons`. Phương án dự phòng ở mục 3.4 chưa cần thử.
+- **Chạy lại sau rà soát độc lập (2026-12-08), số liệu hiện tại:** worktree mới từ 48c377b, áp diff T-020 mới nhất (chờ trong `saveCells` của kho giả hủy được, `armTimer()` trong `saveRound`, tham số `copyImage` của `FrameContent`, `copyFails` của kho giả), rồi diff T-021 có thêm số thế hệ (`historyGeneration`) và hai test `undo_otherFramePickedWhileUnpacking_keepsStep`, `openAgain_twoUndosWaiting_noneApplied`. Chỉ KDoc của `FakeEditorRepository` trong `Fakes.kt` cần gộp tay (giữ cả câu `copyFails` của T-020 và câu về `packPatch` của T-021); không phần nào của T-020 chạm code dán ở mục 3.1 hay câu kiểm ở mục 4. `./gradlew :feature:editor:ktlintCheck :feature:editor:testDebugUnitTest --rerun`: qua, 0 lỗi. `:feature:editor` từ 141 test (chỉ T-020) lên 186: thêm 45 test, gồm 6 `UndoHistoryTest`, 10 `StrokeStepTest`, 22 `EditorUndoTest`, 3 `DefaultEditorRepositoryTest`, 1 `EditorScreenTest`, 2 `EditorRouteTest`, 1 `EditorScreenScreenshotTest`. Bốn lần đối chứng ở mục 4 chạy trên diff T-020 ngay trước bản này, với cùng code T-021. Không chạy lại `check.sh` vì chỉ `:feature:editor` khác lần chạy `check.sh` trên.
 - Điều đã thấy khi chạy thử, đã sửa vào plan:
   - Bản nháp trước để `undo` tự giải nén rồi áp trong cùng một hàm `suspend`: người dùng chọn khung khác trong lúc giải nén thì bước vẫn vẽ vào khung đã rời, đúng lúc khung đó đang được nén. Plan tách `prepare` (chờ) khỏi `undo`, `redo` (áp, không chờ) và kiểm lại khung giữa hai phần.
-  - Kho giả giữ lần giải nén trong `NonCancellable` (như đọc tệp): không có `ensureActive()` sau `prepare` thì `openAgain_clearsHistory` đỏ, vì bước vẫn áp sau khi `open()` đã xóa lịch sử.
+  - Kho giả giữ lần giải nén trong `NonCancellable` (như đọc tệp): không so lại sau `prepare` thì `openAgain_clearsHistory` đỏ, vì bước vẫn áp sau khi `open()` đã xóa lịch sử. `historyJob?.cancel()` chỉ hủy mắt cuối của chuỗi, nên plan dùng số thế hệ thay cho `ensureActive()` (rà soát độc lập).
   - Bước có vùng là ô trống (nét đầu tiên trên ô) không có ảnh để nén: `patchPacks` chỉ đếm các bước sau. Câu của `undoTwiceQuickly_inOrder` ghi 1, không phải 2.
   - Các số đo bộ nhớ ở mục 3.1 (141 KB, 31 KB một bước) lấy từ lần chạy thử của bản nháp trước; lần này không đo lại.
   - Chưa chạy thử: bộ nhớ thật trên máy khi lịch sử đầy (mục 4, kiểm tay).
@@ -586,6 +596,7 @@ Ticket chấm sơ bộ `low`; plan ra Trung bình vì A, D và E.
 - Log hoàn tác, làm lại ở mức `debug` như nét; bước bị bỏ vì không áp được log `warn`.
 - Bước không áp được (ảnh nén không đọc lại được, khung không còn layer) bị bỏ khỏi lịch sử, không báo người dùng; hôm nay chỉ xảy ra khi bộ nhớ hỏng.
 - Test ViewModel của ticket nằm ở tệp mới `EditorUndoTest.kt`, không thêm vào `EditorViewModelTest.kt`.
+- Nét vẽ xong trong lúc một lần hoàn tác còn đang giải nén chờ lần hoàn tác đó: nét biến khỏi canvas từ lúc nhấc tay tới khi được vẽ vào ô (thường vài chục mili giây, một lần nháy ngắn). Đổi lại, ảnh vùng cũ không bao giờ đè lên nét mới.
 
 ## 9. Quyết định duyệt
 
