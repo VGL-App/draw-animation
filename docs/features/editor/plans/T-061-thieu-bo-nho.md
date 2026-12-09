@@ -62,7 +62,7 @@ ADR liên quan: ADR-0019 (log không có id, không có nội dung), ADR-0029, A
 
 **Mọi đường tới việc lưu bị bỏ sót** (docs/CLAUDE.md, mục Khi viết plan): vòng lưu là đường duy nhất tới `saveCells` (`requestSave`), nên kiểm `copyFailed` và `packFailed` trong `saveRound` phủ mọi trigger: đồng hồ (`copyFails_timerTriesAgain`), quay lại (`copyFails_back_staysAndReports`, `packFails_reportsAndTriesAgain`, `packFailsForFrameLeft_reported`), Export (`copyFails_export_noExportEffect`, `packFailsForFrameLeft_exportNotSilent`), ra nền (`packFailsForFrameLeft_thenRetries`) và `onCleared` (cùng hàm, trigger `BACKGROUND`, không có người xem thông báo nên không test riêng). Nén lỗi đến từ hai đường (`takeEdited` của vòng lưu, `keepStrokes` khi đổi khung), mỗi đường có test. Trạng thái lỗi mở rồi đóng lại (cổng mở rồi đóng): hoàn tác hết phần lỗi (`copyFails_thenUndoFirstStroke_statusSaved_exportOpens`), nén lại được (`packFailsForFrameLeft_thenRetries`), mở lại khung giữ trong bộ nhớ (`packFailsForFrameLeft_frameOpenedAgain_keepsStrokes`); lỗi chép cùng lần ghi lỗi chỉ báo một lần (`copyFailsAndWriteFails_back_reportedOnce`).
 
-**Code đã chạy thử** (worktree `draw-animation-t061trial` từ `origin/main` a2abd95; diff đầy đủ cả test ở `/private/tmp/claude-501/-Users-khacnhat-Projects-draw-animation/647d3551-9ad2-49b2-b26f-61627ee690c5/scratchpad/t061-trial.diff`). Phần code chính, nguyên văn:
+**Code đã chạy thử** (worktree `draw-animation-t061trial` từ `origin/main` a2abd95; diff đầy đủ cả test: `git diff origin/main origin/trial/T-061-thieu-bo-nho`, nhánh tham khảo chỉ để đọc, không merge). Phần code chính, nguyên văn:
 
 `…/editor/drawing/FrameContent.kt`:
 
@@ -448,7 +448,7 @@ Bước đối chứng sau khi code qua và đã commit code (đã chạy thật
 3. `timeout 20m ./gradlew :feature:editor:testDebugUnitTest --tests '*EditorAutosaveTest' --tests '*EditorUndoTest' --tests '*StrokeStepTest' --continue`, đọc tên test đỏ trong `feature/editor/build/test-results/testDebugUnitTest/*.xml`.
 4. `git checkout -- <tệp>`.
 
-Ở mỗi bước dưới đây, trong 92 test của ba lớp, đỏ đúng các test ghi ở bước đó, không test nào khác.
+Ở mỗi bước dưới đây, chỉ đỏ đúng các test ghi ở bước đó, mọi test khác của ba lớp qua (số test của ba lớp tùy nhánh, không dùng để đối chiếu).
 
 Viết tắt: `VM` = `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt`, `CP` = `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/CellPatch.kt`, `UT` = `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorUndoTest.kt` (trong lệnh, ghi đường dẫn đầy đủ).
 
