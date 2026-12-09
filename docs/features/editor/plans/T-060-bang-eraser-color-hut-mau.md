@@ -1,16 +1,16 @@
 ---
 ticket: T-060
 title: Bảng Eraser, bảng Color, hút màu
-status: draft                # draft | approved | stopped | done
+status: approved               # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
 token_estimate: 26.8M        # trung vị cỡ M của scripts/token-usage.py estimate (18 task)
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
+reviewer: Nhật # người duyệt
 cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+approved_at: 2026-12-09
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -763,8 +763,10 @@ Rà soát độc lập của phiên bản 1 (2026-12-08): 0 chặn, 4 nên sửa
 
 ## 9. Quyết định duyệt
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+<!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). Plan `lane: quick`: ghi "Duyệt trong phiên làm nhanh" kèm lời đồng ý. -->
+
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** không cần (rủi ro trung bình)
+- **Ghi chú:** Duyệt cả đợt 20261208-02 ngày 2026-12-09, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261208-02: plan T-061, T-022, T-060 và danh sách RUN-20261208-02, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan; đóng PR #84. Tôi vừa duyệt vừa duyệt chéo T-022 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
