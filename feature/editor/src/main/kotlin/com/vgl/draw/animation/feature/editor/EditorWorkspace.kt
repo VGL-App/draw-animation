@@ -105,6 +105,7 @@ internal fun EditorWorkspace(
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
     onToolAgain: (EditorTool) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") actions: EditorSheetActions = EditorSheetActions(),
 ) {
     BoxWithConstraints(modifier) {
         val ratio = state.project.aspectRatio.ratio

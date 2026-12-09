@@ -510,6 +510,29 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    // Skeleton of plan T-060 (step 3): the new actions do nothing yet.
+    @Suppress("UNUSED_PARAMETER")
+    fun onSheetOpen(sheet: EditorSheet) {}
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onEraserSizeChange(sizePx: Int) {}
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onSoftnessChange(percent: Int) {}
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onEraseAllChange(on: Boolean) {}
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onColorClick(argb: Int) {}
+
+    fun onEyedropperClick() {}
+
+    fun onEyedropperCancel() {}
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onColorPick(frameId: FrameId, x: Float, y: Float) {}
+
     private fun updateBrush(change: (BrushSettings) -> BrushSettings) {
         val current = state.value as? EditorUiState.Ready ?: return
         val brush = change(current.brush)

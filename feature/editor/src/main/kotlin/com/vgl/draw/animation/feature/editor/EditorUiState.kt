@@ -46,6 +46,7 @@ sealed interface EditorUiState {
         val eraser: EraserSettings = EraserSettings(),
         val pressureOn: Boolean = true,
         val sheet: EditorSheet? = null,
+        val eyedropper: Boolean = false,
     ) : EditorUiState {
         /** The layer strokes are drawn into: the top one, until layers can be chosen (T-027). */
         val activeLayerId: LayerId get() = project.layers.last().id

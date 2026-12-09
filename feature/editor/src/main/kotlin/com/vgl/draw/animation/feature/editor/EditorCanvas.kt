@@ -36,6 +36,9 @@ import com.vgl.draw.animation.feature.editor.drawing.detectCanvasGestures
  *
  * The view of the canvas (where it is, how large, how turned) stays when another frame is chosen and when the device
  * is rotated, and starts again when the project is opened again.
+ *
+ * While the eyedropper is on, one finger draws nothing: where it leaves the canvas goes to [onColorPick], in pixels of
+ * the canvas of the frame.
  */
 @Composable
 internal fun EditorCanvas(
@@ -43,6 +46,7 @@ internal fun EditorCanvas(
     canvasSize: DpSize,
     onStroke: (FrameId, Stroke) -> Unit,
     modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") onColorPick: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
 ) {
     var viewport by rememberSaveable(state.project.id.value, stateSaver = CanvasViewport.Saver) {
         mutableStateOf(CanvasViewport())

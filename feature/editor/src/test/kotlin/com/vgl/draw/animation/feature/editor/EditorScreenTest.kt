@@ -507,10 +507,6 @@ class EditorScreenTest {
     fun notBuiltControls_callComingSoon() {
         show()
         val notBuilt = listOf(
-            EditorTestTags.MORE,
-            EditorTestTags.COLOR,
-            EditorTestTags.SIZE,
-            EditorTestTags.OPACITY,
             EditorTestTags.LAYERS,
             EditorTestTags.ONION,
             EditorTestTags.PLAY,
@@ -518,17 +514,24 @@ class EditorScreenTest {
             EditorTestTags.DUPLICATE,
             EditorTestTags.ADD_FRAME,
         )
-        assertEquals(10, notBuilt.size)
+        assertEquals(6, notBuilt.size)
         notBuilt.forEachIndexed { index, tag ->
             composeRule.onNodeWithTag(tag).performClick()
             composeRule.waitForIdle()
             assertEquals("calls after $tag", index + 1, comingSoonCalls)
         }
+        // "More", the swatch, the size and the opacity open their sheet or menu now (T-060): they do not say "Coming
+        // soon" (EditorEraserColorSheetsTest.optionsColumn_opensSheets_showsColor, moreButton_opensClosesAndCancels).
+        listOf(EditorTestTags.MORE, EditorTestTags.COLOR, EditorTestTags.SIZE, EditorTestTags.OPACITY).forEach { tag ->
+            composeRule.onNodeWithTag(tag).performClick()
+            composeRule.waitForIdle()
+            assertEquals("calls after $tag", 6, comingSoonCalls)
+        }
         // The tool already chosen is no longer this screen's to answer: it asks the view model, which says "Coming
         // soon" for a tool without sheet (EditorToolsTest, EditorRouteTest.toolAgain_notBuiltTool_showsComingSoon).
         composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.BRUSH)).performClick()
         composeRule.waitForIdle()
-        assertEquals(10, comingSoonCalls)
+        assertEquals(6, comingSoonCalls)
         assertEquals(listOf(EditorTool.BRUSH), toolAgain)
         assertTrue(tools.isEmpty())
         assertTrue(frames.isEmpty())

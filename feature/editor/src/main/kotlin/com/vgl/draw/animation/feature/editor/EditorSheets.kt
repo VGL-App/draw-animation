@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import kotlin.math.roundToInt
 
@@ -71,7 +72,11 @@ private val ThumbSize = 20.dp
 private val SwitchGap = 12.dp
 private const val BRUSHES_PER_ROW = 4
 
-/** What the sheets report; every action has a default that does nothing, as the tests of other screens need. */
+/**
+ * What the sheets, the cells of the options column, the menu of "more" and the eyedropper report; every action has a
+ * default that does nothing, as the tests of other screens need. [onColorPick] gets where the finger of the
+ * eyedropper left the canvas, in pixels of the canvas of the frame.
+ */
 class EditorSheetActions(
     val onDismiss: () -> Unit = {},
     val onBrushClick: (BrushKind) -> Unit = {},
@@ -79,6 +84,14 @@ class EditorSheetActions(
     val onOpacityChange: (Int) -> Unit = {},
     val onStabilizerChange: (Int) -> Unit = {},
     val onPressureChange: (Boolean) -> Unit = {},
+    val onSheetOpen: (EditorSheet) -> Unit = {},
+    val onEraserSizeChange: (Int) -> Unit = {},
+    val onSoftnessChange: (Int) -> Unit = {},
+    val onEraseAllChange: (Boolean) -> Unit = {},
+    val onColorClick: (Int) -> Unit = {},
+    val onEyedropperClick: () -> Unit = {},
+    val onEyedropperCancel: () -> Unit = {},
+    val onColorPick: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
 )
 
 /** The icon and the name of each brush on the "Brush" sheet; "Soft" has the brush of the toolbar. */
@@ -120,7 +133,7 @@ internal fun EditorSheetHost(state: EditorUiState.Ready, actions: EditorSheetAct
         EditorSheet.BRUSH -> SheetFrame(stringResource(R.string.editor_sheet_brush), actions.onDismiss, modifier) {
             BrushSheetBody(state, actions)
         }
-        null -> Unit
+        EditorSheet.ERASER, EditorSheet.COLOR, EditorSheet.MORE, null -> Unit
     }
 }
 

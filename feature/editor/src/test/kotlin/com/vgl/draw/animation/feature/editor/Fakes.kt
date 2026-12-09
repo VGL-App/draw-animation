@@ -117,6 +117,8 @@ fun readyState(
     brush: BrushSettings = BrushSettings(),
     pressureOn: Boolean = true,
     sheet: EditorSheet? = null,
+    eraser: EraserSettings = EraserSettings(),
+    eyedropper: Boolean = false,
 ): EditorUiState.Ready = EditorUiState.Ready(
     project = project,
     frameIndex = frameIndex,
@@ -129,6 +131,8 @@ fun readyState(
     brush = brush,
     pressureOn = pressureOn,
     sheet = sheet,
+    eraser = eraser,
+    eyedropper = eyedropper,
 )
 
 /**

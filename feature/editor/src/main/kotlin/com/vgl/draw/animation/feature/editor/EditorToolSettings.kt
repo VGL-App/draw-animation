@@ -5,14 +5,16 @@ import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 
 /**
  * The brush as the "Brush" sheet sets it (spec editor, KB-2): one size, opacity and stabilizer for every kind of
- * brush. The size is in pixels of the canvas, as the strokes of T-019. Kept for the opening only (saved state), never
- * in the project or on the device.
+ * brush. The size is in pixels of the canvas, as the strokes of T-019. [argb] is the color chosen on the "Color"
+ * sheet or with the eyedropper, always opaque; null until the user chooses one: the ink of T-019 then. Kept for the
+ * opening only (saved state), never in the project or on the device.
  */
 data class BrushSettings(
     val kind: BrushKind = BrushKind.PENCIL,
     val sizePx: Int = EditorBrushDefaults.PENCIL_SIZE_PX.toInt(),
     val opacityPercent: Int = ToolLimits.MAX_PERCENT,
     val stabilizerPercent: Int = DEFAULT_STABILIZER_PERCENT,
+    val argb: Int? = null,
 ) {
     private companion object {
         /** The design's "Stabilizer" (design/context/EditorScreen_tool-brush_light.md). */
@@ -20,12 +22,47 @@ data class BrushSettings(
     }
 }
 
-/** The eraser: the design's 24 px, hard edge, the selected layer only, until the "Eraser" sheet (T-060). */
-data class EraserSettings(val sizePx: Int = EditorBrushDefaults.ERASER_SIZE_PX.toInt())
+/**
+ * The eraser as the "Eraser" sheet sets it (spec editor, KB-2): the design's 24 px, hard edge ([softnessPercent] 0),
+ * the selected layer only ([allLayers] false). Kept as [BrushSettings] is.
+ */
+data class EraserSettings(
+    val sizePx: Int = EditorBrushDefaults.ERASER_SIZE_PX.toInt(),
+    val softnessPercent: Int = ToolLimits.MIN_PERCENT,
+    val allLayers: Boolean = false,
+)
 
-/** The sheets that open from the bottom of the drawing screen. */
+/** The sheets of the drawing screen: three open from the bottom, the menu of "more" beside the toolbar. */
 enum class EditorSheet {
     BRUSH,
+    ERASER,
+    COLOR,
+    MORE,
+    ;
+
+    /** Whether the sheet lies at the bottom of the screen, over the timeline. */
+    val atBottom: Boolean get() = this != MORE
+}
+
+/**
+ * The 12 colors of the "Color" sheet, in the design's order (design/context/EditorScreen_color-picker_light.md).
+ * Colors of the drawing, not of the interface: the same in the light and dark theme, as the backgrounds of a project.
+ */
+object EditorPalette {
+    val colors: List<Int> = listOf(
+        0xFFF4F1EA,
+        0xFF1E1E24,
+        0xFFE5484D,
+        0xFFF76B15,
+        0xFFFFC53D,
+        0xFF8BD450,
+        0xFF30A46C,
+        0xFF12A594,
+        0xFF3E9BF5,
+        0xFF3E63DD,
+        0xFF8E4EC6,
+        0xFFD6409F,
+    ).map { it.toInt() }
 }
 
 /** The ranges of the sliders; a value set outside its range is brought back into it. */

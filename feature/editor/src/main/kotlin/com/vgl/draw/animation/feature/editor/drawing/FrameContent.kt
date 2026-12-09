@@ -89,9 +89,11 @@ class FrameContent(
      * Draws the frame at its own size, inside its own rectangle: the background, the visible layers, and [live], the
      * stroke under the finger, right above the layer [activeLayer] it will be drawn into. An eraser under the finger
      * clears that layer only: the layer is drawn into a layer of the canvas of its own, and the eraser clears it
-     * there, so the background and the layers below still show.
+     * there, so the background and the layers below still show. With [eraseAll] the eraser clears every visible layer
+     * that way, as [commitEraseAll] will.
      */
-    fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?) {
+    @Suppress("UNUSED_PARAMETER")
+    fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?, eraseAll: Boolean = false) {
         val saved = canvas.save()
         try {
             // The background fills the whole clip, so the clip has to be the frame.
@@ -111,6 +113,13 @@ class FrameContent(
             canvas.restoreToCount(saved)
         }
     }
+
+    /**
+     * The color seen at pixel ([x], [y]) of the canvas: the background and the visible layers, never a stroke under the
+     * finger; always opaque, as the eyedropper picks it (spec editor, KB-2). Null outside the canvas.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun colorAt(x: Int, y: Int): Int? = null
 
     /** [cell] with the eraser [live] over it, in a layer of the canvas of its own as large as the frame. */
     private fun drawErasing(canvas: Canvas, cell: LayerCell, live: Stroke) {
