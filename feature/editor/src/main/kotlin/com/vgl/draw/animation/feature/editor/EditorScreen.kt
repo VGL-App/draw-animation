@@ -114,6 +114,8 @@ internal fun EditorRoute(
     BackHandler(enabled = uiState is EditorUiState.Ready) { viewModel.onBackClick() }
     // Registered after the one above, so it wins: an open sheet closes before the screen is left.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.sheet != null) { viewModel.onSheetDismiss() }
+    // So does the eyedropper: Back turns it off first.
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.eyedropper == true) { viewModel.onEyedropperCancel() }
     // On the main thread: Leave and Export navigate from here, after a write that suspended.
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -154,6 +156,14 @@ internal fun EditorRoute(
             onOpacityChange = viewModel::onOpacityChange,
             onStabilizerChange = viewModel::onStabilizerChange,
             onPressureChange = viewModel::onPressureChange,
+            onSheetOpen = viewModel::onSheetOpen,
+            onEraserSizeChange = viewModel::onEraserSizeChange,
+            onSoftnessChange = viewModel::onSoftnessChange,
+            onEraseAllChange = viewModel::onEraseAllChange,
+            onColorClick = viewModel::onColorClick,
+            onEyedropperClick = viewModel::onEyedropperClick,
+            onEyedropperCancel = viewModel::onEyedropperCancel,
+            onColorPick = viewModel::onColorPick,
         ),
     )
 }
@@ -189,7 +199,8 @@ internal fun EditorScreen(
     onToolAgain: (EditorTool) -> Unit = {},
     sheetActions: EditorSheetActions = EditorSheetActions(),
 ) {
-    val sheetOpen = (uiState as? EditorUiState.Ready)?.sheet != null
+    // A sheet at the bottom would hide the messages; the menu of "more" does not.
+    val sheetOpen = (uiState as? EditorUiState.Ready)?.sheet?.atBottom == true
     Surface(
         modifier = modifier.fillMaxSize().testTag(EditorTestTags.SCREEN),
         color = MaterialTheme.colorScheme.surface,
@@ -210,6 +221,7 @@ internal fun EditorScreen(
                                     onComingSoon = onComingSoon,
                                     modifier = Modifier.fillMaxSize(),
                                     onToolAgain = onToolAgain,
+                                    actions = sheetActions,
                                 )
                                 EditorUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
                                 EditorUiState.Loading, EditorUiState.Disabled -> Unit
@@ -382,6 +394,16 @@ object EditorTestTags {
     const val SLIDER_OPACITY = "editor_slider_opacity"
     const val SLIDER_STABILIZER = "editor_slider_stabilizer"
     const val PRESSURE = "editor_pressure"
+    const val SLIDER_SOFTNESS = "editor_slider_softness"
+    const val ERASE_ALL = "editor_erase_all"
+
+    /** The menu of "more", its row "Eyedropper", and what lies under it over the work area. */
+    const val MORE_MENU = "editor_more_menu"
+    const val EYEDROPPER = "editor_eyedropper"
+    const val MORE_SCRIM = "editor_more_scrim"
+
+    /** `editor_swatch_0` to `editor_swatch_11`: the colors of the "Color" sheet, in their order. */
+    fun swatch(index: Int): String = "editor_swatch_$index"
 
     /** `editor_tool_brush`, `editor_tool_eraser`, and so on. */
     fun tool(tool: EditorTool): String = "editor_tool_" + tool.name.lowercase(Locale.ROOT)

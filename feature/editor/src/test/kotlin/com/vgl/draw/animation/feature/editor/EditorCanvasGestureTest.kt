@@ -59,6 +59,9 @@ class EditorCanvasGestureTest {
     private val uiState = mutableStateOf(readyState(project, frameIndex = 0, frame = sampleFrameContent(project, 0)))
     private val screenHeight = mutableStateOf(891.dp)
     private val strokes = mutableListOf<Pair<FrameId, Stroke>>()
+
+    /** Where the finger of the eyedropper left the canvas, in pixels of the canvas. */
+    private val picks = mutableListOf<Pair<FrameId, StrokePoint>>()
     private var surface = 0
 
     private fun show() {
@@ -75,6 +78,9 @@ class EditorCanvasGestureTest {
                         onFrameClick = {},
                         onStroke = ::onStroke,
                         onComingSoon = {},
+                        sheetActions = EditorSheetActions(
+                            onColorPick = { frameId, x, y -> picks += frameId to StrokePoint(x, y, pressure = 1f) },
+                        ),
                     )
                 }
             }
@@ -381,6 +387,35 @@ class EditorCanvasGestureTest {
         assertEquals(2, strokes.size)
         val finger = strokes.last().second.points.map { it.pressure }
         assertTrue("a finger always gives 1: $finger", finger.all { it == 1f })
+    }
+
+    /**
+     * The eyedropper (plan T-060): one finger draws nothing, where it leaves the canvas is picked; two fingers move
+     * the canvas and pick nothing.
+     */
+    @Test
+    fun eyedropper_fingerPicksWhereItLeaves_noStroke() {
+        uiState.value = uiState.value.copy(eyedropper = true)
+        show()
+        val middle = onScreen(500f, 400f)
+        drag(onScreen(200f, 400f), onScreen(350f, 400f), middle)
+        assertColor("nothing drawn under the finger", WHITE, middle)
+        up(0)
+        assertTrue("no stroke: $strokes", strokes.isEmpty())
+        assertEquals(1, picks.size)
+        assertEquals(sampleFrameId(1), picks.single().first)
+        assertPoint("picked where the finger left", 500f, 400f, picks.single().second)
+
+        twoFingers(areaCenter(), Offset(100f, 0f), Offset(150f, 0f))
+        assertEquals("two fingers pick nothing", 1, picks.size)
+
+        // Control: without the eyedropper the same drag draws.
+        uiState.value = uiState.value.copy(eyedropper = false)
+        composeRule.waitForIdle()
+        drag(onScreen(200f, 400f), onScreen(350f, 400f), middle)
+        up(0)
+        assertEquals(1, strokes.size)
+        assertEquals(1, picks.size)
     }
 
     /** The eraser with one finger clears the ink under it while the finger moves; two fingers erase nothing. */

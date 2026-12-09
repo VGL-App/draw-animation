@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -573,7 +574,130 @@ class EditorRouteTest {
         assertTrue("size kept", hasText("42 px"))
     }
 
+    /** The middle of a node, in the window. */
+    private fun centerOf(tag: String): Offset {
+        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+        return node.positionInWindow + Offset(node.size.width / 2f, node.size.height / 2f)
+    }
+
+    @Test
+    fun toolAgain_eraser_opensEraserSheet_backCloses() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.ERASER)).performClick()
+        composeRule.waitForIdle()
+        assertTrue("choosing the eraser opens nothing", !exists(EditorTestTags.SHEET))
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.ERASER)).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the sheet opened", exists(EditorTestTags.SHEET))
+        assertTrue(hasText("Erase on all layers"))
+        pressBack()
+        assertTrue("the sheet closed", !exists(EditorTestTags.SHEET))
+        assertEquals(0, backCalls)
+    }
+
+    @Test
+    fun colorSheet_pickRed_drawsRed() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.COLOR).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the sheet opened", exists(EditorTestTags.SHEET))
+        composeRule.onNodeWithTag(EditorTestTags.swatch(2)).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.SHEET_CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertColor("the swatch of the column", RED, centerOf(EditorTestTags.COLOR))
+        dragTo(onScreen(340f, 960f), onScreen(740f, 960f))
+        touch { up() }
+        assertColor("a red stroke", RED, onScreen(540f, 960f))
+    }
+
+    @Test
+    fun eyedropper_fromMoreMenu_setsColor() {
+        show()
+        drawStroke()
+        // Red first, so the pick has something to change.
+        composeRule.onNodeWithTag(EditorTestTags.COLOR).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.swatch(2)).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.SHEET_CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertColor("red chosen", RED, centerOf(EditorTestTags.COLOR))
+
+        composeRule.onNodeWithTag(EditorTestTags.MORE).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the menu opened", exists(EditorTestTags.MORE_MENU))
+        composeRule.onNodeWithTag(EditorTestTags.EYEDROPPER).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the menu closed", !exists(EditorTestTags.MORE_MENU))
+        touch { down(onScreen(540f, 960f) - it) }
+        touch { up() }
+        assertColor("the ink picked", INK, centerOf(EditorTestTags.COLOR))
+        assertColor("the pick drew nothing", INK, onScreen(540f, 960f))
+        // The pick is no step of the history: one undo takes back the only stroke, and nothing is left to undo.
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).performClick()
+        composeRule.waitForIdle()
+        assertColor("the stroke undone", WHITE, onScreen(540f, 960f))
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).assertIsNotEnabled()
+
+        // Picking is over: the next finger draws with the color picked.
+        dragTo(onScreen(340f, 1400f), onScreen(740f, 1400f))
+        touch { up() }
+        assertColor("a stroke in the ink", INK, onScreen(540f, 1400f))
+    }
+
+    @Test
+    fun back_closesMoreMenuFirst() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.MORE).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the menu opened", exists(EditorTestTags.MORE_MENU))
+        pressBack()
+        assertTrue("the menu closed", !exists(EditorTestTags.MORE_MENU))
+        assertEquals("the screen stays", 0, backCalls)
+        pressBack()
+        assertEquals(1, backCalls)
+    }
+
+    @Test
+    fun back_turnsEyedropperOff() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.MORE).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.EYEDROPPER).performClick()
+        composeRule.waitForIdle()
+        pressBack()
+        assertEquals("Back first turns the eyedropper off", 0, backCalls)
+        drawStroke()
+        pressBack()
+        assertEquals(1, backCalls)
+    }
+
+    @Test
+    fun recreate_keepsColorAndEraser() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.COLOR).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.swatch(2)).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.SHEET_CLOSE).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.ERASER)).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.ERASER)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.SLIDER_SOFTNESS)
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(30f) }
+        composeRule.onNodeWithTag(EditorTestTags.ERASE_ALL).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        composeRule.waitForIdle()
+
+        assertTrue("the sheet is still open", exists(EditorTestTags.SHEET))
+        assertTrue("softness kept", hasText("30%"))
+        composeRule.onNodeWithTag(EditorTestTags.ERASE_ALL).assertIsOn()
+        assertColor("color kept", RED, centerOf(EditorTestTags.COLOR))
+    }
+
     private companion object {
+        const val RED = 0xFFE5484D.toInt()
         const val SNACKBAR_WAIT_MILLIS = 500L
         const val WHITE = ProjectBackgroundColors.WHITE
         const val INK = ProjectBackgroundColors.BLUE

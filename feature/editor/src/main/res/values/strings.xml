@@ -28,6 +28,23 @@
     <string name="editor_percent" translatable="false">%1$d%%</string>
     <string name="editor_pressure">Pressure from stylus</string>
 
+    <!-- The "Eraser" sheet, on the design -->
+    <string name="editor_sheet_eraser">Eraser</string>
+    <!-- 100 % is the softest edge -->
+    <string name="editor_slider_softness">Softness</string>
+    <string name="editor_erase_all">Erase on all layers</string>
+    <string name="editor_erase_all_off">Off erases only the selected layer.</string>
+
+    <!-- The "Color" sheet, on the design -->
+    <string name="editor_sheet_color">Color</string>
+    <string name="editor_color_tip">Tip: use the eyedropper in the More menu to pick a color from the canvas.</string>
+    <!-- What a screen reader says for a color of the sheet, 1 to 12; not on the design -->
+    <string name="editor_swatch">Color %1$d</string>
+
+    <!-- The menu of "more", on the design -->
+    <string name="editor_eyedropper">Eyedropper</string>
+    <string name="editor_eyedropper_hint">Pick a color from the canvas</string>
+
     <!-- The status line while strokes are not saved yet, and after a write that failed; not on the design -->
     <string name="editor_status_unsaved">Frame %1$d / %2$d</string>
     <string name="editor_status_failed">Frame %1$d / %2$d · unsaved</string>

@@ -3,10 +3,12 @@ package com.vgl.draw.animation.feature.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,11 +23,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +63,9 @@ private val SwatchRingWidth = 2.dp
 private val SwatchOutlineWidth = 1.dp
 private val BrushDotSize = 10.dp
 private val OptionIconSize = 22.dp
+
+/** The menu of "more" is this far right of the toolbar and below its top (design/context/EditorScreen_more-menu_*). */
+private val MenuGap = 6.dp
 
 /** Width the two bars and their gaps take beside the canvas: 288 dp are left for it on the design's 411 dp. */
 private val CanvasSideSpace = 123.dp
@@ -95,7 +103,10 @@ internal fun Project.backgroundColor(): Color = when (val background = backgroun
  * The work area: the canvas in the middle, as large as the space between the two bars allows at the project's aspect
  * ratio, the toolbar at the start and the options column at the end. Both bars scroll when the area is lower than
  * they are. [onStroke] gets every stroke drawn, with the frame it was drawn on; [onToolAgain] a tap on the tool
- * already chosen.
+ * already chosen; [actions] the cells of the options column, "more", its menu and the eyedropper.
+ *
+ * The menu of "more" opens beside the toolbar, 6 dp below its top. While it is open, a touch on the rest of the work
+ * area (canvas, options column) only closes it; the toolbar still works.
  */
 @Composable
 internal fun EditorWorkspace(
@@ -105,6 +116,7 @@ internal fun EditorWorkspace(
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
     onToolAgain: (EditorTool) -> Unit = {},
+    actions: EditorSheetActions = EditorSheetActions(),
 ) {
     BoxWithConstraints(modifier) {
         val ratio = state.project.aspectRatio.ratio
@@ -115,33 +127,63 @@ internal fun EditorWorkspace(
             canvasSize = DpSize(canvasWidth, canvasWidth / ratio),
             onStroke = onStroke,
             modifier = Modifier.fillMaxSize(),
-        )
-        Toolbar(
-            selected = state.tool,
-            onToolClick = onToolClick,
-            onToolAgain = onToolAgain,
-            onComingSoon = onComingSoon,
-            modifier = Modifier
-                .align(BiasAlignment(-1f, TOOLBAR_VERTICAL_BIAS))
-                .padding(start = ToolbarStartMargin),
+            onColorPick = actions.onColorPick,
         )
         OptionsColumn(
-            sizePx = if (state.tool == EditorTool.ERASER) state.eraser.sizePx else state.brush.sizePx,
+            state = state,
+            actions = actions,
             onComingSoon = onComingSoon,
             modifier = Modifier
                 .align(BiasAlignment(1f, OPTIONS_VERTICAL_BIAS))
                 .padding(end = Spacing.xs),
         )
+        val menuOpen = state.sheet == EditorSheet.MORE
+        // The latest actions: the block of pointerInput(Unit) lives as long as the layer under the menu.
+        val currentActions by rememberUpdatedState(actions)
+        if (menuOpen) {
+            // Takes every touch under the menu and the toolbar: a tap closes the menu, nothing draws.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .testTag(EditorTestTags.MORE_SCRIM)
+                    .pointerInput(Unit) { detectTapGestures { currentActions.onDismiss() } },
+            )
+        }
+        Row(
+            modifier = Modifier
+                .align(BiasAlignment(-1f, TOOLBAR_VERTICAL_BIAS))
+                .padding(start = ToolbarStartMargin),
+            horizontalArrangement = Arrangement.spacedBy(MenuGap),
+        ) {
+            Toolbar(
+                selected = state.tool,
+                moreSelected = menuOpen || state.eyedropper,
+                onToolClick = onToolClick,
+                onToolAgain = onToolAgain,
+                onMoreClick = {
+                    when {
+                        menuOpen -> actions.onDismiss()
+                        state.eyedropper -> actions.onEyedropperCancel()
+                        else -> actions.onSheetOpen(EditorSheet.MORE)
+                    }
+                },
+            )
+            if (menuOpen) MoreMenu(actions, Modifier.padding(top = MenuGap))
+        }
     }
 }
 
-/** Seven tools and "more". A tap on another tool chooses it; a tap on the chosen one asks for its sheet. */
+/**
+ * Seven tools and "more". A tap on another tool chooses it; a tap on the chosen one asks for its sheet. "More" shows
+ * as chosen while its menu is open or the eyedropper is on.
+ */
 @Composable
 private fun Toolbar(
     selected: EditorTool,
+    moreSelected: Boolean,
     onToolClick: (EditorTool) -> Unit,
     onToolAgain: (EditorTool) -> Unit,
-    onComingSoon: () -> Unit,
+    onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -175,10 +217,10 @@ private fun Toolbar(
             modifier = Modifier
                 .size(TouchTarget)
                 .testTag(EditorTestTags.MORE)
-                .clickable(role = Role.Button, onClick = onComingSoon),
+                .clickable(role = Role.Button, onClick = onMoreClick),
             contentAlignment = Alignment.Center,
         ) {
-            ToolShape(R.drawable.ic_editor_more_horiz, stringResource(R.string.editor_more_tools), selected = false)
+            ToolShape(R.drawable.ic_editor_more_horiz, stringResource(R.string.editor_more_tools), moreSelected)
         }
     }
 }
@@ -203,12 +245,23 @@ private fun ToolShape(icon: Int, description: String, selected: Boolean) {
 }
 
 /**
- * Color, size, opacity and layers. The size is the one of the tool chosen ([sizePx]); the cells open nothing yet
- * (T-060, T-027).
+ * Color, size, opacity and layers. The swatch shows the color of the brush, the `secondary` of the theme until the
+ * user chooses one; the size is the one of the tool chosen. The swatch and the opacity open the "Color" sheet, the
+ * size the sheet of the eraser when it is chosen, of the brush otherwise; the layers open nothing yet (T-027).
  */
 @Composable
-private fun OptionsColumn(sizePx: Int, onComingSoon: () -> Unit, modifier: Modifier = Modifier) {
+private fun OptionsColumn(
+    state: EditorUiState.Ready,
+    actions: EditorSheetActions,
+    onComingSoon: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
+    val erasing = state.tool == EditorTool.ERASER
+    val sizePx = if (erasing) state.eraser.sizePx else state.brush.sizePx
+    val swatch = state.brush.argb?.let { Color(it) } ?: colors.secondary
+    val openColor = { actions.onSheetOpen(EditorSheet.COLOR) }
+    val openSize = { actions.onSheetOpen(if (erasing) EditorSheet.ERASER else EditorSheet.BRUSH) }
     Column(
         modifier = modifier
             .width(OptionsWidth)
@@ -219,7 +272,7 @@ private fun OptionsColumn(sizePx: Int, onComingSoon: () -> Unit, modifier: Modif
             .padding(vertical = Spacing.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        OptionCell(EditorTestTags.COLOR, stringResource(R.string.editor_color), onComingSoon) {
+        OptionCell(EditorTestTags.COLOR, stringResource(R.string.editor_color), openColor) {
             Box(
                 modifier = Modifier.size(SwatchRingSize).border(SwatchRingWidth, colors.onSurface, CircleShape),
                 contentAlignment = Alignment.Center,
@@ -228,12 +281,12 @@ private fun OptionsColumn(sizePx: Int, onComingSoon: () -> Unit, modifier: Modif
                     Modifier
                         .size(SwatchColorSize)
                         .clip(CircleShape)
-                        .background(colors.secondary)
+                        .background(swatch)
                         .border(SwatchOutlineWidth, colors.outlineVariant, CircleShape),
                 )
             }
         }
-        OptionCell(EditorTestTags.SIZE, stringResource(R.string.editor_brush_size), onComingSoon) {
+        OptionCell(EditorTestTags.SIZE, stringResource(R.string.editor_brush_size), openSize) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -247,7 +300,7 @@ private fun OptionsColumn(sizePx: Int, onComingSoon: () -> Unit, modifier: Modif
                 )
             }
         }
-        OptionCell(EditorTestTags.OPACITY, stringResource(R.string.editor_opacity), onComingSoon) {
+        OptionCell(EditorTestTags.OPACITY, stringResource(R.string.editor_opacity), openColor) {
             OptionIcon(R.drawable.ic_editor_opacity)
         }
         OptionCell(EditorTestTags.LAYERS, stringResource(R.string.editor_layers), onComingSoon) {

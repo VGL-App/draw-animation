@@ -4,8 +4,8 @@
 | EditorScreen_brush-locked_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_camera_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_camera_light | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_color-picker_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_color-picker_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_color-picker_dark | 10.0% | `EditorScreen_color-picker_dark_compare.png` |
+| EditorScreen_color-picker_light | 6.0% | `EditorScreen_color-picker_light_compare.png` |
 | EditorScreen_drawing-no-ad_dark | 1.7% | `EditorScreen_drawing-no-ad_dark_compare.png` |
 | EditorScreen_drawing-no-ad_light | 1.6% | `EditorScreen_drawing-no-ad_light_compare.png` |
 | EditorScreen_drawing_dark | thiếu ảnh chuẩn screenshot | |
@@ -42,8 +42,8 @@
 | EditorScreen_timeline-multiselect_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_tool-brush_dark | 10.1% | `EditorScreen_tool-brush_dark_compare.png` |
 | EditorScreen_tool-brush_light | 6.9% | `EditorScreen_tool-brush_light_compare.png` |
-| EditorScreen_tool-eraser_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_tool-eraser_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-eraser_dark | 8.1% | `EditorScreen_tool-eraser_dark_compare.png` |
+| EditorScreen_tool-eraser_light | 4.8% | `EditorScreen_tool-eraser_light_compare.png` |
 | EditorScreen_tool-fill_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_tool-fill_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_tool-select_dark | thiếu ảnh chuẩn screenshot | |

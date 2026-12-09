@@ -26,7 +26,7 @@ enum class BrushKind {
  * How a stroke is drawn: [sizePx] is the width in pixels of the canvas, [opacityPercent] from 0 to 100.
  * [stabilizerPercent] from 0 to 100 smooths the points before drawing ([stabilize]); [pressure] makes the width follow
  * [StrokePoint.pressure]. [erase] makes the stroke clear the pixels under it instead of painting: [kind], [argb] and
- * [opacityPercent] are then not read.
+ * [opacityPercent] are then not read, and [softnessPercent] from 0 to 100 softens the edge of the eraser.
  */
 data class BrushSpec(
     val kind: BrushKind,
@@ -36,6 +36,7 @@ data class BrushSpec(
     val stabilizerPercent: Int = 0,
     val pressure: Boolean = false,
     val erase: Boolean = false,
+    val softnessPercent: Int = 0,
 )
 
 /** A line drawn without lifting the finger: at least one point. */
@@ -75,12 +76,13 @@ object EditorBrushDefaults {
         opacityPercent = 100,
     )
 
-    /** An eraser [sizePx] wide; its color is never read. */
-    fun eraser(sizePx: Float = ERASER_SIZE_PX): BrushSpec = BrushSpec(
+    /** An eraser [sizePx] wide, its edge [softnessPercent] soft; its color is never read. */
+    fun eraser(sizePx: Float = ERASER_SIZE_PX, softnessPercent: Int = 0): BrushSpec = BrushSpec(
         kind = BrushKind.PENCIL,
         sizePx = sizePx,
         argb = ERASER_ARGB,
         opacityPercent = 100,
         erase = true,
+        softnessPercent = softnessPercent,
     )
 }
