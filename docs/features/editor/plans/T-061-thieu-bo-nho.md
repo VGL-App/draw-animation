@@ -1,7 +1,7 @@
 ---
 ticket: T-061
 title: Màn vẽ khi thiếu bộ nhớ: lưu, nén ảnh, bước hoàn tác
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 5                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
@@ -532,3 +532,15 @@ Không có kiểm tra thủ công: thiếu RAM và `compress` hỏng không tái
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ. -->
+
+### RUN-20261208-02, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #87, commit merge 948f465, 2026-12-09 08:26 UTC)
+- **Nhánh, PR:** `claude/T-061-thieu-bo-nho`, PR #87; commit test 05ab8f7, commit code a52fe8e, commit test thêm sau rà soát 2fbc24f
+- **Đã làm:** đủ mục 3.1 trên đúng 11 file của mục 3.2, tất cả trong `feature/editor`: `packFailed`, `unpackedFrames`, `keepUnpacked`, `onFailed` và các hàm tự lưu của `EditorViewModel`; `CellPatch.lost`, `copyForUndo`, `capture` bắt `OutOfMemoryError`; `LayerCell.stored`, tham số `copyArea` của `FrameContent`; `compressPng`, constructor phụ `@Inject` và `encode` ném `IOException` của kho. Code nguyên văn của mục 3.1 dùng được như viết; code trên nhánh giống hệt nhánh thử `trial/T-061-thieu-bo-nho` ở `feature/`. Phiên con làm bước 3 đến 5 trong worktree riêng.
+- **Test viết trước:** 20 test mới (`EditorAutosaveTest` 11, `EditorUndoTest` 4, `StrokeStepTest` 4, `DefaultEditorRepositoryTest` 1), 4 test viết lại và 1 phần dựng theo mục 3.5. Trên khung rỗng `:feature:editor` 208 test, 21 đỏ ở câu khẳng định (18 test mới và 3 bản viết lại), khớp bảng mục 4; 4 test qua ngay đúng như plan ghi (`copyFailsAndWriteFails_back_reportedOnce`, `undoFirstStroke_afterFrameLeft_writesClearedCell`, `strokeThenUndo_oneSaveAfter25Seconds`, `undo_emptyCell_clearsStroke_marksEdited`), mỗi test có đối chứng của plan. Số test viết chặt thêm: 0. Test JVM mọi module trên khung rỗng: chỉ 21 test trên đỏ. Đối chứng C1 tới C10 sau commit code: mỗi bước chỉ đỏ đúng test plan ghi.
+- **Rà soát độc lập:** vòng đầu 0 chặn, 2 nên sửa, 3 ghi chú. Hai điểm nên sửa đều chỉ đòi thêm test cho hành vi đã đúng; đã thêm ba test vào `EditorAutosaveTest.kt` (commit 2fbc24f, không đổi code): `copyFails_backThenUndo_failureGone_nextBackSavesBeforeLeaving` (bỏ `leaveUnsavedArmed = false` của nhánh xóa lỗi trong `saveRound`: đỏ `expected:<1> but was:<0>`), `copyFails_undoThenFailsAgain_reportedAgain` (bỏ `failureReported = false`: đỏ, chỉ một `SaveFailed`), `packFailsForFrameLeft_undoOnOpenFrame_statusStaysUnsaved` (bỏ vế `|| unpackedFrames.isNotEmpty()` của `updateSaveStatus`: đỏ `expected:<UNSAVED> but was:<SAVED>`). Mỗi đột biến chỉ làm đỏ đúng test của nó. Rà soát lại (vòng 1): 0 chặn, 0 nên sửa, 0 ghi chú. Ba ghi chú vòng đầu để người xem: `armTimer()` khi mở lại khung giữ trong bộ nhớ chưa có test (mục 4 đã nêu); khe hẹp chưa tái hiện: việc nén của `keepStrokes` bắt đầu trong lúc vòng lưu đang chờ ghi mà hỏng thì vòng đó không tính là lỗi (cần `compress` hỏng cùng lúc người dùng đổi khung trong vài chục ms); chuỗi hỏng kép hiếm báo `NOT_PACKED` thừa một lần, không mất nét.
+- **Kết quả CI:** `scripts/check.sh` cục bộ qua trên a52fe8e (3649 test, 182 ảnh) và trên 2fbc24f (3652 test, 0 lỗi, 182 ảnh). `pr-check` xanh ở vòng đầu (lần chạy 48258044723). `main-guard` của commit merge: ghi ở Dòng thời gian của báo cáo phiên.
+- **Lệch so với plan:** không có. Không file ngoài mục 3.2, không ảnh chuẩn đổi, không test cũ nào bị xóa. Sau commit test, file test chỉ đổi ở ba test thêm theo rà soát (ADR-0032/L9). `ktlintFormat` không đổi file test. Phương án dự phòng 3.4 không cần.
+- **Việc còn lại:** không có.
+- **Cần người xem:** ba ghi chú của rà soát, nhất là ghi chú 2 (khe hẹp khi nén hỏng trong lúc vòng lưu đang ghi), có thể thành ticket sau.
