@@ -7,7 +7,9 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 
 /** What the fingers do on the work area. Every [onStrokeStart] is followed by one [onStrokeEnd] or [onStrokeCancel]. */
@@ -32,7 +34,7 @@ internal suspend fun PointerInputScope.detectCanvasGestures(drawEnabled: Boolean
         var transformed = false
         try {
             down.consume()
-            if (drawing) listener.onStrokeStart(down.position, down.pressure)
+            if (drawing) listener.onStrokeStart(down.position, pressureOf(down))
             do {
                 val event = awaitPointerEvent()
                 // An up already consumed here is how Compose reports a touch taken away by the system.
@@ -44,9 +46,9 @@ internal suspend fun PointerInputScope.detectCanvasGestures(drawEnabled: Boolean
                 }
                 if (drawing) {
                     val change = event.changes.single()
-                    change.historical.forEach { listener.onStrokeMove(it.position, change.pressure) }
+                    change.historical.forEach { listener.onStrokeMove(it.position, pressureOf(change)) }
                     if (change.pressed) {
-                        listener.onStrokeMove(change.position, change.pressure)
+                        listener.onStrokeMove(change.position, pressureOf(change))
                     } else {
                         drawing = false
                         listener.onStrokeEnd()
@@ -69,3 +71,7 @@ internal suspend fun PointerInputScope.detectCanvasGestures(drawEnabled: Boolean
         }
     }
 }
+
+/** Only a stylus gives its pressure; a finger always 1 ([pointerPressure]). */
+private fun pressureOf(change: PointerInputChange): Float =
+    pointerPressure(stylus = change.type == PointerType.Stylus, pressure = change.pressure)

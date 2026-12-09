@@ -5,6 +5,11 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
@@ -23,14 +28,22 @@ import com.vgl.draw.animation.core.project.repository.ProjectResult
 import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.util.Locale
 import javax.inject.Inject
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withContext
 
 /**
@@ -42,6 +55,9 @@ import kotlinx.coroutines.withContext
  *
  * The patches of the history ([packPatch], [unpackPatch]) are PNG in memory, made off the main thread; none is ever
  * written into a project.
+ *
+ * The pressure switch of each brush is one key `editor_brush_pressure_<brush>` of the app's shared DataStore, declared
+ * and read by this module only (plan T-022, question 3); a corrupted file is handled once in :core:data.
  */
 internal class DefaultEditorRepository(
     private val store: ProjectStore,
@@ -49,6 +65,7 @@ internal class DefaultEditorRepository(
     private val thumbnails: ProjectThumbnails,
     private val settings: DeviceSettingsRepository,
     private val logger: AppLogger,
+    private val dataStore: DataStore<Preferences>,
     private val compressPng: (Bitmap, OutputStream) -> Boolean,
 ) : EditorRepository {
     @Inject constructor(
@@ -57,9 +74,30 @@ internal class DefaultEditorRepository(
         thumbnails: ProjectThumbnails,
         settings: DeviceSettingsRepository,
         logger: AppLogger,
-    ) : this(store, projects, thumbnails, settings, logger, PNG_COMPRESS)
+        dataStore: DataStore<Preferences>,
+    ) : this(store, projects, thumbnails, settings, logger, dataStore, PNG_COMPRESS)
 
     private val palette = BackgroundPalette.Default
+
+    override val stylusPressureDefault: Flow<Boolean> get() = settings.stylusPressure
+
+    override val brushPressure: Flow<Map<BrushKind, Boolean>> = dataStore.data
+        .retryWhen { cause, attempt ->
+            if (cause !is IOException) return@retryWhen false
+            // Not the message: it may hold a path.
+            logger.warn(TAG, "Brush pressure not read: ${cause.javaClass.simpleName}")
+            emit(emptyPreferences())
+            delay(retryDelayMillis(attempt))
+            true
+        }
+        .map { preferences ->
+            BrushKind.entries.mapNotNull { kind -> preferences[pressureKey(kind)]?.let { kind to it } }.toMap()
+        }
+        .distinctUntilChanged()
+
+    override suspend fun setBrushPressure(kind: BrushKind, on: Boolean) {
+        dataStore.edit { it[pressureKey(kind)] = on }
+    }
 
     override suspend fun open(id: ProjectId): Project? = (store.read(id) as? ProjectReadResult.Ok)?.project
 
@@ -189,10 +227,20 @@ internal class DefaultEditorRepository(
     private companion object {
         const val TAG = "Editor"
         const val PNG_QUALITY = 100
+        const val MAX_RETRY_DELAY_MILLIS = 30_000L
+        const val MAX_RETRY_SHIFT = 5
 
         /** How a cell or a patch is turned into PNG unless told otherwise; false when it could not be. */
         val PNG_COMPRESS: (Bitmap, OutputStream) -> Boolean = { image, out ->
             image.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, out)
         }
+
+        /** `editor_brush_pressure_ink`, and so on: the name of the brush never changes once on a device. */
+        fun pressureKey(kind: BrushKind) = booleanPreferencesKey(
+            "editor_brush_pressure_" + kind.name.lowercase(Locale.ROOT),
+        )
+
+        fun retryDelayMillis(attempt: Long): Long =
+            min(1_000L shl attempt.coerceAtMost(MAX_RETRY_SHIFT.toLong()).toInt(), MAX_RETRY_DELAY_MILLIS)
     }
 }

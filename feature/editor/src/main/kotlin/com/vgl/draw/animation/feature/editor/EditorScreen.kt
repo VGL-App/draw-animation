@@ -46,6 +46,7 @@ import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -100,6 +101,7 @@ internal fun EditorRoute(
     val saveNoSpace by rememberUpdatedState(stringResource(R.string.editor_save_no_space))
     val saveLeaveAgain by rememberUpdatedState(stringResource(R.string.editor_save_leave_again))
     val saveGone by rememberUpdatedState(stringResource(R.string.editor_save_gone))
+    val settingNotSaved by rememberUpdatedState(stringResource(R.string.editor_setting_not_saved))
     val currentOnDisabled by rememberUpdatedState(onDisabled)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnExport by rememberUpdatedState(onExport)
@@ -110,6 +112,8 @@ internal fun EditorRoute(
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
     BackHandler(enabled = uiState is EditorUiState.Ready) { viewModel.onBackClick() }
+    // Registered after the one above, so it wins: an open sheet closes before the screen is left.
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.sheet != null) { viewModel.onSheetDismiss() }
     // On the main thread: Leave and Export navigate from here, after a write that suspended.
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -125,6 +129,8 @@ internal fun EditorRoute(
                 )
                 EditorEffect.Leave -> currentOnBack()
                 is EditorEffect.Export -> currentOnExport(effect.projectId)
+                EditorEffect.ComingSoon -> show(comingSoon)
+                EditorEffect.SettingNotSaved -> show(settingNotSaved)
             }
         }
     }
@@ -140,6 +146,15 @@ internal fun EditorRoute(
         onExport = viewModel::onExportClick,
         onUndo = viewModel::onUndoClick,
         onRedo = viewModel::onRedoClick,
+        onToolAgain = viewModel::onToolAgain,
+        sheetActions = EditorSheetActions(
+            onDismiss = viewModel::onSheetDismiss,
+            onBrushClick = viewModel::onBrushClick,
+            onBrushSizeChange = viewModel::onBrushSizeChange,
+            onOpacityChange = viewModel::onOpacityChange,
+            onStabilizerChange = viewModel::onStabilizerChange,
+            onPressureChange = viewModel::onPressureChange,
+        ),
     )
 }
 
@@ -148,7 +163,12 @@ internal fun EditorRoute(
  * the space it is given. [onComingSoon] is called by every control whose ticket is not built yet, and by a tap on the
  * tool already chosen; [onToolClick] by a tap on another tool; [onStroke] when a stroke is done, with the frame it was
  * drawn on; [onExport] by "Export". [onUndo] and [onRedo] are called by the two buttons of the top bar, which are
- * dimmed and take no tap while there is nothing to undo or redo (spec editor, KB-11).
+ * dimmed and take no tap while there is nothing to undo or redo (spec editor, KB-11). [onToolAgain] is called by a
+ * tap on the tool already chosen; the open sheet ([EditorUiState.Ready.sheet]) reports through [sheetActions].
+ *
+ * The open sheet covers the timeline and the bottom of the work area, never the top bar. Messages show at the bottom
+ * of the work area, or above the top of the area under the top bar while a sheet is open, so the sheet does not hide
+ * them.
  *
  * The root is a [Surface]: it gives the icons and the project name their color in the dark theme.
  */
@@ -166,7 +186,10 @@ internal fun EditorScreen(
     onExport: () -> Unit = {},
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
+    onToolAgain: (EditorTool) -> Unit = {},
+    sheetActions: EditorSheetActions = EditorSheetActions(),
 ) {
+    val sheetOpen = (uiState as? EditorUiState.Ready)?.sheet != null
     Surface(
         modifier = modifier.fillMaxSize().testTag(EditorTestTags.SCREEN),
         color = MaterialTheme.colorScheme.surface,
@@ -177,16 +200,30 @@ internal fun EditorScreen(
             Column(Modifier.fillMaxSize()) {
                 EditorTopBar(uiState, exportWithText, onBack, onUndo, onRedo, onExport)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (uiState) {
-                        is EditorUiState.Ready ->
-                            EditorWorkspace(uiState, onToolClick, onStroke, onComingSoon, Modifier.fillMaxSize())
-                        EditorUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
-                        EditorUiState.Loading, EditorUiState.Disabled -> Unit
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            when (uiState) {
+                                is EditorUiState.Ready -> EditorWorkspace(
+                                    state = uiState,
+                                    onToolClick = onToolClick,
+                                    onStroke = onStroke,
+                                    onComingSoon = onComingSoon,
+                                    modifier = Modifier.fillMaxSize(),
+                                    onToolAgain = onToolAgain,
+                                )
+                                EditorUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
+                                EditorUiState.Loading, EditorUiState.Disabled -> Unit
+                            }
+                            if (!sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+                        }
+                        if (uiState is EditorUiState.Ready) {
+                            EditorTimeline(uiState, oneRowTimeline, onFrameClick, onComingSoon)
+                        }
                     }
-                    SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
-                }
-                if (uiState is EditorUiState.Ready) {
-                    EditorTimeline(uiState, oneRowTimeline, onFrameClick, onComingSoon)
+                    if (uiState is EditorUiState.Ready) {
+                        EditorSheetHost(uiState, sheetActions, Modifier.align(Alignment.BottomCenter))
+                    }
+                    if (sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter))
                 }
             }
         }
@@ -338,8 +375,19 @@ object EditorTestTags {
     const val ADD_FRAME = "editor_add_frame"
     const val RETRY = "editor_retry"
 
+    /** The sheet open at the bottom, and its close button. */
+    const val SHEET = "editor_sheet"
+    const val SHEET_CLOSE = "editor_sheet_close"
+    const val SLIDER_SIZE = "editor_slider_size"
+    const val SLIDER_OPACITY = "editor_slider_opacity"
+    const val SLIDER_STABILIZER = "editor_slider_stabilizer"
+    const val PRESSURE = "editor_pressure"
+
     /** `editor_tool_brush`, `editor_tool_eraser`, and so on. */
     fun tool(tool: EditorTool): String = "editor_tool_" + tool.name.lowercase(Locale.ROOT)
+
+    /** `editor_brush_pencil`, `editor_brush_ink`, and so on: the brushes of the "Brush" sheet. */
+    fun brush(kind: BrushKind): String = "editor_brush_" + kind.name.lowercase(Locale.ROOT)
 
     /** [index] from 0. */
     fun frame(index: Int): String = "editor_frame_$index"

@@ -70,9 +70,6 @@ private val CanvasVerticalSpace = 16.dp
 private const val TOOLBAR_VERTICAL_BIAS = -0.258f
 private const val OPTIONS_VERTICAL_BIAS = -0.39f
 
-/** The brush size shown until the brush has settings (T-022). */
-private const val BRUSH_SIZE = 8
-
 /** Width over height. */
 internal val AspectRatio.ratio: Float
     get() = when (this) {
@@ -97,7 +94,8 @@ internal fun Project.backgroundColor(): Color = when (val background = backgroun
 /**
  * The work area: the canvas in the middle, as large as the space between the two bars allows at the project's aspect
  * ratio, the toolbar at the start and the options column at the end. Both bars scroll when the area is lower than
- * they are. [onStroke] gets every stroke drawn, with the frame it was drawn on.
+ * they are. [onStroke] gets every stroke drawn, with the frame it was drawn on; [onToolAgain] a tap on the tool
+ * already chosen.
  */
 @Composable
 internal fun EditorWorkspace(
@@ -106,6 +104,7 @@ internal fun EditorWorkspace(
     onStroke: (FrameId, Stroke) -> Unit,
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
+    onToolAgain: (EditorTool) -> Unit = {},
 ) {
     BoxWithConstraints(modifier) {
         val ratio = state.project.aspectRatio.ratio
@@ -120,12 +119,14 @@ internal fun EditorWorkspace(
         Toolbar(
             selected = state.tool,
             onToolClick = onToolClick,
+            onToolAgain = onToolAgain,
             onComingSoon = onComingSoon,
             modifier = Modifier
                 .align(BiasAlignment(-1f, TOOLBAR_VERTICAL_BIAS))
                 .padding(start = ToolbarStartMargin),
         )
         OptionsColumn(
+            sizePx = if (state.tool == EditorTool.ERASER) state.eraser.sizePx else state.brush.sizePx,
             onComingSoon = onComingSoon,
             modifier = Modifier
                 .align(BiasAlignment(1f, OPTIONS_VERTICAL_BIAS))
@@ -134,11 +135,12 @@ internal fun EditorWorkspace(
     }
 }
 
-/** Seven tools and "more". A tap on another tool chooses it; a tap on the chosen one has nothing to open yet. */
+/** Seven tools and "more". A tap on another tool chooses it; a tap on the chosen one asks for its sheet. */
 @Composable
 private fun Toolbar(
     selected: EditorTool,
     onToolClick: (EditorTool) -> Unit,
+    onToolAgain: (EditorTool) -> Unit,
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -162,7 +164,7 @@ private fun Toolbar(
                     .selectable(
                         selected = isSelected,
                         role = Role.RadioButton,
-                        onClick = { if (isSelected) onComingSoon() else onToolClick(tool) },
+                        onClick = { if (isSelected) onToolAgain(tool) else onToolClick(tool) },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -200,9 +202,12 @@ private fun ToolShape(icon: Int, description: String, selected: Boolean) {
     }
 }
 
-/** Color, brush size, opacity and layers: fixed values until their tickets (T-022, T-027). */
+/**
+ * Color, size, opacity and layers. The size is the one of the tool chosen ([sizePx]); the cells open nothing yet
+ * (T-060, T-027).
+ */
 @Composable
-private fun OptionsColumn(onComingSoon: () -> Unit, modifier: Modifier = Modifier) {
+private fun OptionsColumn(sizePx: Int, onComingSoon: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier
@@ -235,7 +240,7 @@ private fun OptionsColumn(onComingSoon: () -> Unit, modifier: Modifier = Modifie
             ) {
                 Box(Modifier.size(BrushDotSize).clip(CircleShape).background(colors.onSurface))
                 Text(
-                    text = stringResource(R.string.editor_brush_size_value, BRUSH_SIZE),
+                    text = stringResource(R.string.editor_brush_size_value, sizePx),
                     color = colors.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,

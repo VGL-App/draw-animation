@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.editor.drawing
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.RectF
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
@@ -58,6 +59,8 @@ class FrameContent(
     fun commit(layerId: LayerId, stroke: Stroke): Boolean {
         val cell = layers.firstOrNull { it.layerId == layerId } ?: return false
         if (!stroke.touches(width, height)) return false
+        // Nothing to erase on an empty cell: no image is made for it.
+        if (stroke.brush.erase && cell.bitmap == null) return false
         val image = cell.bitmap ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { cell.bitmap = it }
         StrokeRasterizer.draw(Canvas(image), stroke)
         cell.edited = true
@@ -84,7 +87,9 @@ class FrameContent(
 
     /**
      * Draws the frame at its own size, inside its own rectangle: the background, the visible layers, and [live], the
-     * stroke under the finger, right above the layer [activeLayer] it will be drawn into.
+     * stroke under the finger, right above the layer [activeLayer] it will be drawn into. An eraser under the finger
+     * clears that layer only: the layer is drawn into a layer of the canvas of its own, and the eraser clears it
+     * there, so the background and the layers below still show.
      */
     fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?) {
         val saved = canvas.save()
@@ -93,12 +98,26 @@ class FrameContent(
             canvas.clipRect(0, 0, width, height)
             val activeIndex = layers.indexOfFirst { it.layerId == activeLayer }
             val upTo = if (activeIndex < 0) layers.size else activeIndex + 1
-            compose(canvas, background, layers.subList(0, upTo))
-            if (live != null && activeIndex >= 0 && layers[activeIndex].visible) StrokeRasterizer.draw(canvas, live)
+            val liveShows = live != null && activeIndex >= 0 && layers[activeIndex].visible
+            if (live != null && liveShows && live.brush.erase) {
+                compose(canvas, background, layers.subList(0, activeIndex))
+                drawErasing(canvas, layers[activeIndex], live)
+            } else {
+                compose(canvas, background, layers.subList(0, upTo))
+                if (live != null && liveShows) StrokeRasterizer.draw(canvas, live)
+            }
             compose(canvas, background = null, layers.subList(upTo, layers.size))
         } finally {
             canvas.restoreToCount(saved)
         }
+    }
+
+    /** [cell] with the eraser [live] over it, in a layer of the canvas of its own as large as the frame. */
+    private fun drawErasing(canvas: Canvas, cell: LayerCell, live: Stroke) {
+        val layer = canvas.saveLayer(RectF(0f, 0f, width.toFloat(), height.toFloat()), null)
+        compose(canvas, background = null, listOf(cell))
+        StrokeRasterizer.draw(canvas, live)
+        canvas.restoreToCount(layer)
     }
 
     private fun compose(canvas: Canvas, background: FrameBackground?, cells: List<LayerCell>) {

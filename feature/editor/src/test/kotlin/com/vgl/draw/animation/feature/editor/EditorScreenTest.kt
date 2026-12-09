@@ -77,6 +77,7 @@ class EditorScreenTest {
     private var undoCalls = 0
     private var redoCalls = 0
     private val tools = mutableListOf<EditorTool>()
+    private val toolAgain = mutableListOf<EditorTool>()
     private val frames = mutableListOf<Int>()
 
     private fun show(state: EditorUiState = readyState(), size: DpSize? = null) {
@@ -102,6 +103,7 @@ class EditorScreenTest {
                             onExport = { exportCalls++ },
                             onUndo = { undoCalls++ },
                             onRedo = { redoCalls++ },
+                            onToolAgain = { toolAgain += it },
                         )
                     }
                 }
@@ -517,12 +519,17 @@ class EditorScreenTest {
             EditorTestTags.ADD_FRAME,
         )
         assertEquals(10, notBuilt.size)
-        // The tool already chosen has nothing more to show yet either.
-        (notBuilt + EditorTestTags.tool(EditorTool.BRUSH)).forEachIndexed { index, tag ->
+        notBuilt.forEachIndexed { index, tag ->
             composeRule.onNodeWithTag(tag).performClick()
             composeRule.waitForIdle()
             assertEquals("calls after $tag", index + 1, comingSoonCalls)
         }
+        // The tool already chosen is no longer this screen's to answer: it asks the view model, which says "Coming
+        // soon" for a tool without sheet (EditorToolsTest, EditorRouteTest.toolAgain_notBuiltTool_showsComingSoon).
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.BRUSH)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(10, comingSoonCalls)
+        assertEquals(listOf(EditorTool.BRUSH), toolAgain)
         assertTrue(tools.isEmpty())
         assertTrue(frames.isEmpty())
         assertEquals(0, backClicks)

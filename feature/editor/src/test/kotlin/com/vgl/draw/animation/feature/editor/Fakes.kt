@@ -26,6 +26,7 @@ import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.CellPatch
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
@@ -113,6 +114,9 @@ fun readyState(
     canUndo: Boolean = false,
     canRedo: Boolean = false,
     saveStatus: SaveStatus = SaveStatus.SAVED,
+    brush: BrushSettings = BrushSettings(),
+    pressureOn: Boolean = true,
+    sheet: EditorSheet? = null,
 ): EditorUiState.Ready = EditorUiState.Ready(
     project = project,
     frameIndex = frameIndex,
@@ -122,6 +126,9 @@ fun readyState(
     canUndo = canUndo,
     canRedo = canRedo,
     saveStatus = saveStatus,
+    brush = brush,
+    pressureOn = pressureOn,
+    sheet = sheet,
 )
 
 /**
@@ -148,8 +155,42 @@ fun readyState(
  * both waits, even when its caller was cancelled meanwhile, as an unpacking that cannot be stopped. While
  * [patchesUnreadable], [unpackPatch] answers null; while [patchPackFails], [packPatch] throws an [IOException]. While
  * [areaCopyFails], the frames throw [OutOfMemoryError] when they copy the part of a cell a stroke changes.
+ *
+ * The pressure switches (plan T-022): [stylusDefault] is "Stylus pressure" of the settings, [pressureOverrides] the
+ * switches kept on the device. [pressureWrites] lists every [setBrushPressure] that worked, in order; while
+ * [pressureWriteFails] it throws an [IOException] instead. [pressureWritesStarted] counts the calls as soon as they
+ * are made. After [holdPressureWrite] every write waits for a [releasePressureWrite] of its own, oldest first.
  */
 class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepository {
+    val stylusDefault = MutableStateFlow(true)
+    val pressureOverrides = MutableStateFlow<Map<BrushKind, Boolean>>(emptyMap())
+    var pressureWriteFails = false
+    val pressureWrites = mutableListOf<Pair<BrushKind, Boolean>>()
+    var pressureWritesStarted = 0
+        private set
+    private var holdingPressure = false
+    private val pressureGates = ArrayDeque<CompletableDeferred<Unit>>()
+
+    override val stylusPressureDefault: Flow<Boolean> = stylusDefault
+    override val brushPressure: Flow<Map<BrushKind, Boolean>> = pressureOverrides
+
+    override suspend fun setBrushPressure(kind: BrushKind, on: Boolean) {
+        pressureWritesStarted++
+        if (holdingPressure) CompletableDeferred<Unit>().also { pressureGates += it }.await()
+        if (pressureWriteFails) throw IOException("cannot write")
+        pressureWrites += kind to on
+        pressureOverrides.value = pressureOverrides.value + (kind to on)
+    }
+
+    fun holdPressureWrite() {
+        holdingPressure = true
+    }
+
+    /** Lets the oldest waiting write go on; the writes after it still wait for their own release. */
+    fun releasePressureWrite() {
+        pressureGates.removeFirstOrNull()?.complete(Unit)
+    }
+
     var opens = 0
         private set
     val rendered = mutableListOf<Int>()

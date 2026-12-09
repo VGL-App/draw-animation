@@ -6,6 +6,8 @@ import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.BrushSpec
+import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 
 /** Every state of the drawing screen (spec editor, KB-1, KB-22). */
@@ -25,6 +27,10 @@ sealed interface EditorUiState {
      * [frame] change in place when a stroke is drawn; [revision] then goes up, so the canvas draws again.
      * [exportEnabled] follows the Export flag. [saveStatus] says whether every stroke is in the project (spec editor,
      * KB-16). [canUndo] and [canRedo] follow the history of steps (KB-11).
+     *
+     * [brush] and [eraser] are the settings of the two tools (KB-2); [pressureOn] is whether the brush chosen follows
+     * the pressure of a stylus: its own switch when the user set one, the default of the settings otherwise. [sheet]
+     * is the sheet open at the bottom, null when none is.
      */
     data class Ready(
         val project: Project,
@@ -36,9 +42,30 @@ sealed interface EditorUiState {
         val canRedo: Boolean = false,
         val revision: Int = 0,
         val saveStatus: SaveStatus = SaveStatus.SAVED,
+        val brush: BrushSettings = BrushSettings(),
+        val eraser: EraserSettings = EraserSettings(),
+        val pressureOn: Boolean = true,
+        val sheet: EditorSheet? = null,
     ) : EditorUiState {
         /** The layer strokes are drawn into: the top one, until layers can be chosen (T-027). */
         val activeLayerId: LayerId get() = project.layers.last().id
+
+        /**
+         * How a stroke of the tool chosen is drawn: the only place strokes get their brush. Null for a tool that does
+         * not draw with one finger. The color is the ink of T-019 until a color can be chosen (T-060).
+         */
+        fun strokeSpec(): BrushSpec? = when (tool) {
+            EditorTool.BRUSH -> BrushSpec(
+                kind = brush.kind,
+                sizePx = brush.sizePx.toFloat(),
+                argb = EditorBrushDefaults.pencil(project.background).argb,
+                opacityPercent = brush.opacityPercent,
+                stabilizerPercent = brush.stabilizerPercent,
+                pressure = pressureOn,
+            )
+            EditorTool.ERASER -> EditorBrushDefaults.eraser(eraser.sizePx.toFloat())
+            else -> null
+        }
     }
 }
 
@@ -81,4 +108,10 @@ sealed interface EditorEffect {
 
     /** Everything is written: the Export screen of [projectId] opens. */
     data class Export(val projectId: ProjectId) : EditorEffect
+
+    /** The tool tapped again has no sheet yet: the screen says "Coming soon". */
+    data object ComingSoon : EditorEffect
+
+    /** A setting kept on the device (the pressure switch of a brush) could not be written. */
+    data object SettingNotSaved : EditorEffect
 }
