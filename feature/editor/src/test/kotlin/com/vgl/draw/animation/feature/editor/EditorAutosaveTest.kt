@@ -1006,6 +1006,66 @@ class EditorAutosaveTest {
     }
 
     @Test
+    fun copyFails_backThenUndo_failureGone_nextBackSavesBeforeLeaving() = runTest {
+        val opened = open()
+        whileCopyFails {
+            opened.viewModel.stroke()
+            // Back stays: the next Back would leave without saving.
+            opened.viewModel.onBackClick()
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true)), opened.effects)
+
+            // The stroke is taken back; the round of the timer finds nothing left to write: no failure is left.
+            opened.viewModel.onUndoClick()
+            advanceTimeBy(25_001)
+            assertEquals(SaveStatus.SAVED, opened.viewModel.status())
+        }
+
+        // A new stroke: Back saves it first, it does not leave without saving.
+        opened.viewModel.stroke()
+        opened.viewModel.onBackClick()
+        assertEquals(1, repository.saves.size)
+        assertEquals(firstCell, keys(repository.saves.single()))
+        assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true), EditorEffect.Leave), opened.effects)
+    }
+
+    @Test
+    fun copyFails_undoThenFailsAgain_reportedAgain() = runTest {
+        val opened = open()
+        whileCopyFails {
+            opened.viewModel.stroke()
+            advanceTo(25_001)
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED)), opened.effects)
+
+            // The stroke is taken back; the round of the timer finds nothing left to write: no failure is left.
+            opened.viewModel.onUndoClick()
+            advanceTimeBy(25_001)
+            assertEquals(SaveStatus.SAVED, opened.viewModel.status())
+            assertEquals(1, opened.effects.size)
+
+            // A new failure is a new one: the timer says so again, it does not stay quiet.
+            opened.viewModel.stroke()
+            advanceTimeBy(25_001)
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED), saveFailed(SaveOutcome.FAILED)), opened.effects)
+        }
+    }
+
+    @Test
+    fun packFailsForFrameLeft_undoOnOpenFrame_statusStaysUnsaved() = runTest {
+        val opened = open()
+        opened.viewModel.stroke()
+        whilePackFails {
+            // The strokes of frame 1 could not be packed: the frame is kept in memory, no round has run yet.
+            opened.viewModel.onFrameClick(4)
+            opened.viewModel.stroke(frame = 5)
+            // Nothing is left to write on the open frame, but frame 1 is still not saved.
+            opened.viewModel.onUndoClick()
+            assertNull(opened.viewModel.ready().frame?.layers?.single()?.bitmap)
+            assertEquals(SaveStatus.UNSAVED, opened.viewModel.status())
+            assertTrue(repository.saves.isEmpty())
+        }
+    }
+
+    @Test
     fun timerSave_thumbnailOnBackgroundOnce() = runTest {
         val opened = open()
         opened.viewModel.stroke()
