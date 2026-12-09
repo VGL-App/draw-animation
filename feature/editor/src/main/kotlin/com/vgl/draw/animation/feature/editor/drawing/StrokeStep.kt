@@ -42,7 +42,7 @@ class StrokeStep(override val frameId: FrameId, val layerId: LayerId, val stroke
 fun FrameContent.commitStep(layerId: LayerId, stroke: Stroke): StrokeStep? {
     val cell = layers.firstOrNull { it.layerId == layerId } ?: return null
     if (!stroke.touches(width, height)) return null
-    val before = CellPatch.capture(cell, stroke.bounds(width, height))
+    val before = CellPatch.capture(cell, stroke.bounds(width, height), copyArea)
     if (!commit(layerId, stroke)) return null
     return StrokeStep(frameId, layerId, stroke, before)
 }

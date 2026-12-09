@@ -19,6 +19,8 @@ import android.graphics.Rect
 class CellPatch private constructor(val rect: Rect, private var raw: Bitmap?, private val empty: Boolean) {
     private var png: ByteArray? = null
 
+    val lost: Boolean get() = false
+
     /** Packs the pixels with [codec], once, and lets the raw ones go. */
     suspend fun pack(codec: PatchCodec) {
         val image = raw ?: return
@@ -62,12 +64,19 @@ class CellPatch private constructor(val rect: Rect, private var raw: Bitmap?, pr
     companion object {
         private val REPLACE = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
 
+        /**
+         * How [capture] copies the pixels unless told otherwise. A copy even for the whole canvas: the cell's image is
+         * mutable, so createBitmap never hands it back.
+         */
+        val copyForUndo: (Bitmap, Rect) -> Bitmap = { image, rect ->
+            Bitmap.createBitmap(image, rect.left, rect.top, rect.width(), rect.height())
+        }
+
         /** What [cell] shows inside [rect] right now. */
-        fun capture(cell: LayerCell, rect: Rect): CellPatch {
+        fun capture(cell: LayerCell, rect: Rect, copy: (Bitmap, Rect) -> Bitmap = copyForUndo): CellPatch {
             val image = cell.bitmap ?: return CellPatch(Rect(rect), raw = null, empty = true)
-            // A copy even for the whole canvas: the cell's image is mutable, so createBitmap never hands it back.
-            val copy = Bitmap.createBitmap(image, rect.left, rect.top, rect.width(), rect.height())
-            return CellPatch(Rect(rect), copy, empty = false)
+            val pixels = copy(image, rect)
+            return CellPatch(Rect(rect), pixels, empty = false)
         }
     }
 }

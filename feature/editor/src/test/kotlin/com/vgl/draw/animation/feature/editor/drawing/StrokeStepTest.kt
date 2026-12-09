@@ -170,11 +170,97 @@ class StrokeStepTest {
         // Control: the stroke is in the cell.
         assertEquals(Integer.toHexString(INK), Integer.toHexString(frame.topCell().bitmap!!.getPixel(100, 100)))
 
-        // As after the cell was taken for saving.
-        frame.topCell().edited = false
+        // The cell is taken for saving (plan T-061: before, its mark was cleared by hand).
+        frame.takeEdited().values.forEach { it.recycle() }
+        assertFalse(frame.topCell().edited)
         assertTrue(step.undo(frame))
         assertSamePixels("after undo", Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888), frame.topCell())
         assertTrue(frame.topCell().edited)
+    }
+
+    @Test
+    fun undo_emptyCell_neverStored_dropsImage() {
+        val frame = frame()
+        val step = frame.commitStep(top, line())
+        assertNotNull(step)
+        step!!
+        assertTrue(frame.topCell().edited)
+        assertFalse(frame.topCell().stored)
+
+        // Nothing of the cell left this memory: it is back to no image, and nothing has to be saved.
+        assertTrue(step.undo(frame))
+        assertNull(frame.topCell().bitmap)
+        assertFalse(frame.topCell().edited)
+
+        // Redo draws the stroke again into a new image.
+        assertTrue(step.redo(frame))
+        assertEquals(Integer.toHexString(INK), Integer.toHexString(frame.topCell().bitmap!!.getPixel(100, 100)))
+        assertTrue(frame.topCell().edited)
+    }
+
+    @Test
+    fun undo_emptyPatch_cellWithoutImage_staysUnmarked() {
+        val frame = frame()
+        val step = frame.commitStep(top, line())
+        assertNotNull(step)
+        step!!
+        // As a frame read again without an image for the cell: nothing to clear.
+        frame.topCell().bitmap = null
+        frame.topCell().edited = false
+
+        assertTrue(step.undo(frame))
+        assertNull(frame.topCell().bitmap)
+        // Nothing changed, so nothing to save: a mark here would never be taken, and saving would fail for ever.
+        assertFalse(frame.topCell().edited)
+    }
+
+    @Test
+    fun cellReadWithImage_isStored_takenCellIsStored() {
+        assertTrue(frame(topBitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)).topCell().stored)
+        val frame = frame()
+        assertFalse(frame.topCell().stored)
+        assertTrue(frame.commit(top, line()))
+        assertFalse("drawing alone keeps the cell in memory only", frame.topCell().stored)
+        frame.takeEdited().values.forEach { it.recycle() }
+        assertTrue(frame.topCell().stored)
+    }
+
+    @Test
+    fun commitStep_noMemoryForPatch_drawsStepThatCannotUndo() = runTest {
+        val image = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+        val frame = FrameContent(
+            frameId = frameId,
+            width = WIDTH,
+            height = HEIGHT,
+            background = FrameBackground.Solid(Color.WHITE),
+            layers = listOf(LayerCell(top, visible = true, image)),
+            copyArea = { _, _ -> throw OutOfMemoryError("no memory in this test") },
+        )
+
+        val step = frame.commitStep(top, line())
+        assertNotNull(step)
+        step!!
+        // The stroke is drawn; its step keeps no pixels and cannot be undone.
+        assertEquals(Integer.toHexString(INK), Integer.toHexString(frame.topCell().bitmap!!.getPixel(100, 100)))
+        assertTrue(frame.topCell().edited)
+        assertTrue(step.before.lost)
+        val codec = PngCodec()
+        step.pack(codec)
+        assertEquals(0, codec.packs)
+        assertFalse(step.prepare(codec))
+        assertFalse(step.undo(frame))
+        assertEquals(Integer.toHexString(INK), Integer.toHexString(frame.topCell().bitmap!!.getPixel(100, 100)))
+
+        // Control: the first stroke on an empty cell copies nothing, so it never runs short.
+        val empty = FrameContent(
+            frameId = frameId,
+            width = WIDTH,
+            height = HEIGHT,
+            background = FrameBackground.Solid(Color.WHITE),
+            layers = listOf(LayerCell(top, visible = true, bitmap = null)),
+            copyArea = { _, _ -> throw OutOfMemoryError("no memory in this test") },
+        )
+        assertFalse(checkNotNull(empty.commitStep(top, line())).before.lost)
     }
 
     @Test

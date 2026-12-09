@@ -87,8 +87,6 @@ class EditorUndoTest {
         assertEquals("$message at ($x, $y)", "0", Integer.toHexString(pixel(x, y, frameIndex)))
     }
 
-    private fun emptyCanvas(): Bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
-
     /** The log lines of undo and redo, in order. */
     private fun historyLogs(): List<Pair<LogLevel, String>> =
         logger.entries.filter { it.message.startsWith("Undo") || it.message.startsWith("Redo") }
@@ -161,7 +159,8 @@ class EditorUndoTest {
         assertInk("the last stroke", 500, 1080)
 
         repeat(50) { viewModel.onUndoClick() }
-        assertTrue(emptyCanvas().sameAs(repository.contentOf(0).layers.single().bitmap))
+        // Back to the cell as read: no image at all (plan T-061; before, an empty image).
+        assertNull(repository.contentOf(0).layers.single().bitmap)
         assertFalse(viewModel.ready().canUndo)
         assertTrue(viewModel.ready().canRedo)
     }
@@ -360,7 +359,8 @@ class EditorUndoTest {
         viewModel.onUndoClick()
         repository.releasePatch()
 
-        assertTrue(emptyCanvas().sameAs(repository.contentOf(0).layers.single().bitmap))
+        // Back to the cell as read: no image at all (plan T-061; before, an empty image).
+        assertNull(repository.contentOf(0).layers.single().bitmap)
         assertFalse(viewModel.ready().canUndo)
 
         viewModel.onRedoClick()
@@ -518,10 +518,13 @@ class EditorUndoTest {
     @Test
     fun strokeThenUndo_oneSaveAfter25Seconds() = runTest {
         val (viewModel, _) = newViewModel()
+        // Two strokes: undoing the second leaves the first, so the cell still has to be written (plan T-061).
         viewModel.onStroke(sampleFrameId(1), line())
+        viewModel.onStroke(sampleFrameId(1), horizontal(600f))
         advanceTimeBy(10_000)
         viewModel.onUndoClick()
-        assertClear("after undo", 200, 200)
+        assertClear("after undo", 500, 600)
+        assertInk("the first stroke", 200, 200)
         assertTrue(repository.saves.isEmpty())
 
         // 25 seconds after the stroke, not after the undo.
@@ -532,5 +535,101 @@ class EditorUndoTest {
         advanceTimeBy(60_000)
         assertEquals(1, repository.saves.size)
         assertEquals(SaveStatus.SAVED, viewModel.ready().saveStatus)
+    }
+
+    @Test
+    fun undoFirstStroke_cellWithoutFile_nothingWritten() = runTest {
+        val (viewModel, _) = newViewModel()
+        val cell = repository.contentOf(0).layers.single()
+        viewModel.onStroke(sampleFrameId(1), line())
+        assertEquals(SaveStatus.UNSAVED, viewModel.ready().saveStatus)
+
+        // The cell had no file and nothing of it was taken for saving: it is back to no image at all.
+        viewModel.onUndoClick()
+        assertNull(cell.bitmap)
+        assertFalse(cell.edited)
+        assertEquals(SaveStatus.SAVED, viewModel.ready().saveStatus)
+        assertTrue(viewModel.ready().canRedo)
+
+        advanceTimeBy(25_001)
+        viewModel.onBackground()
+        assertTrue(repository.calls.isEmpty())
+
+        // Control: redo draws the stroke again, and it is written.
+        viewModel.onRedoClick()
+        assertInk("after redo", 200, 200)
+        viewModel.onBackground()
+        assertEquals(1, repository.saves.size)
+    }
+
+    @Test
+    fun undoFirstStroke_afterFrameLeft_writesClearedCell() = runTest {
+        val (viewModel, _) = newViewModel()
+        val cell = repository.contentOf(0).layers.single()
+        viewModel.onStroke(sampleFrameId(1), line())
+        // Leaving the frame packs the stroke; the PNG waits in memory to be written.
+        viewModel.onFrameClick(4)
+        viewModel.onFrameClick(0)
+        val packed = repository.editedGiven[0]?.get(sampleLayerId(1))
+        assertNotNull(packed)
+
+        // That PNG holds the stroke: undo has to write over it, so the cleared cell is kept and written.
+        viewModel.onUndoClick()
+        assertClear("after undo", 200, 200)
+        assertNotNull(cell.bitmap)
+        assertTrue(cell.edited)
+        viewModel.onBackground()
+        val written = repository.saves.single()[sampleFrameId(1)]?.get(sampleLayerId(1))
+        assertNotNull(written)
+        assertTrue("the cleared cell, not the PNG with the stroke", written !== packed)
+    }
+
+    @Test
+    fun strokeWithoutMemoryForUndo_drawnNotUndoable() = runTest {
+        val (viewModel, effects) = newViewModel()
+        viewModel.onStroke(sampleFrameId(1), line())
+        assertTrue(viewModel.ready().canUndo)
+
+        // No memory to keep the pixels under the stroke: it is drawn all the same, and the app goes on.
+        repository.areaCopyFails = true
+        viewModel.onStroke(sampleFrameId(1), horizontal(600f))
+        assertInk("the stroke", 500, 600)
+        assertEquals(2, viewModel.ready().revision)
+        assertEquals(SaveStatus.UNSAVED, viewModel.ready().saveStatus)
+        // Nothing before it can be undone either: its pixels would come back over the new stroke.
+        assertFalse(viewModel.ready().canUndo)
+        assertFalse(viewModel.ready().canRedo)
+        assertEquals(
+            listOf("Undo: history cleared (no memory)"),
+            logger.entries.filter { it.level == LogLevel.WARN }.map { it.message },
+        )
+
+        viewModel.onUndoClick()
+        assertInk("the first stroke stays", 200, 200)
+        assertInk("the stroke stays", 500, 600)
+        assertTrue(effects.isEmpty())
+
+        // The stroke is saved as any other.
+        viewModel.onBackground()
+        assertEquals(1, repository.saves.size)
+    }
+
+    @Test
+    fun patchPackFails_stepStillUndone() = runTest {
+        val (viewModel, _) = newViewModel()
+        repository.patchPackFails = true
+        viewModel.onStroke(sampleFrameId(1), line())
+        // The patch of the second stroke holds pixels; packing them fails, and the raw pixels stay.
+        viewModel.onStroke(sampleFrameId(1), horizontal(600f))
+        assertEquals(1, repository.patchPacks)
+        assertEquals(
+            listOf("Undo: patch not packed"),
+            logger.entries.filter { it.level == LogLevel.WARN }.map { it.message },
+        )
+
+        viewModel.onUndoClick()
+        assertClear("after undo", 500, 600)
+        assertInk("the first stroke", 200, 200)
+        assertEquals(0, repository.patchUnpacks)
     }
 }
