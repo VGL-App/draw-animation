@@ -40,8 +40,8 @@
 | EditorScreen_symmetry_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_timeline-multiselect_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_timeline-multiselect_light | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_tool-brush_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_tool-brush_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-brush_dark | 10.1% | `EditorScreen_tool-brush_dark_compare.png` |
+| EditorScreen_tool-brush_light | 6.9% | `EditorScreen_tool-brush_light_compare.png` |
 | EditorScreen_tool-eraser_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_tool-eraser_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_tool-fill_dark | thiếu ảnh chuẩn screenshot | |

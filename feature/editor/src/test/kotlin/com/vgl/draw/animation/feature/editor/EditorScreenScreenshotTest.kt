@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
@@ -108,6 +109,30 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /** The "Brush" sheet of the design: Ink chosen, 8 px, 100 %, 30 %, pressure on (plan T-022). */
+    @Test
+    fun toolBrush_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-brush_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, sheet = EditorSheet.BRUSH, brush = DesignBrush)
+        }
+    }
+
+    @Test
+    fun toolBrush_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-brush_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar, sheet = EditorSheet.BRUSH, brush = DesignBrush)
+        }
+    }
+
+    /** The low frame with the tallest sheet: the whole sheet under the top bar, the close button seen. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun toolBrush_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-brush_small.png") {
+            Screen(darkTheme = false, sheet = EditorSheet.BRUSH, brush = DesignBrush)
+        }
+    }
+
     @Composable
     private fun Screen(
         darkTheme: Boolean,
@@ -116,6 +141,8 @@ class EditorScreenScreenshotTest {
         saveStatus: SaveStatus = SaveStatus.SAVED,
         canUndo: Boolean = true,
         canRedo: Boolean = true,
+        sheet: EditorSheet? = null,
+        brush: BrushSettings = BrushSettings(),
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -126,6 +153,8 @@ class EditorScreenScreenshotTest {
                         canUndo = canUndo,
                         canRedo = canRedo,
                         saveStatus = saveStatus,
+                        brush = brush,
+                        sheet = sheet,
                     ),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
@@ -143,5 +172,8 @@ class EditorScreenScreenshotTest {
     private companion object {
         /** Height of the status bar on the design images. */
         val DesignStatusBar = 28.dp
+
+        /** The brush of design/context/EditorScreen_tool-brush_light.md. */
+        val DesignBrush = BrushSettings(kind = BrushKind.INK)
     }
 }

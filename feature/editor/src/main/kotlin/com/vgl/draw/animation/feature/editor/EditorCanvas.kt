@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.toSize
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
 import com.vgl.draw.animation.feature.editor.drawing.CanvasViewport
-import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import com.vgl.draw.animation.feature.editor.drawing.detectCanvasGestures
@@ -51,7 +50,8 @@ internal fun EditorCanvas(
     var livePoints by remember { mutableStateOf(emptyList<StrokePoint>()) }
     val currentOnStroke by rememberUpdatedState(onStroke)
     val frame = state.frame
-    val brush by rememberUpdatedState(EditorBrushDefaults.pencil(state.project.background))
+    // The brush or eraser of the tool chosen; null for a tool that does not draw with one finger.
+    val brush by rememberUpdatedState(state.strokeSpec())
     Box(
         modifier
             .clipToBounds()
@@ -75,7 +75,10 @@ internal fun EditorCanvas(
                     override fun onStrokeMove(position: Offset, pressure: Float) = add(position, pressure)
 
                     override fun onStrokeEnd() {
-                        if (frame != null) currentOnStroke(frame.frameId, Stroke(brush, livePoints))
+                        val spec = brush
+                        if (frame != null && spec != null && livePoints.isNotEmpty()) {
+                            currentOnStroke(frame.frameId, Stroke(spec, livePoints))
+                        }
                         livePoints = emptyList()
                     }
 
@@ -91,7 +94,7 @@ internal fun EditorCanvas(
                         viewport = viewport.settled()
                     }
                 }
-                detectCanvasGestures(drawEnabled = frame != null && state.tool == EditorTool.BRUSH, listener)
+                detectCanvasGestures(drawEnabled = frame != null && state.strokeSpec() != null, listener)
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -109,7 +112,10 @@ internal fun EditorCanvas(
                 .background(state.project.backgroundColor())
                 .testTag(EditorTestTags.CANVAS)
                 // Reads the whole state: a new revision of the same frame draws again.
-                .drawBehind { drawFrame(state, livePoints.takeIf { it.isNotEmpty() }?.let { Stroke(brush, it) }) },
+                .drawBehind {
+                    val spec = brush
+                    drawFrame(state, if (spec != null && livePoints.isNotEmpty()) Stroke(spec, livePoints) else null)
+                },
         )
     }
 }

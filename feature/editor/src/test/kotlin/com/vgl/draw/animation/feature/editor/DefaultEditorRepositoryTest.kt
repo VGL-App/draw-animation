@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
@@ -26,15 +27,25 @@ import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
 import com.vgl.draw.animation.feature.editor.data.DefaultEditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import com.vgl.draw.animation.feature.editor.drawing.commitStep
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -42,7 +53,9 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
@@ -59,10 +72,33 @@ class DefaultEditorRepositoryTest {
     private val thumbnails = CountingThumbnails()
     private val settings = MemorySettings()
     private val logger = RecordingAppLogger()
-    private val repository = newRepository()
 
-    /** Another repository over the same project files, as after the app was opened again. */
-    private fun newRepository() = DefaultEditorRepository(store, projects, thumbnails, settings, logger)
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    /** The DataStore file of the pressure switches; one DataStore at a time per file. */
+    private val preferencesFile by lazy { File(tempFolder.newFolder(), "test.preferences_pb") }
+    private var dataStoreScope: CoroutineScope? = null
+    private val repository by lazy { newRepository() }
+
+    /**
+     * Another repository over the same project files and DataStore file, as after the app was opened again. The
+     * DataStore of the repository before it is closed first, and waited for: DataStore lets go of its file only once
+     * its job has completed, and a second DataStore on a file still held fails ("multiple DataStores active").
+     */
+    private fun newRepository(): DefaultEditorRepository {
+        closeDataStore()
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob()).also { dataStoreScope = it }
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope) { preferencesFile }
+        return DefaultEditorRepository(store, projects, thumbnails, settings, logger, dataStore)
+    }
+
+    @After
+    fun closeDataStore() {
+        val scope = dataStoreScope ?: return
+        dataStoreScope = null
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+    }
 
     @Test
     fun open_onlyReadable() = runTest {
@@ -293,7 +329,11 @@ class DefaultEditorRepositoryTest {
         val brush = EditorBrushDefaults.pencil(project.background)
         val line = Stroke(brush, listOf(StrokePoint(100f, 100f, 1f), StrokePoint(300f, 100f, 1f)))
         // Compress writes a few bytes, then answers false, as a PNG cut short.
-        val failing = DefaultEditorRepository(store, projects, thumbnails, settings, logger) { _, out ->
+        // A DataStore of its own: this repository never reads the pressure switches.
+        val prefs = PreferenceDataStoreFactory.create(scope = backgroundScope) {
+            File(tempFolder.newFolder(), "unused.preferences_pb")
+        }
+        val failing = DefaultEditorRepository(store, projects, thumbnails, settings, logger, prefs) { _, out ->
             out.write(byteArrayOf(1, 2, 3))
             false
         }
@@ -395,15 +435,40 @@ class DefaultEditorRepositoryTest {
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
-    /** The mark in memory; the other settings are not the drawing screen's. */
+    @Test
+    fun brushPressure_readsBackInNewRepository() = runTest {
+        // Control: nothing kept yet, no brush in the map.
+        assertEquals(emptyMap<BrushKind, Boolean>(), repository.brushPressure.first())
+
+        repository.setBrushPressure(BrushKind.INK, false)
+        repository.setBrushPressure(BrushKind.CHALK, true)
+        assertEquals(mapOf(BrushKind.INK to false, BrushKind.CHALK to true), repository.brushPressure.first())
+
+        // Another repository over the same file, as after the app was opened again.
+        val again = newRepository()
+        assertEquals(mapOf(BrushKind.INK to false, BrushKind.CHALK to true), again.brushPressure.first())
+        val file = preferencesFile.readBytes().decodeToString()
+        assertTrue("key in the file", file.contains("editor_brush_pressure_ink"))
+    }
+
+    @Test
+    fun stylusPressureDefault_followsSettings() = runTest {
+        // Control: the settings start on.
+        assertTrue(repository.stylusPressureDefault.first())
+        settings.setStylusPressure(false)
+        assertFalse(repository.stylusPressureDefault.first())
+    }
+
+    /** The mark and "Stylus pressure" in memory; the other settings are not the drawing screen's. */
     private class MemorySettings : DeviceSettingsRepository {
         private val mark = MutableStateFlow(false)
+        private val stylus = MutableStateFlow(true)
         var marks = 0
             private set
 
         override val defaultFrameRate: Flow<Int> get() = error("not used by the drawing screen")
         override val defaultAspectRatio: Flow<String> get() = error("not used by the drawing screen")
-        override val stylusPressure: Flow<Boolean> get() = error("not used by the drawing screen")
+        override val stylusPressure: Flow<Boolean> = stylus
         override val firstStrokeDrawn: Flow<Boolean> = mark
 
         override suspend fun setDefaultFrameRate(frameRate: Int) {
@@ -415,7 +480,7 @@ class DefaultEditorRepositoryTest {
         }
 
         override suspend fun setStylusPressure(enabled: Boolean) {
-            error("not used by the drawing screen")
+            stylus.value = enabled
         }
 
         override suspend fun markFirstStrokeDrawn(): Boolean {

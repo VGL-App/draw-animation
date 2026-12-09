@@ -5,8 +5,10 @@ import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.PatchCodec
+import kotlinx.coroutines.flow.Flow
 
 /**
  * What the drawing screen reads of a saved project and writes into it, and the "first stroke" mark of the device (spec
@@ -53,6 +55,18 @@ interface EditorRepository : PatchCodec {
 
     /** Remembers that a stroke was drawn on this device; false when that could not be written. */
     suspend fun markFirstStrokeDrawn(): Boolean
+
+    /** The "Stylus pressure" of the settings: what a brush not set on its own follows (spec editor, KB-2). */
+    val stylusPressureDefault: Flow<Boolean>
+
+    /**
+     * The pressure switch of every brush the user set on its own, kept on the device (spec editor, section 6). A brush
+     * never set is not in the map. A read that fails gives an empty map, then is tried again.
+     */
+    val brushPressure: Flow<Map<BrushKind, Boolean>>
+
+    /** Keeps the pressure switch of [kind] on the device. Throws [java.io.IOException] when it cannot be written. */
+    suspend fun setBrushPressure(kind: BrushKind, on: Boolean)
 }
 
 /** How [EditorRepository.saveCells] ended. */

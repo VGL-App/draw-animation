@@ -328,6 +328,91 @@ class EditorCanvasGestureTest {
         assertColor("no ink at the end", WHITE, inStroke)
     }
 
+    /**
+     * A stylus keeps the pressure it reports; a finger reporting the same pressure gives 1 (plan T-022, KB-2,
+     * criterion 4). The events go to the window as the system sends them, with the tool type of the pointer.
+     */
+    @Test
+    fun stylusPressure_kept_fingerPressureIsOne() {
+        show()
+        val view = composeRule.activity.window.decorView
+
+        fun drag(toolType: Int, source: Int, y: Float) {
+            val downTime = SystemClock.uptimeMillis()
+            val properties = arrayOf(
+                MotionEvent.PointerProperties().apply {
+                    id = 0
+                    this.toolType = toolType
+                },
+            )
+
+            fun event(action: Int, at: Offset, millis: Long): MotionEvent {
+                val coords = arrayOf(
+                    MotionEvent.PointerCoords().apply {
+                        x = at.x
+                        this.y = at.y
+                        pressure = 0.3f
+                    },
+                )
+                return MotionEvent.obtain(
+                    downTime, downTime + millis, action, 1, properties, coords, 0, 0, 1f, 1f, 0, 0, source, 0,
+                )
+            }
+            composeRule.runOnUiThread {
+                listOf(
+                    event(MotionEvent.ACTION_DOWN, onScreen(200f, y), 0),
+                    event(MotionEvent.ACTION_MOVE, onScreen(500f, y), 10),
+                    event(MotionEvent.ACTION_MOVE, onScreen(800f, y), 20),
+                    event(MotionEvent.ACTION_UP, onScreen(800f, y), 30),
+                ).forEach {
+                    view.dispatchTouchEvent(it)
+                    it.recycle()
+                }
+            }
+            composeRule.waitForIdle()
+        }
+
+        drag(MotionEvent.TOOL_TYPE_STYLUS, InputDevice.SOURCE_STYLUS, 400f)
+        assertEquals(1, strokes.size)
+        val stylus = strokes.last().second.points.map { it.pressure }
+        assertTrue("stylus keeps its pressure: $stylus", stylus.all { abs(it - 0.3f) < 0.01f })
+
+        drag(MotionEvent.TOOL_TYPE_FINGER, InputDevice.SOURCE_TOUCHSCREEN, 800f)
+        assertEquals(2, strokes.size)
+        val finger = strokes.last().second.points.map { it.pressure }
+        assertTrue("a finger always gives 1: $finger", finger.all { it == 1f })
+    }
+
+    /** The eraser with one finger clears the ink under it while the finger moves; two fingers erase nothing. */
+    @Test
+    fun eraser_dragErasesUnderFinger_twoFingersNothing() {
+        show()
+        val middle = onScreen(500f, 400f)
+        drag(onScreen(200f, 400f), middle, onScreen(800f, 400f))
+        up(0)
+        assertColor("ink", INK, middle)
+
+        uiState.value = uiState.value.copy(tool = EditorTool.ERASER)
+        composeRule.waitForIdle()
+        // Two fingers: the canvas moves back and forth, nothing is erased.
+        down(0, onScreen(200f, 400f))
+        move(0, middle)
+        down(1, onScreen(800f, 1500f))
+        up(1)
+        up(0)
+        assertEquals("no eraser stroke with two fingers", 1, strokes.size)
+        assertColor("ink after two fingers", INK, middle)
+
+        drag(onScreen(200f, 400f), middle, onScreen(800f, 400f))
+        assertColor("erased under the finger, background shows", WHITE, middle)
+        up(0)
+        assertEquals(2, strokes.size)
+        val eraser = strokes.last().second.brush
+        assertTrue("an eraser stroke", eraser.erase)
+        assertEquals(24f, eraser.sizePx, 0f)
+        assertColor("erased after the finger left", WHITE, middle)
+    }
+
     @Test
     fun otherTool_movesButDoesNotDraw() {
         show()
@@ -340,7 +425,7 @@ class EditorCanvasGestureTest {
         assertPoint("the dot", 540f, 960f, points.first())
         assertTrue("points at one place: $points", points.all { it.x == points.first().x && it.y == points.first().y })
 
-        uiState.value = uiState.value.copy(tool = EditorTool.ERASER)
+        uiState.value = uiState.value.copy(tool = EditorTool.FILL)
         composeRule.waitForIdle()
         drag(onScreen(200f, 400f), onScreen(500f, 400f), onScreen(800f, 400f))
         up(0)

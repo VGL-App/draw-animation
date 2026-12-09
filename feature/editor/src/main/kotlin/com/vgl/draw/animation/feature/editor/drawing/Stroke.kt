@@ -5,18 +5,38 @@ import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.BackgroundColor
 
 /**
- * One place a finger went through, in pixels of the project's canvas, from its top left corner. [pressure] is kept for
- * the brushes that follow it (T-022); the pencil of this version does not read it.
+ * One place a finger went through, in pixels of the project's canvas, from its top left corner. [pressure] is from 0
+ * to 1: the pressure of a stylus, always 1 for a finger ([pointerPressure]).
  */
 data class StrokePoint(val x: Float, val y: Float, val pressure: Float)
 
-/** The brushes of the drawing screen. */
+/** The brushes of the drawing screen, in the order of the "Brush" sheet (spec editor, KB-2). */
 enum class BrushKind {
     PENCIL,
+    INK,
+    MARKER,
+    AIRBRUSH,
+    SOFT,
+    PIXEL,
+    CALLIGRAPHY,
+    CHALK,
 }
 
-/** How a stroke is drawn: [sizePx] is the width in pixels of the canvas, [opacityPercent] from 0 to 100. */
-data class BrushSpec(val kind: BrushKind, val sizePx: Float, val argb: Int, val opacityPercent: Int)
+/**
+ * How a stroke is drawn: [sizePx] is the width in pixels of the canvas, [opacityPercent] from 0 to 100.
+ * [stabilizerPercent] from 0 to 100 smooths the points before drawing ([stabilize]); [pressure] makes the width follow
+ * [StrokePoint.pressure]. [erase] makes the stroke clear the pixels under it instead of painting: [kind], [argb] and
+ * [opacityPercent] are then not read.
+ */
+data class BrushSpec(
+    val kind: BrushKind,
+    val sizePx: Float,
+    val argb: Int,
+    val opacityPercent: Int,
+    val stabilizerPercent: Int = 0,
+    val pressure: Boolean = false,
+    val erase: Boolean = false,
+)
 
 /** A line drawn without lifting the finger: at least one point. */
 data class Stroke(val brush: BrushSpec, val points: List<StrokePoint>) {
@@ -24,9 +44,9 @@ data class Stroke(val brush: BrushSpec, val points: List<StrokePoint>) {
         require(points.isNotEmpty()) { "A stroke has at least one point" }
     }
 
-    /** Whether any part of the stroke, as wide as its brush, is on a canvas of [width] x [height]. */
+    /** Whether any part of the stroke, as far as its brush reaches ([reachPx]), is on a canvas of [width] x [height]. */
     fun touches(width: Int, height: Int): Boolean {
-        val reach = brush.sizePx / 2f
+        val reach = brush.reachPx()
         return points.maxOf { it.x } + reach > 0f &&
             points.minOf { it.x } - reach < width &&
             points.maxOf { it.y } + reach > 0f &&
@@ -34,9 +54,14 @@ data class Stroke(val brush: BrushSpec, val points: List<StrokePoint>) {
     }
 }
 
-/** The brush of this version, until the brush has settings (T-022). */
+/** The brush and the eraser before the user changes anything. */
 object EditorBrushDefaults {
     const val PENCIL_SIZE_PX = 8f
+
+    /** The eraser of the design: 24 px, hard edge (spec editor, KB-2). */
+    const val ERASER_SIZE_PX = 24f
+
+    private const val ERASER_ARGB = 0xFF000000.toInt()
 
     /** The blue of the color swatch; white on a project whose background is that blue. */
     fun pencil(background: Background): BrushSpec = BrushSpec(
@@ -48,5 +73,14 @@ object EditorBrushDefaults {
             ProjectBackgroundColors.BLUE
         },
         opacityPercent = 100,
+    )
+
+    /** An eraser [sizePx] wide; its color is never read. */
+    fun eraser(sizePx: Float = ERASER_SIZE_PX): BrushSpec = BrushSpec(
+        kind = BrushKind.PENCIL,
+        sizePx = sizePx,
+        argb = ERASER_ARGB,
+        opacityPercent = 100,
+        erase = true,
     )
 }

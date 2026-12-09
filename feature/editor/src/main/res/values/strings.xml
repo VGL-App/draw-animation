@@ -8,6 +8,26 @@
     <string name="editor_frame_counter" translatable="false">%1$d / %2$d</string>
     <string name="editor_brush_size_value" translatable="false">%1$d</string>
 
+    <!-- The "Brush" sheet, on the design. The names of the brushes stay as on the design in every language. -->
+    <string name="editor_sheet_brush">Brush</string>
+    <string name="editor_brush_pencil" translatable="false">Pencil</string>
+    <string name="editor_brush_ink" translatable="false">Ink</string>
+    <string name="editor_brush_marker" translatable="false">Marker</string>
+    <string name="editor_brush_airbrush" translatable="false">Airbrush</string>
+    <string name="editor_brush_soft" translatable="false">Soft</string>
+    <string name="editor_brush_pixel" translatable="false">Pixel</string>
+    <string name="editor_brush_calligraphy" translatable="false">Calligraphy</string>
+    <string name="editor_brush_chalk" translatable="false">Chalk</string>
+    <!-- Size of the brush in pixels of the canvas, 1 to 100 -->
+    <string name="editor_slider_size">Size</string>
+    <string name="editor_size_px" translatable="false">%1$d px</string>
+    <!-- 100 % is fully opaque -->
+    <string name="editor_slider_opacity">Opacity</string>
+    <!-- 100 % is the smoothest stroke -->
+    <string name="editor_slider_stabilizer">Stabilizer</string>
+    <string name="editor_percent" translatable="false">%1$d%%</string>
+    <string name="editor_pressure">Pressure from stylus</string>
+
     <!-- The status line while strokes are not saved yet, and after a write that failed; not on the design -->
     <string name="editor_status_unsaved">Frame %1$d / %2$d</string>
     <string name="editor_status_failed">Frame %1$d / %2$d · unsaved</string>
@@ -32,6 +52,7 @@
     <string name="editor_duplicate_frame">Duplicate frame</string>
     <string name="editor_add_frame">Add frame</string>
     <string name="editor_frame">Frame %1$d</string>
+    <string name="editor_sheet_close">Close</string>
 
     <!-- Messages -->
     <string name="editor_coming_soon">Coming soon</string>
@@ -42,4 +63,5 @@
     <string name="editor_save_no_space">Storage is full. Free up space to save your drawing.</string>
     <string name="editor_save_leave_again">Couldn\'t save. Press back again to leave without saving.</string>
     <string name="editor_save_gone">This project no longer exists.</string>
+    <string name="editor_setting_not_saved">Couldn\'t save this setting.</string>
 </resources>

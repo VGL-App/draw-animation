@@ -1,0 +1,376 @@
+package com.vgl.draw.animation.feature.editor
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
+import kotlin.math.roundToInt
+
+// Numbers of design/context/EditorScreen_tool-brush_*.md that have no Spacing token.
+private val SheetGap = 12.dp
+private val HandleHeight = 24.dp
+private val HandleBarWidth = 32.dp
+private val HandleBarHeight = 4.dp
+private val HandleBarCorner = 2.dp
+private val HeaderHeight = 48.dp
+private val HeaderEndPadding = 12.dp
+private val TileHeight = 62.dp
+private val TileCorner = 14.dp
+private val TileTopPadding = 10.dp
+private val TileBorder = 2.dp
+private val TileIconSize = 24.dp
+private val SliderHeight = 48.dp
+private val SliderRowHeight = 20.dp
+private val TrackHeight = 4.dp
+private val ThumbSize = 20.dp
+private val SwitchGap = 12.dp
+private const val BRUSHES_PER_ROW = 4
+
+/** What the sheets report; every action has a default that does nothing, as the tests of other screens need. */
+class EditorSheetActions(
+    val onDismiss: () -> Unit = {},
+    val onBrushClick: (BrushKind) -> Unit = {},
+    val onBrushSizeChange: (Int) -> Unit = {},
+    val onOpacityChange: (Int) -> Unit = {},
+    val onStabilizerChange: (Int) -> Unit = {},
+    val onPressureChange: (Boolean) -> Unit = {},
+)
+
+/** The icon and the name of each brush on the "Brush" sheet; "Soft" has the brush of the toolbar. */
+@get:DrawableRes
+internal val BrushKind.icon: Int
+    get() = when (this) {
+        BrushKind.PENCIL -> R.drawable.ic_editor_edit
+        BrushKind.INK -> R.drawable.ic_editor_ink_pen
+        BrushKind.MARKER -> R.drawable.ic_editor_ink_marker
+        BrushKind.AIRBRUSH -> R.drawable.ic_editor_blur_on
+        BrushKind.SOFT -> R.drawable.ic_editor_brush
+        BrushKind.PIXEL -> R.drawable.ic_editor_grid_on
+        BrushKind.CALLIGRAPHY -> R.drawable.ic_editor_history_edu
+        BrushKind.CHALK -> R.drawable.ic_editor_gesture
+    }
+
+@get:StringRes
+internal val BrushKind.label: Int
+    get() = when (this) {
+        BrushKind.PENCIL -> R.string.editor_brush_pencil
+        BrushKind.INK -> R.string.editor_brush_ink
+        BrushKind.MARKER -> R.string.editor_brush_marker
+        BrushKind.AIRBRUSH -> R.string.editor_brush_airbrush
+        BrushKind.SOFT -> R.string.editor_brush_soft
+        BrushKind.PIXEL -> R.string.editor_brush_pixel
+        BrushKind.CALLIGRAPHY -> R.string.editor_brush_calligraphy
+        BrushKind.CHALK -> R.string.editor_brush_chalk
+    }
+
+/**
+ * The sheet of [EditorUiState.Ready.sheet], at the bottom of the space it is given, as wide as it, over the timeline
+ * and the bottom of the work area; nothing when no sheet is open. No scrim: the canvas above it still draws. The sheet
+ * takes the touches that land on it, so they do not draw on the canvas under it. Taller than the space, its body
+ * scrolls and the close button stays.
+ */
+@Composable
+internal fun EditorSheetHost(state: EditorUiState.Ready, actions: EditorSheetActions, modifier: Modifier = Modifier) {
+    when (state.sheet) {
+        EditorSheet.BRUSH -> SheetFrame(stringResource(R.string.editor_sheet_brush), actions.onDismiss, modifier) {
+            BrushSheetBody(state, actions)
+        }
+        null -> Unit
+    }
+}
+
+/** Handle, title with the close button, then [body] in a column that scrolls. */
+@Composable
+private fun SheetFrame(title: String, onDismiss: () -> Unit, modifier: Modifier, body: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(EditorTestTags.SHEET)
+            .background(colors.surfaceContainerHigh)
+            // Touches on the sheet stay on it: none reaches the canvas under it.
+            .pointerInput(Unit) { detectTapGestures {} }
+            .padding(bottom = Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(SheetGap),
+    ) {
+        Box(Modifier.fillMaxWidth().height(HandleHeight), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(HandleBarWidth, HandleBarHeight)
+                    .clip(RoundedCornerShape(HandleBarCorner))
+                    .background(colors.outline),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(HeaderHeight)
+                .padding(start = Spacing.lg, end = HeaderEndPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                color = colors.onSurface,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+            )
+            IconButton(onClick = onDismiss, modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.SHEET_CLOSE)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_editor_close),
+                    contentDescription = stringResource(R.string.editor_sheet_close),
+                    tint = colors.onSurface,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            body()
+        }
+    }
+}
+
+@Composable
+private fun BrushSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
+    val brush = state.brush
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        BrushKind.entries.chunked(BRUSHES_PER_ROW).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                row.forEach { kind ->
+                    BrushTile(kind, selected = kind == brush.kind, onClick = { actions.onBrushClick(kind) })
+                }
+            }
+        }
+    }
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_size),
+        valueText = stringResource(R.string.editor_size_px, brush.sizePx),
+        value = brush.sizePx,
+        range = ToolLimits.sizes,
+        onChange = actions.onBrushSizeChange,
+        tag = EditorTestTags.SLIDER_SIZE,
+    )
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_opacity),
+        valueText = stringResource(R.string.editor_percent, brush.opacityPercent),
+        value = brush.opacityPercent,
+        range = ToolLimits.opacities,
+        onChange = actions.onOpacityChange,
+        tag = EditorTestTags.SLIDER_OPACITY,
+    )
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_stabilizer),
+        valueText = stringResource(R.string.editor_percent, brush.stabilizerPercent),
+        value = brush.stabilizerPercent,
+        range = ToolLimits.percents,
+        onChange = actions.onStabilizerChange,
+        tag = EditorTestTags.SLIDER_STABILIZER,
+    )
+    SwitchRow(
+        text = stringResource(R.string.editor_pressure),
+        checked = state.pressureOn,
+        onChange = actions.onPressureChange,
+        tag = EditorTestTags.PRESSURE,
+    )
+}
+
+/** One brush: its icon over its name, 62 dp high, a quarter of the row; the chosen one framed in primary. */
+@Composable
+private fun RowScope.BrushTile(kind: BrushKind, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(TileCorner)
+    val content = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .height(TileHeight)
+            .testTag(EditorTestTags.brush(kind))
+            .clip(shape)
+            .background(if (selected) colors.primaryContainer else colors.surfaceContainer)
+            .then(if (selected) Modifier.border(TileBorder, colors.primary, shape) else Modifier)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(top = TileTopPadding, bottom = Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            painter = painterResource(kind.icon),
+            contentDescription = null,
+            modifier = Modifier.size(TileIconSize),
+            tint = if (selected) colors.onPrimaryContainer else colors.onSurface,
+        )
+        Text(
+            text = stringResource(kind.label),
+            color = content,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * A slider drawn as the design draws it (Material's has another shape): the label and the value over a 4 dp rail,
+ * the part chosen and a 20 dp thumb in primary. The whole 48 dp block takes taps and horizontal drags; screen readers
+ * and tests set it through [setProgress].
+ */
+@Composable
+internal fun EditorSlider(
+    label: String,
+    valueText: String,
+    value: Int,
+    range: IntRange,
+    onChange: (Int) -> Unit,
+    tag: String,
+) {
+    val colors = MaterialTheme.colorScheme
+    val currentOnChange by rememberUpdatedState(onChange)
+    val currentValue by rememberUpdatedState(value)
+    val span = (range.last - range.first).coerceAtLeast(1)
+    val fraction = (value - range.first).toFloat() / span
+    val change: (Int) -> Unit = { target ->
+        val clamped = target.coerceIn(range)
+        if (clamped != currentValue) currentOnChange(clamped)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(SliderHeight)
+            .testTag(tag)
+            // The label is read from the text below, once; no description repeats it.
+            .semantics(mergeDescendants = true) {
+                stateDescription = valueText
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = value.toFloat(),
+                    range = range.first.toFloat()..range.last.toFloat(),
+                )
+                setProgress { target ->
+                    change(target.roundToInt())
+                    true
+                }
+            }
+            .pointerInput(range) {
+                val thumb = ThumbSize.toPx()
+                detectTapGestures { change(valueAt(it.x, size.width.toFloat(), thumb, range)) }
+            }
+            .pointerInput(range) {
+                val thumb = ThumbSize.toPx()
+                detectHorizontalDragGestures(
+                    onDragStart = { change(valueAt(it.x, size.width.toFloat(), thumb, range)) },
+                ) { pointer, _ ->
+                    pointer.consume()
+                    change(valueAt(pointer.position.x, size.width.toFloat(), thumb, range))
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Row(Modifier.fillMaxWidth().height(SliderRowHeight), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f),
+                color = colors.onSurface,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+            )
+            Text(
+                text = valueText,
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(ThumbSize)
+                .drawBehind {
+                    val thumb = ThumbSize.toPx()
+                    val track = TrackHeight.toPx()
+                    val corner = CornerRadius(track / 2f)
+                    val top = (size.height - track) / 2f
+                    val center = thumb / 2f + fraction * (size.width - thumb)
+                    drawRoundRect(colors.surfaceContainerHighest, Offset(0f, top), Size(size.width, track), corner)
+                    drawRoundRect(colors.primary, Offset(0f, top), Size(center, track), corner)
+                    drawCircle(colors.primary, radius = thumb / 2f, center = Offset(center, size.height / 2f))
+                },
+        )
+    }
+}
+
+/** The value under [x] on a block [width] wide: the thumb's center goes from half the thumb to the other end. */
+private fun valueAt(x: Float, width: Float, thumb: Float, range: IntRange): Int {
+    val travel = (width - thumb).coerceAtLeast(1f)
+    val fraction = ((x - thumb / 2f) / travel).coerceIn(0f, 1f)
+    return range.first + (fraction * (range.last - range.first)).roundToInt()
+}
+
+/** A line of text and a switch; the whole row, at least 48 dp high, turns it. */
+@Composable
+private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(TouchTarget)
+            .testTag(tag)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        horizontalArrangement = Arrangement.spacedBy(SwitchGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}

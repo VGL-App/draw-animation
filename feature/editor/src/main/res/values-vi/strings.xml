@@ -6,6 +6,13 @@
     <string name="editor_onion_chip">Onion %1$d · %2$d</string>
     <string name="editor_fps_chip">%1$d fps</string>
 
+    <!-- The "Brush" sheet -->
+    <string name="editor_sheet_brush">Cọ</string>
+    <string name="editor_slider_size">Cỡ</string>
+    <string name="editor_slider_opacity">Độ đậm</string>
+    <string name="editor_slider_stabilizer">Chống rung</string>
+    <string name="editor_pressure">Lực nhấn của bút</string>
+
     <!-- The status line while strokes are not saved yet, and after a write that failed; not on the design -->
     <string name="editor_status_unsaved">Khung %1$d / %2$d</string>
     <string name="editor_status_failed">Khung %1$d / %2$d · chưa lưu</string>
@@ -30,6 +37,7 @@
     <string name="editor_duplicate_frame">Nhân bản khung</string>
     <string name="editor_add_frame">Thêm khung</string>
     <string name="editor_frame">Khung %1$d</string>
+    <string name="editor_sheet_close">Đóng</string>
 
     <!-- Messages -->
     <string name="editor_coming_soon">Sắp ra mắt</string>
@@ -40,4 +48,5 @@
     <string name="editor_save_no_space">Bộ nhớ máy đã đầy. Hãy giải phóng bộ nhớ để lưu bản vẽ.</string>
     <string name="editor_save_leave_again">Chưa lưu được. Bấm quay lại lần nữa để rời mà không lưu.</string>
     <string name="editor_save_gone">Dự án này không còn nữa.</string>
+    <string name="editor_setting_not_saved">Không lưu được cài đặt này.</string>
 </resources>
