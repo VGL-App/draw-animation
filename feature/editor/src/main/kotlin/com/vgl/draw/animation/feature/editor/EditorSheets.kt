@@ -4,21 +4,27 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -36,12 +42,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -71,6 +79,23 @@ private val TrackHeight = 4.dp
 private val ThumbSize = 20.dp
 private val SwitchGap = 12.dp
 private const val BRUSHES_PER_ROW = 4
+
+// Numbers of design/context/EditorScreen_tool-eraser_*.md, EditorScreen_color-picker_*.md and
+// EditorScreen_more-menu_*.md that have no Spacing token.
+private val SupportingGap = 2.dp
+private val SwatchSize = 36.dp
+private val SwatchDisc = 32.dp
+private val SwatchChosenDisc = 28.dp
+private val SwatchRingWidth = 2.dp
+private val SwatchOutlineWidth = 1.dp
+
+/** Half of what the 48 dp touch target of a swatch adds to its 36 dp. */
+private val SwatchInset = 6.dp
+private val MenuWidth = 296.dp
+private val MenuCorner = 16.dp
+private val MenuRowHeight = 58.dp
+private val MenuRowCorner = 14.dp
+private val MenuRowVerticalPadding = 10.dp
 
 /**
  * What the sheets, the cells of the options column, the menu of "more" and the eyedropper report; every action has a
@@ -125,7 +150,8 @@ internal val BrushKind.label: Int
  * The sheet of [EditorUiState.Ready.sheet], at the bottom of the space it is given, as wide as it, over the timeline
  * and the bottom of the work area; nothing when no sheet is open. No scrim: the canvas above it still draws. The sheet
  * takes the touches that land on it, so they do not draw on the canvas under it. Taller than the space, its body
- * scrolls and the close button stays.
+ * scrolls and the close button stays. The menu of "more" is not a sheet at the bottom: the work area shows it beside
+ * the toolbar ([MoreMenu]).
  */
 @Composable
 internal fun EditorSheetHost(state: EditorUiState.Ready, actions: EditorSheetActions, modifier: Modifier = Modifier) {
@@ -133,7 +159,13 @@ internal fun EditorSheetHost(state: EditorUiState.Ready, actions: EditorSheetAct
         EditorSheet.BRUSH -> SheetFrame(stringResource(R.string.editor_sheet_brush), actions.onDismiss, modifier) {
             BrushSheetBody(state, actions)
         }
-        EditorSheet.ERASER, EditorSheet.COLOR, EditorSheet.MORE, null -> Unit
+        EditorSheet.ERASER -> SheetFrame(stringResource(R.string.editor_sheet_eraser), actions.onDismiss, modifier) {
+            EraserSheetBody(state.eraser, actions)
+        }
+        EditorSheet.COLOR -> SheetFrame(stringResource(R.string.editor_sheet_color), actions.onDismiss, modifier) {
+            ColorSheetBody(state.brush, actions)
+        }
+        EditorSheet.MORE, null -> Unit
     }
 }
 
@@ -366,24 +398,177 @@ private fun valueAt(x: Float, width: Float, thumb: Float, range: IntRange): Int 
     return range.first + (fraction * (range.last - range.first)).roundToInt()
 }
 
-/** A line of text and a switch; the whole row, at least 48 dp high, turns it. */
+/**
+ * A line of text, maybe a smaller line under it ([supporting]), and a switch; the whole row, at least 48 dp high,
+ * turns it.
+ */
 @Composable
-private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String) {
+private fun SwitchRow(
+    text: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    tag: String,
+    supporting: String? = null,
+) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(TouchTarget)
+            .heightIn(min = TouchTarget)
             .testTag(tag)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.spacedBy(SwitchGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = text,
-            modifier = Modifier.weight(1f),
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SupportingGap)) {
+            Text(text = text, color = colors.onSurface, style = MaterialTheme.typography.bodyLarge)
+            if (supporting != null) {
+                Text(text = supporting, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** "Size", "Softness" and "Erase on all layers" (design/context/EditorScreen_tool-eraser_light.md). */
+@Composable
+private fun EraserSheetBody(eraser: EraserSettings, actions: EditorSheetActions) {
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_size),
+        valueText = stringResource(R.string.editor_size_px, eraser.sizePx),
+        value = eraser.sizePx,
+        range = ToolLimits.sizes,
+        onChange = actions.onEraserSizeChange,
+        tag = EditorTestTags.SLIDER_SIZE,
+    )
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_softness),
+        valueText = stringResource(R.string.editor_percent, eraser.softnessPercent),
+        value = eraser.softnessPercent,
+        range = ToolLimits.percents,
+        onChange = actions.onSoftnessChange,
+        tag = EditorTestTags.SLIDER_SOFTNESS,
+    )
+    SwitchRow(
+        text = stringResource(R.string.editor_erase_all),
+        checked = eraser.allLayers,
+        onChange = actions.onEraseAllChange,
+        tag = EditorTestTags.ERASE_ALL,
+        supporting = stringResource(R.string.editor_erase_all_off),
+    )
+}
+
+/**
+ * The 12 colors, "Opacity" (the opacity of the brush) and the tip (design/context/EditorScreen_color-picker_light.md).
+ * The color of the brush is chosen: its swatch has the ring; none has before the user chooses a color.
+ */
+@Composable
+private fun ColorSheetBody(brush: BrushSettings, actions: EditorSheetActions) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Each swatch shows 36 dp inside a 48 dp touch target, so two swatches side by side are 12 dp apart as on the
+        // design; the row starts 6 dp to the left, so the first swatch lines up with the text below.
+        val perRow = ((maxWidth + SwatchInset * 2) / TouchTarget).toInt().coerceAtLeast(1)
+        Column(Modifier.offset(x = -SwatchInset).selectableGroup()) {
+            EditorPalette.colors.chunked(perRow).forEachIndexed { row, colors ->
+                Row {
+                    colors.forEachIndexed { column, argb ->
+                        val index = row * perRow + column
+                        Swatch(index, argb, selected = argb == brush.argb, onClick = { actions.onColorClick(argb) })
+                    }
+                }
+            }
+        }
+    }
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_opacity),
+        valueText = stringResource(R.string.editor_percent, brush.opacityPercent),
+        value = brush.opacityPercent,
+        range = ToolLimits.opacities,
+        onChange = actions.onOpacityChange,
+        tag = EditorTestTags.SLIDER_OPACITY,
+    )
+    Text(
+        text = stringResource(R.string.editor_color_tip),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/** A color of the palette: a 32 dp disc with a thin outline, or, chosen, a 28 dp disc in a 36 dp ring. */
+@Composable
+private fun Swatch(index: Int, argb: Int, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val description = stringResource(R.string.editor_swatch, index + 1)
+    Box(
+        modifier = Modifier
+            .size(TouchTarget)
+            .testTag(EditorTestTags.swatch(index))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Box(Modifier.size(SwatchSize).border(SwatchRingWidth, colors.onSurface, CircleShape))
+        }
+        Box(
+            Modifier
+                .size(if (selected) SwatchChosenDisc else SwatchDisc)
+                .clip(CircleShape)
+                .background(Color(argb))
+                .border(SwatchOutlineWidth, colors.outlineVariant, CircleShape),
+        )
+    }
+}
+
+/**
+ * The menu of "more", beside the toolbar (design/context/EditorScreen_more-menu_light.md): a card 296 dp wide with the
+ * row "Eyedropper" only; the other rows come with T-026.
+ */
+@Composable
+internal fun MoreMenu(actions: EditorSheetActions, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .width(MenuWidth)
+            .testTag(EditorTestTags.MORE_MENU)
+            .clip(RoundedCornerShape(MenuCorner))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(vertical = Spacing.sm),
+    ) {
+        MenuRow(
+            icon = R.drawable.ic_editor_colorize,
+            title = stringResource(R.string.editor_eyedropper),
+            subtitle = stringResource(R.string.editor_eyedropper_hint),
+            tag = EditorTestTags.EYEDROPPER,
+            onClick = actions.onEyedropperClick,
+        )
+    }
+}
+
+/** One row of the menu of "more": its icon, its name and a line about it. */
+@Composable
+private fun MenuRow(@DrawableRes icon: Int, title: String, subtitle: String, tag: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MenuRowHeight)
+            .testTag(tag)
+            .clip(RoundedCornerShape(MenuRowCorner))
+            .background(colors.surfaceContainer)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = HeaderEndPadding, vertical = MenuRowVerticalPadding),
+        horizontalArrangement = Arrangement.spacedBy(SwitchGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(TileIconSize),
+            tint = colors.secondary,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SupportingGap)) {
+            Text(text = title, color = colors.onSurface, style = MaterialTheme.typography.titleSmall)
+            Text(text = subtitle, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

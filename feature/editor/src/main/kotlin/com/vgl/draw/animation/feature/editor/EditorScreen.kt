@@ -114,6 +114,8 @@ internal fun EditorRoute(
     BackHandler(enabled = uiState is EditorUiState.Ready) { viewModel.onBackClick() }
     // Registered after the one above, so it wins: an open sheet closes before the screen is left.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.sheet != null) { viewModel.onSheetDismiss() }
+    // So does the eyedropper: Back turns it off first.
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.eyedropper == true) { viewModel.onEyedropperCancel() }
     // On the main thread: Leave and Export navigate from here, after a write that suspended.
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -197,7 +199,8 @@ internal fun EditorScreen(
     onToolAgain: (EditorTool) -> Unit = {},
     sheetActions: EditorSheetActions = EditorSheetActions(),
 ) {
-    val sheetOpen = (uiState as? EditorUiState.Ready)?.sheet != null
+    // A sheet at the bottom would hide the messages; the menu of "more" does not.
+    val sheetOpen = (uiState as? EditorUiState.Ready)?.sheet?.atBottom == true
     Surface(
         modifier = modifier.fillMaxSize().testTag(EditorTestTags.SCREEN),
         color = MaterialTheme.colorScheme.surface,

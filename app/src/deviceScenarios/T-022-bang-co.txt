@@ -1,6 +1,6 @@
 ticket: T-022
-criterion: Chạm lại công cụ cọ đang chọn thì bảng "Brush" mở với 8 cọ, "Size", "Opacity", "Stabilizer", "Pressure from stylus"; chạm "Ink" thì cọ đó được chọn; Back đóng bảng mà không rời màn vẽ; chạm lại công cụ tẩy đang chọn thì không mở bảng nào (bảng "Eraser" là T-060)
-timeout: 180
+criterion: Chạm lại công cụ cọ đang chọn thì bảng "Brush" mở với 8 cọ, "Size", "Opacity", "Stabilizer", "Pressure from stylus"; chạm "Ink" thì cọ đó được chọn; Back đóng bảng mà không rời màn vẽ; chạm lại công cụ tẩy đang chọn thì bảng "Eraser" mở (T-060), Back đóng nó; chạm ô màu ở cột phải thì bảng "Color" mở với 12 ô màu, "Opacity" và dòng mẹo; chạm một ô rồi đóng bảng; chạm nút "thêm" thì menu mở với dòng "Eyedropper"; chạm "Eyedropper" thì menu đóng; chạm canvas thì màn vẽ vẫn mở, không có bảng nào (T-060)
+timeout: 220
 # Same entry as T-011: through onboarding to a new project.
 fresh
 consent decline 30
@@ -37,6 +37,31 @@ wait id=editor_canvas 10
 expect_no id=editor_sheet
 tap desc="Eraser"
 tap desc="Eraser"
+wait text="Erase on all layers" 10
+shot eraser
+back
 wait id=editor_canvas 10
 expect_no id=editor_sheet
-shot eraser
+# T-060: the color sheet and the eyedropper, on the same project (no second pass through onboarding).
+tap id=editor_color
+wait id=editor_sheet 10
+count idp=editor_swatch_ 12
+expect id=editor_slider_opacity
+expect text="Tip: use the eyedropper in the More menu to pick a color from the canvas."
+# The swatches' tags are built in code (EditorTestTags.swatch): reached by their description.
+tap desc="Color 3"
+shot color
+tap id=editor_sheet_close
+wait id=editor_canvas 10
+expect_no id=editor_sheet
+tap id=editor_more
+wait id=editor_more_menu 10
+expect text="Eyedropper"
+shot more
+tap id=editor_eyedropper
+wait id=editor_canvas 10
+expect_no id=editor_more_menu
+tap id=editor_canvas
+wait id=editor_canvas 10
+expect_no id=editor_sheet
+shot picked

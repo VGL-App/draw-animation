@@ -30,7 +30,8 @@ sealed interface EditorUiState {
      *
      * [brush] and [eraser] are the settings of the two tools (KB-2); [pressureOn] is whether the brush chosen follows
      * the pressure of a stylus: its own switch when the user set one, the default of the settings otherwise. [sheet]
-     * is the sheet open at the bottom, null when none is.
+     * is the sheet open (at the bottom, or the menu of "more"), null when none is. [eyedropper] is true from the
+     * "Eyedropper" of the menu until a color is picked on the canvas: one finger then picks, it does not draw.
      */
     data class Ready(
         val project: Project,
@@ -53,19 +54,24 @@ sealed interface EditorUiState {
 
         /**
          * How a stroke of the tool chosen is drawn: the only place strokes get their brush. Null for a tool that does
-         * not draw with one finger. The color is the ink of T-019 until a color can be chosen (T-060).
+         * not draw with one finger, and while the eyedropper is on. The color is the one chosen, the ink of T-019
+         * until the user chooses one.
          */
-        fun strokeSpec(): BrushSpec? = when (tool) {
-            EditorTool.BRUSH -> BrushSpec(
-                kind = brush.kind,
-                sizePx = brush.sizePx.toFloat(),
-                argb = EditorBrushDefaults.pencil(project.background).argb,
-                opacityPercent = brush.opacityPercent,
-                stabilizerPercent = brush.stabilizerPercent,
-                pressure = pressureOn,
-            )
-            EditorTool.ERASER -> EditorBrushDefaults.eraser(eraser.sizePx.toFloat())
-            else -> null
+        fun strokeSpec(): BrushSpec? = if (eyedropper) {
+            null
+        } else {
+            when (tool) {
+                EditorTool.BRUSH -> BrushSpec(
+                    kind = brush.kind,
+                    sizePx = brush.sizePx.toFloat(),
+                    argb = brush.argb ?: EditorBrushDefaults.pencil(project.background).argb,
+                    opacityPercent = brush.opacityPercent,
+                    stabilizerPercent = brush.stabilizerPercent,
+                    pressure = pressureOn,
+                )
+                EditorTool.ERASER -> EditorBrushDefaults.eraser(eraser.sizePx.toFloat(), eraser.softnessPercent)
+                else -> null
+            }
         }
     }
 }

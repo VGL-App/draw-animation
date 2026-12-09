@@ -31,5 +31,8 @@ class EraseAllStep(override val frameId: FrameId, val steps: List<StrokeStep>) :
  * Erases with [stroke] on every visible layer that has an image, as [commitStep] does on one, and gives the one step
  * that takes it all back. Null, and nothing changes, when no layer had anything there to erase.
  */
-@Suppress("UNUSED_PARAMETER")
-fun FrameContent.commitEraseAll(stroke: Stroke): EraseAllStep? = null
+fun FrameContent.commitEraseAll(stroke: Stroke): EraseAllStep? {
+    require(stroke.brush.erase) { "Only the eraser erases on all layers" }
+    val steps = layers.filter { it.visible }.mapNotNull { commitStep(it.layerId, stroke) }
+    return if (steps.isEmpty()) null else EraseAllStep(frameId, steps)
+}
