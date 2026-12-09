@@ -1,0 +1,42 @@
+ticket: T-022
+criterion: Chạm lại công cụ cọ đang chọn thì bảng "Brush" mở với 8 cọ, "Size", "Opacity", "Stabilizer", "Pressure from stylus"; chạm "Ink" thì cọ đó được chọn; Back đóng bảng mà không rời màn vẽ; chạm lại công cụ tẩy đang chọn thì không mở bảng nào (bảng "Eraser" là T-060)
+timeout: 180
+# Same entry as T-011: through onboarding to a new project.
+fresh
+consent decline 30
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" | id=loading_retry 60
+tap_if id=loading_retry
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" 60
+tap_if text="Continue to app" | desc="Continue to app"
+wait id=onboarding_screen 30
+tap id=onboarding_button
+wait text="2 / 4" 10
+tap id=onboarding_button
+wait text="3 / 4" 10
+tap id=onboarding_button
+wait text="4 / 4" 10
+tap id=onboarding_button
+wait id=projects_screen 30
+tap id=projects_new
+wait id=new_project_screen 15
+wait id=new_project_create enabled=true 15
+tap id=new_project_create
+wait id=editor_canvas 30
+# The tools' tags are built in code (EditorTestTags.tool): reached by their description.
+tap desc="Brush"
+wait id=editor_sheet 10
+expect text="Pressure from stylus"
+count idp=editor_brush_ 8
+expect id=editor_slider_size
+expect id=editor_slider_opacity
+expect id=editor_slider_stabilizer
+tap text="Ink"
+shot brush
+back
+wait id=editor_canvas 10
+expect_no id=editor_sheet
+tap desc="Eraser"
+tap desc="Eraser"
+wait id=editor_canvas 10
+expect_no id=editor_sheet
+shot eraser

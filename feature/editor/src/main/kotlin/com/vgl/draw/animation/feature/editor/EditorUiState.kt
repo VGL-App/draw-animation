@@ -50,9 +50,20 @@ sealed interface EditorUiState {
         /** The layer strokes are drawn into: the top one, until layers can be chosen (T-027). */
         val activeLayerId: LayerId get() = project.layers.last().id
 
-        // Empty skeleton of plan T-022, step 3: the pencil of T-019 for the brush, nothing for the eraser.
+        /**
+         * How a stroke of the tool chosen is drawn: the only place strokes get their brush. Null for a tool that does
+         * not draw with one finger. The color is the ink of T-019 until a color can be chosen (T-060).
+         */
         fun strokeSpec(): BrushSpec? = when (tool) {
-            EditorTool.BRUSH -> EditorBrushDefaults.pencil(project.background)
+            EditorTool.BRUSH -> BrushSpec(
+                kind = brush.kind,
+                sizePx = brush.sizePx.toFloat(),
+                argb = EditorBrushDefaults.pencil(project.background).argb,
+                opacityPercent = brush.opacityPercent,
+                stabilizerPercent = brush.stabilizerPercent,
+                pressure = pressureOn,
+            )
+            EditorTool.ERASER -> EditorBrushDefaults.eraser(eraser.sizePx.toFloat())
             else -> null
         }
     }

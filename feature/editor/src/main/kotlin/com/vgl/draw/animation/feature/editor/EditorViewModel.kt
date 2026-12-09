@@ -77,9 +77,36 @@ class EditorViewModel @Inject constructor(
     // `exportEnabled` of a Ready state held here is a placeholder: [uiState] fills it from the flag.
     private val state = MutableStateFlow<EditorUiState>(EditorUiState.Loading)
 
+    /**
+     * The pressure switches turned in this opening, by brush: they win over what is kept on the device, so a write
+     * that failed does not turn the switch back. A brush leaves once its latest write is done.
+     */
+    private val pressureInSession = MutableStateFlow<Map<BrushKind, Boolean>>(emptyMap())
+
+    /** The latest write of a pressure switch; each one waits for the one before, so they land in order. */
+    private var pressureWriteJob: Job? = null
+
+    /** How many pressure switches were turned: the latest write knows it is the latest. */
+    private var pressureWrites = 0
+
+    // `pressureOn` of a Ready state held here is a placeholder too: [uiState] fills it from the three sources.
     val uiState: StateFlow<EditorUiState> =
-        combine(state, featureFlags.enabled(FeatureFlag.EXPORT)) { current, exportEnabled ->
-            if (current is EditorUiState.Ready) current.copy(exportEnabled = exportEnabled) else current
+        combine(
+            state,
+            featureFlags.enabled(FeatureFlag.EXPORT),
+            repository.stylusPressureDefault,
+            repository.brushPressure,
+            pressureInSession,
+        ) { current, exportEnabled, stylusDefault, kept, inSession ->
+            if (current is EditorUiState.Ready) {
+                val kind = current.brush.kind
+                current.copy(
+                    exportEnabled = exportEnabled,
+                    pressureOn = inSession[kind] ?: kept[kind] ?: stylusDefault,
+                )
+            } else {
+                current
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), EditorUiState.Loading)
 
     private val effectChannel = Channel<EditorEffect>(Channel.BUFFERED)
@@ -183,6 +210,8 @@ class EditorViewModel @Inject constructor(
                 tool = tool,
                 frame = null,
                 exportEnabled = false,
+                brush = savedBrush(),
+                sheet = EditorSheet.entries.firstOrNull { it.name == savedState.get<String>(KEY_SHEET) },
             )
             logger.info(LOG_TAG, "State: Ready")
             showFrame(project, frameIndex)
@@ -237,10 +266,19 @@ class EditorViewModel @Inject constructor(
         showFrame(current.project, index)
     }
 
+    /**
+     * Draws a stroke of the brush, or of the eraser, into the selected layer: only when the tool chosen is the one
+     * the stroke was drawn with. Only a stroke of the brush counts as the first stroke of the device.
+     */
     private fun commitStroke(frameId: FrameId, stroke: Stroke) {
         val current = state.value as? EditorUiState.Ready ?: return
         val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
-        if (current.tool != EditorTool.BRUSH) return
+        val erasing = when (current.tool) {
+            EditorTool.BRUSH -> false
+            EditorTool.ERASER -> true
+            else -> return
+        }
+        if (stroke.brush.erase != erasing) return
         val step = frame.commitStep(current.activeLayerId, stroke) ?: return
         if (step.before.lost) {
             // No memory to keep what the stroke covered: undoing the steps before it would put their pixels back over
@@ -256,8 +294,8 @@ class EditorViewModel @Inject constructor(
             canRedo = history.canRedo,
         )
         // For developers only: at the info level the strokes would push everything else out of a crash report.
-        logger.debug(LOG_TAG, "Stroke: points=${stroke.points.size}")
-        markFirstStrokeOnce()
+        logger.debug(LOG_TAG, "${if (erasing) "Erase" else "Stroke"}: points=${stroke.points.size}")
+        if (!erasing) markFirstStrokeOnce()
         markUnsaved()
         packLater(step)
     }
@@ -406,27 +444,103 @@ class EditorViewModel @Inject constructor(
         requestSave(SaveTrigger.BACKGROUND)
     }
 
+    /** Chooses another tool; the sheet open closes. */
     fun onToolClick(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
         savedState[KEY_TOOL] = tool.name
         state.update { if (it is EditorUiState.Ready) it.copy(tool = tool) else it }
         logger.info(LOG_TAG, "Tool: ${tool.name}")
+        setSheet(null)
     }
 
-    // Empty skeleton of plan T-022, step 3: the tools do nothing yet.
-    fun onToolAgain(tool: EditorTool) = Unit
+    /** The tool already chosen, tapped again: the brush opens its sheet; a tool without one says "Coming soon". */
+    fun onToolAgain(tool: EditorTool) {
+        if (state.value !is EditorUiState.Ready) return
+        when (tool) {
+            EditorTool.BRUSH -> setSheet(EditorSheet.BRUSH)
+            else -> effectChannel.trySend(EditorEffect.ComingSoon)
+        }
+    }
 
-    fun onSheetDismiss() = Unit
+    /** The open sheet closes: its close button, Back, or another tool. */
+    fun onSheetDismiss() {
+        setSheet(null)
+    }
 
-    fun onBrushClick(kind: BrushKind) = Unit
+    fun onBrushClick(kind: BrushKind) {
+        if (state.value !is EditorUiState.Ready) return
+        updateBrush { it.copy(kind = kind) }
+        logger.info(LOG_TAG, "Brush: ${kind.name}")
+    }
 
-    fun onBrushSizeChange(sizePx: Int) = Unit
+    /** Sliders are not logged: one drag is dozens of values. */
+    fun onBrushSizeChange(sizePx: Int) {
+        updateBrush { it.copy(sizePx = sizePx.coerceIn(ToolLimits.sizes)) }
+    }
 
-    fun onOpacityChange(percent: Int) = Unit
+    fun onOpacityChange(percent: Int) {
+        updateBrush { it.copy(opacityPercent = percent.coerceIn(ToolLimits.opacities)) }
+    }
 
-    fun onStabilizerChange(percent: Int) = Unit
+    fun onStabilizerChange(percent: Int) {
+        updateBrush { it.copy(stabilizerPercent = percent.coerceIn(ToolLimits.percents)) }
+    }
 
-    fun onPressureChange(on: Boolean) = Unit
+    /**
+     * The pressure switch of the brush chosen: shown at once, then kept on the device. A write that fails keeps the
+     * switch as set for this opening and says so.
+     */
+    fun onPressureChange(on: Boolean) {
+        val kind = (state.value as? EditorUiState.Ready)?.brush?.kind ?: return
+        pressureInSession.update { it + (kind to on) }
+        val before = pressureWriteJob
+        val ticket = ++pressureWrites
+        pressureWriteJob = viewModelScope.launch {
+            before?.join()
+            try {
+                repository.setBrushPressure(kind, on)
+                logger.info(LOG_TAG, "Pressure: saved")
+            } catch (e: IOException) {
+                logger.warn(LOG_TAG, "Pressure: not saved")
+                effectChannel.trySend(EditorEffect.SettingNotSaved)
+                return@launch
+            }
+            // The value kept on the device now says the same, unless a newer switch waits behind this write.
+            if (ticket == pressureWrites) pressureInSession.update { it - kind }
+        }
+    }
+
+    private fun updateBrush(change: (BrushSettings) -> BrushSettings) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val brush = change(current.brush)
+        savedState[KEY_BRUSH] = brush.kind.name
+        savedState[KEY_SIZE] = brush.sizePx
+        savedState[KEY_OPACITY] = brush.opacityPercent
+        savedState[KEY_STABILIZER] = brush.stabilizerPercent
+        state.update { if (it is EditorUiState.Ready) it.copy(brush = brush) else it }
+    }
+
+    private fun setSheet(sheet: EditorSheet?) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.sheet == sheet) return
+        savedState[KEY_SHEET] = sheet?.name
+        state.update { if (it is EditorUiState.Ready) it.copy(sheet = sheet) else it }
+        logger.info(LOG_TAG, "Sheet: ${sheet?.name ?: "closed"}")
+    }
+
+    /** The brush kept in the saved state; a value missing or out of range is the default one. */
+    private fun savedBrush(): BrushSettings {
+        val defaults = BrushSettings()
+        val savedKind = savedState.get<String>(KEY_BRUSH)
+        return BrushSettings(
+            kind = BrushKind.entries.firstOrNull { it.name == savedKind } ?: defaults.kind,
+            sizePx = savedState.get<Int>(KEY_SIZE)?.takeIf { it in ToolLimits.sizes } ?: defaults.sizePx,
+            opacityPercent = savedState.get<Int>(KEY_OPACITY)?.takeIf { it in ToolLimits.opacities }
+                ?: defaults.opacityPercent,
+            stabilizerPercent = savedState.get<Int>(KEY_STABILIZER)?.takeIf { it in ToolLimits.percents }
+                ?: defaults.stabilizerPercent,
+        )
+    }
 
     /** One `project_open` per opening from the list or after creating: the mark survives a recreated view model. */
     private fun logOpenOnce(project: Project) {
@@ -718,6 +832,11 @@ class EditorViewModel @Inject constructor(
         const val KEY_OPENED = "opened"
         const val KEY_FRAME = "frame"
         const val KEY_TOOL = "tool"
+        const val KEY_BRUSH = "brush"
+        const val KEY_SIZE = "size"
+        const val KEY_OPACITY = "opacity"
+        const val KEY_STABILIZER = "stabilizer"
+        const val KEY_SHEET = "sheet"
 
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }

@@ -49,10 +49,11 @@ fun FrameContent.commitStep(layerId: LayerId, stroke: Stroke): StrokeStep? {
 
 /**
  * The part of a canvas of [width] x [height] the stroke may change: the box around its points, as far out as the
- * brush reaches plus [PATCH_MARGIN_PX]. The curve the rasterizer draws stays inside the box around the points.
+ * brush reaches ([reachPx], soft edge and square corners included) plus [PATCH_MARGIN_PX]. The curve the rasterizer
+ * draws stays inside the box around the points, also after the stabilizer moved them.
  */
 internal fun Stroke.bounds(width: Int, height: Int): Rect {
-    val reach = brush.sizePx / 2f + PATCH_MARGIN_PX
+    val reach = brush.reachPx() + PATCH_MARGIN_PX
     return Rect(
         floor(points.minOf { it.x } - reach).toInt().coerceIn(0, width),
         floor(points.minOf { it.y } - reach).toInt().coerceIn(0, height),
