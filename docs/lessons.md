@@ -232,3 +232,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** khi làm L-014 và L-018, phần giao việc chung nêu luôn cách đọc kết quả test thay cho heredoc: `scripts/test-summary.sh jvm`, hay `grep` trên tệp XML trong `build/test-results/`; lời cấm kèm cách thay thì dễ theo hơn lời cấm trơn.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-022. Phiên con đưa thông điệp commit qua heredoc và dùng `perl -0pi` dù lời giao cấm
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261208-02, T-022 và T-060; cùng loại với L-014, L-018, L-021.
+- **Chuyện gì:** dòng cấm sửa tệp bằng shell (heredoc, `python3 -`, `sed -i`, `perl -pi`/`perl -0pi`) đứng đầu phần giao việc chung, như L-018 đề xuất. Phiên con T-022 không sửa tệp nào của repo bằng shell, nhưng đưa thông điệp commit test qua heredoc (`git commit -F -`) và dùng `perl -0pi` cho một bước đối chứng phải đổi nhiều dòng (tệp đã trả về bằng `git checkout`), rồi tự báo cả hai. Lời giao của T-060 thêm cách thay: viết thông điệp vào một tệp trong scratchpad bằng công cụ ghi tệp rồi `git commit -F <tệp>`; phiên con T-060 không lặp lại.
+- **Bằng chứng:** nhật ký plan T-022 và T-060 (dòng Lệch so với plan); báo cáo phiên RUN-20261208-02, mục Bài học.
+- **Đề xuất:** khi làm L-014, L-018 và L-021, phần giao việc chung ghi sẵn cách làm thay cho từng lệnh bị cấm: thông điệp commit viết vào tệp rồi `git commit -F <tệp>`; đổi tạm nhiều dòng cho đối chứng bằng công cụ sửa tệp rồi `git checkout -- <tệp>`; đọc kết quả test bằng `grep`/`tail`.
+- **Áp dụng:**
+- **Kiểm chứng:**
