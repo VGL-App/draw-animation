@@ -77,6 +77,7 @@ class FrameContent(
             if (!cell.edited || image == null) continue
             taken[cell.layerId] = copy(image) ?: continue
             cell.edited = false
+            cell.stored = true
         }
         return taken
     }

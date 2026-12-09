@@ -15,11 +15,16 @@ import android.graphics.Rect
  * The raw pixels take 4 bytes each, 8 MB for a whole canvas at 1080p, so they are packed soon after ([pack]) and
  * unpacked when they are needed again ([prepare]). The patch belongs to a frame and a layer by their ids, not to a
  * [Bitmap]: it goes back into whatever image the cell has when the frame was read again.
+ *
+ * A patch is [lost] when memory was too short to copy the pixels: it holds nothing and can never be put back.
  */
-class CellPatch private constructor(val rect: Rect, private var raw: Bitmap?, private val empty: Boolean) {
+class CellPatch private constructor(
+    val rect: Rect,
+    private var raw: Bitmap?,
+    private val empty: Boolean,
+    val lost: Boolean = false,
+) {
     private var png: ByteArray? = null
-
-    val lost: Boolean get() = false
 
     /** Packs the pixels with [codec], once, and lets the raw ones go. */
     suspend fun pack(codec: PatchCodec) {
@@ -43,12 +48,18 @@ class CellPatch private constructor(val rect: Rect, private var raw: Bitmap?, pr
      */
     fun restore(cell: LayerCell, width: Int, height: Int): Boolean {
         if (empty) {
-            val image = cell.bitmap
-            if (image != null) {
-                val canvas = Canvas(image)
-                canvas.clipRect(rect)
-                canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            // No image: the cell is empty already, nothing changes and nothing is marked (plan T-061).
+            val image = cell.bitmap ?: return true
+            if (!cell.stored) {
+                // The cell had no image when the step began, and none of it ever left this memory: back to no image,
+                // with nothing to write (plan T-061). The steps after this one on the cell were all undone before it.
+                cell.bitmap = null
+                cell.edited = false
+                return true
             }
+            val canvas = Canvas(image)
+            canvas.clipRect(rect)
+            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         } else {
             val patch = raw ?: return false
             val image = cell.bitmap ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
@@ -72,10 +83,17 @@ class CellPatch private constructor(val rect: Rect, private var raw: Bitmap?, pr
             Bitmap.createBitmap(image, rect.left, rect.top, rect.width(), rect.height())
         }
 
-        /** What [cell] shows inside [rect] right now. */
+        /**
+         * What [cell] shows inside [rect] right now. A [lost] patch when [copy] runs out of memory (up to 8 MB at
+         * 1080p, on the main thread): the stroke can still be drawn, it only cannot be undone (plan T-061).
+         */
         fun capture(cell: LayerCell, rect: Rect, copy: (Bitmap, Rect) -> Bitmap = copyForUndo): CellPatch {
             val image = cell.bitmap ?: return CellPatch(Rect(rect), raw = null, empty = true)
-            val pixels = copy(image, rect)
+            val pixels = try {
+                copy(image, rect)
+            } catch (e: OutOfMemoryError) {
+                return CellPatch(Rect(rect), raw = null, empty = false, lost = true)
+            }
             return CellPatch(Rect(rect), pixels, empty = false)
         }
     }

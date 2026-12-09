@@ -137,9 +137,10 @@ internal class DefaultEditorRepository(
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
+    /** The PNG of [image]; throws [IOException] when it could not be made, never hands back part of a PNG (plan T-061). */
     private fun encode(image: Bitmap): ByteArray {
         val png = ByteArrayOutputStream()
-        image.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, png)
+        if (!compressPng(image, png)) throw IOException("PNG not made")
         return png.toByteArray()
     }
 
