@@ -51,8 +51,8 @@ ADR liên quan: ADR-0019 (log không có id, không có nội dung), ADR-0029, A
 **Điểm 2, không nén được PNG.** `DefaultEditorRepository.encode` ném `IOException("PNG not made")` khi hàm nén trả `false`, nên `pack`, `packEdited`, `packPatch` không bao giờ trả mảng byte thiếu (`pack` vẫn `recycle` ảnh nhờ `finally` có sẵn). Hàm nén là tham số `compressPng` của constructor chính; Hilt dùng constructor phụ `@Inject` năm tham số như cũ, truyền `PNG_COMPRESS` (gọi `Bitmap.compress` như trước). Trong ViewModel:
 
 - `startPacking` bắt `IOException` quanh `pack()`: không thêm gì vào `editedCells`, log `warn("Pack failed: IOException")`, gọi `onFailure`.
-- Đường nén ảnh của khung đang mở (`takeEdited` rồi `pack`): `onFailure` bật `packFailed` và bật lại `edited` của các ô vừa lấy, nên vòng sau chép và nén lại. Ảnh trên màn vẫn giữ nét.
-- Đường nén khung đã rời (`keepStrokes` rồi `packEdited`): `onFailure` giữ đối tượng khung trong `unpackedFrames` (dấu `edited` của nó còn nguyên vì `packEdited` không tắt dấu). Đầu mỗi vòng lưu, các khung trong `unpackedFrames` được nén lại qua `keepStrokes` (lỗi nữa thì quay lại bản đồ). `showFrame` của khung đó, sau khi chờ job nén, lấy đúng đối tượng trong bộ nhớ thay vì đọc lại (`unpackedFrames[id] ?: repository.loadFrame(...)`) và bỏ nó khỏi bản đồ sau `ensureActive()`. `updateSaveStatus` coi `unpackedFrames` không rỗng là chưa lưu. Giá phải trả: mỗi khung giữ lại tốn 8 MB một layer đã vẽ ở 1080p cho tới khi nén được; chỉ xảy ra khi `compress` hỏng (câu hỏi 3).
+- Đường nén ảnh của khung đang mở (`takeEdited` rồi `pack`): `onFailure` bật `packFailed` và bật lại `edited` của các ô vừa lấy, nên vòng sau chép và nén lại. Ảnh trên màn vẫn giữ nét. Nếu lúc đó khung không còn là khung đang mở (người dùng chuyển khung trong lúc nén: khi rời, khung không còn ô nào mang dấu nên `keepStrokes` không giữ gì), `onFailure` giữ khung đó bằng `keepUnpacked` như đường dưới; khung còn mở thì không giữ, để khỏi nén hai lần.
+- Đường nén khung đã rời (`keepStrokes` rồi `packEdited`): `onFailure` gọi `keepUnpacked(frame)`: giữ đối tượng khung trong `unpackedFrames` (dấu `edited` của nó còn nguyên vì `packEdited` không tắt dấu) và log `warn("Frames kept unpacked: <số khung>")`, không có id. Bản đồ không có giới hạn: nét không bao giờ bị bỏ (câu hỏi 3). Đầu mỗi vòng lưu, các khung trong `unpackedFrames` được nén lại qua `keepStrokes` (lỗi nữa thì quay lại bản đồ). `showFrame` của khung đó, sau khi chờ job nén, lấy đúng đối tượng trong bộ nhớ thay vì đọc lại (`unpackedFrames[id] ?: repository.loadFrame(...)`), bỏ nó khỏi bản đồ sau `ensureActive()` và gọi `armTimer()`: nét của nó vẫn chưa lưu, mà vòng vừa lỗi có thể đã xong trước khi khung mở lại (khi đó vòng sau không còn thấy lỗi, xóa trạng thái lỗi, và không có đồng hồ nào chạy). `updateSaveStatus` coi `unpackedFrames` không rỗng là chưa lưu. Giá phải trả: mỗi khung giữ lại tốn 8 MB một layer đã vẽ ở 1080p cho tới khi nén được; chỉ xảy ra khi `compress` hỏng (câu hỏi 3).
 - Vòng lưu tính `notPacked = packFailed || unpackedFrames.isNotEmpty()` sau `joinAll()`, xóa `packFailed`, và báo `onFailed(FAILED, "NOT_PACKED", trigger)` như điểm 1. Khung giữ lại được mở lại thì không còn trong bản đồ, nên không còn tính là lỗi: vòng sau lấy ô của nó như mọi khung đang mở.
 - `packLater` (mảnh của bước hoàn tác) bắt `IOException`, log `warn("Undo: patch not packed")`; ảnh thô ở lại trong `CellPatch` (lệnh `raw = null` nằm sau lời gọi nén), nên bước vẫn hoàn tác được. Không có việc này thì `IOException` mới của `packPatch` làm app dừng.
 
@@ -246,9 +246,16 @@ internal class DefaultEditorRepository(
         // A PNG that cannot be made keeps the frame in memory: nothing of it is lost, the next round tries again.
         startPacking(
             frame.frameId,
-            onFailure = { unpackedFrames[frame.frameId] = frame },
+            onFailure = { keepUnpacked(frame) },
             pack = { repository.packEdited(frame) },
         )
+    }
+
+    /** Keeps [frame], left behind with strokes that could not be packed, in memory until a round packs them. */
+    private fun keepUnpacked(frame: FrameContent) {
+        unpackedFrames[frame.frameId] = frame
+        // No cap: the strokes are never dropped. The count tells a crash report how much memory they hold.
+        logger.warn(LOG_TAG, "Frames kept unpacked: ${unpackedFrames.size}")
     }
 
     /**
@@ -294,6 +301,8 @@ internal class DefaultEditorRepository(
                     onFailure = {
                         packFailed = true
                         frame.layers.filter { it.layerId in marked }.forEach { it.edited = true }
+                        // Left meanwhile, the frame had no mark then, so leaving it kept nothing: it is kept now.
+                        if ((state.value as? EditorUiState.Ready)?.frame !== frame) keepUnpacked(frame)
                     },
                     pack = { repository.pack(images) },
                 )
@@ -326,8 +335,12 @@ internal class DefaultEditorRepository(
                 // Strokes that could not be packed are only in the frame kept in memory: it is shown again as it is.
                 unpackedFrames[id] ?: repository.loadFrame(project, index, editedCells[id].orEmpty())
     // showFrame, sau `ensureActive()` và trước `state.update`:
-            // Open again, the frame is packed when it is left or saved, as any open frame.
-            if (unpackedFrames[frame.frameId] === frame) unpackedFrames.remove(frame.frameId)
+            // Open again, the frame is packed when it is left or saved, as any open frame; its strokes are still not
+            // saved, so the timer has to run even when the round that failed is over.
+            if (unpackedFrames[frame.frameId] === frame) {
+                unpackedFrames.remove(frame.frameId)
+                armTimer()
+            }
 
     // onSaveOutcome: nhánh `SaveOutcome.NO_SPACE, SaveOutcome.FAILED -> onFailed(outcome, outcome.name, trigger)`
 
@@ -347,9 +360,9 @@ internal class DefaultEditorRepository(
     }
 ```
 
-Dòng `if (frame.layers.any { it.edited }) armTimer()` cũ của `saveRound` bỏ: `onFailed` đã gọi `armTimer()`. Log mới (`Save: NO_MEMORY`, `Save: NOT_PACKED`, `Pack failed: IOException`, `Undo: patch not packed`, `Undo: history cleared (no memory)`) không có id, tên hay nội dung (ADR-0019).
+Dòng `if (frame.layers.any { it.edited }) armTimer()` cũ của `saveRound` bỏ: `onFailed` đã gọi `armTimer()`. Log mới (`Save: NO_MEMORY`, `Save: NOT_PACKED`, `Pack failed: IOException`, `Frames kept unpacked: <số>`, `Undo: patch not packed`, `Undo: history cleared (no memory)`) không có id, tên hay nội dung (ADR-0019).
 
-**Kho giả và test** (`Fakes.kt`): `sampleFrameContent` nhận thêm `copyArea`; `FakeEditorRepository` thêm `packFails` (`pack`, `packEdited` ném `IOException` sau khi `recycle`), `patchPackFails` (`packPatch` ném `IOException`), `areaCopyFails` (khung của kho ném `OutOfMemoryError("no memory in this test")` khi chép vùng, ngoài ra gọi `CellPatch.copyForUndo`). KDoc của lớp ghi ba cờ.
+**Kho giả và test** (`Fakes.kt`): `sampleFrameContent` nhận thêm `copyArea`; `FakeEditorRepository` thêm `packFails` (`pack`, `packEdited` ném `IOException` sau khi `recycle`), `packEditedCalls` (đếm lời gọi `packEdited`), `patchPackFails` (`packPatch` ném `IOException`), `areaCopyFails` (khung của kho ném `OutOfMemoryError("no memory in this test")` khi chép vùng, ngoài ra gọi `CellPatch.copyForUndo`). KDoc của lớp ghi ba cờ.
 
 Test để một cờ lỗi bật ở cuối thì đồng hồ thử lại mãi mỗi 25 giây ảo và `runTest` không bao giờ rảnh: lần chạy thử đầu treo 13 giờ (mục 4.1). Mọi test bật `copyFails` hay `packFails` phải tắt lại trong `finally`, kể cả khi câu khẳng định đỏ: `EditorAutosaveTest` thêm hai hàm `whileCopyFails { ... }` và `whilePackFails { ... }` (bật cờ, chạy khối, tắt trong `finally`); mọi test của mục 4 bật hai cờ đó chỉ trong hai khối này. Hai cờ của kho giả `areaCopyFails`, `patchPackFails` không làm đồng hồ chạy lại nên không cần.
 
@@ -357,14 +370,14 @@ Test để một cờ lỗi bật ở cuối thì đồng hồ thử lại mãi 
 
 | Thao tác | Đường dẫn | Nội dung thay đổi |
 | --- | --- | --- |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt` | `packFailed`, `unpackedFrames`, `onFailed`; `saveRound` (gồm nhánh xóa trạng thái lỗi), `startPacking`, `keepStrokes`, `showFrame`, `updateSaveStatus`, `packLater`, `commitStroke`, `applyStep` theo mục 3.1 |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt` | `packFailed`, `unpackedFrames`, `keepUnpacked`, `onFailed`; `saveRound` (gồm nhánh xóa trạng thái lỗi), `startPacking`, `keepStrokes`, `showFrame`, `updateSaveStatus`, `packLater`, `commitStroke`, `applyStep` theo mục 3.1 |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/CellPatch.kt` | `lost`, `copyForUndo`, `capture(cell, rect, copy)` bắt `OutOfMemoryError`; `restore` của mảnh "empty": ô không ảnh thì không đánh dấu, ô có ảnh theo `stored` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/FrameContent.kt` | `LayerCell.stored`; tham số `copyArea`; `takeEdited` bật `stored`; KDoc |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/StrokeStep.kt` | `commitStep` truyền `copyArea` cho `capture`; chữ ký giữ nguyên |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/DefaultEditorRepository.kt` | Tham số `compressPng`, constructor phụ `@Inject`, `PNG_COMPRESS`; `encode` ném `IOException` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/EditorRepository.kt` | KDoc của `packEdited`, `pack`: ném `IOException` |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/Fakes.kt` | `sampleFrameContent(copyArea)`; `packFails`, `patchPackFails`, `areaCopyFails`; KDoc |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorAutosaveTest.kt` | `whileCopyFails`, `whilePackFails`; 10 test mới của mục 4; viết lại `copyFails_timerTriesAgain` (mục 3.5) |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/Fakes.kt` | `sampleFrameContent(copyArea)`; `packFails`, `packEditedCalls`, `patchPackFails`, `areaCopyFails`; KDoc |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorAutosaveTest.kt` | `whileCopyFails`, `whilePackFails`; 11 test mới của mục 4; viết lại `copyFails_timerTriesAgain` (mục 3.5) |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorUndoTest.kt` | 4 test mới của mục 4; viết lại ba test của mục 3.5; bỏ hàm phụ `emptyCanvas()` không còn dùng |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/drawing/StrokeStepTest.kt` | 4 test mới của mục 4; phần dựng của `undo_emptyCell_clearsStroke_marksEdited` (mục 3.5) |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultEditorRepositoryTest.kt` | 1 test mới của mục 4 |
@@ -403,7 +416,7 @@ Năm dòng viết lại ở trên (bốn câu khẳng định và một phần d
 
 ## 4. Kiểm thử
 
-Dữ liệu chung: `EditorAutosaveTest`, `EditorUndoTest` như T-020, T-021 (`MainDispatcherRule`, `runTest`, kho giả, canvas 1080 x 1920, một layer; `stroke()` của `EditorAutosaveTest` vẽ qua (200, 200); `line()` của `EditorUndoTest` từ (100, 100) tới (300, 300), `horizontal(y)` từ x = 100 tới 900). `StrokeStepTest`: khung 200 x 400 hai layer, `line()` ngang ở y = 100. Thông báo "đỏ trên code hiện tại" hay "đỏ trên khung rỗng" là kết quả thật của lần chạy thử trên khung rỗng (mục 4.1). Sáu test thêm sau rà soát độc lập của plan ghi "đỏ trên bb0ccd7": đó là kết quả thật trên code của lần thử thứ nhất (đã có điểm 1 tới 4, chưa có các sửa của rà soát); trên khung rỗng của phiên chúng cũng đỏ, ở câu khẳng định đầu tiên về lỗi lưu, trừ `copyFailsAndWriteFails_back_reportedOnce` (test giữ, có đối chứng C5).
+Dữ liệu chung: `EditorAutosaveTest`, `EditorUndoTest` như T-020, T-021 (`MainDispatcherRule`, `runTest`, kho giả, canvas 1080 x 1920, một layer; `stroke()` của `EditorAutosaveTest` vẽ qua (200, 200); `line()` của `EditorUndoTest` từ (100, 100) tới (300, 300), `horizontal(y)` từ x = 100 tới 900). `StrokeStepTest`: khung 200 x 400 hai layer, `line()` ngang ở y = 100. Thông báo "đỏ trên code hiện tại" hay "đỏ trên khung rỗng" là kết quả thật của lần chạy thử trên khung rỗng (mục 4.1). Bảy test thêm sau hai vòng rà soát độc lập của plan ghi "đỏ trên bb0ccd7" hay "đỏ trên b5472dd": đó là kết quả thật trên code của lần thử tương ứng (đã có điểm 1 tới 4, chưa có sửa của vòng rà soát đó), chưa chạy trên khung rỗng. Trên khung rỗng của phiên chúng dự kiến cũng đỏ, ở câu khẳng định đầu tiên về lỗi lưu; phiên xác nhận ở bước 3. Test qua ngay trên khung rỗng (`copyFailsAndWriteFails_back_reportedOnce`, câu `packEditedCalls` của `packFailsForFrameLeft_frameOpenedAgain_keepsStrokes`, và hai test giữ hành vi ở mục Ngoại lệ) dựa vào đối chứng C1 tới C10.
 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
@@ -417,7 +430,8 @@ Dữ liệu chung: `EditorAutosaveTest`, `EditorUndoTest` như T-020, T-021 (`Ma
 | KB-16 đặc biệt, điểm 2, PNG của khung đã rời | Unit test | `packFailsForFrameLeft_reported`: vẽ; trong `whilePackFails`: `onFrameClick(4)`: `frameIndex == 4` (app chạy tiếp); `onBackClick()`: không ghi, `effects == [SaveFailed(FAILED, leaving = true)]`, `FAILED`. Đỏ trên khung rỗng: `... but was:<[Leave]>` |
 | Điểm 2, khung đã rời được nén lại | Unit test | `packFailsForFrameLeft_thenRetries`: vẽ; trong `whilePackFails`: `onFrameClick(4)`, `onBackground()`: không ghi, `FAILED`; sau khối, `advanceTimeBy(25_001)`: ghi 1 lần đúng `firstCell`, `SAVED`. Đỏ trên bb0ccd7: `expected:<1> but was:<0>` |
 | Điểm 2, lỗi tiếp theo không im lặng | Unit test | `packFailsForFrameLeft_exportNotSilent`: vẽ; trong `whilePackFails`: `onFrameClick(4)`, `onBackClick()`: `[SaveFailed(FAILED, leaving = true)]`; `onExportClick()`: `effects == [SaveFailed(FAILED, leaving = true), SaveFailed(FAILED)]`. Đỏ trên bb0ccd7: Export không phát gì |
-| Điểm 2, mở lại khung giữ trong bộ nhớ | Unit test | `packFailsForFrameLeft_frameOpenedAgain_keepsStrokes`: vẽ; trong `whilePackFails`: `onFrameClick(4)`, `onFrameClick(0)`: `rendered == [0, 4]` (không đọc lại), mực tại (200, 200) trên khung đang mở; sau khối, `onBackground()`: ghi đúng `firstCell`, `SAVED`. Đỏ trên bb0ccd7: `expected:<[0, 4]> but was:<[0, 4, 0]>` |
+| Điểm 2, mở lại khung giữ trong bộ nhớ | Unit test | `packFailsForFrameLeft_frameOpenedAgain_keepsStrokes`: vẽ; trong `whilePackFails`: `onFrameClick(4)`, `onFrameClick(0)`: `rendered == [0, 4]` (không đọc lại), mực tại (200, 200) trên khung đang mở; ghi lại `packEditedCalls`; sau khối, `onBackground()`: ghi đúng `firstCell`, `SAVED`, `packEditedCalls` không tăng (khung mở lại được lưu như khung đang mở, không bị nén lại như khung đã rời). Đỏ trên bb0ccd7: `expected:<[0, 4]> but was:<[0, 4, 0]>`; câu `packEditedCalls` có đối chứng C9 |
+| Điểm 2, khung rời đi đúng lúc ô của nó đang nén | Unit test | `packFailsWhileFrameLeft_frameKept`: vẽ; `holdPack()`; `advanceTo(25_001)` (vòng của đồng hồ lấy ô, việc nén chờ); `onFrameClick(4)` (khung 1 không còn dấu nên rời đi không giữ gì); trong `whilePackFails`: `releasePack()`: `effects == [SaveFailed(FAILED)]`; `onFrameClick(0)`: `rendered == [0, 4]` (khung mở từ bộ nhớ, không đọc lại), mực tại (200, 200); sau khối, `onBackground()`: ghi đúng `firstCell`, `SAVED`. Đỏ trên b5472dd: `expected:<[0, 4]> but was:<[0, 4, 0]>` (nét mất khi đọc lại) |
 | KB-16 đặc biệt, điểm 2, kho không trả PNG thiếu | Unit test Robolectric `NATIVE` | `DefaultEditorRepositoryTest.pngNotMade_throwsIOException_neverPartBytes`: kho dựng bằng constructor sáu tham số với hàm nén ghi `[1, 2, 3]` rồi trả `false`; khung đọc thật, `commit` một nét: `packEdited(frame)` ném `IOException` (đối chứng: kho thật trả PNG khác rỗng cho cùng khung); `pack(takeEdited())` ném `IOException` và ảnh đã `recycle`; `packPatch(ảnh 8 x 8)` ném `IOException` (đối chứng: kho thật trả PNG khác rỗng). So loại lỗi bằng `exceptionOrNull() is IOException`. Đỏ: `AssertionError` ở câu `packEdited` (code hiện tại trả 3 byte) |
 | Điểm 2, mảnh của bước hoàn tác | Unit test | `EditorUndoTest.patchPackFails_stepStillUndone`: `patchPackFails = true`; vẽ `line()` rồi `horizontal(600f)`: `patchPacks == 1`, log warn `["Undo: patch not packed"]`; hoàn tác: (500, 600) trong, (200, 200) còn mực, `patchUnpacks == 0` (dùng ảnh thô). Đỏ: `expected:<[Undo: patch not packed]> but was:<[]>` |
 | KB-11, điểm 3, ViewModel | Unit test | `EditorUndoTest.strokeWithoutMemoryForUndo_drawnNotUndoable`: vẽ `line()` (`canUndo`); `areaCopyFails = true`; vẽ `horizontal(600f)`: mực tại (500, 600), `revision == 2`, `UNSAVED`, `canUndo` và `canRedo` sai, log warn đúng `["Undo: history cleared (no memory)"]`; `onUndoClick()`: hai nét còn, không hiệu ứng; `onBackground()`: ghi 1 lần. Đỏ: `java.lang.OutOfMemoryError: no memory in this test` từ `onStroke` |
@@ -427,25 +441,29 @@ Dữ liệu chung: `EditorAutosaveTest`, `EditorUndoTest` như T-020, T-021 (`Ma
 | Điểm 4, `stored` | Unit test Robolectric `NATIVE` | `StrokeStepTest.undo_emptyCell_neverStored_dropsImage`: khung mới, `commitStep`: `edited`, `stored` sai; `undo`: `true`, `bitmap == null`, `edited` sai; `redo`: mực tại (100, 100), `edited`. Đỏ: `expected null, but was:<android.graphics.Bitmap@...>`. `cellReadWithImage_isStored_takenCellIsStored`: ô đọc có ảnh thì `stored`; ô trống vẽ một nét vẫn không `stored`; sau `takeEdited()` thì `stored`. Đỏ: `AssertionError` ở câu sau `takeEdited()` |
 | Mảnh "empty" trên ô không ảnh | Unit test Robolectric `NATIVE` | `StrokeStepTest.undo_emptyPatch_cellWithoutImage_staysUnmarked`: khung mới, `commitStep`; giả khung đọc lại không ảnh (`bitmap = null`, `edited = false`); `undo`: `true`, `bitmap == null`, `edited` sai. Đỏ trên bb0ccd7: `AssertionError` ở câu `edited` |
 
-Bước đối chứng sau khi code qua và đã commit code (đã chạy thật trong lần chạy thử, 2026-12-09, trên a09c0a4 của nhánh `trial/T-061-thieu-bo-nho`, đúng các lệnh dưới đây). Mỗi bước, làm lần lượt:
+Bước đối chứng sau khi code qua và đã commit code (đã chạy thật trong lần chạy thử, 2026-12-09, trên 3dd1187 của nhánh `trial/T-061-thieu-bo-nho`, đúng các lệnh dưới đây). Mỗi bước, làm lần lượt:
 
 1. Đổi tạm một dòng bằng lệnh `perl -pi -e` ghi ở bước đó.
 2. `git diff --stat -- <tệp>`: phải thấy tệp đổi 1 dòng (mẫu không khớp thì perl vẫn thoát 0).
 3. `timeout 20m ./gradlew :feature:editor:testDebugUnitTest --tests '*EditorAutosaveTest' --tests '*EditorUndoTest' --tests '*StrokeStepTest' --continue`, đọc tên test đỏ trong `feature/editor/build/test-results/testDebugUnitTest/*.xml`.
 4. `git checkout -- <tệp>`.
 
-Ở mỗi bước dưới đây, đúng một test đỏ trong 91 test của ba lớp.
+Ở mỗi bước dưới đây, trong 92 test của ba lớp, đỏ đúng các test ghi ở bước đó, không test nào khác.
 
 Viết tắt: `VM` = `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt`, `CP` = `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/CellPatch.kt`, `UT` = `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorUndoTest.kt` (trong lệnh, ghi đường dẫn đầy đủ).
 
 - C1, `VM`, bỏ dấu `stored` ở `keepStrokes`: `perl -pi -e '$_ = "" if /\Qframe.layers.filter { it.edited }.forEach { it.stored = true }\E/' <VM>`. Đỏ: `EditorUndoTest.undoFirstStroke_afterFrameLeft_writesClearedCell`.
 - C2, `VM`, lỗi chép không tính khi ô khác ghi được: `perl -pi -e 's/\Q(outcome == null || outcome == SaveOutcome.SAVED)\E/outcome == null/' <VM>`. Đỏ: `EditorAutosaveTest.copyFailsAfterOtherFrameWritten_roundFails`.
-- C3, `VM`, không đánh dấu lại ô khi nén hỏng: `perl -pi -e '$_ = "" if /\Qframe.layers.filter { it.layerId in marked }.forEach { it.edited = true }\E/' <VM>`. Đỏ: `EditorAutosaveTest.packFails_reportsAndTriesAgain`.
+- C3, `VM`, không đánh dấu lại ô khi nén hỏng: `perl -pi -e '$_ = "" if /\Qframe.layers.filter { it.layerId in marked }.forEach { it.edited = true }\E/' <VM>`. Đỏ: `EditorAutosaveTest.packFails_reportsAndTriesAgain` và `EditorAutosaveTest.packFailsWhileFrameLeft_frameKept` (khung giữ lại không mang dấu, nên vòng sau không ghi gì).
 - C4, `UT`, bỏ nét thứ hai của bản viết lại: `perl -pi -e 'if (/strokeThenUndo_oneSaveAfter25Seconds/) { $in = 1 } if ($in && /\Qhorizontal(600f))\E/) { $_ = ""; $in = 0 }' <UT>`. Đỏ: `EditorUndoTest.strokeThenUndo_oneSaveAfter25Seconds`, ở câu `assertInk("the first stroke", 200, 200)` (`expected:<ff2f6fe0> but was:<0>`).
 - C5, `VM`, báo lỗi chép cả khi lần ghi đã lỗi: `perl -pi -e 's/\Q(outcome == null || outcome == SaveOutcome.SAVED)\E/true/' <VM>`. Đỏ: `EditorAutosaveTest.copyFailsAndWriteFails_back_reportedOnce`.
 - C6, `VM`, bỏ nhánh xóa trạng thái lỗi: `perl -pi -e 's/\Q} else if (outcome == null) {\E/} else if (outcome == null && copyFailed) {/' <VM>`. Đỏ: `EditorAutosaveTest.copyFails_thenUndoFirstStroke_statusSaved_exportOpens`.
-- C7, `VM`, mở lại khung bằng cách đọc lại: `perl -pi -e 's/\QunpackedFrames[id] ?: \E//' <VM>`. Đỏ: `EditorAutosaveTest.packFailsForFrameLeft_frameOpenedAgain_keepsStrokes`.
+- C7, `VM`, mở lại khung bằng cách đọc lại: `perl -pi -e 's/\QunpackedFrames[id] ?: \E//' <VM>`. Đỏ: `EditorAutosaveTest.packFailsForFrameLeft_frameOpenedAgain_keepsStrokes` và `EditorAutosaveTest.packFailsWhileFrameLeft_frameKept`.
 - C8, `CP`, đánh dấu ô không ảnh: `perl -pi -e 's/\Qval image = cell.bitmap ?: return true\E/val image = cell.bitmap ?: run { cell.edited = true; return true }/' <CP>`. Đỏ: `StrokeStepTest.undo_emptyPatch_cellWithoutImage_staysUnmarked`.
+- C9, `VM`, khung mở lại vẫn nằm trong `unpackedFrames`: `perl -pi -e '$_ = "" if /^\s*\QunpackedFrames.remove(frame.frameId)\E\s*$/' <VM>`. Đỏ: `EditorAutosaveTest.packFailsForFrameLeft_frameOpenedAgain_keepsStrokes`, ở câu `packEditedCalls` (khung đang mở bị nén lại như khung đã rời).
+- C10, `VM`, không giữ khung rời đi khi nén hỏng: `perl -pi -e '$_ = "" if /\Q?.frame !== frame) keepUnpacked(frame)\E/' <VM>`. Đỏ: `EditorAutosaveTest.packFailsWhileFrameLeft_frameKept`.
+
+`armTimer()` khi mở lại khung giữ trong bộ nhớ không có test riêng: tình huống cần (vòng lỗi xong trước khi khung mở lại, rồi không còn đồng hồ nào) không dựng được chắc chắn bằng kho giả, vì đồng hồ của nét và của `onFailed` thường vẫn còn chạy; dòng này chỉ bật đồng hồ khi chưa chạy, nên không đổi hành vi nào mà test khác kiểm.
 
 **Giới hạn thời gian.** Mọi lệnh Gradle chạy test của module trong phiên đặt trong `timeout 20m` (môi trường cloud có `timeout`; máy dev macOS thì `perl -e 'alarm shift; exec @ARGV' 1200 ./gradlew ...`). Hết giờ: kiểm mọi test vừa thêm hay vừa sửa có bật `copyFails` hay `packFails` ngoài `whileCopyFails`/`whilePackFails` không (cờ còn bật thì đồng hồ thử lại mãi và `runTest` không dừng), sửa test cho đúng mẫu đó rồi chạy lại một lần; hết giờ lần nữa thì dừng task (mục 7).
 
@@ -455,15 +473,16 @@ Không có kiểm tra thủ công: thiếu RAM và `compress` hỏng không tái
 
 ### 4.1. Chạy thử
 
-- **Đã chạy thử:** toàn bộ code của mục 3.1 và mọi test của mục 4, ngày 2026-12-08 tới 2026-12-09, trong worktree `/Users/khacnhat/Projects/draw-animation-t061trial` tạo từ `origin/main` a2abd95 (`git worktree add`), nay là nhánh tham khảo `trial/T-061-thieu-bo-nho` (không để merge): bb0ccd7 (lần thử thứ nhất), a09c0a4 (sửa theo rà soát độc lập của plan), b5472dd (tách một điều kiện cho ktlint); diff so với nhánh chính ở scratchpad `t061-trial.diff`.
+- **Đã chạy thử:** toàn bộ code của mục 3.1 và mọi test của mục 4, ngày 2026-12-08 tới 2026-12-09, trong worktree `/Users/khacnhat/Projects/draw-animation-t061trial` tạo từ `origin/main` a2abd95 (`git worktree add`), nay là nhánh tham khảo `trial/T-061-thieu-bo-nho` (không để merge): bb0ccd7 (lần thử thứ nhất), a09c0a4 (sửa theo rà soát độc lập của plan), b5472dd (tách một điều kiện cho ktlint), 3dd1187 (sửa theo vòng rà soát lại thứ nhất); diff so với nhánh chính ở scratchpad `t061-trial.diff`.
 - **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests ...` trên khung rỗng; `./gradlew :feature:editor:testDebugUnitTest` sau khi viết code; `scripts/check.sh`.
 - **Kết quả:**
-  - Khung rỗng (mục 3.2) với 13 test mới (`EditorAutosaveTest` 5, `EditorUndoTest` 4, `StrokeStepTest` 3, `DefaultEditorRepositoryTest` 1) và các bản viết lại của mục 3.5: 101 test của bốn lớp, đúng 13 đỏ (12 test mới và bản viết lại `copyFails_timerTriesAgain`), mỗi test đỏ đúng lý do ghi ở bảng trên. `undoFirstStroke_afterFrameLeft_writesClearedCell` và bản viết lại của `strokeThenUndo_oneSaveAfter25Seconds` qua (hành vi giữ, có đối chứng). Bản viết lại `copyFails_timerTriesAgain` đỏ đúng câu mới.
-  - Lần chạy đầu treo khoảng 13 giờ, log rỗng (người điều phối dừng tiến trình): khi câu khẳng định đỏ lúc `copyFails` còn bật, đồng hồ 25 giây ảo thử lại mãi và `runTest` không bao giờ rảnh. Sửa bằng `whileCopyFails` và `try`/`finally` (mục 3.1); từ đó mọi lần chạy xong trong vài chục giây. Phiên nên chạy Gradle có giới hạn thời gian.
-  - Sau khi viết code: cả module 201 test, 2 test có sẵn đỏ ngoài dự đoán ban đầu (`fiftyStrokes_allUndone`, `undoTwiceQuickly_inOrder`, vì ô trở về `null` thay cho ảnh trống); đã đưa vào mục 3.5 với câu mới viết sẵn. Bốn bước đối chứng ở trên cho đúng tên test đỏ.
+  - Vòng đầu, khung rỗng (mục 3.2) với 13 test mới đầu tiên (`EditorAutosaveTest` 5, `EditorUndoTest` 4, `StrokeStepTest` 3, `DefaultEditorRepositoryTest` 1; nay tổng là 20, xem hai dòng cuối) và các bản viết lại của mục 3.5: 101 test của bốn lớp, đúng 13 đỏ (12 test mới và bản viết lại `copyFails_timerTriesAgain`), mỗi test đỏ đúng lý do ghi ở bảng trên. `undoFirstStroke_afterFrameLeft_writesClearedCell` và bản viết lại của `strokeThenUndo_oneSaveAfter25Seconds` qua (hành vi giữ, có đối chứng). Bản viết lại `copyFails_timerTriesAgain` đỏ đúng câu mới.
+  - Lần chạy đầu treo khoảng 13 giờ, log rỗng (người điều phối dừng tiến trình): khi câu khẳng định đỏ lúc `copyFails` còn bật, đồng hồ 25 giây ảo thử lại mãi và `runTest` không bao giờ rảnh. Sửa bằng `whileCopyFails` và `try`/`finally` (mục 3.1); từ đó mọi lần chạy xong trong vài chục giây. Phiên chạy mọi lệnh Gradle của module trong `timeout 20m` (mục 4, Giới hạn thời gian).
+  - Sau khi viết code: cả module 201 test, 2 test có sẵn đỏ ngoài dự đoán ban đầu (`fiftyStrokes_allUndone`, `undoTwiceQuickly_inOrder`, vì ô trở về `null` thay cho ảnh trống); đã đưa vào mục 3.5 với câu mới viết sẵn. Bốn bước đối chứng đầu (C1 tới C4) cho đúng tên test đỏ.
   - `scripts/check.sh` lần 1: đỏ vì ktlint (dòng dài ở `StrokeStepTest`, đã tách biến `image`) và `LessonsViewModelTest` của `:feature:lessons` (lỗi mockk "Could not initialize class io.mockk.impl.JvmMockKGateway", lỗi chập chờn đã biết, không liên quan). Lần 2 (2026-12-09 01:50 tới 01:58 UTC): qua, "Test JVM: 3642 test, 0 lỗi. Ảnh screenshot: 182", `:feature:editor` 201 test, "Cổng chất lượng: QUA". Không ảnh chuẩn nào đổi.
   - Sau rà soát độc lập của plan (2 chặn, 6 nên sửa, 5 ghi chú): thêm 6 test (`copyFailsAndWriteFails_back_reportedOnce`, `copyFails_thenUndoFirstStroke_statusSaved_exportOpens`, `packFailsForFrameLeft_thenRetries`, `packFailsForFrameLeft_exportNotSilent`, `packFailsForFrameLeft_frameOpenedAgain_keepsStrokes`, `StrokeStepTest.undo_emptyPatch_cellWithoutImage_staysUnmarked`) trên bb0ccd7 trước khi sửa code: 63 test của `EditorAutosaveTest` và `StrokeStepTest`, đúng 5 đỏ (tất cả trừ `copyFailsAndWriteFails_back_reportedOnce`), lý do ghi ở bảng mục 4. Sau khi sửa (a09c0a4): cả module 207 test, 0 lỗi. Tám bước đối chứng C1 tới C8 chạy bằng đúng các lệnh `perl -pi -e` của mục 4: mỗi bước đúng một test đỏ trong 91, đúng tên ghi ở đó.
   - `scripts/check.sh` lần 3: đỏ vì ktlint ("Newline expected before operand in multiline condition" ở `updateSaveStatus`, đã tách biến `inMemory`). Lần 4 (2026-12-09 02:30 tới 02:38 UTC, b5472dd): qua, "Test JVM: 3648 test, 0 lỗi. Ảnh screenshot: 182", `:feature:editor` 207 test, "Cổng chất lượng: QUA". Mọi lệnh Gradle chạy với `perl -e 'alarm shift; exec @ARGV' <giây>`, không lần nào treo.
+  - Sau vòng rà soát lại thứ nhất (1 chặn: khung rời đi đúng lúc ô của nó đang nén thì nét mất im lặng): thêm `packFailsWhileFrameLeft_frameKept` và câu `packEditedCalls` vào `packFailsForFrameLeft_frameOpenedAgain_keepsStrokes`, chạy trên b5472dd trước khi sửa code: 50 test của `EditorAutosaveTest`, đúng 1 đỏ (`packFailsWhileFrameLeft_frameKept`, `expected:<[0, 4]> but was:<[0, 4, 0]>`); câu `packEditedCalls` qua (giữ hành vi, đối chứng C9). Sửa ở 3dd1187: `keepUnpacked` (log số khung giữ lại), giữ khung rời đi trong `onFailure` của đường `takeEdited`, `armTimer()` khi mở lại khung giữ trong bộ nhớ. Mười bước đối chứng C1 tới C10 chạy lại trên 3dd1187 bằng đúng các lệnh của mục 4: mỗi bước đỏ đúng các test ghi ở đó (C3 và C7 mỗi bước hai test, các bước khác một). `scripts/check.sh` lần 5 (2026-12-09 02:46 tới 02:54 UTC, 3dd1187): qua, "Test JVM: 3649 test, 0 lỗi. Ảnh screenshot: 182", `:feature:editor` 208 test, "Cổng chất lượng: QUA".
 
 ## 5. Chấm rủi ro
 
@@ -497,9 +516,9 @@ Không có kiểm tra thủ công: thiếu RAM và `compress` hỏng không tái
 
 1. **Thiếu bộ nhớ khi chép vùng cho bước hoàn tác (điểm 3): xóa cả lịch sử hay chỉ bỏ bước đó?** Đề xuất của AI: xóa cả lịch sử. Lý do: bước cũ hơn mà hoàn tác sẽ đặt lại điểm ảnh của vùng nó giữ, có thể xóa một phần nét không ghi được; xóa lịch sử cũng trả bộ nhớ đúng lúc máy đang thiếu. Phương án khác: chỉ bỏ bước đó, giữ 49 bước cũ (người dùng có thể thấy một phần nét mới biến mất khi hoàn tác bước cũ chồng lên).
 2. **Có báo người dùng khi lịch sử bị xóa vì thiếu bộ nhớ không?** Đề xuất: không; nút hoàn tác và làm lại mờ đi là đủ, và ticket không đòi. Báo thì cần một chuỗi mới hai ngôn ngữ (ticket muốn tránh chuỗi mới).
-3. **Nén PNG hỏng cho khung đã rời (`keepStrokes`): giữ khung trong bộ nhớ?** Plan làm vậy (`unpackedFrames`): nét không mất, mỗi vòng lưu nén lại, mở lại khung thì hiện đúng khung đó, dòng phụ "unsaved" và thông báo lưu lỗi tới khi nén được. Giá: 8 MB một layer đã vẽ ở 1080p cho mỗi khung giữ lại, chỉ khi `compress` hỏng (rà soát T-020 chưa thấy đường nào làm nó hỏng). Phương án khác: không giữ, báo người dùng là nét của khung đó đã mất; cần một chuỗi mới hai ngôn ngữ, và mất tranh. Đề xuất: giữ như plan. Còn một khe đã biết: nén ảnh của khung đang mở hỏng đúng lúc người dùng vừa rời khung đó mà khung không còn ô nào mang dấu (vòng lưu vừa lấy hết) thì `keepStrokes` không giữ khung; ô được đánh dấu lại trên đối tượng khung đã rời, và nét đó mất khi khung được đọc lại. Đề xuất: chấp nhận (cần hai sự cố cùng lúc), ghi chú để ticket sau nếu gặp.
-4. **T-060 (`EraseAllStep`, tẩy mọi layer) có phải xử lý mảnh mất không?** Đề xuất: có, sửa plan T-060 trước phiên: một dòng ở mục 3.1 của T-060 (`commitStroke` xóa lịch sử và log `Undo: history cleared (no memory)` khi `step.steps.any { it.before.lost }`), kèm một test ở lớp test ViewModel của T-060 (`areaCopyFails = true` rồi tẩy mọi layer: nét tẩy áp, `canUndo` sai). Không sửa thì khi thiếu bộ nhớ, bước tẩy mọi layer có bước con không hoàn tác được vẫn vào lịch sử; bấm hoàn tác thì `prepare` sai và bước bị bỏ (`Undo: erase-all dropped`), các bước cũ hơn vẫn có thể đặt lại điểm ảnh lên nét tẩy. App không dừng.
-5. **Log:** năm dòng log mới ở mục 3.1 (mức `warn`). Đề xuất giữ; chúng chỉ ghi khi có lỗi.
+3. **Nén PNG hỏng cho khung đã rời (`keepStrokes`): giữ khung trong bộ nhớ?** Plan làm vậy (`unpackedFrames`): nét không mất, mỗi vòng lưu nén lại, mở lại khung thì hiện đúng khung đó, dòng phụ "unsaved" và thông báo lưu lỗi tới khi nén được. Giá: 8 MB một layer đã vẽ ở 1080p cho mỗi khung giữ lại, chỉ khi `compress` hỏng (rà soát T-020 chưa thấy đường nào làm nó hỏng). Phương án khác: không giữ, báo người dùng là nét của khung đó đã mất; cần một chuỗi mới hai ngôn ngữ, và mất tranh. Đề xuất: giữ như plan. Khe "khung rời đi đúng lúc ô của nó đang nén" mà bản trước của plan nêu nay đã đóng: `onFailure` của đường `takeEdited` giữ khung khi nó không còn mở (`packFailsWhileFrameLeft_frameKept`, đối chứng C10). Bản đồ `unpackedFrames` không có giới hạn: nét không bao giờ bị bỏ, đổi lại bộ nhớ tăng theo số khung giữ lại (khi bộ nhớ cạn thì các lần chép ô cũng hỏng và được báo như điểm 1); mỗi lần giữ thêm một khung, log `warn("Frames kept unpacked: <số>")` cho báo cáo lỗi biết.
+4. **T-060 (`EraseAllStep`, tẩy mọi layer) có phải xử lý mảnh mất không?** Đề xuất: có; đã sửa plan T-060 trong cùng đợt (mục 6 và mục 4 của T-060: hàm `patchLost()`, test `EditorEraserColorTest.eraseAll_noMemoryForPatch_clearsHistory`, chạy thử trên nhánh `trial/T-060-tren-T-061`). Nội dung: một dòng ở mục 3.1 của T-060 (`commitStroke` xóa lịch sử và log `Undo: history cleared (no memory)` khi `step.steps.any { it.before.lost }`), kèm một test ở lớp test ViewModel của T-060 (`areaCopyFails = true` rồi tẩy mọi layer: nét tẩy áp, `canUndo` sai). Không sửa thì khi thiếu bộ nhớ, bước tẩy mọi layer có bước con không hoàn tác được vẫn vào lịch sử; bấm hoàn tác thì `prepare` sai và bước bị bỏ (`Undo: erase-all dropped`), các bước cũ hơn vẫn có thể đặt lại điểm ảnh lên nét tẩy. App không dừng.
+5. **Log:** sáu dòng log mới ở mục 3.1 (mức `warn`). Đề xuất giữ; chúng chỉ ghi khi có lỗi.
 6. **Thiếu RAM khi tạo ảnh cả canvas cho nét đầu trên ô trống** (`FrameContent.commit`, 8 MB ở 1080p) không được che trong ticket này (ticket chỉ nêu lần chép vùng). Đề xuất: để ticket riêng nếu cần; nó cũng xảy ra ở mọi chỗ khác tạo ảnh cả canvas (đọc khung, `restore`).
 
 ## 9. Quyết định duyệt
