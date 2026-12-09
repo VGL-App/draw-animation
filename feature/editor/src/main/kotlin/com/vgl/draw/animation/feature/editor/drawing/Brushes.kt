@@ -35,10 +35,17 @@ internal fun BrushKind.profile(): BrushProfile = when (this) {
     BrushKind.CHALK -> BrushProfile(alphaFactor = 0.85f, grain = true)
 }
 
-/** The eraser of this version: hard and round, whatever its kind says. */
+/** The eraser: round, whatever its kind says, and hard unless its softness blurs the edge. */
 internal val EraserProfile = BrushProfile(minPressureWidth = 1f)
 
-internal fun BrushSpec.profile(): BrushProfile = if (erase) EraserProfile else kind.profile()
+/** The radius of the soft edge of the eraser at 100 % softness, as a part of its size (plan T-060, section 3.1). */
+private const val MAX_ERASER_BLUR = 0.25f
+
+internal fun BrushSpec.profile(): BrushProfile = if (erase) {
+    EraserProfile.copy(blurFraction = MAX_ERASER_BLUR * softnessPercent.coerceIn(0, 100) / 100f)
+} else {
+    kind.profile()
+}
 
 /** How much farther than half the size a square or flat tip reaches: its corner, at most the diagonal. */
 private const val CORNER_REACH = 1.42f

@@ -89,13 +89,19 @@ class FrameContent(
      * Draws the frame at its own size, inside its own rectangle: the background, the visible layers, and [live], the
      * stroke under the finger, right above the layer [activeLayer] it will be drawn into. An eraser under the finger
      * clears that layer only: the layer is drawn into a layer of the canvas of its own, and the eraser clears it
-     * there, so the background and the layers below still show.
+     * there, so the background and the layers below still show. With [eraseAll] the eraser clears every visible layer
+     * that way, as [commitEraseAll] will.
      */
-    fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?) {
+    fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?, eraseAll: Boolean = false) {
         val saved = canvas.save()
         try {
             // The background fills the whole clip, so the clip has to be the frame.
             canvas.clipRect(0, 0, width, height)
+            if (live != null && live.brush.erase && eraseAll) {
+                compose(canvas, background, emptyList())
+                layers.filter { it.visible && it.bitmap != null }.forEach { drawErasing(canvas, it, live) }
+                return
+            }
             val activeIndex = layers.indexOfFirst { it.layerId == activeLayer }
             val upTo = if (activeIndex < 0) layers.size else activeIndex + 1
             val liveShows = live != null && activeIndex >= 0 && layers[activeIndex].visible
@@ -110,6 +116,22 @@ class FrameContent(
         } finally {
             canvas.restoreToCount(saved)
         }
+    }
+
+    /**
+     * The color seen at pixel ([x], [y]) of the canvas: the background and the visible layers, never a stroke under the
+     * finger; always opaque, as the eyedropper picks it (spec editor, KB-2). Null outside the canvas.
+     */
+    fun colorAt(x: Int, y: Int): Int? {
+        if (x !in 0 until width || y !in 0 until height) return null
+        val pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(pixel)
+        canvas.translate(-x.toFloat(), -y.toFloat())
+        canvas.clipRect(0, 0, width, height)
+        compose(canvas, background, layers)
+        val color = pixel.getPixel(0, 0)
+        pixel.recycle()
+        return color or OPAQUE
     }
 
     /** [cell] with the eraser [live] over it, in a layer of the canvas of its own as large as the frame. */
@@ -132,6 +154,8 @@ class FrameContent(
     }
 
     companion object {
+        private const val OPAQUE = 0xFF000000.toInt()
+
         /** How [takeEdited] copies a cell unless told otherwise: an image that cannot be changed, null without memory. */
         val copyForSaving: (Bitmap) -> Bitmap? = { it.copy(Bitmap.Config.ARGB_8888, false) }
     }

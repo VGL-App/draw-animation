@@ -133,6 +133,36 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /** The "Eraser" sheet of the design: the eraser chosen, 24 px, 0 %, off (plan T-060). */
+    @Test
+    fun toolEraser_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-eraser_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, sheet = EditorSheet.ERASER, tool = EditorTool.ERASER)
+        }
+    }
+
+    @Test
+    fun toolEraser_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-eraser_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar, sheet = EditorSheet.ERASER, tool = EditorTool.ERASER)
+        }
+    }
+
+    /** The "Color" sheet of the design: #3E9BF5 chosen, 100 % (plan T-060, question 3). */
+    @Test
+    fun colorPicker_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_color-picker_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, sheet = EditorSheet.COLOR, brush = DesignColor)
+        }
+    }
+
+    @Test
+    fun colorPicker_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_color-picker_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar, sheet = EditorSheet.COLOR, brush = DesignColor)
+        }
+    }
+
     @Composable
     private fun Screen(
         darkTheme: Boolean,
@@ -143,12 +173,14 @@ class EditorScreenScreenshotTest {
         canRedo: Boolean = true,
         sheet: EditorSheet? = null,
         brush: BrushSettings = BrushSettings(),
+        tool: EditorTool = EditorTool.BRUSH,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 Spacer(Modifier.height(statusBar))
                 EditorScreen(
                     uiState = readyState(
+                        tool = tool,
                         frame = frame,
                         canUndo = canUndo,
                         canRedo = canRedo,
@@ -175,5 +207,8 @@ class EditorScreenScreenshotTest {
 
         /** The brush of design/context/EditorScreen_tool-brush_light.md. */
         val DesignBrush = BrushSettings(kind = BrushKind.INK)
+
+        /** The color chosen on design/context/EditorScreen_color-picker_light.md. */
+        val DesignColor = BrushSettings(argb = 0xFF3E9BF5.toInt())
     }
 }

@@ -36,6 +36,9 @@ import com.vgl.draw.animation.feature.editor.drawing.detectCanvasGestures
  *
  * The view of the canvas (where it is, how large, how turned) stays when another frame is chosen and when the device
  * is rotated, and starts again when the project is opened again.
+ *
+ * While the eyedropper is on, one finger draws nothing: where it leaves the canvas goes to [onColorPick], in pixels of
+ * the canvas of the frame.
  */
 @Composable
 internal fun EditorCanvas(
@@ -43,21 +46,24 @@ internal fun EditorCanvas(
     canvasSize: DpSize,
     onStroke: (FrameId, Stroke) -> Unit,
     modifier: Modifier = Modifier,
+    onColorPick: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
 ) {
     var viewport by rememberSaveable(state.project.id.value, stateSaver = CanvasViewport.Saver) {
         mutableStateOf(CanvasViewport())
     }
     var livePoints by remember { mutableStateOf(emptyList<StrokePoint>()) }
     val currentOnStroke by rememberUpdatedState(onStroke)
+    val currentOnColorPick by rememberUpdatedState(onColorPick)
     val frame = state.frame
+    val picking = state.eyedropper
     // The brush or eraser of the tool chosen; null for a tool that does not draw with one finger.
     val brush by rememberUpdatedState(state.strokeSpec())
     Box(
         modifier
             .clipToBounds()
             .testTag(EditorTestTags.CANVAS_AREA)
-            // Another frame or tool begins a new block, which drops the stroke under way.
-            .pointerInput(frame, state.tool, canvasSize) {
+            // Another frame or tool, or the eyedropper, begins a new block, which drops the stroke under way.
+            .pointerInput(frame, state.tool, picking, canvasSize) {
                 val box = canvasSize.toSize()
                 val listener = object : CanvasGestureListener {
                     private fun add(position: Offset, pressure: Float) {
@@ -76,7 +82,10 @@ internal fun EditorCanvas(
 
                     override fun onStrokeEnd() {
                         val spec = brush
-                        if (frame != null && spec != null && livePoints.isNotEmpty()) {
+                        val last = livePoints.lastOrNull()
+                        if (frame != null && picking && last != null) {
+                            currentOnColorPick(frame.frameId, last.x, last.y)
+                        } else if (frame != null && spec != null && livePoints.isNotEmpty()) {
                             currentOnStroke(frame.frameId, Stroke(spec, livePoints))
                         }
                         livePoints = emptyList()
@@ -94,7 +103,7 @@ internal fun EditorCanvas(
                         viewport = viewport.settled()
                     }
                 }
-                detectCanvasGestures(drawEnabled = frame != null && state.strokeSpec() != null, listener)
+                detectCanvasGestures(drawEnabled = frame != null && (picking || state.strokeSpec() != null), listener)
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -126,7 +135,8 @@ private fun DrawScope.drawFrame(state: EditorUiState.Ready, live: Stroke?) {
         val canvas = it.nativeCanvas
         val saved = canvas.save()
         canvas.scale(size.width / frame.width, size.height / frame.height)
-        frame.draw(canvas, state.activeLayerId, live)
+        val eraseAll = state.tool == EditorTool.ERASER && state.eraser.allLayers
+        frame.draw(canvas, state.activeLayerId, live, eraseAll)
         canvas.restoreToCount(saved)
     }
 }

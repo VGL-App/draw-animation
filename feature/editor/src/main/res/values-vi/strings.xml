@@ -13,6 +13,21 @@
     <string name="editor_slider_stabilizer">Chống rung</string>
     <string name="editor_pressure">Lực nhấn của bút</string>
 
+    <!-- The "Eraser" sheet -->
+    <string name="editor_sheet_eraser">Tẩy</string>
+    <string name="editor_slider_softness">Độ mềm</string>
+    <string name="editor_erase_all">Tẩy trên mọi lớp</string>
+    <string name="editor_erase_all_off">Khi tắt, chỉ tẩy lớp đang chọn.</string>
+
+    <!-- The "Color" sheet -->
+    <string name="editor_sheet_color">Màu</string>
+    <string name="editor_color_tip">Mẹo: dùng Hút màu trong menu Công cụ khác để lấy màu từ tranh.</string>
+    <string name="editor_swatch">Màu %1$d</string>
+
+    <!-- The menu of "more" -->
+    <string name="editor_eyedropper">Hút màu</string>
+    <string name="editor_eyedropper_hint">Lấy màu từ tranh</string>
+
     <!-- The status line while strokes are not saved yet, and after a write that failed; not on the design -->
     <string name="editor_status_unsaved">Khung %1$d / %2$d</string>
     <string name="editor_status_failed">Khung %1$d / %2$d · chưa lưu</string>

@@ -16,13 +16,17 @@ import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorStep
+import com.vgl.draw.animation.feature.editor.drawing.EraseAllStep
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
+import com.vgl.draw.animation.feature.editor.drawing.StrokeStep
 import com.vgl.draw.animation.feature.editor.drawing.UndoHistory
+import com.vgl.draw.animation.feature.editor.drawing.commitEraseAll
 import com.vgl.draw.animation.feature.editor.drawing.commitStep
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlin.math.floor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -211,6 +215,7 @@ class EditorViewModel @Inject constructor(
                 frame = null,
                 exportEnabled = false,
                 brush = savedBrush(),
+                eraser = savedEraser(),
                 sheet = EditorSheet.entries.firstOrNull { it.name == savedState.get<String>(KEY_SHEET) },
             )
             logger.info(LOG_TAG, "State: Ready")
@@ -268,19 +273,26 @@ class EditorViewModel @Inject constructor(
 
     /**
      * Draws a stroke of the brush, or of the eraser, into the selected layer: only when the tool chosen is the one
-     * the stroke was drawn with. Only a stroke of the brush counts as the first stroke of the device.
+     * the stroke was drawn with, and not while the eyedropper is on. With "Erase on all layers" the eraser clears
+     * every visible layer in one step. Only a stroke of the brush counts as the first stroke of the device.
      */
     private fun commitStroke(frameId: FrameId, stroke: Stroke) {
         val current = state.value as? EditorUiState.Ready ?: return
         val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
+        if (current.eyedropper) return
         val erasing = when (current.tool) {
             EditorTool.BRUSH -> false
             EditorTool.ERASER -> true
             else -> return
         }
         if (stroke.brush.erase != erasing) return
-        val step = frame.commitStep(current.activeLayerId, stroke) ?: return
-        if (step.before.lost) {
+        val committed: EditorStep? = if (erasing && current.eraser.allLayers) {
+            frame.commitEraseAll(stroke)
+        } else {
+            frame.commitStep(current.activeLayerId, stroke)
+        }
+        val step = committed ?: return
+        if (step.patchLost()) {
             // No memory to keep what the stroke covered: undoing the steps before it would put their pixels back over
             // it, so none of them can be undone any more (plan T-061).
             history.clear()
@@ -294,7 +306,15 @@ class EditorViewModel @Inject constructor(
             canRedo = history.canRedo,
         )
         // For developers only: at the info level the strokes would push everything else out of a crash report.
-        logger.debug(LOG_TAG, "${if (erasing) "Erase" else "Stroke"}: points=${stroke.points.size}")
+        val points = stroke.points.size
+        logger.debug(
+            LOG_TAG,
+            when {
+                step is EraseAllStep -> "Erase all: points=$points layers=${step.steps.size}"
+                erasing -> "Erase: points=$points"
+                else -> "Stroke: points=$points"
+            },
+        )
         if (!erasing) markFirstStrokeOnce()
         markUnsaved()
         packLater(step)
@@ -444,22 +464,37 @@ class EditorViewModel @Inject constructor(
         requestSave(SaveTrigger.BACKGROUND)
     }
 
-    /** Chooses another tool; the sheet open closes. */
+    /** Chooses another tool; the sheet open closes, the eyedropper goes off. */
     fun onToolClick(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
         savedState[KEY_TOOL] = tool.name
         state.update { if (it is EditorUiState.Ready) it.copy(tool = tool) else it }
         logger.info(LOG_TAG, "Tool: ${tool.name}")
         setSheet(null)
+        onEyedropperCancel()
     }
 
-    /** The tool already chosen, tapped again: the brush opens its sheet; a tool without one says "Coming soon". */
+    /**
+     * The tool already chosen, tapped again: the brush and the eraser open their sheet; a tool without one says
+     * "Coming soon".
+     */
     fun onToolAgain(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
         when (tool) {
-            EditorTool.BRUSH -> setSheet(EditorSheet.BRUSH)
+            EditorTool.BRUSH -> onSheetOpen(EditorSheet.BRUSH)
+            EditorTool.ERASER -> onSheetOpen(EditorSheet.ERASER)
             else -> effectChannel.trySend(EditorEffect.ComingSoon)
         }
+    }
+
+    /**
+     * Opens [sheet], in place of the one open: from the cells of the options column ("Color", size, opacity) and from
+     * "more". The eyedropper goes off.
+     */
+    fun onSheetOpen(sheet: EditorSheet) {
+        if (state.value !is EditorUiState.Ready) return
+        onEyedropperCancel()
+        setSheet(sheet)
     }
 
     /** The open sheet closes: its close button, Back, or another tool. */
@@ -510,6 +545,61 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    fun onEraserSizeChange(sizePx: Int) {
+        updateEraser { it.copy(sizePx = sizePx.coerceIn(ToolLimits.sizes)) }
+    }
+
+    fun onSoftnessChange(percent: Int) {
+        updateEraser { it.copy(softnessPercent = percent.coerceIn(ToolLimits.percents)) }
+    }
+
+    /** "Erase on all layers": on, the eraser clears every visible layer of the frame; off, the selected one only. */
+    fun onEraseAllChange(on: Boolean) {
+        if (state.value !is EditorUiState.Ready) return
+        updateEraser { it.copy(allLayers = on) }
+        logger.info(LOG_TAG, "Erase all layers: ${if (on) "on" else "off"}")
+    }
+
+    /** A color of the "Color" sheet becomes the color of the brush; the sheet stays open. The color is not logged. */
+    fun onColorClick(argb: Int) {
+        if (state.value !is EditorUiState.Ready) return
+        updateBrush { it.copy(argb = argb or OPAQUE) }
+        logger.info(LOG_TAG, "Color: chosen")
+    }
+
+    /** "Eyedropper" of the menu of "more": the menu closes, and the next finger on the canvas picks a color. */
+    fun onEyedropperClick() {
+        if (state.value !is EditorUiState.Ready) return
+        setSheet(null)
+        state.update { if (it is EditorUiState.Ready) it.copy(eyedropper = true) else it }
+        logger.info(LOG_TAG, "Eyedropper: on")
+    }
+
+    /** The eyedropper goes off without picking: "more" again, Back, another tool or sheet. */
+    fun onEyedropperCancel() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (!current.eyedropper) return
+        state.update { if (it is EditorUiState.Ready) it.copy(eyedropper = false) else it }
+        logger.info(LOG_TAG, "Eyedropper: off")
+    }
+
+    /**
+     * The finger of the eyedropper left the canvas at ([x], [y]), in pixels of the canvas of frame [frameId]: the color
+     * seen there becomes the color of the brush, and the eyedropper goes off. Outside the canvas the eyedropper stays
+     * on; a frame no longer open, or the eyedropper off, does nothing.
+     */
+    fun onColorPick(frameId: FrameId, x: Float, y: Float) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (!current.eyedropper) return
+        val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
+        // floor, not toInt: -0.5 is outside the canvas, not on its first pixel.
+        val color = frame.colorAt(floor(x).toInt(), floor(y).toInt()) ?: return
+        val brush = current.brush.copy(argb = color)
+        savedState[KEY_COLOR] = color
+        state.update { if (it is EditorUiState.Ready) it.copy(brush = brush, eyedropper = false) else it }
+        logger.info(LOG_TAG, "Color: picked")
+    }
+
     private fun updateBrush(change: (BrushSettings) -> BrushSettings) {
         val current = state.value as? EditorUiState.Ready ?: return
         val brush = change(current.brush)
@@ -517,7 +607,18 @@ class EditorViewModel @Inject constructor(
         savedState[KEY_SIZE] = brush.sizePx
         savedState[KEY_OPACITY] = brush.opacityPercent
         savedState[KEY_STABILIZER] = brush.stabilizerPercent
+        savedState[KEY_COLOR] = brush.argb
         state.update { if (it is EditorUiState.Ready) it.copy(brush = brush) else it }
+    }
+
+    /** Sliders are not logged, as for the brush. */
+    private fun updateEraser(change: (EraserSettings) -> EraserSettings) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val eraser = change(current.eraser)
+        savedState[KEY_ERASER_SIZE] = eraser.sizePx
+        savedState[KEY_SOFTNESS] = eraser.softnessPercent
+        savedState[KEY_ERASE_ALL] = eraser.allLayers
+        state.update { if (it is EditorUiState.Ready) it.copy(eraser = eraser) else it }
     }
 
     private fun setSheet(sheet: EditorSheet?) {
@@ -539,6 +640,19 @@ class EditorViewModel @Inject constructor(
                 ?: defaults.opacityPercent,
             stabilizerPercent = savedState.get<Int>(KEY_STABILIZER)?.takeIf { it in ToolLimits.percents }
                 ?: defaults.stabilizerPercent,
+            // Only an opaque color: whatever else is there was not put there by this screen.
+            argb = savedState.get<Int>(KEY_COLOR)?.takeIf { it ushr ALPHA_SHIFT == FULL_ALPHA },
+        )
+    }
+
+    /** The eraser kept in the saved state; a value missing or out of range is the default one. */
+    private fun savedEraser(): EraserSettings {
+        val defaults = EraserSettings()
+        return EraserSettings(
+            sizePx = savedState.get<Int>(KEY_ERASER_SIZE)?.takeIf { it in ToolLimits.sizes } ?: defaults.sizePx,
+            softnessPercent = savedState.get<Int>(KEY_SOFTNESS)?.takeIf { it in ToolLimits.percents }
+                ?: defaults.softnessPercent,
+            allLayers = savedState.get<Boolean>(KEY_ERASE_ALL) ?: defaults.allLayers,
         )
     }
 
@@ -837,7 +951,22 @@ class EditorViewModel @Inject constructor(
         const val KEY_OPACITY = "opacity"
         const val KEY_STABILIZER = "stabilizer"
         const val KEY_SHEET = "sheet"
+        const val KEY_COLOR = "color"
+        const val KEY_ERASER_SIZE = "eraserSize"
+        const val KEY_SOFTNESS = "softness"
+        const val KEY_ERASE_ALL = "eraseAll"
+
+        private const val OPAQUE = 0xFF000000.toInt()
+        private const val ALPHA_SHIFT = 24
+        private const val FULL_ALPHA = 0xFF
 
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
+}
+
+/** True when memory was too short to keep what the step covered, on its one layer or on any of all the layers. */
+private fun EditorStep.patchLost(): Boolean = when (this) {
+    is StrokeStep -> before.lost
+    is EraseAllStep -> steps.any { it.before.lost }
+    else -> false
 }
