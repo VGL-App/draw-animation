@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import com.vgl.draw.animation.core.analytics.Analytics
 import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
@@ -25,6 +26,7 @@ import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.CellPatch
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
 import java.io.ByteArrayOutputStream
@@ -81,11 +83,13 @@ const val SAMPLE_FRAME_INDEX = 11
 /**
  * Frame [frameIndex] of [project] with nothing drawn: every cell empty, at the size of the project's canvas.
  * [copyImage] copies a cell for saving; a test gives one that answers null, as a device without memory does.
+ * [copyArea] copies the part of a cell a stroke changes, for undo; a test gives one that throws [OutOfMemoryError].
  */
 fun sampleFrameContent(
     project: Project = sampleProject(),
     frameIndex: Int = SAMPLE_FRAME_INDEX,
     copyImage: (Bitmap) -> Bitmap? = FrameContent.copyForSaving,
+    copyArea: (Bitmap, Rect) -> Bitmap = CellPatch.copyForUndo,
 ): FrameContent {
     val size = canvasSize(project.aspectRatio, project.resolution)
     return FrameContent(
@@ -95,6 +99,7 @@ fun sampleFrameContent(
         background = FrameBackground.Solid(ProjectBackgroundColors.WHITE),
         layers = project.layers.map { LayerCell(it.id, it.visible, bitmap = null) },
         copyImage = copyImage,
+        copyArea = copyArea,
     )
 }
 
@@ -135,11 +140,14 @@ fun readyState(
  * call whose caller was cancelled stores nothing, and leaves the queue, so a later [releaseSave] does not release it.
  * [maxActiveSaves] is the most calls ever running at once. [thumbnailUpdates] counts [updateThumbnail]; [calls] lists
  * "save" and "thumbnail" in the order they were called. While [copyFails], the frames cannot copy a cell for saving.
+ * While [packFails], [pack] and [packEdited] throw an [IOException], as when a PNG cannot be made; [pack] still
+ * recycles its images. [packEditedCalls] counts the calls of [packEdited], as soon as they are made.
  *
  * The patches of the history: [packPatch] and [unpackPatch] are real PNG, made on the thread that calls. [patchPacks]
  * and [patchUnpacks] count the calls, as soon as they are made. Between [holdPatch] and [releasePatch] every call of
  * both waits, even when its caller was cancelled meanwhile, as an unpacking that cannot be stopped. While
- * [patchesUnreadable], [unpackPatch] answers null.
+ * [patchesUnreadable], [unpackPatch] answers null; while [patchPackFails], [packPatch] throws an [IOException]. While
+ * [areaCopyFails], the frames throw [OutOfMemoryError] when they copy the part of a cell a stroke changes.
  */
 class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepository {
     var opens = 0
@@ -160,6 +168,11 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         private set
     val calls = mutableListOf<String>()
     var copyFails = false
+    var packFails = false
+    var packEditedCalls = 0
+        private set
+    var areaCopyFails = false
+    var patchPackFails = false
     var patchPacks = 0
         private set
     var patchUnpacks = 0
@@ -175,9 +188,15 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
 
     /** Frame [frameIndex] in memory; the same object each time, so tests compare by identity and strokes stay. */
     fun contentOf(frameIndex: Int): FrameContent = contents.getOrPut(frameIndex) {
-        sampleFrameContent(checkNotNull(project), frameIndex) {
-            if (copyFails) null else FrameContent.copyForSaving(it)
-        }
+        sampleFrameContent(
+            checkNotNull(project),
+            frameIndex,
+            copyImage = { if (copyFails) null else FrameContent.copyForSaving(it) },
+            copyArea = { image, rect ->
+                if (areaCopyFails) throw OutOfMemoryError("no memory in this test")
+                CellPatch.copyForUndo(image, rect)
+            },
+        )
     }
 
     fun hold(vararg frames: Int) {
@@ -234,8 +253,10 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     }
 
     override suspend fun packEdited(frame: FrameContent): Map<LayerId, ByteArray> {
+        packEditedCalls++
         val packed = frame.layers.filter { it.edited }.associate { it.layerId to ByteArray(1) }
         packGate?.await()
+        if (packFails) throw IOException("PNG not made")
         return packed
     }
 
@@ -243,6 +264,7 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         val packed = images.mapValues { ByteArray(1) }
         images.values.forEach { it.recycle() }
         packGate?.await()
+        if (packFails) throw IOException("PNG not made")
         return packed
     }
 
@@ -287,6 +309,7 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     override suspend fun packPatch(image: Bitmap): ByteArray {
         patchPacks++
         patchGate?.let { gate -> withContext(NonCancellable) { gate.await() } }
+        if (patchPackFails) throw IOException("PNG not made")
         return ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, it) }.toByteArray()
     }
 

@@ -106,6 +106,15 @@ class EditorViewModel @Inject constructor(
     /** The strongest trigger asked for while a round was running; that round then runs once more with it. */
     private var pendingTrigger: SaveTrigger? = null
 
+    /** A PNG of the open frame could not be made since the latest round began: the next round fails (plan T-061). */
+    private var packFailed = false
+
+    /**
+     * Frames left behind whose strokes could not be packed, kept in memory with their marks (8 MB a drawn layer at
+     * 1080p): every round packs them again, and opening one of them shows it from here (plan T-061).
+     */
+    private val unpackedFrames = mutableMapOf<FrameId, FrameContent>()
+
     /** The latest round failed (not [projectGone]). */
     private var lastSaveFailed = false
 
@@ -232,7 +241,14 @@ class EditorViewModel @Inject constructor(
         val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
         if (current.tool != EditorTool.BRUSH) return
         val step = frame.commitStep(current.activeLayerId, stroke) ?: return
-        history.push(step)
+        if (step.before.lost) {
+            // No memory to keep what the stroke covered: undoing the steps before it would put their pixels back over
+            // it, so none of them can be undone any more (plan T-061).
+            history.clear()
+            logger.warn(LOG_TAG, "Undo: history cleared (no memory)")
+        } else {
+            history.push(step)
+        }
         state.value = current.copy(
             revision = current.revision + 1,
             canUndo = history.canUndo,
@@ -294,7 +310,8 @@ class EditorViewModel @Inject constructor(
         }
         // For developers only, as strokes: 50 undos at the info level would push the rest out of a crash report.
         logger.debug(LOG_TAG, "$name: ${step.label}")
-        markUnsaved()
+        // An undo back to a cell that never had an image leaves nothing to write (plan T-061).
+        if (frame.layers.any { it.edited }) markUnsaved() else updateSaveStatus()
         if (undo) packLater(step)
     }
 
@@ -331,7 +348,14 @@ class EditorViewModel @Inject constructor(
 
     /** Packs what [step] keeps raw, so 50 steps fit in memory. */
     private fun packLater(step: EditorStep) {
-        viewModelScope.launch { step.pack(repository) }
+        viewModelScope.launch {
+            try {
+                step.pack(repository)
+            } catch (e: IOException) {
+                // The raw pixels stay: the step can still be undone, it only takes more memory.
+                logger.warn(LOG_TAG, "Undo: patch not packed")
+            }
+        }
     }
 
     /** The app went to the background (or the activity is being built again): saves at once. */
@@ -409,15 +433,42 @@ class EditorViewModel @Inject constructor(
      */
     private fun keepStrokes(frame: FrameContent?) {
         if (frame == null || frame.layers.none { it.edited }) return
-        startPacking(frame.frameId) { repository.packEdited(frame) }
+        // Their PNG will wait in memory to be written: an undo back to empty has to write over it.
+        frame.layers.filter { it.edited }.forEach { it.stored = true }
+        // A PNG that cannot be made keeps the frame in memory: nothing of it is lost, the next round tries again.
+        startPacking(
+            frame.frameId,
+            onFailure = { keepUnpacked(frame) },
+            pack = { repository.packEdited(frame) },
+        )
     }
 
-    /** Packs on [workScope] and adds the PNG to [editedCells]; after the packing of [frameId] already running. */
-    private fun startPacking(frameId: FrameId, pack: suspend () -> Map<LayerId, ByteArray>) {
+    /** Keeps [frame], left behind with strokes that could not be packed, in memory until a round packs them. */
+    private fun keepUnpacked(frame: FrameContent) {
+        unpackedFrames[frame.frameId] = frame
+        // No cap: the strokes are never dropped. The count tells a crash report how much memory they hold.
+        logger.warn(LOG_TAG, "Frames kept unpacked: ${unpackedFrames.size}")
+    }
+
+    /**
+     * Packs on [workScope] and adds the PNG to [editedCells]; after the packing of [frameId] already running. When a
+     * PNG cannot be made, nothing is added and [onFailure] runs.
+     */
+    private fun startPacking(
+        frameId: FrameId,
+        onFailure: () -> Unit = {},
+        pack: suspend () -> Map<LayerId, ByteArray>,
+    ) {
         val before = packJobs[frameId]
         val job = workScope.launch {
             before?.join()
-            val packed = pack()
+            val packed = try {
+                pack()
+            } catch (e: IOException) {
+                logger.warn(LOG_TAG, "Pack failed: ${e.javaClass.simpleName}")
+                onFailure()
+                return@launch
+            }
             editedCells[frameId] = editedCells[frameId].orEmpty() + packed
         }
         packJobs[frameId] = job
@@ -475,17 +526,45 @@ class EditorViewModel @Inject constructor(
         timerJob = null
         val current = state.value as? EditorUiState.Ready ?: return
         if (projectGone) return
+        // The frames left behind whose packing failed are packed again; one that fails again comes back.
+        val retried = unpackedFrames.values.toList()
+        unpackedFrames.clear()
+        retried.forEach { keepStrokes(it) }
+        var copyFailed = false
         current.frame?.let { frame ->
             val images = frame.takeEdited()
-            if (images.isNotEmpty()) startPacking(frame.frameId) { repository.pack(images) }
-            // A cell that could not be copied (no memory) is still marked: the timer tries it again.
-            if (frame.layers.any { it.edited }) armTimer()
+            // A cell that could not be copied (no memory) is still marked: the round failed, the timer tries again.
+            copyFailed = frame.layers.any { it.edited && it.bitmap != null }
+            if (images.isNotEmpty()) {
+                // A PNG that cannot be made leaves its cell marked again, so the next round tries it again.
+                val marked = images.keys
+                startPacking(
+                    frame.frameId,
+                    onFailure = {
+                        packFailed = true
+                        frame.layers.filter { it.layerId in marked }.forEach { it.edited = true }
+                        // Left meanwhile, the frame had no mark then, so leaving it kept nothing: it is kept now.
+                        if ((state.value as? EditorUiState.Ready)?.frame !== frame) keepUnpacked(frame)
+                    },
+                    pack = { repository.pack(images) },
+                )
+            }
         }
         packJobs.values.toList().joinAll()
+        val notPacked = packFailed || unpackedFrames.isNotEmpty()
+        packFailed = false
         val cells = editedCells.toMap()
-        if (cells.isNotEmpty()) {
-            val outcome = repository.saveCells(current.project.id, cells)
-            onSaveOutcome(outcome, cells, trigger)
+        val outcome = if (cells.isEmpty()) null else repository.saveCells(current.project.id, cells)
+        if (outcome != null) onSaveOutcome(outcome, cells, trigger)
+        // Strokes left out of the write are a failed save too, unless the write already failed (plan T-061).
+        if ((copyFailed || notPacked) && (outcome == null || outcome == SaveOutcome.SAVED)) {
+            onFailed(SaveOutcome.FAILED, if (copyFailed) "NO_MEMORY" else "NOT_PACKED", trigger)
+        } else if (outcome == null) {
+            // Nothing was waiting to be written, and nothing failed: no failure is left (an undo may have taken back
+            // the only strokes that could not be saved). Back and Export work again, the status says saved.
+            lastSaveFailed = false
+            failureReported = false
+            leaveUnsavedArmed = false
         }
         updateSaveStatus()
         if (thumbnailStale && !lastSaveFailed && !projectGone && trigger.drawsThumbnail) {
@@ -512,15 +591,7 @@ class EditorViewModel @Inject constructor(
                 thumbnailStale = true
                 logger.info(LOG_TAG, "Save: ok cells=${cells.values.sumOf { it.size }} trigger=${trigger.name}")
             }
-            SaveOutcome.NO_SPACE, SaveOutcome.FAILED -> {
-                lastSaveFailed = true
-                logger.warn(LOG_TAG, "Save: ${outcome.name} trigger=${trigger.name}")
-                if (trigger.reportsEveryFailure || !failureReported) {
-                    failureReported = true
-                    effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
-                }
-                armTimer()
-            }
+            SaveOutcome.NO_SPACE, SaveOutcome.FAILED -> onFailed(outcome, outcome.name, trigger)
             SaveOutcome.GONE -> {
                 projectGone = true
                 logger.warn(LOG_TAG, "Save: GONE trigger=${trigger.name}")
@@ -529,9 +600,25 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    /**
+     * A failed round: [reason] is the outcome, or `NO_MEMORY` (a cell not copied) or `NOT_PACKED` (a PNG not made),
+     * reported as [SaveOutcome.FAILED] (plan T-061). The status says so, the user is told as [trigger] asks, and the
+     * timer tries again.
+     */
+    private fun onFailed(outcome: SaveOutcome, reason: String, trigger: SaveTrigger) {
+        lastSaveFailed = true
+        logger.warn(LOG_TAG, "Save: $reason trigger=${trigger.name}")
+        if (trigger.reportsEveryFailure || !failureReported) {
+            failureReported = true
+            effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
+        }
+        armTimer()
+    }
+
     private fun updateSaveStatus() {
         val frame = (state.value as? EditorUiState.Ready)?.frame
-        val unsaved = editedCells.isNotEmpty() || packJobs.isNotEmpty() || frame?.layers?.any { it.edited } == true
+        val inMemory = editedCells.isNotEmpty() || packJobs.isNotEmpty() || unpackedFrames.isNotEmpty()
+        val unsaved = inMemory || frame?.layers?.any { it.edited } == true
         val status = when {
             projectGone || lastSaveFailed -> SaveStatus.FAILED
             unsaved -> SaveStatus.UNSAVED
@@ -562,7 +649,8 @@ class EditorViewModel @Inject constructor(
                 // Only the strokes of the frame about to open are waited for: waiting for another frame's would keep
                 // this one closed, and what the user draws meanwhile would be lost.
                 packJobs[id]?.join()
-                repository.loadFrame(project, index, editedCells[id].orEmpty())
+                // Strokes that could not be packed are only in the frame kept in memory: it is shown again as it is.
+                unpackedFrames[id] ?: repository.loadFrame(project, index, editedCells[id].orEmpty())
             } catch (e: IOException) {
                 ensureActive()
                 // The exception is not logged: its message may hold a path with the id of the project.
@@ -572,6 +660,12 @@ class EditorViewModel @Inject constructor(
             }
             // A read that could not be stopped may still come back after another frame was chosen.
             ensureActive()
+            // Open again, the frame is packed when it is left or saved, as any open frame; its strokes are still not
+            // saved, so the timer has to run even when the round that failed is over.
+            if (unpackedFrames[frame.frameId] === frame) {
+                unpackedFrames.remove(frame.frameId)
+                armTimer()
+            }
             state.update {
                 if (it is EditorUiState.Ready && it.frameIndex == index) it.copy(frame = frame) else it
             }

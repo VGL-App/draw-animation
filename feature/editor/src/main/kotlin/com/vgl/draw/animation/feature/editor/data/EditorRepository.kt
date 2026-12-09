@@ -27,12 +27,15 @@ interface EditorRepository : PatchCodec {
      */
     suspend fun loadFrame(project: Project, frameIndex: Int, edited: Map<LayerId, ByteArray>): FrameContent
 
-    /** The PNG of every layer of [frame] drawn on since it was read. The marks of [frame] stay as they are. */
+    /**
+     * The PNG of every layer of [frame] drawn on since it was read. The marks of [frame] stay as they are. Throws
+     * [java.io.IOException] when a PNG cannot be made.
+     */
     suspend fun packEdited(frame: FrameContent): Map<LayerId, ByteArray>
 
     /**
      * The PNG of [images], the copies [FrameContent.takeEdited] made of the open frame. Every image is recycled, also
-     * when packing fails.
+     * when packing fails. Throws [java.io.IOException] when a PNG cannot be made.
      */
     suspend fun pack(images: Map<LayerId, Bitmap>): Map<LayerId, ByteArray>
 

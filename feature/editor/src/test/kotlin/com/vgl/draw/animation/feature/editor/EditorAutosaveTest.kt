@@ -747,22 +747,322 @@ class EditorAutosaveTest {
         assertEquals(setOf(sampleLayerId(1)), repository.stored[sampleFrameId(1)]?.keys)
     }
 
+    /**
+     * Runs [body] while no cell can be copied for saving. The copy works again afterwards, also when an assertion of
+     * [body] fails: while it fails the timer tries again every 25 seconds, and runTest would never get idle.
+     */
+    private inline fun whileCopyFails(body: () -> Unit) {
+        repository.copyFails = true
+        try {
+            body()
+        } finally {
+            repository.copyFails = false
+        }
+    }
+
     @Test
     fun copyFails_timerTriesAgain() = runTest {
-        repository.copyFails = true
         val opened = open()
-        opened.viewModel.stroke()
+        whileCopyFails {
+            opened.viewModel.stroke()
 
-        // No memory to copy the cell: nothing to write, and the stroke stays unsaved.
-        advanceTo(25_001)
-        assertTrue(repository.saves.isEmpty())
-        assertEquals(SaveStatus.UNSAVED, opened.viewModel.status())
+            // No memory to copy the cell: nothing to write, the save failed, once reported (plan T-061).
+            advanceTo(25_001)
+            assertTrue(repository.saves.isEmpty())
+            assertEquals(SaveStatus.FAILED, opened.viewModel.status())
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED)), opened.effects)
+            assertEquals(listOf("Save: NO_MEMORY trigger=TIMER"), saveLogs(LogLevel.WARN))
+        }
 
-        repository.copyFails = false
         advanceTimeBy(25_000)
         assertEquals(1, repository.saves.size)
         assertEquals(firstCell, keys(repository.saves.single()))
         assertEquals(SaveStatus.SAVED, opened.viewModel.status())
+        assertEquals(1, opened.effects.size)
+    }
+
+    @Test
+    fun copyFails_back_staysAndReports() = runTest {
+        val opened = open()
+        whileCopyFails {
+            opened.viewModel.stroke()
+
+            // Nothing could be copied, so nothing is written: Back stays and says so, as for a write that failed.
+            opened.viewModel.onBackClick()
+            assertTrue(repository.saves.isEmpty())
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true)), opened.effects)
+            assertEquals(SaveStatus.FAILED, opened.viewModel.status())
+            assertEquals(listOf("Save: NO_MEMORY trigger=BACK"), saveLogs(LogLevel.WARN))
+            // The stroke is still on the screen, and still marked for the next try.
+            assertEquals(brush.argb, repository.contentOf(0).layers.single().bitmap?.getPixel(200, 200))
+            assertTrue(repository.contentOf(0).layers.single().edited)
+
+            // The second Back leaves without another try.
+            opened.viewModel.onBackClick()
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true), EditorEffect.Leave), opened.effects)
+            assertTrue(repository.calls.isEmpty())
+        }
+    }
+
+    @Test
+    fun copyFails_export_noExportEffect() = runTest {
+        val opened = open()
+        whileCopyFails {
+            opened.viewModel.stroke()
+
+            opened.viewModel.onExportClick()
+            assertTrue(repository.saves.isEmpty())
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED)), opened.effects)
+        }
+
+        // Control: once the cell can be copied, Export saves and opens.
+        opened.viewModel.onExportClick()
+        assertEquals(1, repository.saves.size)
+        assertEquals(EditorEffect.Export(SAMPLE_PROJECT_ID), opened.effects.last())
+    }
+
+    @Test
+    fun copyFailsAfterOtherFrameWritten_roundFails() = runTest {
+        val opened = open()
+        opened.viewModel.stroke(frame = 1)
+        opened.viewModel.onFrameClick(4)
+        whileCopyFails {
+            opened.viewModel.stroke(frame = 5)
+
+            // Frame 1 is written; the open frame could not be copied: the round still failed.
+            opened.viewModel.onBackClick()
+            assertEquals(1, repository.saves.size)
+            assertEquals(firstCell, keys(repository.saves.single()))
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true)), opened.effects)
+            assertEquals(SaveStatus.FAILED, opened.viewModel.status())
+            assertEquals(listOf("Save: ok cells=1 trigger=BACK"), saveLogs(LogLevel.INFO))
+            assertEquals(0, repository.thumbnailUpdates)
+        }
+    }
+
+    /** As [whileCopyFails], for the PNG: while packing fails the timer tries again every 25 seconds. */
+    private inline fun whilePackFails(body: () -> Unit) {
+        repository.packFails = true
+        try {
+            body()
+        } finally {
+            repository.packFails = false
+        }
+    }
+
+    @Test
+    fun copyFailsAndWriteFails_back_reportedOnce() = runTest {
+        val opened = open()
+        opened.viewModel.stroke(frame = 1)
+        opened.viewModel.onFrameClick(4)
+        repository.outcomes += SaveOutcome.FAILED
+        whileCopyFails {
+            opened.viewModel.stroke(frame = 5)
+
+            // The write of frame 1 fails and frame 5 could not be copied: one failure, told once.
+            opened.viewModel.onBackClick()
+            assertEquals(1, repository.saves.size)
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true)), opened.effects)
+            assertEquals(listOf("Save: FAILED trigger=BACK"), saveLogs(LogLevel.WARN))
+        }
+    }
+
+    @Test
+    fun copyFails_thenUndoFirstStroke_statusSaved_exportOpens() = runTest {
+        val opened = open()
+        whileCopyFails {
+            opened.viewModel.stroke()
+            opened.viewModel.onExportClick()
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED)), opened.effects)
+
+            // The stroke is taken back: the cell never had a file, so nothing is left to write.
+            opened.viewModel.onUndoClick()
+            assertNull(repository.contentOf(0).layers.single().bitmap)
+
+            // Export now opens, and the status line says saved: no failure is left (plan T-061, review).
+            opened.viewModel.onExportClick()
+            assertEquals(EditorEffect.Export(SAMPLE_PROJECT_ID), opened.effects.last())
+            assertEquals(SaveStatus.SAVED, opened.viewModel.status())
+            assertTrue(repository.saves.isEmpty())
+        }
+    }
+
+    @Test
+    fun packFails_reportsAndTriesAgain() = runTest {
+        val opened = open()
+        whilePackFails {
+            opened.viewModel.stroke()
+
+            // The PNG could not be made: nothing is written over the cell, the save failed (plan T-061).
+            opened.viewModel.onBackClick()
+            assertTrue(repository.saves.isEmpty())
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true)), opened.effects)
+            assertEquals(SaveStatus.FAILED, opened.viewModel.status())
+            assertEquals(listOf("Save: NOT_PACKED trigger=BACK"), saveLogs(LogLevel.WARN))
+            // The cell is marked again: the stroke is tried again.
+            assertTrue(repository.contentOf(0).layers.single().edited)
+        }
+
+        advanceTo(25_001)
+        assertEquals(1, repository.saves.size)
+        assertEquals(firstCell, keys(repository.saves.single()))
+        assertEquals(SaveStatus.SAVED, opened.viewModel.status())
+    }
+
+    @Test
+    fun packFailsForFrameLeft_reported() = runTest {
+        val opened = open()
+        opened.viewModel.stroke()
+        whilePackFails {
+            // Leaving the frame packs its strokes; that fails, and the app goes on.
+            opened.viewModel.onFrameClick(4)
+            assertEquals(4, opened.viewModel.ready().frameIndex)
+
+            opened.viewModel.onBackClick()
+            assertTrue(repository.saves.isEmpty())
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true)), opened.effects)
+            assertEquals(SaveStatus.FAILED, opened.viewModel.status())
+        }
+    }
+
+    @Test
+    fun packFailsForFrameLeft_thenRetries() = runTest {
+        val opened = open()
+        opened.viewModel.stroke()
+        whilePackFails {
+            opened.viewModel.onFrameClick(4)
+            opened.viewModel.onBackground()
+            assertTrue(repository.saves.isEmpty())
+            assertEquals(SaveStatus.FAILED, opened.viewModel.status())
+        }
+
+        // The strokes of the frame left are still in memory: the timer packs them again and writes them.
+        advanceTimeBy(25_001)
+        assertEquals(1, repository.saves.size)
+        assertEquals(firstCell, keys(repository.saves.single()))
+        assertEquals(SaveStatus.SAVED, opened.viewModel.status())
+    }
+
+    @Test
+    fun packFailsForFrameLeft_exportNotSilent() = runTest {
+        val opened = open()
+        opened.viewModel.stroke()
+        whilePackFails {
+            opened.viewModel.onFrameClick(4)
+            opened.viewModel.onBackClick()
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true)), opened.effects)
+
+            // Still failing: Export tries again and says so, it does not just do nothing.
+            opened.viewModel.onExportClick()
+            assertEquals(
+                listOf(saveFailed(SaveOutcome.FAILED, leaving = true), saveFailed(SaveOutcome.FAILED)),
+                opened.effects,
+            )
+        }
+    }
+
+    @Test
+    fun packFailsForFrameLeft_frameOpenedAgain_keepsStrokes() = runTest {
+        val opened = open()
+        opened.viewModel.stroke()
+        whilePackFails {
+            opened.viewModel.onFrameClick(4)
+            // The frame whose strokes could not be packed is opened from memory, not read again without them.
+            opened.viewModel.onFrameClick(0)
+            assertEquals(listOf(0, 4), repository.rendered)
+            assertEquals(brush.argb, opened.viewModel.ready().frame?.layers?.single()?.bitmap?.getPixel(200, 200))
+        }
+        val packEditedBefore = repository.packEditedCalls
+
+        // Open again, the frame is saved as the open frame, not packed again as a frame left behind.
+        opened.viewModel.onBackground()
+        assertEquals(firstCell, keys(repository.saves.single()))
+        assertEquals(SaveStatus.SAVED, opened.viewModel.status())
+        assertEquals(packEditedBefore, repository.packEditedCalls)
+    }
+
+    @Test
+    fun packFailsWhileFrameLeft_frameKept() = runTest {
+        val opened = open()
+        opened.viewModel.stroke()
+        // The timer takes the cell and packs it; the packing waits.
+        repository.holdPack()
+        advanceTo(25_001)
+        // Frame 1 is left while it is packed: it has no mark any more, so leaving it packs nothing.
+        opened.viewModel.onFrameClick(4)
+        whilePackFails {
+            repository.releasePack()
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED)), opened.effects)
+
+            // The strokes are only in the frame left behind: it is kept, and opened from memory.
+            opened.viewModel.onFrameClick(0)
+            assertEquals(listOf(0, 4), repository.rendered)
+            assertEquals(brush.argb, opened.viewModel.ready().frame?.layers?.single()?.bitmap?.getPixel(200, 200))
+        }
+
+        opened.viewModel.onBackground()
+        assertEquals(firstCell, keys(repository.saves.single()))
+        assertEquals(SaveStatus.SAVED, opened.viewModel.status())
+    }
+
+    @Test
+    fun copyFails_backThenUndo_failureGone_nextBackSavesBeforeLeaving() = runTest {
+        val opened = open()
+        whileCopyFails {
+            opened.viewModel.stroke()
+            // Back stays: the next Back would leave without saving.
+            opened.viewModel.onBackClick()
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true)), opened.effects)
+
+            // The stroke is taken back; the round of the timer finds nothing left to write: no failure is left.
+            opened.viewModel.onUndoClick()
+            advanceTimeBy(25_001)
+            assertEquals(SaveStatus.SAVED, opened.viewModel.status())
+        }
+
+        // A new stroke: Back saves it first, it does not leave without saving.
+        opened.viewModel.stroke()
+        opened.viewModel.onBackClick()
+        assertEquals(1, repository.saves.size)
+        assertEquals(firstCell, keys(repository.saves.single()))
+        assertEquals(listOf(saveFailed(SaveOutcome.FAILED, leaving = true), EditorEffect.Leave), opened.effects)
+    }
+
+    @Test
+    fun copyFails_undoThenFailsAgain_reportedAgain() = runTest {
+        val opened = open()
+        whileCopyFails {
+            opened.viewModel.stroke()
+            advanceTo(25_001)
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED)), opened.effects)
+
+            // The stroke is taken back; the round of the timer finds nothing left to write: no failure is left.
+            opened.viewModel.onUndoClick()
+            advanceTimeBy(25_001)
+            assertEquals(SaveStatus.SAVED, opened.viewModel.status())
+            assertEquals(1, opened.effects.size)
+
+            // A new failure is a new one: the timer says so again, it does not stay quiet.
+            opened.viewModel.stroke()
+            advanceTimeBy(25_001)
+            assertEquals(listOf(saveFailed(SaveOutcome.FAILED), saveFailed(SaveOutcome.FAILED)), opened.effects)
+        }
+    }
+
+    @Test
+    fun packFailsForFrameLeft_undoOnOpenFrame_statusStaysUnsaved() = runTest {
+        val opened = open()
+        opened.viewModel.stroke()
+        whilePackFails {
+            // The strokes of frame 1 could not be packed: the frame is kept in memory, no round has run yet.
+            opened.viewModel.onFrameClick(4)
+            opened.viewModel.stroke(frame = 5)
+            // Nothing is left to write on the open frame, but frame 1 is still not saved.
+            opened.viewModel.onUndoClick()
+            assertNull(opened.viewModel.ready().frame?.layers?.single()?.bitmap)
+            assertEquals(SaveStatus.UNSAVED, opened.viewModel.status())
+            assertTrue(repository.saves.isEmpty())
+        }
     }
 
     @Test

@@ -27,6 +27,7 @@ import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -42,13 +43,22 @@ import kotlinx.coroutines.withContext
  * The patches of the history ([packPatch], [unpackPatch]) are PNG in memory, made off the main thread; none is ever
  * written into a project.
  */
-internal class DefaultEditorRepository @Inject constructor(
+internal class DefaultEditorRepository(
     private val store: ProjectStore,
     private val projects: ProjectRepository,
     private val thumbnails: ProjectThumbnails,
     private val settings: DeviceSettingsRepository,
     private val logger: AppLogger,
+    private val compressPng: (Bitmap, OutputStream) -> Boolean,
 ) : EditorRepository {
+    @Inject constructor(
+        store: ProjectStore,
+        projects: ProjectRepository,
+        thumbnails: ProjectThumbnails,
+        settings: DeviceSettingsRepository,
+        logger: AppLogger,
+    ) : this(store, projects, thumbnails, settings, logger, PNG_COMPRESS)
+
     private val palette = BackgroundPalette.Default
 
     override suspend fun open(id: ProjectId): Project? = (store.read(id) as? ProjectReadResult.Ok)?.project
@@ -127,9 +137,10 @@ internal class DefaultEditorRepository @Inject constructor(
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
+    /** The PNG of [image]; throws [IOException] when it could not be made, never hands back part of a PNG (plan T-061). */
     private fun encode(image: Bitmap): ByteArray {
         val png = ByteArrayOutputStream()
-        image.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, png)
+        if (!compressPng(image, png)) throw IOException("PNG not made")
         return png.toByteArray()
     }
 
@@ -178,5 +189,10 @@ internal class DefaultEditorRepository @Inject constructor(
     private companion object {
         const val TAG = "Editor"
         const val PNG_QUALITY = 100
+
+        /** How a cell or a patch is turned into PNG unless told otherwise; false when it could not be. */
+        val PNG_COMPRESS: (Bitmap, OutputStream) -> Boolean = { image, out ->
+            image.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, out)
+        }
     }
 }
