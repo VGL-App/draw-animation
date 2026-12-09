@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-2]
 owner: Nhật
-status: backlog
+status: planned
 risk: low
 size: M
 depends_on: [T-022]
 sprint:
-plan:
+plan: features/editor/plans/T-060-bang-eraser-color-hut-mau.md
 auto_run:
 created: 2026-12-08
 ---

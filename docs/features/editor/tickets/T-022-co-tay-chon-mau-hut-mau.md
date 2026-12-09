@@ -5,7 +5,7 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-2]
 owner: Nhật
-status: backlog
+status: planned
 risk: low
 size: M
 depends_on: [T-021]
