@@ -7,10 +7,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -33,6 +36,7 @@ import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import kotlin.math.abs
 import kotlinx.serialization.Serializable
@@ -474,6 +478,99 @@ class EditorRouteTest {
         composeRule.onNodeWithTag(EditorTestTags.UNDO).performClick()
         composeRule.waitForIdle()
         assertColor("after undo", WHITE, onScreen(540f, 960f))
+    }
+
+    private fun pressBack() {
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+    }
+
+    /** The brush is chosen when the screen opens: a tap on it opens its sheet. */
+    private fun openBrushSheet() {
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.BRUSH)).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the sheet opened", exists(EditorTestTags.SHEET))
+    }
+
+    @Test
+    fun toolAgain_notBuiltTool_showsComingSoon() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.FILL)).performClick()
+        composeRule.waitForIdle()
+        assertMessageAfter("Coming soon") {
+            composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.FILL)).performClick()
+        }
+        assertTrue("no sheet", !exists(EditorTestTags.SHEET))
+    }
+
+    @Test
+    fun settingNotSaved_showsMessage() {
+        repository.pressureWriteFails = true
+        show()
+        openBrushSheet()
+        assertMessageAfter("Couldn't save this setting.") {
+            composeRule.onNodeWithTag(EditorTestTags.PRESSURE).performClick()
+        }
+        composeRule.onNodeWithTag(EditorTestTags.PRESSURE).assertIsOff()
+    }
+
+    @Test
+    fun settingSaved_noMessage() {
+        show()
+        openBrushSheet()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag(EditorTestTags.PRESSURE).performClick()
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue(!hasText("Couldn't save this setting."))
+        assertEquals(listOf(BrushKind.PENCIL to false), repository.pressureWrites)
+    }
+
+    @Test
+    fun brushSheet_pickInk_drawThenErase() {
+        show()
+        openBrushSheet()
+        composeRule.onNodeWithTag(EditorTestTags.brush(BrushKind.INK)).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.SHEET_CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertTrue("closed", !exists(EditorTestTags.SHEET))
+
+        drawStroke()
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.ERASER)).performClick()
+        dragTo(onScreen(340f, 960f), onScreen(740f, 960f))
+        touch { up() }
+        assertColor("erased", WHITE, onScreen(540f, 960f))
+        assertEquals(1, repository.markCalls)
+        // The tap on "Ink" reached the view model.
+        assertTrue("log Brush: INK", logger.entries.any { it.message == "Brush: INK" })
+    }
+
+    @Test
+    fun back_closesSheetFirst() {
+        show()
+        openBrushSheet()
+        pressBack()
+        assertTrue("the sheet closed", !exists(EditorTestTags.SHEET))
+        assertEquals(0, backCalls)
+        pressBack()
+        assertEquals(1, backCalls)
+    }
+
+    @Test
+    fun recreate_keepsBrushAndSheet() {
+        show()
+        openBrushSheet()
+        composeRule.onNodeWithTag(EditorTestTags.brush(BrushKind.CHALK)).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.SLIDER_SIZE)
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(42f) }
+        composeRule.waitForIdle()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        composeRule.waitForIdle()
+
+        assertTrue("the sheet is still open", exists(EditorTestTags.SHEET))
+        composeRule.onNodeWithTag(EditorTestTags.brush(BrushKind.CHALK)).assertIsSelected()
+        assertTrue("size kept", hasText("42 px"))
     }
 
     private companion object {

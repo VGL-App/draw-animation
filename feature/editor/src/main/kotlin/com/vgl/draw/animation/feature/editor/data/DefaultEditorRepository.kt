@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
@@ -23,6 +25,7 @@ import com.vgl.draw.animation.core.project.repository.ProjectResult
 import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
 import java.io.ByteArrayOutputStream
@@ -30,7 +33,9 @@ import java.io.IOException
 import java.io.OutputStream
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 
 /**
@@ -49,6 +54,7 @@ internal class DefaultEditorRepository(
     private val thumbnails: ProjectThumbnails,
     private val settings: DeviceSettingsRepository,
     private val logger: AppLogger,
+    private val dataStore: DataStore<Preferences>,
     private val compressPng: (Bitmap, OutputStream) -> Boolean,
 ) : EditorRepository {
     @Inject constructor(
@@ -57,9 +63,17 @@ internal class DefaultEditorRepository(
         thumbnails: ProjectThumbnails,
         settings: DeviceSettingsRepository,
         logger: AppLogger,
-    ) : this(store, projects, thumbnails, settings, logger, PNG_COMPRESS)
+        dataStore: DataStore<Preferences>,
+    ) : this(store, projects, thumbnails, settings, logger, dataStore, PNG_COMPRESS)
 
     private val palette = BackgroundPalette.Default
+
+    // Empty skeleton of plan T-022, step 3: nothing kept, the settings' default always on.
+    override val stylusPressureDefault: Flow<Boolean> = flowOf(true)
+
+    override val brushPressure: Flow<Map<BrushKind, Boolean>> = flowOf(emptyMap())
+
+    override suspend fun setBrushPressure(kind: BrushKind, on: Boolean) = Unit
 
     override suspend fun open(id: ProjectId): Project? = (store.read(id) as? ProjectReadResult.Ok)?.project
 

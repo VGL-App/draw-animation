@@ -14,6 +14,7 @@ import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorStep
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
@@ -411,6 +412,21 @@ class EditorViewModel @Inject constructor(
         state.update { if (it is EditorUiState.Ready) it.copy(tool = tool) else it }
         logger.info(LOG_TAG, "Tool: ${tool.name}")
     }
+
+    // Empty skeleton of plan T-022, step 3: the tools do nothing yet.
+    fun onToolAgain(tool: EditorTool) = Unit
+
+    fun onSheetDismiss() = Unit
+
+    fun onBrushClick(kind: BrushKind) = Unit
+
+    fun onBrushSizeChange(sizePx: Int) = Unit
+
+    fun onOpacityChange(percent: Int) = Unit
+
+    fun onStabilizerChange(percent: Int) = Unit
+
+    fun onPressureChange(on: Boolean) = Unit
 
     /** One `project_open` per opening from the list or after creating: the mark survives a recreated view model. */
     private fun logOpenOnce(project: Project) {

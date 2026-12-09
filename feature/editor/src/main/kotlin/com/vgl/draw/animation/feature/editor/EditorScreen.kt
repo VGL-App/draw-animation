@@ -46,6 +46,7 @@ import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -125,6 +126,8 @@ internal fun EditorRoute(
                 )
                 EditorEffect.Leave -> currentOnBack()
                 is EditorEffect.Export -> currentOnExport(effect.projectId)
+                // Empty skeleton of plan T-022, step 3.
+                EditorEffect.ComingSoon, EditorEffect.SettingNotSaved -> Unit
             }
         }
     }
@@ -166,6 +169,8 @@ internal fun EditorScreen(
     onExport: () -> Unit = {},
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
+    onToolAgain: (EditorTool) -> Unit = {},
+    sheetActions: EditorSheetActions = EditorSheetActions(),
 ) {
     Surface(
         modifier = modifier.fillMaxSize().testTag(EditorTestTags.SCREEN),
@@ -338,8 +343,19 @@ object EditorTestTags {
     const val ADD_FRAME = "editor_add_frame"
     const val RETRY = "editor_retry"
 
+    /** The sheet open at the bottom, and its close button. */
+    const val SHEET = "editor_sheet"
+    const val SHEET_CLOSE = "editor_sheet_close"
+    const val SLIDER_SIZE = "editor_slider_size"
+    const val SLIDER_OPACITY = "editor_slider_opacity"
+    const val SLIDER_STABILIZER = "editor_slider_stabilizer"
+    const val PRESSURE = "editor_pressure"
+
     /** `editor_tool_brush`, `editor_tool_eraser`, and so on. */
     fun tool(tool: EditorTool): String = "editor_tool_" + tool.name.lowercase(Locale.ROOT)
+
+    /** `editor_brush_pencil`, `editor_brush_ink`, and so on: the brushes of the "Brush" sheet. */
+    fun brush(kind: BrushKind): String = "editor_brush_" + kind.name.lowercase(Locale.ROOT)
 
     /** [index] from 0. */
     fun frame(index: Int): String = "editor_frame_$index"
