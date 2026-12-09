@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.editor.drawing
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
@@ -18,6 +19,14 @@ class LayerCell(val layerId: LayerId, val visible: Boolean, bitmap: Bitmap?) {
         internal set
     var edited: Boolean = false
         internal set
+
+    /**
+     * An image of this cell is, or may soon be, outside this memory: the cell was read with an image (from the project
+     * or from strokes packed and not written yet), or its image was taken for saving since. Undoing the cell back to
+     * empty drops its image only while this is false: nothing then has to be written (plan T-061).
+     */
+    var stored: Boolean = bitmap != null
+        internal set
 }
 
 /**
@@ -29,7 +38,9 @@ class LayerCell(val layerId: LayerId, val visible: Boolean, bitmap: Bitmap?) {
  * finger (plan T-019, section 8).
  *
  * The frame also copies the cells drawn on, for saving ([takeEdited]); `copyImage` makes those copies, and a test
- * replaces it with one that fails, as a device short of memory does.
+ * replaces it with one that fails, as a device short of memory does. [copyArea] copies the part of a cell a stroke is
+ * about to change, for its step of the history ([commitStep]); a test replaces it with one that throws
+ * [OutOfMemoryError].
  */
 class FrameContent(
     val frameId: FrameId,
@@ -38,6 +49,7 @@ class FrameContent(
     val background: FrameBackground,
     val layers: List<LayerCell>,
     private val copyImage: (Bitmap) -> Bitmap? = copyForSaving,
+    internal val copyArea: (Bitmap, Rect) -> Bitmap = CellPatch.copyForUndo,
 ) {
     /**
      * Draws [stroke] into the cell of [layerId]. False, and nothing changes, when the stroke is wholly beside the
@@ -65,6 +77,7 @@ class FrameContent(
             if (!cell.edited || image == null) continue
             taken[cell.layerId] = copy(image) ?: continue
             cell.edited = false
+            cell.stored = true
         }
         return taken
     }

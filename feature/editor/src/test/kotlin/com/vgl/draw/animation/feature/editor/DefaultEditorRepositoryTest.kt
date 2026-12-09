@@ -287,6 +287,33 @@ class DefaultEditorRepositoryTest {
     }
 
     @Test
+    fun pngNotMade_throwsIOException_neverPartBytes() = runTest {
+        val project = sampleProject()
+        val layerId = project.layers.single().id
+        val brush = EditorBrushDefaults.pencil(project.background)
+        val line = Stroke(brush, listOf(StrokePoint(100f, 100f, 1f), StrokePoint(300f, 100f, 1f)))
+        // Compress writes a few bytes, then answers false, as a PNG cut short.
+        val failing = DefaultEditorRepository(store, projects, thumbnails, settings, logger) { _, out ->
+            out.write(byteArrayOf(1, 2, 3))
+            false
+        }
+        val frame = failing.loadFrame(project, frameIndex = 0, edited = emptyMap())
+        assertTrue(frame.commit(layerId, line))
+
+        assertTrue(runCatching { failing.packEdited(frame) }.exceptionOrNull() is IOException)
+        // Control: the same cell with the real compress gives PNG.
+        assertTrue(repository.packEdited(frame).getValue(layerId).isNotEmpty())
+
+        val images = frame.takeEdited()
+        assertTrue(runCatching { failing.pack(images) }.exceptionOrNull() is IOException)
+        assertTrue("the copies are recycled also when packing fails", images.getValue(layerId).isRecycled)
+
+        val patch = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        assertTrue(runCatching { failing.packPatch(patch) }.exceptionOrNull() is IOException)
+        assertTrue(repository.packPatch(patch).isNotEmpty())
+    }
+
+    @Test
     fun updateThumbnail_drawsIt() = runTest {
         assertTrue(thumbnails.updated.isEmpty())
         repository.updateThumbnail(SAMPLE_PROJECT_ID)
