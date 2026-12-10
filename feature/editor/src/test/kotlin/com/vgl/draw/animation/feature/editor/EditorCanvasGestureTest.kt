@@ -62,6 +62,9 @@ class EditorCanvasGestureTest {
 
     /** Where the finger of the eyedropper left the canvas, in pixels of the canvas. */
     private val picks = mutableListOf<Pair<FrameId, StrokePoint>>()
+
+    /** Where the finger of the fill tool left the canvas, in pixels of the canvas (plan T-024). */
+    private val fills = mutableListOf<Pair<FrameId, StrokePoint>>()
     private var surface = 0
 
     private fun show() {
@@ -80,6 +83,7 @@ class EditorCanvasGestureTest {
                         onComingSoon = {},
                         sheetActions = EditorSheetActions(
                             onColorPick = { frameId, x, y -> picks += frameId to StrokePoint(x, y, pressure = 1f) },
+                            onFill = { frameId, x, y -> fills += frameId to StrokePoint(x, y, pressure = 1f) },
                         ),
                     )
                 }
@@ -416,6 +420,41 @@ class EditorCanvasGestureTest {
         up(0)
         assertEquals(1, strokes.size)
         assertEquals(1, picks.size)
+    }
+
+    /** The fill tool (plan T-024; spec editor, KB-4): one finger fills where it leaves the canvas; two fill nothing. */
+    @Test
+    fun fill_fingerFillsWhereItLeaves_noStroke_twoFingersNothing() {
+        uiState.value = uiState.value.copy(tool = EditorTool.FILL)
+        show()
+        val middle = onScreen(500f, 400f)
+        drag(onScreen(200f, 400f), onScreen(350f, 400f), middle)
+        assertColor("nothing drawn under the finger", WHITE, middle)
+        assertTrue("no fill while the finger is down", fills.isEmpty())
+        up(0)
+        assertTrue("no stroke: $strokes", strokes.isEmpty())
+        assertEquals(1, fills.size)
+        assertEquals(sampleFrameId(1), fills.single().first)
+        assertPoint("filled where the finger left", 500f, 400f, fills.single().second)
+
+        twoFingers(areaCenter(), Offset(100f, 0f), Offset(150f, 0f))
+        assertEquals("two fingers fill nothing", 1, fills.size)
+
+        // The eyedropper wins over the fill tool: the finger picks.
+        uiState.value = uiState.value.copy(eyedropper = true)
+        composeRule.waitForIdle()
+        down(0, middle)
+        up(0)
+        assertEquals(1, fills.size)
+        assertEquals(1, picks.size)
+
+        // Control: with the brush the same drag draws, and fills nothing.
+        uiState.value = uiState.value.copy(tool = EditorTool.BRUSH, eyedropper = false)
+        composeRule.waitForIdle()
+        drag(onScreen(200f, 400f), onScreen(350f, 400f), middle)
+        up(0)
+        assertEquals(1, strokes.size)
+        assertEquals(1, fills.size)
     }
 
     /** The eraser with one finger clears the ink under it while the finger moves; two fingers erase nothing. */

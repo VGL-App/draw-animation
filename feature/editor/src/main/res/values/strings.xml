@@ -43,6 +43,20 @@
     <string name="editor_erase_all">Erase on all layers</string>
     <string name="editor_erase_all_off">Off erases only the selected layer.</string>
 
+    <!-- The "Fill" sheet, on the design (spec editor, KB-4) -->
+    <string name="editor_sheet_fill">Fill</string>
+    <!-- The widest gap in the lines that the fill closes; a step of the slider -->
+    <string name="editor_slider_gaps">Close gaps</string>
+    <string name="editor_gaps_off">Off</string>
+    <string name="editor_gaps_small">Small · 2 px</string>
+    <string name="editor_gaps_medium">Medium · 4 px</string>
+    <string name="editor_gaps_large">Large · 8 px</string>
+    <string name="editor_gaps_hint">Small gaps in your lines close automatically, so the color stays inside.</string>
+    <!-- How different a color may be and still be filled; 100 % fills the most -->
+    <string name="editor_slider_tolerance">Tolerance</string>
+    <string name="editor_under_lines">Fill under lines</string>
+    <string name="editor_under_lines_hint">No white edge between the line and the color</string>
+
     <!-- The "Color" sheet, on the design -->
     <string name="editor_sheet_color">Color</string>
     <string name="editor_color_tip">Tip: use the eyedropper in the More menu to pick a color from the canvas.</string>

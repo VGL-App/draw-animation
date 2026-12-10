@@ -202,6 +202,30 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /** The "Fill" sheet of the design: "Medium · 4 px", 20 %, "Fill under lines" on (plan T-024). */
+    @Test
+    fun toolFill_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-fill_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, sheet = EditorSheet.FILL, tool = EditorTool.FILL)
+        }
+    }
+
+    @Test
+    fun toolFill_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-fill_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar, sheet = EditorSheet.FILL, tool = EditorTool.FILL)
+        }
+    }
+
+    /** The low frame: the "Fill" sheet under the top bar, its body cut at the bottom and scrolling. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun toolFill_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-fill_small.png") {
+            Screen(darkTheme = false, sheet = EditorSheet.FILL, tool = EditorTool.FILL)
+        }
+    }
+
     @Composable
     private fun Screen(
         darkTheme: Boolean,

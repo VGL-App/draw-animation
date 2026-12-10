@@ -137,6 +137,10 @@ class EditorSheetActions(
     val onColorPick: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
     val onLockedBrushClick: (BrushKind) -> Unit = {},
     val onProBrushesGranted: (Boolean) -> Unit = {},
+    val onGapsChange: (GapLevel) -> Unit = {},
+    val onToleranceChange: (Int) -> Unit = {},
+    val onUnderLinesChange: (Boolean) -> Unit = {},
+    val onFill: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
 )
 
 /** The icon and the name of each brush on the "Brush" sheet; "Soft" has the brush of the toolbar. */
@@ -197,6 +201,9 @@ internal fun EditorSheetHost(
         }
         EditorSheet.COLOR -> SheetFrame(stringResource(R.string.editor_sheet_color), actions.onDismiss, modifier) {
             ColorSheetBody(state.brush, actions)
+        }
+        EditorSheet.FILL -> SheetFrame(stringResource(R.string.editor_sheet_fill), actions.onDismiss, modifier) {
+            FillSheetBody(state.fill, actions)
         }
         EditorSheet.MORE, null -> Unit
     }
@@ -588,6 +595,43 @@ private fun EraserSheetBody(eraser: EraserSettings, actions: EditorSheetActions)
         onChange = actions.onEraseAllChange,
         tag = EditorTestTags.ERASE_ALL,
         supporting = stringResource(R.string.editor_erase_all_off),
+    )
+}
+
+/**
+ * "Close gaps" in four steps, the line that explains it, "Tolerance" and "Fill under lines" with its line
+ * (design/context/EditorScreen_tool-fill_light.md; spec editor, KB-4).
+ */
+@Composable
+private fun FillSheetBody(fill: FillSettings, actions: EditorSheetActions) {
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_gaps),
+        valueText = stringResource(fill.gaps.label),
+        value = fill.gaps.ordinal,
+        range = GapLevel.entries.indices,
+        onChange = { actions.onGapsChange(GapLevel.entries[it]) },
+        tag = EditorTestTags.SLIDER_GAPS,
+    )
+    Text(
+        text = stringResource(R.string.editor_gaps_hint),
+        modifier = Modifier.testTag(EditorTestTags.GAPS_HINT),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_tolerance),
+        valueText = stringResource(R.string.editor_percent, fill.tolerancePercent),
+        value = fill.tolerancePercent,
+        range = ToolLimits.percents,
+        onChange = actions.onToleranceChange,
+        tag = EditorTestTags.SLIDER_TOLERANCE,
+    )
+    SwitchRow(
+        text = stringResource(R.string.editor_under_lines),
+        checked = fill.underLines,
+        onChange = actions.onUnderLinesChange,
+        tag = EditorTestTags.UNDER_LINES,
+        supporting = stringResource(R.string.editor_under_lines_hint),
     )
 }
 

@@ -505,10 +505,11 @@ class EditorRouteTest {
     @Test
     fun toolAgain_notBuiltTool_showsComingSoon() {
         show()
-        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.FILL)).performClick()
+        // The select tool has no sheet yet (T-025); the fill tool has one since T-024.
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.SELECT)).performClick()
         composeRule.waitForIdle()
         assertMessageAfter("Coming soon") {
-            composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.FILL)).performClick()
+            composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.SELECT)).performClick()
         }
         assertTrue("no sheet", !exists(EditorTestTags.SHEET))
     }
