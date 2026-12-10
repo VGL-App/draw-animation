@@ -220,7 +220,7 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Chuyện gì:** lời giao của cả năm phiên con có dòng riêng `Task: T-NNN`, nhưng `scripts/token-usage.py report` ghi T-020 5.8M, T-021 8.2M và Chung 29.6M: token của các phiên con vào dòng Chung. Transcript của phiên con trong phiên routine này mở đầu bằng một tin `user` do môi trường chèn (bản chép lời giao của routine, bắt đầu bằng "[SCHEDULED TASK"); lời giao thật là tin `user` thứ hai. Hàm `requests` của script chỉ tìm dòng `Task:` ở tin `user` đầu tiên (cờ `first_user`), nên không thấy, và request của phiên con mang nhánh của thư mục chính (nhánh báo cáo). Phiên không ghi dòng nào vào `docs/metrics/token-usage.csv`, để `estimate` không lấy số thiếu làm mẫu.
 - **Bằng chứng:** báo cáo phiên RUN-20261208-01, mục Token (bảng của script và bảng cộng tay theo phiên con: 15.8M, 1.9M, 8.3M, 1.6M, 0.5M).
 - **Đề xuất:** `scripts/token-usage.py`: tìm dòng `Task: T-NNN` trong vài tin `user` đầu của transcript phiên con, hay bỏ qua tin do môi trường chèn; thêm test với transcript mẫu có tin chèn đứng trước lời giao. Sau khi sửa, ghi dòng của RUN-20261208-01 vào CSV từ máy còn transcript, hoặc thêm tay theo bảng cộng tay.
-- **Áp dụng:**
+- **Áp dụng:** issue `from-app` VGL-Studio/app-project-template#609 (2026-12-10). App chưa sửa `scripts/token-usage.py` (script của dự án mẫu); gặp lại ở RUN-20261208-02 (T-061).
 - **Kiểm chứng:**
 
 ### L-021. Phiên con dùng heredoc để đọc kết quả test dù lời giao cấm
