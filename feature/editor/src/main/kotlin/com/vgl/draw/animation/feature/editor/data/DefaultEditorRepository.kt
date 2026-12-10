@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
@@ -42,7 +43,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withContext
@@ -100,11 +100,23 @@ internal class DefaultEditorRepository(
         dataStore.edit { it[pressureKey(kind)] = on }
     }
 
-    override val brushPackUnlockedAt: Flow<Long?> = flowOf(null)
+    override val brushPackUnlockedAt: Flow<Long?> = dataStore.data
+        .retryWhen { cause, attempt ->
+            if (cause !is IOException) return@retryWhen false
+            // Not the message: it may hold a path.
+            logger.warn(TAG, "Brush pack not read: ${cause.javaClass.simpleName}")
+            emit(emptyPreferences())
+            delay(retryDelayMillis(attempt))
+            true
+        }
+        .map { it[BRUSH_PACK_KEY] }
+        .distinctUntilChanged()
 
-    override suspend fun setBrushPackUnlockedAt(epochMillis: Long) = Unit
+    override suspend fun setBrushPackUnlockedAt(epochMillis: Long) {
+        dataStore.edit { it[BRUSH_PACK_KEY] = epochMillis }
+    }
 
-    override fun nowMillis(): Long = 0L
+    override fun nowMillis(): Long = System.currentTimeMillis()
 
     override suspend fun open(id: ProjectId): Project? = (store.read(id) as? ProjectReadResult.Ok)?.project
 
@@ -246,6 +258,9 @@ internal class DefaultEditorRepository(
         fun pressureKey(kind: BrushKind) = booleanPreferencesKey(
             "editor_brush_pressure_" + kind.name.lowercase(Locale.ROOT),
         )
+
+        /** When the pack of pro brushes was opened, in milliseconds of the wall clock (plan T-023). */
+        val BRUSH_PACK_KEY = longPreferencesKey("editor_brush_pack_unlocked_at")
 
         fun retryDelayMillis(attempt: Long): Long =
             min(1_000L shl attempt.coerceAtMost(MAX_RETRY_SHIFT.toLong()).toInt(), MAX_RETRY_DELAY_MILLIS)

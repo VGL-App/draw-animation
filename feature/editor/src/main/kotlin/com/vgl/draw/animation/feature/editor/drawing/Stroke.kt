@@ -30,7 +30,7 @@ enum class BrushKind {
 internal val ProBrushes = setOf(BrushKind.WATERCOLOR, BrushKind.GLOW, BrushKind.GRAIN, BrushKind.SPRAY)
 
 /** Whether this brush is one of the pro brushes, locked until the pack is opened (spec editor, KB-3). */
-val BrushKind.pro: Boolean get() = false
+val BrushKind.pro: Boolean get() = this in ProBrushes
 
 /**
  * How a stroke is drawn: [sizePx] is the width in pixels of the canvas, [opacityPercent] from 0 to 100.

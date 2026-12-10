@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -27,6 +29,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
+import com.vgl.draw.animation.feature.editor.drawing.pro
 import kotlin.math.roundToInt
 
 // Numbers of design/context/EditorScreen_tool-brush_*.md that have no Spacing token.
@@ -79,6 +84,19 @@ private val TrackHeight = 4.dp
 private val ThumbSize = 20.dp
 private val SwitchGap = 12.dp
 private const val BRUSHES_PER_ROW = 4
+
+// Numbers of design/context/EditorScreen_brush-locked_*.md that have no Spacing token.
+private val LockSize = 12.dp
+private val LockGap = 2.dp
+private val InviteCorner = 14.dp
+private val InviteHorizontalPadding = 12.dp
+private val InviteVerticalPadding = 10.dp
+private val InviteGap = 12.dp
+private val InviteTextGap = 2.dp
+private val WatchCorner = 14.dp
+private val WatchStartPadding = 20.dp
+private val WatchVerticalPadding = 12.dp
+private val WatchIconSize = 20.dp
 
 // Numbers of design/context/EditorScreen_tool-eraser_*.md, EditorScreen_color-picker_*.md and
 // EditorScreen_more-menu_*.md that have no Spacing token.
@@ -164,10 +182,15 @@ internal val BrushKind.label: Int
  * the toolbar ([MoreMenu]).
  */
 @Composable
-internal fun EditorSheetHost(state: EditorUiState.Ready, actions: EditorSheetActions, modifier: Modifier = Modifier) {
+internal fun EditorSheetHost(
+    state: EditorUiState.Ready,
+    actions: EditorSheetActions,
+    unlock: ProBrushUnlock,
+    modifier: Modifier = Modifier,
+) {
     when (state.sheet) {
         EditorSheet.BRUSH -> SheetFrame(stringResource(R.string.editor_sheet_brush), actions.onDismiss, modifier) {
-            BrushSheetBody(state, actions)
+            BrushSheetBody(state, actions, unlock)
         }
         EditorSheet.ERASER -> SheetFrame(stringResource(R.string.editor_sheet_eraser), actions.onDismiss, modifier) {
             EraserSheetBody(state.eraser, actions)
@@ -235,14 +258,36 @@ private fun SheetFrame(title: String, onDismiss: () -> Unit, modifier: Modifier,
     }
 }
 
+/**
+ * The brushes, then the sliders and the switch. A pro brush is locked while the pack is not open and a tap would ask
+ * for an ad ([ProBrushUnlock.adRequired] true): it carries a lock, and a tap reports [EditorSheetActions.onLockedBrushClick].
+ * While the gate is not known yet, a pro brush not open does nothing (R-08: never free by guess). The invite to watch
+ * the ad shows above the brushes after a tap on a locked one (spec editor, KB-3).
+ */
 @Composable
-private fun BrushSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
+private fun BrushSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions, unlock: ProBrushUnlock) {
     val brush = state.brush
+    if (state.proInvite && !state.proUnlocked && unlock.adRequired == true) {
+        ProBrushInvite(onWatch = unlock.start)
+    }
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         BrushKind.entries.chunked(BRUSHES_PER_ROW).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 row.forEach { kind ->
-                    BrushTile(kind, selected = kind == brush.kind, onClick = { actions.onBrushClick(kind) })
+                    val closed = kind.pro && !state.proUnlocked
+                    val locked = closed && unlock.adRequired == true
+                    BrushTile(
+                        kind,
+                        selected = kind == brush.kind,
+                        locked = locked,
+                        onClick = {
+                            when {
+                                locked -> actions.onLockedBrushClick(kind)
+                                closed && unlock.adRequired == null -> Unit
+                                else -> actions.onBrushClick(kind)
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -279,12 +324,16 @@ private fun BrushSheetBody(state: EditorUiState.Ready, actions: EditorSheetActio
     )
 }
 
-/** One brush: its icon over its name, 62 dp high, a quarter of the row; the chosen one framed in primary. */
+/**
+ * One brush: its icon over its name, 62 dp high, a quarter of the row; the chosen one framed in primary. A [locked]
+ * one has a small lock beside its icon and is read "locked".
+ */
 @Composable
-private fun RowScope.BrushTile(kind: BrushKind, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.BrushTile(kind: BrushKind, selected: Boolean, locked: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(TileCorner)
     val content = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    val lockedText = stringResource(R.string.editor_brush_locked)
     Column(
         modifier = Modifier
             .weight(1f)
@@ -294,22 +343,96 @@ private fun RowScope.BrushTile(kind: BrushKind, selected: Boolean, onClick: () -
             .background(if (selected) colors.primaryContainer else colors.surfaceContainer)
             .then(if (selected) Modifier.border(TileBorder, colors.primary, shape) else Modifier)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .then(if (locked) Modifier.semantics { stateDescription = lockedText } else Modifier)
             .padding(top = TileTopPadding, bottom = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            painter = painterResource(kind.icon),
-            contentDescription = null,
-            modifier = Modifier.size(TileIconSize),
-            tint = if (selected) colors.onPrimaryContainer else colors.onSurface,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(LockGap), verticalAlignment = Alignment.Bottom) {
+            Icon(
+                painter = painterResource(kind.icon),
+                contentDescription = null,
+                modifier = Modifier.size(TileIconSize),
+                tint = when {
+                    selected -> colors.onPrimaryContainer
+                    locked -> colors.onSurfaceVariant
+                    else -> colors.onSurface
+                },
+            )
+            if (locked) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_editor_lock),
+                    contentDescription = null,
+                    modifier = Modifier.size(LockSize).testTag(EditorTestTags.brushLock(kind)),
+                    tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                )
+            }
+        }
         Text(
             text = stringResource(kind.label),
             color = content,
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
         )
+    }
+}
+
+/**
+ * The invite to open the pro brushes (design/context/EditorScreen_brush-locked_light.md): its icon, "Pro brushes"
+ * over the offer, and "Watch ad", which [onWatch]. The button has its colors set: on a colored card a button would
+ * not take them from the card.
+ */
+@Composable
+private fun ProBrushInvite(onWatch: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(EditorTestTags.PRO_INVITE)
+            .clip(RoundedCornerShape(InviteCorner))
+            .background(colors.primaryContainer)
+            .padding(horizontal = InviteHorizontalPadding, vertical = InviteVerticalPadding),
+        horizontalArrangement = Arrangement.spacedBy(InviteGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_editor_lock_open),
+            contentDescription = null,
+            modifier = Modifier.size(TileIconSize),
+            tint = colors.onPrimaryContainer,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(InviteTextGap)) {
+            Text(
+                text = stringResource(R.string.editor_pro_title),
+                color = colors.onPrimaryContainer,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = stringResource(R.string.editor_pro_body),
+                color = colors.onPrimaryContainer,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Button(
+            onClick = onWatch,
+            modifier = Modifier.heightIn(min = TouchTarget).testTag(EditorTestTags.PRO_WATCH),
+            shape = RoundedCornerShape(WatchCorner),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+            contentPadding = PaddingValues(
+                start = WatchStartPadding,
+                top = WatchVerticalPadding,
+                end = Spacing.lg,
+                bottom = WatchVerticalPadding,
+            ),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_editor_smart_display),
+                contentDescription = null,
+                modifier = Modifier.size(WatchIconSize),
+            )
+            Spacer(Modifier.width(Spacing.sm))
+            Text(text = stringResource(R.string.editor_pro_watch), style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 

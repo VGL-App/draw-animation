@@ -23,12 +23,14 @@ import com.vgl.draw.animation.feature.editor.drawing.StrokeStep
 import com.vgl.draw.animation.feature.editor.drawing.UndoHistory
 import com.vgl.draw.animation.feature.editor.drawing.commitEraseAll
 import com.vgl.draw.animation.feature.editor.drawing.commitStep
+import com.vgl.draw.animation.feature.editor.drawing.pro
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlin.math.floor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
@@ -39,9 +41,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -93,20 +98,50 @@ class EditorViewModel @Inject constructor(
     /** How many pressure switches were turned: the latest write knows it is the latest. */
     private var pressureWrites = 0
 
-    // `pressureOn` of a Ready state held here is a placeholder too: [uiState] fills it from the three sources.
+    /**
+     * When the pack of pro brushes was opened by a reward in this opening: it wins over what is kept on the device, so
+     * a write that failed still leaves the pack open until the screen is left (spec editor, KB-3).
+     */
+    private val proUnlockedInSession = MutableStateFlow<Long?>(null)
+
+    /** The time of the pack read last from the device, while the screen is collected. */
+    private var proKeptAt: Long? = null
+
+    /**
+     * Whether the pack of pro brushes is open, worked out again when its time changes and once more when its 24 hours
+     * end, so the locks come back while the screen is open. The wall clock is read again after each wait: a timer does
+     * not follow the wall clock. Nothing waits while nobody collects; collected again, it starts from the clock.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val proOpen: Flow<Boolean> =
+        combine(repository.brushPackUnlockedAt.onEach { proKeptAt = it }, proUnlockedInSession) { kept, session ->
+            proMark(kept, session)
+        }.distinctUntilChanged()
+            .transformLatest { at ->
+                while (true) {
+                    val now = repository.nowMillis()
+                    val open = proBrushesOpen(at, now)
+                    emit(open)
+                    if (!open || at == null) break
+                    delay(at + PRO_UNLOCK_MILLIS - now)
+                }
+            }.distinctUntilChanged()
+
+    // `pressureOn` and `proUnlocked` of a Ready state held here are placeholders too: [uiState] fills them.
     val uiState: StateFlow<EditorUiState> =
         combine(
             state,
             featureFlags.enabled(FeatureFlag.EXPORT),
             repository.stylusPressureDefault,
             repository.brushPressure,
-            pressureInSession,
-        ) { current, exportEnabled, stylusDefault, kept, inSession ->
+            combine(pressureInSession, proOpen, ::Pair),
+        ) { current, exportEnabled, stylusDefault, kept, (inSession, proUnlocked) ->
             if (current is EditorUiState.Ready) {
                 val kind = current.brush.kind
                 current.copy(
                     exportEnabled = exportEnabled,
                     pressureOn = inSession[kind] ?: kept[kind] ?: stylusDefault,
+                    proUnlocked = proUnlocked,
                 )
             } else {
                 current
@@ -208,15 +243,28 @@ class EditorViewModel @Inject constructor(
             val frameIndex = project.frames.indexOfFirst { it.id.value == savedFrame }.coerceAtLeast(0)
             val savedTool = savedState.get<String>(KEY_TOOL)
             val tool = EditorTool.entries.firstOrNull { it.name == savedTool } ?: EditorTool.BRUSH
+            val unlockedAt = proMark(repository.brushPackUnlockedAt.first(), proUnlockedInSession.value)
+            val proOpenNow = proBrushesOpen(unlockedAt, repository.nowMillis())
+            var brush = savedBrush(proOpenNow)
+            val pending = pendingProBrush()
+            if (proOpenNow && pending != null) {
+                // A reward came while the screen was not ready: the brush tapped is chosen now.
+                brush = brush.copy(kind = pending)
+                savedState[KEY_BRUSH] = pending.name
+                savedState.remove<String>(KEY_PRO_PENDING)
+            }
+            val sheet = EditorSheet.entries.firstOrNull { it.name == savedState.get<String>(KEY_SHEET) }
+            val invite = savedState.get<Boolean>(KEY_PRO_INVITE) == true
             state.value = EditorUiState.Ready(
                 project = project,
                 frameIndex = frameIndex,
                 tool = tool,
                 frame = null,
                 exportEnabled = false,
-                brush = savedBrush(),
+                brush = brush,
                 eraser = savedEraser(),
-                sheet = EditorSheet.entries.firstOrNull { it.name == savedState.get<String>(KEY_SHEET) },
+                sheet = sheet,
+                proInvite = sheet == EditorSheet.BRUSH && !proOpenNow && invite,
             )
             logger.info(LOG_TAG, "State: Ready")
             showFrame(project, frameIndex)
@@ -502,11 +550,57 @@ class EditorViewModel @Inject constructor(
         setSheet(null)
     }
 
-    /** A tap on a locked pro brush (spec editor, KB-3). */
-    fun onLockedBrushClick(kind: BrushKind) = Unit
+    /**
+     * A tap on a locked pro brush (spec editor, KB-3): the invite shows on the "Brush" sheet, the brush in use stays,
+     * and the brush tapped waits for the reward, also across a recreated screen.
+     */
+    fun onLockedBrushClick(kind: BrushKind) {
+        if (!kind.pro || state.value !is EditorUiState.Ready) return
+        savedState[KEY_PRO_PENDING] = kind.name
+        savedState[KEY_PRO_INVITE] = true
+        state.update { if (it is EditorUiState.Ready) it.copy(proInvite = true) else it }
+        logger.info(LOG_TAG, "Pro brush locked: ${kind.name}")
+    }
 
-    /** The rewarded ad of the pro brushes granted; [adWatched] when an ad was watched for it (spec editor, KB-3). */
-    fun onProBrushesGranted(adWatched: Boolean) = Unit
+    /**
+     * The rewarded ad of the pro brushes granted (spec editor, KB-3); [adWatched] when an ad was watched for it, the
+     * only case counted. The four pro brushes open for 24 hours from now, and the brush tapped is chosen. A grant while
+     * the pack is open writes no new time and counts nothing: one opening, one ad. Taken also before the screen is
+     * ready (a reward after the screen was recreated): the brush waiting is then chosen by [open].
+     */
+    fun onProBrushesGranted(adWatched: Boolean) {
+        val now = repository.nowMillis()
+        val alreadyOpen = proBrushesOpen(proMark(proKeptAt, proUnlockedInSession.value), now)
+        if (!alreadyOpen) proUnlockedInSession.value = now
+        val pending = pendingProBrush()
+        if (state.value is EditorUiState.Ready) {
+            if (pending != null) updateBrush { it.copy(kind = pending) }
+            savedState.remove<String>(KEY_PRO_PENDING)
+            savedState.remove<Boolean>(KEY_PRO_INVITE)
+            state.update { if (it is EditorUiState.Ready) it.copy(proInvite = false) else it }
+        }
+        if (alreadyOpen) {
+            logger.info(LOG_TAG, "Pro brushes already unlocked")
+            return
+        }
+        if (adWatched) analytics.log(AnalyticsEvent(EVENT_BRUSH_PACK_UNLOCK_REWARDED))
+        logger.info(LOG_TAG, "Pro brushes unlocked, ad watched: $adWatched")
+        viewModelScope.launch {
+            try {
+                repository.setBrushPackUnlockedAt(now)
+            } catch (e: IOException) {
+                // Not the message: it may hold a path.
+                logger.warn(LOG_TAG, "Pro brushes: not saved: ${e.javaClass.simpleName}")
+                effectChannel.trySend(EditorEffect.SettingNotSaved)
+            }
+        }
+    }
+
+    /** The pro brush tapped while locked, waiting for the reward; null when none. */
+    private fun pendingProBrush(): BrushKind? {
+        val name = savedState.get<String>(KEY_PRO_PENDING) ?: return null
+        return BrushKind.entries.firstOrNull { it.name == name && it.pro }
+    }
 
     fun onBrushClick(kind: BrushKind) {
         if (state.value !is EditorUiState.Ready) return
@@ -631,16 +725,26 @@ class EditorViewModel @Inject constructor(
         val current = state.value as? EditorUiState.Ready ?: return
         if (current.sheet == sheet) return
         savedState[KEY_SHEET] = sheet?.name
-        state.update { if (it is EditorUiState.Ready) it.copy(sheet = sheet) else it }
+        // The invite lives on the "Brush" sheet only; the brush waiting stays, for a reward that comes late.
+        savedState.remove<Boolean>(KEY_PRO_INVITE)
+        state.update { if (it is EditorUiState.Ready) it.copy(sheet = sheet, proInvite = false) else it }
         logger.info(LOG_TAG, "Sheet: ${sheet?.name ?: "closed"}")
     }
 
-    /** The brush kept in the saved state; a value missing or out of range is the default one. */
-    private fun savedBrush(): BrushSettings {
+    /**
+     * The brush kept in the saved state; a value missing or out of range is the default one. A pro brush while the
+     * pack is not [proOpen] is "Pencil" again, kept so (spec editor, KB-3, question 6).
+     */
+    private fun savedBrush(proOpen: Boolean): BrushSettings {
         val defaults = BrushSettings()
         val savedKind = savedState.get<String>(KEY_BRUSH)
+        var kind = BrushKind.entries.firstOrNull { it.name == savedKind } ?: defaults.kind
+        if (kind.pro && !proOpen) {
+            kind = BrushKind.PENCIL
+            savedState[KEY_BRUSH] = kind.name
+        }
         return BrushSettings(
-            kind = BrushKind.entries.firstOrNull { it.name == savedKind } ?: defaults.kind,
+            kind = kind,
             sizePx = savedState.get<Int>(KEY_SIZE)?.takeIf { it in ToolLimits.sizes } ?: defaults.sizePx,
             opacityPercent = savedState.get<Int>(KEY_OPACITY)?.takeIf { it in ToolLimits.opacities }
                 ?: defaults.opacityPercent,
@@ -977,7 +1081,15 @@ class EditorViewModel @Inject constructor(
         const val KEY_PRO_INVITE = "proInvite"
 
         /** Whether a pack opened at [unlockedAt] is open at [now]: from that moment, for 24 hours. */
-        internal fun proBrushesOpen(unlockedAt: Long?, now: Long): Boolean = false
+        internal fun proBrushesOpen(unlockedAt: Long?, now: Long): Boolean =
+            unlockedAt != null && now - unlockedAt in 0 until PRO_UNLOCK_MILLIS
+
+        /**
+         * The time the pack counts from: the reward of this opening ([session]) when there was one, as it is always the
+         * latest, also when the wall clock went back before the time [kept] on the device; that time otherwise. Only
+         * this view model writes the time of the pack.
+         */
+        private fun proMark(kept: Long?, session: Long?): Long? = session ?: kept
     }
 }
 
