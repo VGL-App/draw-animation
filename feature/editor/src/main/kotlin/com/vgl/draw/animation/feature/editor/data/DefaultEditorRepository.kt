@@ -42,6 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withContext
@@ -98,6 +99,12 @@ internal class DefaultEditorRepository(
     override suspend fun setBrushPressure(kind: BrushKind, on: Boolean) {
         dataStore.edit { it[pressureKey(kind)] = on }
     }
+
+    override val brushPackUnlockedAt: Flow<Long?> = flowOf(null)
+
+    override suspend fun setBrushPackUnlockedAt(epochMillis: Long) = Unit
+
+    override fun nowMillis(): Long = 0L
 
     override suspend fun open(id: ProjectId): Project? = (store.read(id) as? ProjectReadResult.Ok)?.project
 

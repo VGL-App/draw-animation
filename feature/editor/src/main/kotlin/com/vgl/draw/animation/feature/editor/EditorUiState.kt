@@ -32,6 +32,10 @@ sealed interface EditorUiState {
      * the pressure of a stylus: its own switch when the user set one, the default of the settings otherwise. [sheet]
      * is the sheet open (at the bottom, or the menu of "more"), null when none is. [eyedropper] is true from the
      * "Eyedropper" of the menu until a color is picked on the canvas: one finger then picks, it does not draw.
+     *
+     * [proUnlocked] is whether the pack of pro brushes is open now (24 hours from the rewarded ad, KB-3);
+     * [proInvite] is whether the "Brush" sheet shows the card that invites to watch the ad, after a tap on a locked
+     * brush.
      */
     data class Ready(
         val project: Project,
@@ -48,6 +52,8 @@ sealed interface EditorUiState {
         val pressureOn: Boolean = true,
         val sheet: EditorSheet? = null,
         val eyedropper: Boolean = false,
+        val proUnlocked: Boolean = false,
+        val proInvite: Boolean = false,
     ) : EditorUiState {
         /** The layer strokes are drawn into: the top one, until layers can be chosen (T-027). */
         val activeLayerId: LayerId get() = project.layers.last().id

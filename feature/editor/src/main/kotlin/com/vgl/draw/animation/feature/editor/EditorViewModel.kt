@@ -502,6 +502,12 @@ class EditorViewModel @Inject constructor(
         setSheet(null)
     }
 
+    /** A tap on a locked pro brush (spec editor, KB-3). */
+    fun onLockedBrushClick(kind: BrushKind) = Unit
+
+    /** The rewarded ad of the pro brushes granted; [adWatched] when an ad was watched for it (spec editor, KB-3). */
+    fun onProBrushesGranted(adWatched: Boolean) = Unit
+
     fun onBrushClick(kind: BrushKind) {
         if (state.value !is EditorUiState.Ready) return
         updateBrush { it.copy(kind = kind) }
@@ -961,6 +967,17 @@ class EditorViewModel @Inject constructor(
         private const val FULL_ALPHA = 0xFF
 
         const val STOP_TIMEOUT_MILLIS = 5_000L
+
+        /** How long one rewarded ad opens the pro brushes (spec editor, KB-3). */
+        const val PRO_UNLOCK_MILLIS = 24 * 60 * 60 * 1000L
+
+        /** Written when an ad was watched and opened the pro brushes (spec editor, section 6). */
+        const val EVENT_BRUSH_PACK_UNLOCK_REWARDED = "brush_pack_unlock_rewarded"
+        const val KEY_PRO_PENDING = "proPending"
+        const val KEY_PRO_INVITE = "proInvite"
+
+        /** Whether a pack opened at [unlockedAt] is open at [now]: from that moment, for 24 hours. */
+        internal fun proBrushesOpen(unlockedAt: Long?, now: Long): Boolean = false
     }
 }
 

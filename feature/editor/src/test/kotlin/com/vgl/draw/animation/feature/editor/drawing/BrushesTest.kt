@@ -115,6 +115,31 @@ class BrushesTest {
     }
 
     @Test
+    fun proBrushes_drawTheirOwnShape() {
+        val images = BrushKind.entries.associateWith { drawn(across(spec(it))) }
+        fun at(kind: BrushKind, y: Int) = alpha(images.getValue(kind), 100, y)
+        fun column(kind: BrushKind) = (0 until HEIGHT).count { alpha(images.getValue(kind), 100, it) > 0 }
+        fun alphasAlong(kind: BrushKind) = (20..180).map { alpha(images.getValue(kind), it, 100) }.filter { it > 0 }
+            .toSet()
+        val watercolor = at(BrushKind.WATERCOLOR, 100)
+        assertTrue("watercolor center $watercolor", watercolor < at(BrushKind.PENCIL, 100))
+        // Its blur is 0.15 of the size: the edge fades from 0 to the center's alpha around y = 112, half the size out.
+        assertTrue(
+            "watercolor soft edge ${at(BrushKind.WATERCOLOR, 112)}",
+            at(BrushKind.WATERCOLOR, 112) in 1 until watercolor,
+        )
+        assertTrue("glow center ${at(BrushKind.GLOW, 100)}", at(BrushKind.GLOW, 100) < at(BrushKind.PENCIL, 100))
+        assertTrue(
+            "glow edge wider than soft: ${column(BrushKind.GLOW)} px, soft ${column(BrushKind.SOFT)} px",
+            column(BrushKind.GLOW) > column(BrushKind.SOFT),
+        )
+        assertTrue("grain alphas ${alphasAlong(BrushKind.GRAIN)}", alphasAlong(BrushKind.GRAIN).size >= 2)
+        assertTrue("spray center ${at(BrushKind.SPRAY, 100)}", at(BrushKind.SPRAY, 100) < at(BrushKind.PENCIL, 100))
+        assertTrue("spray alphas ${alphasAlong(BrushKind.SPRAY)}", alphasAlong(BrushKind.SPRAY).size >= 2)
+        assertTrue("spray beyond the edge ${at(BrushKind.SPRAY, 118)}", at(BrushKind.SPRAY, 118) > 0)
+    }
+
+    @Test
     fun everyBrush_undoRestores_redoRepeats() {
         for (kind in BrushKind.entries) {
             val frame = inked()

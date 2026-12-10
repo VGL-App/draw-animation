@@ -133,6 +133,45 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /**
+     * The "Brush" sheet after a tap on a locked pro brush (plan T-023): the invite over the twelve brushes, the four
+     * pro ones locked; Ink chosen, 8 px.
+     */
+    @Test
+    fun brushLocked_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_brush-locked_light.png") {
+            Screen(
+                darkTheme = false,
+                statusBar = DesignStatusBar,
+                sheet = EditorSheet.BRUSH,
+                brush = DesignBrush,
+                proInvite = true,
+            )
+        }
+    }
+
+    @Test
+    fun brushLocked_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_brush-locked_dark.png") {
+            Screen(
+                darkTheme = true,
+                statusBar = DesignStatusBar,
+                sheet = EditorSheet.BRUSH,
+                brush = DesignBrush,
+                proInvite = true,
+            )
+        }
+    }
+
+    /** The low frame with the invite: the tallest sheet of the screen, its body scrolls under the close button. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun brushLocked_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_brush-locked_small.png") {
+            Screen(darkTheme = false, sheet = EditorSheet.BRUSH, brush = DesignBrush, proInvite = true)
+        }
+    }
+
     /** The "Eraser" sheet of the design: the eraser chosen, 24 px, 0 %, off (plan T-060). */
     @Test
     fun toolEraser_light() {
@@ -174,6 +213,7 @@ class EditorScreenScreenshotTest {
         sheet: EditorSheet? = null,
         brush: BrushSettings = BrushSettings(),
         tool: EditorTool = EditorTool.BRUSH,
+        proInvite: Boolean = false,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -187,7 +227,7 @@ class EditorScreenScreenshotTest {
                         saveStatus = saveStatus,
                         brush = brush,
                         sheet = sheet,
-                    ),
+                    ).copy(proUnlocked = false, proInvite = proInvite),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
                     onRetry = {},
@@ -196,6 +236,8 @@ class EditorScreenScreenshotTest {
                     onStroke = { _, _ -> },
                     onComingSoon = {},
                     onExport = {},
+                    // The gate asks for an ad, as once the placement is on: the pro brushes carry their locks.
+                    proBrushUnlock = { _, _ -> ProBrushUnlock(adRequired = true, start = {}) },
                 )
             }
         }

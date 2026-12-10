@@ -85,6 +85,8 @@ internal fun EditorRoute(
     onDisabled: () -> Unit,
     onExport: (ProjectId) -> Unit,
     viewModel: EditorViewModel = hiltViewModel(),
+    proBrushUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> ProBrushUnlock =
+        { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -198,6 +200,8 @@ internal fun EditorScreen(
     onRedo: () -> Unit = {},
     onToolAgain: (EditorTool) -> Unit = {},
     sheetActions: EditorSheetActions = EditorSheetActions(),
+    proBrushUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> ProBrushUnlock =
+        { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
 ) {
     // A sheet at the bottom would hide the messages; the menu of "more" does not.
     val sheetOpen = (uiState as? EditorUiState.Ready)?.sheet?.atBottom == true
@@ -410,6 +414,13 @@ object EditorTestTags {
 
     /** `editor_brush_pencil`, `editor_brush_ink`, and so on: the brushes of the "Brush" sheet. */
     fun brush(kind: BrushKind): String = "editor_brush_" + kind.name.lowercase(Locale.ROOT)
+
+    /** `editor_lock_watercolor`, and so on: the lock on a pro brush; not `editor_brush_`, which counts the brushes. */
+    fun brushLock(kind: BrushKind): String = "editor_lock_" + kind.name.lowercase(Locale.ROOT)
+
+    /** The card that invites to watch an ad for the pro brushes, and its "Watch ad". */
+    const val PRO_INVITE = "editor_pro_invite"
+    const val PRO_WATCH = "editor_pro_watch"
 
     /** [index] from 0. */
     fun frame(index: Int): String = "editor_frame_$index"

@@ -3,7 +3,11 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
@@ -35,6 +39,7 @@ import com.vgl.draw.animation.feature.editor.drawing.commitStep
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +47,9 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -449,6 +457,50 @@ class DefaultEditorRepositoryTest {
         assertEquals(mapOf(BrushKind.INK to false, BrushKind.CHALK to true), again.brushPressure.first())
         val file = preferencesFile.readBytes().decodeToString()
         assertTrue("key in the file", file.contains("editor_brush_pressure_ink"))
+    }
+
+    @Test
+    fun brushPackUnlockedAt_readsBackInNewRepository() = runTest {
+        // Control: never opened.
+        assertNull(repository.brushPackUnlockedAt.first())
+
+        repository.setBrushPackUnlockedAt(1_234L)
+        assertEquals(1_234L, repository.brushPackUnlockedAt.first())
+
+        // Another repository over the same file, as after the app was opened again.
+        val again = newRepository()
+        assertEquals(1_234L, again.brushPackUnlockedAt.first())
+        val file = preferencesFile.readBytes().decodeToString()
+        assertTrue("key in the file", file.contains("editor_brush_pack_unlocked_at"))
+    }
+
+    @Test
+    fun nowMillis_isWallClock() {
+        assertTrue(abs(repository.nowMillis() - System.currentTimeMillis()) < 5_000)
+    }
+
+    @Test
+    fun brushPackUnlockedAt_readError_nullThenRetries() = runTest {
+        var reads = 0
+        val failingOnce = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                if (reads++ == 0) {
+                    throw IOException("disk")
+                } else {
+                    emit(preferencesOf(longPreferencesKey("editor_brush_pack_unlocked_at") to 1_000L))
+                }
+            }
+
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                error("not used by this test")
+        }
+        val reading = DefaultEditorRepository(store, projects, thumbnails, settings, logger, failingOnce)
+
+        // The second read comes after the wait of the retry, in virtual time.
+        assertEquals(listOf(null, 1_000L), reading.brushPackUnlockedAt.take(2).toList())
+        val warnings = warnings()
+        assertEquals("warnings: $warnings", 1, warnings.count { "IOException" in it })
+        assertTrue("warnings: $warnings", warnings.none { "disk" in it })
     }
 
     @Test

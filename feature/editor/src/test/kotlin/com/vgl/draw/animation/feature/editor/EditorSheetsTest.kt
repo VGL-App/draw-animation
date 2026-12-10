@@ -148,9 +148,12 @@ class EditorSheetsTest {
     private fun string(id: Int, vararg args: Any): String = composeRule.activity.getString(id, *args)
 
     @Test
-    fun brushSheet_hasEightBrushesThreeSlidersAndSwitch() {
+    fun brushSheet_hasTwelveBrushesThreeSlidersAndSwitch() {
         show()
-        val names = listOf("Pencil", "Ink", "Marker", "Airbrush", "Soft", "Pixel", "Calligraphy", "Chalk")
+        val names = listOf(
+            "Pencil", "Ink", "Marker", "Airbrush", "Soft", "Pixel", "Calligraphy", "Chalk",
+            "Watercolor", "Glow", "Grain", "Spray",
+        )
         val tiles = BrushKind.entries.map { rect(EditorTestTags.brush(it)) }
         BrushKind.entries.forEachIndexed { index, kind ->
             val texts = node(EditorTestTags.brush(kind)).config.getOrNull(SemanticsProperties.Text).orEmpty()
@@ -161,6 +164,7 @@ class EditorSheetsTest {
             row.zipWithNext { a, b -> assertTrue(a.right <= b.left && abs(a.top - b.top) < 1f) }
         }
         assertTrue(tiles[0].bottom <= tiles[4].top)
+        assertTrue(tiles[4].bottom <= tiles[8].top)
         composeRule.onNodeWithTag(EditorTestTags.brush(BrushKind.PENCIL)).assertIsSelected()
         composeRule.onNodeWithTag(EditorTestTags.SLIDER_SIZE).assert(hasText("Size")).assert(hasText("8 px"))
         composeRule.onNodeWithTag(EditorTestTags.SLIDER_OPACITY).assert(hasText("Opacity")).assert(hasText("100%"))
@@ -244,8 +248,8 @@ class EditorSheetsTest {
         show(readyState(sheet = EditorSheet.BRUSH, brush = BrushSettings(kind = BrushKind.INK)))
         val screen = rect(EditorTestTags.SCREEN)
         val sheet = rect(EditorTestTags.SHEET)
-        // 496 on the design, less 4 for the chosen brush drawn no taller, plus 16 for the 48 dp row of the switch.
-        assertNear("sheet height", 508.dp, sheet.height)
+        // 508 of T-022 plus a row of 62 and a gap of 8.
+        assertNear("sheet height", 578.dp, sheet.height)
         assertNear("sheet bottom", 0.dp, screen.bottom - sheet.bottom)
         assertNear("sheet width", 411.dp, sheet.width)
 
@@ -258,7 +262,11 @@ class EditorSheetsTest {
         assertNear("brush width", 84.75.dp, first.width)
         val size = rect(EditorTestTags.SLIDER_SIZE)
         assertNear("size slider height", 48.dp, size.height)
-        assertNear("size slider below the brushes", 16.dp, size.top - rect(EditorTestTags.brush(BrushKind.SOFT)).bottom)
+        assertNear(
+            "size slider below the brushes",
+            16.dp,
+            size.top - rect(EditorTestTags.brush(BrushKind.WATERCOLOR)).bottom,
+        )
         assertNear("close button", 48.dp, rect(EditorTestTags.SHEET_CLOSE).width)
         assertNear("close button from the right", 12.dp, sheet.right - rect(EditorTestTags.SHEET_CLOSE).right)
 
@@ -340,7 +348,10 @@ class EditorSheetsTest {
         show()
         assertEquals("Brush", string(R.string.editor_sheet_brush))
         assertEquals(
-            listOf("Pencil", "Ink", "Marker", "Airbrush", "Soft", "Pixel", "Calligraphy", "Chalk"),
+            listOf(
+                "Pencil", "Ink", "Marker", "Airbrush", "Soft", "Pixel", "Calligraphy", "Chalk",
+                "Watercolor", "Glow", "Grain", "Spray",
+            ),
             BrushKind.entries.map { string(it.label) },
         )
         assertEquals("Size", string(R.string.editor_slider_size))

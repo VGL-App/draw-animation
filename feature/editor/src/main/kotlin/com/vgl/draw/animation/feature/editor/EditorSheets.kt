@@ -117,6 +117,8 @@ class EditorSheetActions(
     val onEyedropperClick: () -> Unit = {},
     val onEyedropperCancel: () -> Unit = {},
     val onColorPick: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
+    val onLockedBrushClick: (BrushKind) -> Unit = {},
+    val onProBrushesGranted: (Boolean) -> Unit = {},
 )
 
 /** The icon and the name of each brush on the "Brush" sheet; "Soft" has the brush of the toolbar. */
@@ -131,6 +133,10 @@ internal val BrushKind.icon: Int
         BrushKind.PIXEL -> R.drawable.ic_editor_grid_on
         BrushKind.CALLIGRAPHY -> R.drawable.ic_editor_history_edu
         BrushKind.CHALK -> R.drawable.ic_editor_gesture
+        BrushKind.WATERCOLOR -> R.drawable.ic_editor_water_drop
+        BrushKind.GLOW -> R.drawable.ic_editor_flare
+        BrushKind.GRAIN -> R.drawable.ic_editor_texture
+        BrushKind.SPRAY -> R.drawable.ic_editor_format_paint
     }
 
 @get:StringRes
@@ -144,6 +150,10 @@ internal val BrushKind.label: Int
         BrushKind.PIXEL -> R.string.editor_brush_pixel
         BrushKind.CALLIGRAPHY -> R.string.editor_brush_calligraphy
         BrushKind.CHALK -> R.string.editor_brush_chalk
+        BrushKind.WATERCOLOR -> R.string.editor_brush_watercolor
+        BrushKind.GLOW -> R.string.editor_brush_glow
+        BrushKind.GRAIN -> R.string.editor_brush_grain
+        BrushKind.SPRAY -> R.string.editor_brush_spray
     }
 
 /**
