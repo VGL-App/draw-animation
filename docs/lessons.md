@@ -242,3 +242,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** khi làm L-014, L-018 và L-021, phần giao việc chung ghi sẵn cách làm thay cho từng lệnh bị cấm: thông điệp commit viết vào tệp rồi `git commit -F <tệp>`; đổi tạm nhiều dòng cho đối chứng bằng công cụ sửa tệp rồi `git checkout -- <tệp>`; đọc kết quả test bằng `grep`/`tail`.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-023. `check.sh` đầu phiên chết vì phiên con chạy Gradle song song
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261210-01, T-023; cùng loại với L-017.
+- **Chuyện gì:** phiên chính chạy `scripts/check.sh` đầu phiên trong worktree riêng ở chế độ nền, rồi giao ngay bước 3 đến 5 của task đầu cho phiên con. Lời giao không dặn phiên con chờ `check.sh` đầu phiên xong, nên phiên con chạy test mọi module cùng lúc. Máy cloud 16 GB, không swap: `check.sh` đầu phiên đỏ "Gradle build daemon disappeared unexpectedly" (PB-21) sau 14 phút, lần chạy test đầu của phiên con cũng chết vì hết bộ nhớ, phiên con chạy lại với `--max-workers=2`. Lần chạy lại `check.sh` sau khi phiên con xong (đã dừng hai daemon Kotlin còn lại) qua. `auto-run.md` mục 2 ghi "trong lúc chờ ... chưa chạy Gradle", nhưng mục Giao bước 3 đến 5 cho phiên con không nhắc điều này.
+- **Bằng chứng:** báo cáo phiên RUN-20261210-01, mục Kiểm tra đầu phiên và Dòng thời gian (11:36, 12:11); nhật ký plan T-023.
+- **Đề xuất:** `auto-run.md`, mục Giao bước 3 đến 5 cho phiên con: phiên chính chỉ giao task đầu sau khi `check.sh` đầu phiên xong, hoặc lời giao có dòng "chưa chạy Gradle tới khi phiên chính báo `check.sh` đầu phiên xong"; lời giao chung ghi lệnh test mọi module với `--max-workers=2`. Làm cùng L-017.
+- **Áp dụng:**
+- **Kiểm chứng:**
