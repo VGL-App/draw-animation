@@ -5,9 +5,9 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-3]
 owner: Nhật
-status: planned
+status: approved
 risk: high
-size: S
+size: M
 depends_on: [T-007, T-022]
 sprint:
 plan: features/editor/plans/T-023-goi-co-nang-cao.md
