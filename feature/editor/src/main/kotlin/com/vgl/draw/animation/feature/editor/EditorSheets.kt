@@ -137,6 +137,10 @@ class EditorSheetActions(
     val onColorPick: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
     val onLockedBrushClick: (BrushKind) -> Unit = {},
     val onProBrushesGranted: (Boolean) -> Unit = {},
+    val onGapsChange: (GapLevel) -> Unit = {},
+    val onToleranceChange: (Int) -> Unit = {},
+    val onUnderLinesChange: (Boolean) -> Unit = {},
+    val onFill: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
 )
 
 /** The icon and the name of each brush on the "Brush" sheet; "Soft" has the brush of the toolbar. */
@@ -198,7 +202,7 @@ internal fun EditorSheetHost(
         EditorSheet.COLOR -> SheetFrame(stringResource(R.string.editor_sheet_color), actions.onDismiss, modifier) {
             ColorSheetBody(state.brush, actions)
         }
-        EditorSheet.MORE, null -> Unit
+        EditorSheet.FILL, EditorSheet.MORE, null -> Unit
     }
 }
 

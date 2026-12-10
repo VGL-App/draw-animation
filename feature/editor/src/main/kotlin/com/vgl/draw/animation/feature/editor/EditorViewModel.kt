@@ -368,6 +368,10 @@ class EditorViewModel @Inject constructor(
         packLater(step)
     }
 
+    /** A tap of the fill tool on frame [frameId] (spec editor, KB-4). Not built yet (plan T-024, tests first). */
+    @Suppress("UNUSED_PARAMETER")
+    fun onFill(frameId: FrameId, x: Float, y: Float) = Unit
+
     private fun enqueueHistory(undo: Boolean) {
         if (state.value !is EditorUiState.Ready) return
         val before = historyJob?.takeIf { it.isActive }
@@ -674,6 +678,18 @@ class EditorViewModel @Inject constructor(
         state.update { if (it is EditorUiState.Ready) it.copy(eyedropper = true) else it }
         logger.info(LOG_TAG, "Eyedropper: on")
     }
+
+    /** "Close gaps" of the "Fill" sheet (spec editor, KB-4). Not built yet (plan T-024, tests first). */
+    @Suppress("UNUSED_PARAMETER")
+    fun onGapsChange(level: GapLevel) = Unit
+
+    /** "Tolerance" of the "Fill" sheet. Not built yet (plan T-024, tests first). */
+    @Suppress("UNUSED_PARAMETER")
+    fun onToleranceChange(percent: Int) = Unit
+
+    /** "Fill under lines" of the "Fill" sheet. Not built yet (plan T-024, tests first). */
+    @Suppress("UNUSED_PARAMETER")
+    fun onUnderLinesChange(on: Boolean) = Unit
 
     /** The eyedropper goes off without picking: "more" again, Back, another tool or sheet. */
     fun onEyedropperCancel() {

@@ -38,7 +38,7 @@ import com.vgl.draw.animation.feature.editor.drawing.detectCanvasGestures
  * is rotated, and starts again when the project is opened again.
  *
  * While the eyedropper is on, one finger draws nothing: where it leaves the canvas goes to [onColorPick], in pixels of
- * the canvas of the frame.
+ * the canvas of the frame. With the fill tool, where one finger leaves the canvas goes to [onFill], the same way.
  */
 @Composable
 internal fun EditorCanvas(
@@ -47,6 +47,7 @@ internal fun EditorCanvas(
     onStroke: (FrameId, Stroke) -> Unit,
     modifier: Modifier = Modifier,
     onColorPick: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
+    onFill: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
 ) {
     var viewport by rememberSaveable(state.project.id.value, stateSaver = CanvasViewport.Saver) {
         mutableStateOf(CanvasViewport())
@@ -56,6 +57,8 @@ internal fun EditorCanvas(
     val currentOnColorPick by rememberUpdatedState(onColorPick)
     val frame = state.frame
     val picking = state.eyedropper
+    // The fill tool fills where one finger leaves the canvas; it draws no stroke (spec editor, KB-4).
+    val filling = !picking && state.tool == EditorTool.FILL
     // The brush or eraser of the tool chosen; null for a tool that does not draw with one finger.
     val brush by rememberUpdatedState(state.strokeSpec())
     Box(
@@ -103,7 +106,10 @@ internal fun EditorCanvas(
                         viewport = viewport.settled()
                     }
                 }
-                detectCanvasGestures(drawEnabled = frame != null && (picking || state.strokeSpec() != null), listener)
+                detectCanvasGestures(
+                    drawEnabled = frame != null && (picking || filling || state.strokeSpec() != null),
+                    listener,
+                )
             },
         contentAlignment = Alignment.Center,
     ) {

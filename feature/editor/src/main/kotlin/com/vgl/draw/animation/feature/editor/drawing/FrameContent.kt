@@ -51,6 +51,7 @@ class FrameContent(
     val layers: List<LayerCell>,
     private val copyImage: (Bitmap) -> Bitmap? = copyForSaving,
     internal val copyArea: (Bitmap, Rect) -> Bitmap = CellPatch.copyForUndo,
+    internal val findFillArea: FillAreaFinder = GapFill::area,
 ) {
     /**
      * Draws [stroke] into the cell of [layerId]. False, and nothing changes, when the stroke is wholly beside the

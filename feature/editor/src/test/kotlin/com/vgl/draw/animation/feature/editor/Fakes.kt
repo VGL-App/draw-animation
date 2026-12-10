@@ -28,7 +28,9 @@ import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.CellPatch
+import com.vgl.draw.animation.feature.editor.drawing.FillAreaFinder
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.GapFill
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -85,12 +87,14 @@ const val SAMPLE_FRAME_INDEX = 11
  * Frame [frameIndex] of [project] with nothing drawn: every cell empty, at the size of the project's canvas.
  * [copyImage] copies a cell for saving; a test gives one that answers null, as a device without memory does.
  * [copyArea] copies the part of a cell a stroke changes, for undo; a test gives one that throws [OutOfMemoryError].
+ * [findFillArea] finds the area of a fill; a test gives one that throws [OutOfMemoryError] too.
  */
 fun sampleFrameContent(
     project: Project = sampleProject(),
     frameIndex: Int = SAMPLE_FRAME_INDEX,
     copyImage: (Bitmap) -> Bitmap? = FrameContent.copyForSaving,
     copyArea: (Bitmap, Rect) -> Bitmap = CellPatch.copyForUndo,
+    findFillArea: FillAreaFinder = GapFill::area,
 ): FrameContent {
     val size = canvasSize(project.aspectRatio, project.resolution)
     return FrameContent(
@@ -101,6 +105,7 @@ fun sampleFrameContent(
         layers = project.layers.map { LayerCell(it.id, it.visible, bitmap = null) },
         copyImage = copyImage,
         copyArea = copyArea,
+        findFillArea = findFillArea,
     )
 }
 
@@ -158,7 +163,8 @@ fun readyState(
  * and [patchUnpacks] count the calls, as soon as they are made. Between [holdPatch] and [releasePatch] every call of
  * both waits, even when its caller was cancelled meanwhile, as an unpacking that cannot be stopped. While
  * [patchesUnreadable], [unpackPatch] answers null; while [patchPackFails], [packPatch] throws an [IOException]. While
- * [areaCopyFails], the frames throw [OutOfMemoryError] when they copy the part of a cell a stroke changes.
+ * [areaCopyFails], the frames throw [OutOfMemoryError] when they copy the part of a cell a stroke changes; while
+ * [fillAreaFails], when they look for the area of a fill (plan T-024).
  *
  * The pressure switches (plan T-022): [stylusDefault] is "Stylus pressure" of the settings, [pressureOverrides] the
  * switches kept on the device. [pressureWrites] lists every [setBrushPressure] that worked, in order; while
@@ -236,6 +242,7 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     var packEditedCalls = 0
         private set
     var areaCopyFails = false
+    var fillAreaFails = false
     var patchPackFails = false
     var patchPacks = 0
         private set
@@ -259,6 +266,10 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
             copyArea = { image, rect ->
                 if (areaCopyFails) throw OutOfMemoryError("no memory in this test")
                 CellPatch.copyForUndo(image, rect)
+            },
+            findFillArea = { pixels, width, height, x, y, spec ->
+                if (fillAreaFails) throw OutOfMemoryError("no memory in this test")
+                GapFill.area(pixels, width, height, x, y, spec)
             },
         )
     }

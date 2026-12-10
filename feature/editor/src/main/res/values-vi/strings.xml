@@ -19,6 +19,18 @@
     <string name="editor_erase_all">Tẩy trên mọi lớp</string>
     <string name="editor_erase_all_off">Khi tắt, chỉ tẩy lớp đang chọn.</string>
 
+    <!-- The "Fill" sheet -->
+    <string name="editor_sheet_fill">Tô màu</string>
+    <string name="editor_slider_gaps">Khép khe hở</string>
+    <string name="editor_gaps_off">Tắt</string>
+    <string name="editor_gaps_small">Nhỏ · 2 px</string>
+    <string name="editor_gaps_medium">Vừa · 4 px</string>
+    <string name="editor_gaps_large">Lớn · 8 px</string>
+    <string name="editor_gaps_hint">Khe hở nhỏ trên nét tự khép lại, nên màu không tràn ra ngoài.</string>
+    <string name="editor_slider_tolerance">Độ chênh màu</string>
+    <string name="editor_under_lines">Tô lấn dưới nét</string>
+    <string name="editor_under_lines_hint">Không còn viền trắng giữa nét và màu</string>
+
     <!-- The "Color" sheet -->
     <string name="editor_sheet_color">Màu</string>
     <string name="editor_color_tip">Mẹo: dùng Hút màu trong menu Công cụ khác để lấy màu từ tranh.</string>

@@ -28,9 +28,10 @@ sealed interface EditorUiState {
      * [exportEnabled] follows the Export flag. [saveStatus] says whether every stroke is in the project (spec editor,
      * KB-16). [canUndo] and [canRedo] follow the history of steps (KB-11).
      *
-     * [brush] and [eraser] are the settings of the two tools (KB-2); [pressureOn] is whether the brush chosen follows
-     * the pressure of a stylus: its own switch when the user set one, the default of the settings otherwise. [sheet]
-     * is the sheet open (at the bottom, or the menu of "more"), null when none is. [eyedropper] is true from the
+     * [brush] and [eraser] are the settings of the two tools (KB-2), [fill] those of the fill tool (KB-4);
+     * [pressureOn] is whether the brush chosen follows the pressure of a stylus: its own switch when the user set one,
+     * the default of the settings otherwise. [sheet] is the sheet open (at the bottom, or the menu of "more"), null
+     * when none is. [eyedropper] is true from the
      * "Eyedropper" of the menu until a color is picked on the canvas: one finger then picks, it does not draw.
      *
      * [proUnlocked] is whether the pack of pro brushes is open now (24 hours from the rewarded ad, KB-3);
@@ -49,6 +50,7 @@ sealed interface EditorUiState {
         val saveStatus: SaveStatus = SaveStatus.SAVED,
         val brush: BrushSettings = BrushSettings(),
         val eraser: EraserSettings = EraserSettings(),
+        val fill: FillSettings = FillSettings(),
         val pressureOn: Boolean = true,
         val sheet: EditorSheet? = null,
         val eyedropper: Boolean = false,
@@ -57,6 +59,9 @@ sealed interface EditorUiState {
     ) : EditorUiState {
         /** The layer strokes are drawn into: the top one, until layers can be chosen (T-027). */
         val activeLayerId: LayerId get() = project.layers.last().id
+
+        /** The color of a fill: the color chosen, the ink of T-019 until the user chooses one (spec editor, KB-4). */
+        fun fillColor(): Int = brush.argb ?: EditorBrushDefaults.pencil(project.background).argb
 
         /**
          * How a stroke of the tool chosen is drawn: the only place strokes get their brush. Null for a tool that does
