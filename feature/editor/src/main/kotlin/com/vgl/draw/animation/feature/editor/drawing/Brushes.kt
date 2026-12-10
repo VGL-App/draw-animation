@@ -33,6 +33,10 @@ internal fun BrushKind.profile(): BrushProfile = when (this) {
     BrushKind.PIXEL -> BrushProfile(nib = Nib.SQUARE, antiAlias = false, minPressureWidth = 1f)
     BrushKind.CALLIGRAPHY -> BrushProfile(nib = Nib.FLAT)
     BrushKind.CHALK -> BrushProfile(alphaFactor = 0.85f, grain = true)
+    BrushKind.WATERCOLOR -> BrushProfile(blurFraction = 0.15f, alphaFactor = 0.45f)
+    BrushKind.GLOW -> BrushProfile(blurFraction = 0.6f, alphaFactor = 0.9f, minPressureWidth = 1f)
+    BrushKind.GRAIN -> BrushProfile(alphaFactor = 0.7f, grain = true, minPressureWidth = 0.3f)
+    BrushKind.SPRAY -> BrushProfile(blurFraction = 0.35f, alphaFactor = 0.5f, grain = true, minPressureWidth = 1f)
 }
 
 /** The eraser: round, whatever its kind says, and hard unless its softness blurs the edge. */

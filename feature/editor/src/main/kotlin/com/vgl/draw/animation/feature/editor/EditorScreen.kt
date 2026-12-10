@@ -85,6 +85,8 @@ internal fun EditorRoute(
     onDisabled: () -> Unit,
     onExport: (ProjectId) -> Unit,
     viewModel: EditorViewModel = hiltViewModel(),
+    proBrushUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> ProBrushUnlock =
+        { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -164,7 +166,10 @@ internal fun EditorRoute(
             onEyedropperClick = viewModel::onEyedropperClick,
             onEyedropperCancel = viewModel::onEyedropperCancel,
             onColorPick = viewModel::onColorPick,
+            onLockedBrushClick = viewModel::onLockedBrushClick,
+            onProBrushesGranted = viewModel::onProBrushesGranted,
         ),
+        proBrushUnlock = proBrushUnlock,
     )
 }
 
@@ -175,6 +180,7 @@ internal fun EditorRoute(
  * drawn on; [onExport] by "Export". [onUndo] and [onRedo] are called by the two buttons of the top bar, which are
  * dimmed and take no tap while there is nothing to undo or redo (spec editor, KB-11). [onToolAgain] is called by a
  * tap on the tool already chosen; the open sheet ([EditorUiState.Ready.sheet]) reports through [sheetActions].
+ * [proBrushUnlock] gives the rewarded ad of the pro brushes, called once while a project is open (spec editor, KB-3).
  *
  * The open sheet covers the timeline and the bottom of the work area, never the top bar. Messages show at the bottom
  * of the work area, or above the top of the area under the top bar while a sheet is open, so the sheet does not hide
@@ -198,7 +204,13 @@ internal fun EditorScreen(
     onRedo: () -> Unit = {},
     onToolAgain: (EditorTool) -> Unit = {},
     sheetActions: EditorSheetActions = EditorSheetActions(),
+    proBrushUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> ProBrushUnlock =
+        { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
 ) {
+    // In the tree as long as the project is open, sheet or not, so a reward that comes after its dialog closed still
+    // reaches the view model.
+    val ready = uiState as? EditorUiState.Ready
+    val proUnlock = if (ready != null) proBrushUnlock(ready.proUnlocked, sheetActions.onProBrushesGranted) else null
     // A sheet at the bottom would hide the messages; the menu of "more" does not.
     val sheetOpen = (uiState as? EditorUiState.Ready)?.sheet?.atBottom == true
     Surface(
@@ -232,8 +244,8 @@ internal fun EditorScreen(
                             EditorTimeline(uiState, oneRowTimeline, onFrameClick, onComingSoon)
                         }
                     }
-                    if (uiState is EditorUiState.Ready) {
-                        EditorSheetHost(uiState, sheetActions, Modifier.align(Alignment.BottomCenter))
+                    if (uiState is EditorUiState.Ready && proUnlock != null) {
+                        EditorSheetHost(uiState, sheetActions, proUnlock, Modifier.align(Alignment.BottomCenter))
                     }
                     if (sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter))
                 }
@@ -410,6 +422,13 @@ object EditorTestTags {
 
     /** `editor_brush_pencil`, `editor_brush_ink`, and so on: the brushes of the "Brush" sheet. */
     fun brush(kind: BrushKind): String = "editor_brush_" + kind.name.lowercase(Locale.ROOT)
+
+    /** `editor_lock_watercolor`, and so on: the lock on a pro brush; not `editor_brush_`, which counts the brushes. */
+    fun brushLock(kind: BrushKind): String = "editor_lock_" + kind.name.lowercase(Locale.ROOT)
+
+    /** The card that invites to watch an ad for the pro brushes, and its "Watch ad". */
+    const val PRO_INVITE = "editor_pro_invite"
+    const val PRO_WATCH = "editor_pro_watch"
 
     /** [index] from 0. */
     fun frame(index: Int): String = "editor_frame_$index"

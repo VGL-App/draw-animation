@@ -67,6 +67,18 @@ interface EditorRepository : PatchCodec {
 
     /** Keeps the pressure switch of [kind] on the device. Throws [java.io.IOException] when it cannot be written. */
     suspend fun setBrushPressure(kind: BrushKind, on: Boolean)
+
+    /**
+     * When the pack of pro brushes was last opened, in milliseconds of the wall clock; null when it never was (spec
+     * editor, KB-3, section 6). A read that fails gives null, then is tried again.
+     */
+    val brushPackUnlockedAt: Flow<Long?>
+
+    /** Keeps when the pack of pro brushes was opened. Throws [java.io.IOException] when it cannot be written. */
+    suspend fun setBrushPackUnlockedAt(epochMillis: Long)
+
+    /** The wall clock, in milliseconds: what the 24 hours of the pack of pro brushes are counted on. */
+    fun nowMillis(): Long
 }
 
 /** How [EditorRepository.saveCells] ended. */

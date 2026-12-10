@@ -164,6 +164,10 @@ fun readyState(
  * switches kept on the device. [pressureWrites] lists every [setBrushPressure] that worked, in order; while
  * [pressureWriteFails] it throws an [IOException] instead. [pressureWritesStarted] counts the calls as soon as they
  * are made. After [holdPressureWrite] every write waits for a [releasePressureWrite] of its own, oldest first.
+ *
+ * The pack of pro brushes (plan T-023): [unlockedAt] is the time kept on the device, [now] the wall clock a test
+ * moves. [unlockWrites] lists every [setBrushPackUnlockedAt] that worked; while [failUnlockWrite] it throws an
+ * [IOException] instead.
  */
 class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepository {
     val stylusDefault = MutableStateFlow(true)
@@ -185,6 +189,21 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         pressureWrites += kind to on
         pressureOverrides.value = pressureOverrides.value + (kind to on)
     }
+
+    val unlockedAt = MutableStateFlow<Long?>(null)
+    var now = 0L
+    var failUnlockWrite = false
+    val unlockWrites = mutableListOf<Long>()
+
+    override val brushPackUnlockedAt: Flow<Long?> = unlockedAt
+
+    override suspend fun setBrushPackUnlockedAt(epochMillis: Long) {
+        if (failUnlockWrite) throw IOException("cannot write")
+        unlockWrites += epochMillis
+        unlockedAt.value = epochMillis
+    }
+
+    override fun nowMillis(): Long = now
 
     fun holdPressureWrite() {
         holdingPressure = true
