@@ -1,7 +1,7 @@
 ---
 ticket: T-024
 title: Tô màu không tràn
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -405,3 +405,15 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 - **Ghi chú:** Duyệt cả đợt 20261210-01 ngày 2026-12-10, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261210-01: plan T-023, T-024 và danh sách RUN-20261210-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan, đổi cỡ ticket T-023 sang M; đóng PR #91. Tôi vừa duyệt vừa duyệt chéo T-023 và T-024 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261210-01, phiên bản plan 1
+
+- **Kết quả:** đã merge, PR #95, commit merge adcef08 (2026-12-10 13:04 UTC).
+- **Nhánh, PR:** `claude/T-024-to-mau-khong-tran` (tạo từ e156be5, đã có T-023), PR #95. Commit: ad28fb3 (test, gồm khung rỗng), 07ba469 (code, ba ảnh chuẩn `tool-fill`, kịch bản `app/src/deviceScenarios/T-024-to-mau.txt`), a6d9864 (ảnh so sánh thiết kế).
+- **Đã làm:** công cụ tô và bảng "Fill" ("Close gaps", "Tolerance", "Fill under lines"), thuật toán tìm vùng `GapFill.kt` theo mục 3.1 (lõi Euclid, quy tắc chia vùng, tám hướng), `FillStep` cho hoàn tác và làm lại (nén khi quá `PACK_RUNS_ABOVE`), `pushStep` tách từ `commitStroke`, thiếu bộ nhớ thì không tô (log "Fill: no memory"), cài đặt trong `SavedStateHandle`. Bước 3 đến 5 do phiên con làm; test chép nguyên từ `origin/trial/T-024-to-mau` (khớp sạch trên nhánh chính), code của ViewModel ráp tay để giữ bản T-023 đã merge (`proMark`, `KEY_PRO_INVITE` trong `setSheet`, `proInvite`, `onLockedBrushClick`, `onProBrushesGranted`).
+- **Test viết trước:** 56 test mới (GapFillTest 23, FillStepTest 12, EditorFillTest 9, EditorFillSheetTest 8, `EditorCanvasGestureTest.fill_*` 1, ba ảnh `toolFill_*`). Trên khung rỗng 51 đỏ đúng lý do ("Required value was null", `commitFill` trả `null`, bảng không có node, `onFill` không được gọi, không có log "Fill: no memory", cài đặt không đổi); 5 qua ngay như mục 4 dự kiến (`texts_matchDesignTable`, `vi_wordsKeepTheirDirection`, ba ảnh). Hai test viết lại theo mục 3.5 qua trên khung như mục 3.5 nói; đối chứng `EditorFillTest.toolAgain_fill_opensFillSheet` đỏ trên khung. Viết chặt thêm đối chứng: 0. Test JVM mọi module trên khung: chỉ 51 test mới của `:feature:editor` đỏ.
+- **Rà soát độc lập:** agent mới, chỉ đọc: 0 chặn, 0 nên sửa, 4 ghi chú (mô tả PR #95): giả thuyết tô trúng nét khi bật "Fill under lines" làm mép mịn của nét thành điểm đặc (nét dày thêm khoảng 1 px), đề xuất cho ticket sau; giả thuyết viền nhạt 1 px quanh nét 1 tới 2 px, nên thêm vào kiểm tay; `FillStep.pack` và `redo` chạy trên luồng chính, `redo` không bắt `OutOfMemoryError` (plan đã ghi); kịch bản emulator chỉ kiểm nút hoàn tác bật.
+- **Kết quả CI:** `scripts/check.sh` cục bộ qua (3844 test JVM, 195 ảnh, build staging); `scripts/device-scenario.py check` của kịch bản mới qua. `pr-check` xanh lần đầu (lần chạy 48549669790). `main-guard` của adcef08: ghi ở báo cáo phiên.
+- **Lệch so với plan:** Không có file ngoài mục 3.2 (28 file), không đổi file test sau commit test, không chuyển phương án dự phòng. Câu khẳng định cũ viết lại: chỉ hai test của mục 3.5, đúng câu viết sẵn (FILL thành SELECT). Phiên con tự quyết: đưa KDoc của `FillSpec` trong `GapFill.kt` về đúng trên `FillSpec` (nhánh thử để nó trên `typealias FillAreaFinder`); gấp ba dòng chú thích dài (KDoc của `GapFill` và của `EditorUiState.Ready`); khung rỗng tự viết gọn. Chỉ đổi chú thích và khung, không đổi logic so với nhánh thử.
+- **Việc còn lại:** kiểm tay trên máy thật theo mục 4 (tô mượt, không tràn trên nét vẽ tay, thời gian tô 1080p trên ART); kịch bản `T-024-to-mau.txt` chạy ở `device-session` cuối phiên.
+- **Cần người xem:** ba ảnh chuẩn mới `EditorScreen_tool-fill_*`; ghi chú rà soát 1 và 2 (tô dưới nét đổi mép mịn của nét).
