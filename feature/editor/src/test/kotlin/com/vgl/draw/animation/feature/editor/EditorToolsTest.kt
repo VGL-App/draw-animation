@@ -91,13 +91,13 @@ class EditorToolsTest {
         viewModel.onToolClick(EditorTool.ERASER)
         assertNull(viewModel.ready().sheet)
 
-        // The eraser opens its own sheet (T-060); the other tools have none yet (T-024, T-025).
+        // The eraser opens its own sheet (T-060), the fill tool too (T-024); the other tools have none yet (T-025).
         viewModel.onToolAgain(EditorTool.ERASER)
         assertEquals(EditorSheet.ERASER, viewModel.ready().sheet)
         assertTrue("Sheet: ERASER" in infos())
-        viewModel.onToolClick(EditorTool.FILL)
+        viewModel.onToolClick(EditorTool.SELECT)
         assertNull(viewModel.ready().sheet)
-        viewModel.onToolAgain(EditorTool.FILL)
+        viewModel.onToolAgain(EditorTool.SELECT)
         assertNull(viewModel.ready().sheet)
         assertEquals(listOf(EditorEffect.ComingSoon), effects)
     }

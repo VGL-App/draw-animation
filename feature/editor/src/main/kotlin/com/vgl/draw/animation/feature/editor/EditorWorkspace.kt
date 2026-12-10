@@ -128,6 +128,7 @@ internal fun EditorWorkspace(
             onStroke = onStroke,
             modifier = Modifier.fillMaxSize(),
             onColorPick = actions.onColorPick,
+            onFill = actions.onFill,
         )
         OptionsColumn(
             state = state,

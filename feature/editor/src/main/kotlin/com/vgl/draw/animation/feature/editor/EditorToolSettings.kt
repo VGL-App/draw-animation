@@ -1,7 +1,9 @@
 package com.vgl.draw.animation.feature.editor
 
+import androidx.annotation.StringRes
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
+import com.vgl.draw.animation.feature.editor.drawing.FillSpec
 
 /**
  * The brush as the "Brush" sheet sets it (spec editor, KB-2): one size, opacity and stabilizer for every kind of
@@ -32,11 +34,38 @@ data class EraserSettings(
     val allLayers: Boolean = false,
 )
 
-/** The sheets of the drawing screen: three open from the bottom, the menu of "more" beside the toolbar. */
+/**
+ * The fill tool as the "Fill" sheet sets it (spec editor, KB-4, question 8): gaps closed up to "Medium · 4 px",
+ * "Tolerance" 20 %, "Fill under lines" on, as the design shows. Kept as [BrushSettings] is.
+ */
+data class FillSettings(
+    val gaps: GapLevel = GapLevel.MEDIUM,
+    val tolerancePercent: Int = DEFAULT_TOLERANCE_PERCENT,
+    val underLines: Boolean = true,
+) {
+    /** How the fill finds its area with these settings. */
+    fun spec(): FillSpec = FillSpec(gaps.px, tolerancePercent, underLines)
+
+    private companion object {
+        /** The design's "Tolerance" (design/context/EditorScreen_tool-fill_light.md). */
+        const val DEFAULT_TOLERANCE_PERCENT = 20
+    }
+}
+
+/** The steps of "Close gaps", in the order of the slider (spec editor, KB-4, question 8): the widest gap closed. */
+enum class GapLevel(val px: Int, @StringRes val label: Int) {
+    OFF(0, R.string.editor_gaps_off),
+    SMALL(2, R.string.editor_gaps_small),
+    MEDIUM(4, R.string.editor_gaps_medium),
+    LARGE(8, R.string.editor_gaps_large),
+}
+
+/** The sheets of the drawing screen: four open from the bottom, the menu of "more" beside the toolbar. */
 enum class EditorSheet {
     BRUSH,
     ERASER,
     COLOR,
+    FILL,
     MORE,
     ;
 

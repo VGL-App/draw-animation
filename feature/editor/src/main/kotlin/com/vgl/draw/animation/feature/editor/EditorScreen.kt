@@ -168,6 +168,10 @@ internal fun EditorRoute(
             onColorPick = viewModel::onColorPick,
             onLockedBrushClick = viewModel::onLockedBrushClick,
             onProBrushesGranted = viewModel::onProBrushesGranted,
+            onGapsChange = viewModel::onGapsChange,
+            onToleranceChange = viewModel::onToleranceChange,
+            onUnderLinesChange = viewModel::onUnderLinesChange,
+            onFill = viewModel::onFill,
         ),
         proBrushUnlock = proBrushUnlock,
     )
@@ -408,6 +412,12 @@ object EditorTestTags {
     const val PRESSURE = "editor_pressure"
     const val SLIDER_SOFTNESS = "editor_slider_softness"
     const val ERASE_ALL = "editor_erase_all"
+
+    /** "Close gaps", its line, "Tolerance" and "Fill under lines" of the "Fill" sheet. */
+    const val SLIDER_GAPS = "editor_slider_gaps"
+    const val GAPS_HINT = "editor_gaps_hint"
+    const val SLIDER_TOLERANCE = "editor_slider_tolerance"
+    const val UNDER_LINES = "editor_under_lines"
 
     /** The menu of "more", its row "Eyedropper", and what lies under it over the work area. */
     const val MORE_MENU = "editor_more_menu"
