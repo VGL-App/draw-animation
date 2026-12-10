@@ -1,7 +1,7 @@
 ---
 ticket: T-023
 title: Gói cọ nâng cao mở bằng quảng cáo có thưởng
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -295,3 +295,15 @@ Rà soát độc lập (2026-12-09, phiên tự chạy RUN-20261208-02): 1 chặ
 - **Ghi chú:** Duyệt cả đợt 20261210-01 ngày 2026-12-10, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261210-01: plan T-023, T-024 và danh sách RUN-20261210-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan, đổi cỡ ticket T-023 sang M; đóng PR #91. Tôi vừa duyệt vừa duyệt chéo T-023 và T-024 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261210-01, phiên bản plan 1
+
+- **Kết quả:** đã merge, PR #94, commit merge e156be5 (2026-12-10 12:24 UTC).
+- **Nhánh, PR:** `claude/T-023-goi-co-nang-cao`, PR #94. Commit: 5652238 (test), fc2d8ae (code), 2a23f2a (ảnh so sánh thiết kế).
+- **Đã làm:** 4 cọ nâng cao ở hàng thứ ba của bảng "Brush", dấu khóa theo cổng `rememberRewardedAdRequired(EDITOR_RW_BRUSHES)`, thẻ mời "Pro brushes" với nút "Watch ad" gọi `rememberRewardedAction`, mốc mở trong DataStore dùng chung (`editor_brush_pack_unlocked_at`), mở 24 giờ, chốt một lần ở màn (`ProBrushDialogGate` gọi `dismiss` khi gói mở) và ở ViewModel (`proMark(kept, session) = session ?: kept`), sự kiện `brush_pack_unlock_rewarded` khi đã xem quảng cáo, lần mở sau cọ hết hạn về "Pencil". Kịch bản `T-022-bang-co.txt` đổi sang 12 cọ, `expect text="Watercolor"`. Bước 3 đến 5 do phiên con làm trong worktree, lấy nhánh `trial/T-023-goi-co` làm điểm xuất phát rồi sửa theo plan đã duyệt (mục 4.1).
+- **Test viết trước:** 44 test mới (khớp mục 4.1). Trên khung rỗng `:feature:editor` 347 test, 40 đỏ: 39 test mới đỏ ở câu khẳng định và `everyBrush_drawsItsOwnShape` ("PENCIL and WATERCOLOR differ", mục 3.5 đã nêu); 5 qua ngay là ngoại lệ plan đã nêu (`texts_matchDesignTable`, `vietnamese_body`, ba ảnh `brush-locked` mới). Viết chặt thêm đối chứng: 0 ngoài các đối chứng plan ghi. Test JVM mọi module trên khung rỗng: 3788 test, chỉ 40 đỏ trên.
+- **Rà soát độc lập:** agent mới, chỉ đọc: 0 chặn, 0 nên sửa, 6 ghi chú (mô tả PR #94): ảnh thiết kế `brush-locked` có dải native và bảng cắt nên lệch 25,0% và 23,5%; giả thuyết `open()` coi gói đóng khi lần đọc DataStore đầu lỗi (ngữ nghĩa plan đã chọn); giả thuyết thưởng tới trước lần thu đầu của ViewModel mới; đối chứng của `grantWhileNotCollected_opensOnReturn` dùng ViewModel thứ hai; `proGrantAfterRecreate_selectsTapped` không đi nhánh chưa `Ready` (đã có test khác); `dismiss()` có thể ghi thêm một `reward_dialog` `dismiss` (câu hỏi 10).
+- **Kết quả CI:** `scripts/check.sh` cục bộ qua (3788 test JVM, 192 ảnh, build staging). `pr-check` xanh lần đầu (lần chạy 48541973939). `main-guard` của e156be5: ghi ở báo cáo phiên.
+- **Lệch so với plan:** Không có file ngoài mục 3.2 (38 file), không đổi file test sau commit test, không viết lại câu khẳng định cũ ngoài mục 3.5. Chi tiết test (bước 4): đối chứng của `grantWhileNotCollected_opensOnReturn` chạy trên ViewModel thứ hai sau khi gói lần đầu hết hạn, đo "mỗi lượt chỉ thêm 1 lần ghi, 1 sự kiện" (tổng 2 và 2) thay cho "vẫn 1 lần ghi, 1 sự kiện" trên cùng ViewModel; `vietnamese_small_inviteNotCut` dùng chung hàm kiểm `assertInviteFits()` với `invite_aboveGrid_buttonBesideText`.
+- **Việc còn lại:** kiểm tay trên máy thật theo mục 4 của plan; kịch bản emulator `T-022-bang-co.txt` chạy ở `device-session` cuối phiên.
+- **Cần người xem:** ba ảnh chuẩn mới `EditorScreen_brush-locked_*` và ba ảnh ghi lại `EditorScreen_tool-brush_*`; ghi chú rà soát 1 và 2.
