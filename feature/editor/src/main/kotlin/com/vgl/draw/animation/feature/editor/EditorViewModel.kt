@@ -17,11 +17,13 @@ import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorStep
 import com.vgl.draw.animation.feature.editor.drawing.EraseAllStep
+import com.vgl.draw.animation.feature.editor.drawing.FillStep
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokeStep
 import com.vgl.draw.animation.feature.editor.drawing.UndoHistory
 import com.vgl.draw.animation.feature.editor.drawing.commitEraseAll
+import com.vgl.draw.animation.feature.editor.drawing.commitFill
 import com.vgl.draw.animation.feature.editor.drawing.commitStep
 import com.vgl.draw.animation.feature.editor.drawing.pro
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -263,6 +265,7 @@ class EditorViewModel @Inject constructor(
                 exportEnabled = false,
                 brush = brush,
                 eraser = savedEraser(),
+                fill = savedFill(),
                 sheet = sheet,
                 proInvite = sheet == EditorSheet.BRUSH && !proOpenNow && invite,
             )
@@ -340,19 +343,7 @@ class EditorViewModel @Inject constructor(
             frame.commitStep(current.activeLayerId, stroke)
         }
         val step = committed ?: return
-        if (step.patchLost()) {
-            // No memory to keep what the stroke covered: undoing the steps before it would put their pixels back over
-            // it, so none of them can be undone any more (plan T-061).
-            history.clear()
-            logger.warn(LOG_TAG, "Undo: history cleared (no memory)")
-        } else {
-            history.push(step)
-        }
-        state.value = current.copy(
-            revision = current.revision + 1,
-            canUndo = history.canUndo,
-            canRedo = history.canRedo,
-        )
+        pushStep(current, step)
         // For developers only: at the info level the strokes would push everything else out of a crash report.
         val points = stroke.points.size
         logger.debug(
@@ -368,9 +359,65 @@ class EditorViewModel @Inject constructor(
         packLater(step)
     }
 
-    /** A tap of the fill tool on frame [frameId] (spec editor, KB-4). Not built yet (plan T-024, tests first). */
-    @Suppress("UNUSED_PARAMETER")
-    fun onFill(frameId: FrameId, x: Float, y: Float) = Unit
+    /** [step], just applied to the open frame of [current], goes into the history; the canvas draws again. */
+    private fun pushStep(current: EditorUiState.Ready, step: EditorStep) {
+        if (step.patchLost()) {
+            // No memory to keep what the step covered: undoing the steps before it would put their pixels back over
+            // it, so none of them can be undone any more (plan T-061).
+            history.clear()
+            logger.warn(LOG_TAG, "Undo: history cleared (no memory)")
+        } else {
+            history.push(step)
+        }
+        state.value = current.copy(
+            revision = current.revision + 1,
+            canUndo = history.canUndo,
+            canRedo = history.canRedo,
+        )
+    }
+
+    /**
+     * A tap of the fill tool on frame [frameId], at ([x], [y]) in pixels of its canvas (spec editor, KB-4): the area
+     * there is filled with the color of the brush, in one step of the history. Waits for an undo or a redo still
+     * running, as [onStroke]; dropped when the frame is no longer the open one, the tool is not the fill tool, or the
+     * tap is outside the canvas.
+     */
+    fun onFill(frameId: FrameId, x: Float, y: Float) {
+        val running = historyJob?.takeIf { it.isActive }
+        if (running == null) {
+            commitFill(frameId, x, y)
+            return
+        }
+        val generation = historyGeneration
+        historyJob = viewModelScope.launch {
+            running.join()
+            if (generation == historyGeneration) commitFill(frameId, x, y)
+        }
+    }
+
+    private fun commitFill(frameId: FrameId, x: Float, y: Float) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
+        if (current.tool != EditorTool.FILL || current.eyedropper) return
+        // floor, not toInt: -0.5 is outside the canvas, not on its first pixel.
+        val step = try {
+            frame.commitFill(
+                current.activeLayerId,
+                floor(x).toInt(),
+                floor(y).toInt(),
+                current.fill.spec(),
+                current.fillColor(),
+            )
+        } catch (e: OutOfMemoryError) {
+            // The area needs a few bytes a pixel of the canvas: nothing is filled, the drawing stays as it was.
+            logger.warn(LOG_TAG, "Fill: no memory")
+            return
+        } ?: return
+        pushStep(current, step)
+        logger.debug(LOG_TAG, "Fill: gaps=${current.fill.gaps.px}")
+        markUnsaved()
+        packLater(step)
+    }
 
     private fun enqueueHistory(undo: Boolean) {
         if (state.value !is EditorUiState.Ready) return
@@ -535,6 +582,7 @@ class EditorViewModel @Inject constructor(
         when (tool) {
             EditorTool.BRUSH -> onSheetOpen(EditorSheet.BRUSH)
             EditorTool.ERASER -> onSheetOpen(EditorSheet.ERASER)
+            EditorTool.FILL -> onSheetOpen(EditorSheet.FILL)
             else -> effectChannel.trySend(EditorEffect.ComingSoon)
         }
     }
@@ -679,17 +727,24 @@ class EditorViewModel @Inject constructor(
         logger.info(LOG_TAG, "Eyedropper: on")
     }
 
-    /** "Close gaps" of the "Fill" sheet (spec editor, KB-4). Not built yet (plan T-024, tests first). */
-    @Suppress("UNUSED_PARAMETER")
-    fun onGapsChange(level: GapLevel) = Unit
+    /** "Close gaps" of the "Fill" sheet (spec editor, KB-4). */
+    fun onGapsChange(level: GapLevel) {
+        if (state.value !is EditorUiState.Ready) return
+        updateFill { it.copy(gaps = level) }
+        logger.info(LOG_TAG, "Fill gaps: ${level.name}")
+    }
 
-    /** "Tolerance" of the "Fill" sheet. Not built yet (plan T-024, tests first). */
-    @Suppress("UNUSED_PARAMETER")
-    fun onToleranceChange(percent: Int) = Unit
+    /** "Tolerance" of the "Fill" sheet; not logged, as the other sliders. */
+    fun onToleranceChange(percent: Int) {
+        updateFill { it.copy(tolerancePercent = percent.coerceIn(ToolLimits.percents)) }
+    }
 
-    /** "Fill under lines" of the "Fill" sheet. Not built yet (plan T-024, tests first). */
-    @Suppress("UNUSED_PARAMETER")
-    fun onUnderLinesChange(on: Boolean) = Unit
+    /** "Fill under lines" of the "Fill" sheet. */
+    fun onUnderLinesChange(on: Boolean) {
+        if (state.value !is EditorUiState.Ready) return
+        updateFill { it.copy(underLines = on) }
+        logger.info(LOG_TAG, "Fill under lines: ${if (on) "on" else "off"}")
+    }
 
     /** The eyedropper goes off without picking: "more" again, Back, another tool or sheet. */
     fun onEyedropperCancel() {
@@ -735,6 +790,27 @@ class EditorViewModel @Inject constructor(
         savedState[KEY_SOFTNESS] = eraser.softnessPercent
         savedState[KEY_ERASE_ALL] = eraser.allLayers
         state.update { if (it is EditorUiState.Ready) it.copy(eraser = eraser) else it }
+    }
+
+    private fun updateFill(change: (FillSettings) -> FillSettings) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val fill = change(current.fill)
+        savedState[KEY_GAPS] = fill.gaps.name
+        savedState[KEY_TOLERANCE] = fill.tolerancePercent
+        savedState[KEY_UNDER_LINES] = fill.underLines
+        state.update { if (it is EditorUiState.Ready) it.copy(fill = fill) else it }
+    }
+
+    /** The fill settings kept in the saved state; a value missing or out of range is the default one. */
+    private fun savedFill(): FillSettings {
+        val defaults = FillSettings()
+        val gaps = savedState.get<String>(KEY_GAPS)
+        return FillSettings(
+            gaps = GapLevel.entries.firstOrNull { it.name == gaps } ?: defaults.gaps,
+            tolerancePercent = savedState.get<Int>(KEY_TOLERANCE)?.takeIf { it in ToolLimits.percents }
+                ?: defaults.tolerancePercent,
+            underLines = savedState.get<Boolean>(KEY_UNDER_LINES) ?: defaults.underLines,
+        )
     }
 
     private fun setSheet(sheet: EditorSheet?) {
@@ -1081,6 +1157,9 @@ class EditorViewModel @Inject constructor(
         const val KEY_ERASER_SIZE = "eraserSize"
         const val KEY_SOFTNESS = "softness"
         const val KEY_ERASE_ALL = "eraseAll"
+        const val KEY_GAPS = "fillGaps"
+        const val KEY_TOLERANCE = "tolerance"
+        const val KEY_UNDER_LINES = "underLines"
 
         private const val OPAQUE = 0xFF000000.toInt()
         private const val ALPHA_SHIFT = 24
@@ -1113,5 +1192,6 @@ class EditorViewModel @Inject constructor(
 private fun EditorStep.patchLost(): Boolean = when (this) {
     is StrokeStep -> before.lost
     is EraseAllStep -> steps.any { it.before.lost }
+    is FillStep -> before.lost
     else -> false
 }

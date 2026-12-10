@@ -1,5 +1,7 @@
 package com.vgl.draw.animation.feature.editor.drawing
 
+import kotlin.math.abs
+
 /**
  * How the fill tool finds its area (spec editor, KB-4): gaps in the lines up to [closeGapsPx] wide are closed (0: none
  * is), a pixel belongs to the area when its color is within [tolerancePercent] of the pixel tapped, and with
@@ -46,15 +48,409 @@ class FillArea(val width: Int, val runs: IntArray, val left: Int, val top: Int, 
 
 /**
  * The fill that does not spill (spec editor, KB-4), on the pixels of what is drawn, without the background: ARGB, not
- * premultiplied, row after row. Pure, so it is tested without a canvas. Not built yet (plan T-024, tests first).
+ * premultiplied, row after row. Pure, so it is tested without a canvas. One rule splits the paper into areas:
+ *
+ * 1. The pixels within the tolerance of the one tapped are open; the others are lines. A tap on something drawn (its
+ *    alpha past the tolerance) is a line tapped itself: every open pixel joined to it takes the color, no gap is
+ *    closed. "Off" closes nothing either: the open pixels joined to the tap.
+ * 2. Closing gaps of up to `g` pixels, `r = ceil(g / 2)`: the "core" is the open pixels whose centre is farther than
+ *    `sqrt(r² + r / 2)` from the centre of every line pixel (integer division: 1, 2.24 and 4.24 px at "Small",
+ *    "Medium" and "Large"), in a straight line. A gap of `g` pixels is one whose nearest line pixels across it are
+ *    `g + 1` apart, centre to centre, in any direction: no chain of core pixels crosses it (measured on gaps at every
+ *    angle), while an upright gap of `g + 1` pixels has core in its middle (`r + 1` from both ends) and stays open.
+ *    Each part of the core joined through four neighbours is a "group": a room wider than the gap closed.
+ * 3. Every open pixel within `r` steps of the core (eight neighbours, a diagonal step only between two open pixels,
+ *    never through the corner of a line) belongs to the group it is fewest steps from; as near to two groups, to
+ *    none (the middle of a gap). A straight wall, and the corner pixel of a right angle, are `r` steps from the core.
+ *    Only the group tapped is told apart from the others: a pixel as near to two other groups counts as theirs, not
+ *    as of no group (measured: the same areas).
+ * 4. A tap on a pixel of one group fills that group: its core and the pixels that belong to it. A tap on a pixel of no
+ *    group (a strip or a tip thinner than the gap closed, or the middle of a gap) fills the open pixels of no group
+ *    joined to it.
+ * 5. "Fill under lines": the pixels of the lines up to [UNDER_LINES_PX] from the area are added as [FillArea.UNDER].
+ *
+ * Only the group tapped against all the others is worked out, so one byte a pixel holds the steps and two owners.
+ * Memory, for `n` pixels: the input, 4 `n` bytes of flags and owners, 2 `n` bytes of distance.
  */
 object GapFill {
     /** How far under the lines the color goes: the smoothed edge of a line, about two pixels. */
     const val UNDER_LINES_PX = 2
 
+    /** One pixel straight, in the units of the chamfer distance; [DIAGONAL] is one diagonal step. */
+    private const val STRAIGHT = 3
+    private const val DIAGONAL = 4
+
+    /** Distances stop growing here: only distances up to a few pixels are ever asked. */
+    private const val FAR = Short.MAX_VALUE.toInt()
+
+    /** In the byte of a pixel: its steps from the core (low four bits, [NO_STEP] when farther than `r`), its owners. */
+    private const val STEP_MASK = 0x0F
+    private const val NO_STEP = 0x0F
+    private const val TAPPED = 0x10
+    private const val OTHER = 0x20
+    private const val OWNERS = TAPPED or OTHER
+
     /**
      * The area of a tap on pixel ([x], [y]) of [pixels], [width] x [height]. Null when the tap is outside.
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun area(pixels: IntArray, width: Int, height: Int, x: Int, y: Int, spec: FillSpec): FillArea? = null
+    fun area(pixels: IntArray, width: Int, height: Int, x: Int, y: Int, spec: FillSpec): FillArea? {
+        if (x !in 0 until width || y !in 0 until height) return null
+        val size = width * height
+        val seed = y * width + x
+        val tapped = pixels[seed]
+        val limit = (spec.tolerancePercent.coerceIn(0, 100) * 255 + 50) / 100
+        val open = BooleanArray(size)
+        for (i in 0 until size) open[i] = near(pixels[i], tapped, limit)
+        val radius = (spec.closeGapsPx.coerceAtLeast(0) + 1) / 2
+        val distance = ShortArray(size)
+        val inside = BooleanArray(size)
+        if (radius == 0 || tapped ushr 24 > limit) {
+            floodInto(width, height, seed, inside) { open[it] }
+        } else {
+            closedArea(open, distance, inside, width, height, x, y, radius)
+        }
+        val reach = UNDER_LINES_PX * STRAIGHT
+        if (spec.underLines) distanceTo(distance, width, height) { inside[it] }
+        return runsOf(width, height) { index ->
+            when {
+                inside[index] -> FillArea.INSIDE
+                spec.underLines && !open[index] && distance[index] <= reach -> FillArea.UNDER
+                else -> 0
+            }
+        }
+    }
+
+    /** Steps 2 to 4 of [GapFill]: the area into [inside], with [distance] to work in. */
+    private fun closedArea(
+        open: BooleanArray,
+        distance: ShortArray,
+        inside: BooleanArray,
+        width: Int,
+        height: Int,
+        x: Int,
+        y: Int,
+        radius: Int,
+    ) {
+        val size = open.size
+        val core = BooleanArray(size)
+        farFromLines(open, distance, core, width, height, radius)
+        val seed = y * width + x
+        // The groups nearest to the tap: the first one's core into [inside], for now.
+        val nearest = nearestCores(open, core, width, height, x, y, radius)
+        if (nearest.isNotEmpty()) floodInto(width, height, nearest[0], inside) { core[it] }
+        val tie = nearest.any { !inside[it] }
+        val owner = ByteArray(size)
+        for (i in 0 until size) {
+            owner[i] = when {
+                core[i] && inside[i] -> TAPPED
+                core[i] -> OTHER
+                else -> NO_STEP
+            }.toByte()
+        }
+        stepFromCore(open, owner, width, height, radius)
+        if (nearest.isNotEmpty() && !tie) {
+            // The group tapped: every pixel that belongs to it alone.
+            for (i in 0 until size) {
+                val o = owner[i].toInt()
+                inside[i] = open[i] && o and STEP_MASK != NO_STEP && o and OWNERS == TAPPED
+            }
+            return
+        }
+        // No group: the open pixels of no group joined to the tap.
+        inside.fill(false)
+        floodInto(width, height, seed, inside) {
+            val o = owner[it].toInt()
+            open[it] && (o and STEP_MASK == NO_STEP || o and OWNERS == OWNERS)
+        }
+    }
+
+    /**
+     * Step 2 of [GapFill]: into [core], the open pixels whose centre is farther than `sqrt(r² + r / 2)` from the centre of
+     * every line pixel, in a straight line (Euclid, compared squared, no root). [horizontal] is worked in: for each
+     * pixel, how far along its row the nearest line pixel is, up to `r + 1`; then the rows up to `r` above and below
+     * are looked at, as no line pixel farther than that can be nearer than the limit.
+     */
+    private fun farFromLines(
+        open: BooleanArray,
+        horizontal: ShortArray,
+        core: BooleanArray,
+        width: Int,
+        height: Int,
+        radius: Int,
+    ) {
+        val far = radius + 1
+        for (row in 0 until height) {
+            var last = -1
+            for (column in 0 until width) {
+                val i = row * width + column
+                if (!open[i]) last = column
+                horizontal[i] = (if (last < 0) far else minOf(far, column - last)).toShort()
+            }
+            last = -1
+            for (column in width - 1 downTo 0) {
+                val i = row * width + column
+                if (!open[i]) last = column
+                if (last >= 0) horizontal[i] = minOf(horizontal[i].toInt(), last - column).toShort()
+            }
+        }
+        val limit = radius * radius + radius / 2
+        for (row in 0 until height) {
+            for (column in 0 until width) {
+                val i = row * width + column
+                if (!open[i]) continue
+                var isCore = true
+                for (dy in -radius..radius) {
+                    val other = row + dy
+                    if (other !in 0 until height) continue
+                    val h = horizontal[other * width + column].toInt()
+                    if (h * h + dy * dy <= limit) {
+                        isCore = false
+                        break
+                    }
+                }
+                core[i] = isCore
+            }
+        }
+    }
+
+    /**
+     * The core pixels fewest steps from ([x], [y]) through open pixels (eight neighbours, as [walk]), within [steps]
+     * steps; empty when there is none.
+     */
+    private fun nearestCores(
+        open: BooleanArray,
+        core: BooleanArray,
+        width: Int,
+        height: Int,
+        x: Int,
+        y: Int,
+        steps: Int,
+    ): IntArray {
+        var found = IntArray(4)
+        var count = 0
+        var foundLayer = -1
+        walk(open, width, height, x, y, steps) { index, layer ->
+            if (foundLayer >= 0 && layer > foundLayer) return@walk false
+            if (core[index]) {
+                if (count == found.size) found = found.copyOf(count * 2)
+                found[count++] = index
+                foundLayer = layer
+            }
+            true
+        }
+        return found.copyOf(count)
+    }
+
+    /**
+     * Step 3 of [GapFill]: sweeps [radius] times; a pixel not reached yet takes the step one past its neighbours
+     * reached in the sweep before, and all their owners (both owners: as near to two groups). The core holds step 0.
+     */
+    private fun stepFromCore(open: BooleanArray, owner: ByteArray, width: Int, height: Int, radius: Int) {
+        for (step in 1..radius) {
+            val before = step - 1
+            for (row in 0 until height) {
+                for (column in 0 until width) {
+                    val i = row * width + column
+                    if (!open[i] || owner[i].toInt() and STEP_MASK != NO_STEP) continue
+                    var owners = 0
+                    for (sy in -1..1) {
+                        val nRow = row + sy
+                        if (nRow !in 0 until height) continue
+                        for (sx in -1..1) {
+                            if (sx == 0 && sy == 0) continue
+                            val nColumn = column + sx
+                            if (nColumn !in 0 until width) continue
+                            val j = nRow * width + nColumn
+                            if (!open[j]) continue
+                            // A diagonal step only between two open pixels.
+                            if (sx != 0 && sy != 0 && (!open[row * width + nColumn] || !open[nRow * width + column])) {
+                                continue
+                            }
+                            val o = owner[j].toInt()
+                            if (o and STEP_MASK == before) owners = owners or (o and OWNERS)
+                        }
+                    }
+                    if (owners != 0) owner[i] = (step or owners).toByte()
+                }
+            }
+        }
+    }
+
+    /**
+     * Visits the open pixels from ([x], [y]) outwards, nearest first, through eight neighbours, within [steps] steps,
+     * with the number of steps to each; [visit] answers false to stop. A diagonal step needs both pixels beside it
+     * open. Works in a square of its own, so it costs nothing of the canvas size.
+     */
+    private inline fun walk(
+        open: BooleanArray,
+        width: Int,
+        height: Int,
+        x: Int,
+        y: Int,
+        steps: Int,
+        visit: (index: Int, layer: Int) -> Boolean,
+    ) {
+        val side = 2 * steps + 1
+        val layers = IntArray(side * side) { -1 }
+        val queue = IntArray(side * side)
+        var head = 0
+        var tail = 0
+        queue[tail++] = steps * side + steps
+        layers[steps * side + steps] = 0
+        while (head < tail) {
+            val local = queue[head++]
+            val dx = local % side - steps
+            val dy = local / side - steps
+            val layer = layers[local]
+            if (!visit((y + dy) * width + x + dx, layer)) return
+            if (layer == steps) continue
+            for (sy in -1..1) {
+                for (sx in -1..1) {
+                    if (sx == 0 && sy == 0) continue
+                    val nColumn = x + dx + sx
+                    val nRow = y + dy + sy
+                    if (nColumn !in 0 until width || nRow !in 0 until height) continue
+                    val next = (dy + sy + steps) * side + dx + sx + steps
+                    if (layers[next] >= 0 || !open[nRow * width + nColumn]) continue
+                    // A diagonal step only between two open pixels.
+                    if (sx != 0 && sy != 0) {
+                        if (!open[(y + dy) * width + nColumn] || !open[nRow * width + x + dx]) continue
+                    }
+                    layers[next] = layer + 1
+                    queue[tail++] = next
+                }
+            }
+        }
+    }
+
+    /** Whether two colors are within [limit] of each other on alpha and on every premultiplied channel. */
+    private fun near(a: Int, b: Int, limit: Int): Boolean {
+        val alphaA = a ushr 24
+        val alphaB = b ushr 24
+        return abs(alphaA - alphaB) <= limit &&
+            abs(channel(a, 16, alphaA) - channel(b, 16, alphaB)) <= limit &&
+            abs(channel(a, 8, alphaA) - channel(b, 8, alphaB)) <= limit &&
+            abs(channel(a, 0, alphaA) - channel(b, 0, alphaB)) <= limit
+    }
+
+    /** The channel at [shift] of [color], premultiplied by [alpha]. */
+    private fun channel(color: Int, shift: Int, alpha: Int): Int = (color shr shift and 0xFF) * alpha / 255
+
+    /**
+     * Marks in [filled] the pixels where [mask] holds joined to [seed] through their four neighbours, row by row in
+     * spans; pixels marked already stop it.
+     */
+    private inline fun floodInto(
+        width: Int,
+        height: Int,
+        seed: Int,
+        filled: BooleanArray,
+        marked: (Int) -> Unit = {},
+        mask: (Int) -> Boolean,
+    ) {
+        if (filled[seed] || !mask(seed)) return
+        var stack = IntArray(256)
+        var top = 0
+        stack[top++] = seed
+        while (top > 0) {
+            val index = stack[--top]
+            if (filled[index]) continue
+            val y = index / width
+            val rowStart = y * width
+            var left = index
+            while (left > rowStart && !filled[left - 1] && mask(left - 1)) left--
+            var right = index
+            while (right < rowStart + width - 1 && !filled[right + 1] && mask(right + 1)) right++
+            for (i in left..right) {
+                filled[i] = true
+                marked(i)
+            }
+            for (step in -1..1 step 2) {
+                if (y + step !in 0 until height) continue
+                val offset = step * width
+                var inSpan = false
+                for (i in left..right) {
+                    val n = i + offset
+                    val candidate = !filled[n] && mask(n)
+                    if (candidate && !inSpan) {
+                        if (top == stack.size) stack = stack.copyOf(stack.size * 2)
+                        stack[top++] = n
+                    }
+                    inSpan = candidate
+                }
+            }
+        }
+    }
+
+    /**
+     * Writes into [distance], for every pixel, its chamfer distance (3 a pixel straight, 4 diagonal) to the nearest
+     * pixel where [from] holds.
+     */
+    private inline fun distanceTo(distance: ShortArray, width: Int, height: Int, from: (Int) -> Boolean) {
+        for (i in distance.indices) distance[i] = if (from(i)) 0 else FAR.toShort()
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val i = y * width + x
+                var d = distance[i].toInt()
+                if (d == 0) continue
+                if (x > 0) d = minOf(d, distance[i - 1] + STRAIGHT)
+                if (y > 0) {
+                    d = minOf(d, distance[i - width] + STRAIGHT)
+                    if (x > 0) d = minOf(d, distance[i - width - 1] + DIAGONAL)
+                    if (x < width - 1) d = minOf(d, distance[i - width + 1] + DIAGONAL)
+                }
+                distance[i] = minOf(d, FAR).toShort()
+            }
+        }
+        for (y in height - 1 downTo 0) {
+            for (x in width - 1 downTo 0) {
+                val i = y * width + x
+                var d = distance[i].toInt()
+                if (d == 0) continue
+                if (x < width - 1) d = minOf(d, distance[i + 1] + STRAIGHT)
+                if (y < height - 1) {
+                    d = minOf(d, distance[i + width] + STRAIGHT)
+                    if (x < width - 1) d = minOf(d, distance[i + width + 1] + DIAGONAL)
+                    if (x > 0) d = minOf(d, distance[i + width - 1] + DIAGONAL)
+                }
+                distance[i] = minOf(d, FAR).toShort()
+            }
+        }
+    }
+
+    /** The runs of the pixels whose [kindOf] is not 0, row after row. */
+    private inline fun runsOf(width: Int, height: Int, kindOf: (Int) -> Int): FillArea {
+        var runs = IntArray(RUNS_START)
+        var count = 0
+        var left = width
+        var top = height
+        var right = 0
+        var bottom = 0
+        for (y in 0 until height) {
+            var x = 0
+            while (x < width) {
+                val i = y * width + x
+                val kind = kindOf(i)
+                if (kind == 0) {
+                    x++
+                    continue
+                }
+                var end = x + 1
+                while (end < width && kindOf(y * width + end) == kind) end++
+                if (count + FillArea.RUN_SIZE > runs.size) runs = runs.copyOf(runs.size * 2)
+                runs[count] = i
+                runs[count + 1] = end - x
+                runs[count + 2] = kind
+                count += FillArea.RUN_SIZE
+                left = minOf(left, x)
+                right = maxOf(right, end)
+                top = minOf(top, y)
+                bottom = y + 1
+                x = end
+            }
+        }
+        return FillArea(width, runs.copyOf(count), left, top, right, bottom)
+    }
+
+    private const val RUNS_START = 3 * 1024
 }

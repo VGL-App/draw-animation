@@ -55,6 +55,7 @@ internal fun EditorCanvas(
     var livePoints by remember { mutableStateOf(emptyList<StrokePoint>()) }
     val currentOnStroke by rememberUpdatedState(onStroke)
     val currentOnColorPick by rememberUpdatedState(onColorPick)
+    val currentOnFill by rememberUpdatedState(onFill)
     val frame = state.frame
     val picking = state.eyedropper
     // The fill tool fills where one finger leaves the canvas; it draws no stroke (spec editor, KB-4).
@@ -88,6 +89,8 @@ internal fun EditorCanvas(
                         val last = livePoints.lastOrNull()
                         if (frame != null && picking && last != null) {
                             currentOnColorPick(frame.frameId, last.x, last.y)
+                        } else if (frame != null && filling && last != null) {
+                            currentOnFill(frame.frameId, last.x, last.y)
                         } else if (frame != null && spec != null && livePoints.isNotEmpty()) {
                             currentOnStroke(frame.frameId, Stroke(spec, livePoints))
                         }
