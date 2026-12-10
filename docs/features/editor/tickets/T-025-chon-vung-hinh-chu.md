@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-5]
 owner: Nhật
-status: backlog
+status: planned
 risk: low
 size: M
 depends_on: [T-021]
 sprint:
-plan:
+plan: features/editor/plans/T-025-chon-vung-hinh-chu.md
 auto_run:
 created: 2026-11-22
 ---
