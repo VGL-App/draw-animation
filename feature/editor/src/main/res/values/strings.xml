@@ -18,6 +18,14 @@
     <string name="editor_brush_pixel" translatable="false">Pixel</string>
     <string name="editor_brush_calligraphy" translatable="false">Calligraphy</string>
     <string name="editor_brush_chalk" translatable="false">Chalk</string>
+    <string name="editor_brush_watercolor" translatable="false">Watercolor</string>
+    <string name="editor_brush_glow" translatable="false">Glow</string>
+    <string name="editor_brush_grain" translatable="false">Grain</string>
+    <string name="editor_brush_spray" translatable="false">Spray</string>
+    <string name="editor_brush_locked">Locked</string>
+    <string name="editor_pro_title">Pro brushes</string>
+    <string name="editor_pro_body">Watch one ad to unlock the 4 pro brushes for 24 hours.</string>
+    <string name="editor_pro_watch">Watch ad</string>
     <!-- Size of the brush in pixels of the canvas, 1 to 100 -->
     <string name="editor_slider_size">Size</string>
     <string name="editor_size_px" translatable="false">%1$d px</string>

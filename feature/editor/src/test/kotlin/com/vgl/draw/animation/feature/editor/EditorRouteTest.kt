@@ -77,6 +77,11 @@ class EditorRouteTest {
     private val savesAtExport = mutableListOf<Int>()
     private lateinit var navController: NavHostController
 
+    /** The [ProBrushUnlock] of the test, when it has one; the real one otherwise (no ads controller here). */
+    private var proFake: ProBrushUnlock? = null
+    private var proStarts = 0
+    private var proGrant: ((Boolean) -> Unit)? = null
+
     @Composable
     private fun Content() {
         AppTheme(darkTheme = false) {
@@ -101,6 +106,10 @@ class EditorRouteTest {
                             savesAtExport += repository.saves.size
                         },
                         viewModel = viewModel,
+                        proBrushUnlock = { unlocked, onGranted ->
+                            proGrant = onGranted
+                            proFake ?: rememberProBrushUnlock(unlocked, onGranted)
+                        },
                     )
                 }
                 // Somewhere the shell goes without Back, for navigatedAwayWithoutBack_savesStroke.
@@ -694,6 +703,77 @@ class EditorRouteTest {
         assertTrue("softness kept", hasText("30%"))
         composeRule.onNodeWithTag(EditorTestTags.ERASE_ALL).assertIsOn()
         assertColor("color kept", RED, centerOf(EditorTestTags.COLOR))
+    }
+
+    /** The gate asks for an ad: "Watch ad" is counted, and the test grants the reward itself. */
+    private fun useProFake() {
+        proFake = ProBrushUnlock(adRequired = true) { proStarts++ }
+    }
+
+    /** The locks lie inside their tiles, whose nodes merge what is inside them: they are found in the unmerged tree. */
+    private fun lockCount(): Int = BrushKind.entries.count {
+        composeRule.onAllNodesWithTag(EditorTestTags.brushLock(it), useUnmergedTree = true).fetchSemanticsNodes()
+            .isNotEmpty()
+    }
+
+    /** Opens the "Brush" sheet, taps [kind] (locked), then "Watch ad" on the invite. */
+    private fun watchFor(kind: BrushKind) {
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.BRUSH)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.brush(kind)).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the invite shows", exists(EditorTestTags.PRO_INVITE))
+        composeRule.onNodeWithTag(EditorTestTags.PRO_WATCH).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, proStarts)
+    }
+
+    @Test
+    fun proGranted_selectsTapped() {
+        useProFake()
+        show()
+        watchFor(BrushKind.SPRAY)
+        composeRule.runOnIdle { checkNotNull(proGrant)(true) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.brush(BrushKind.SPRAY)).assertIsSelected()
+        assertEquals(0, lockCount())
+    }
+
+    @Test
+    fun proGrantAfterRecreate_selectsTapped() {
+        useProFake()
+        show()
+        watchFor(BrushKind.SPRAY)
+        composeRule.activityRule.scenario.recreate()
+        composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { checkNotNull(proGrant)(true) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.brush(BrushKind.SPRAY)).assertIsSelected()
+    }
+
+    @Test
+    fun proNotGranted_nothingChanges() {
+        useProFake()
+        show()
+        watchFor(BrushKind.GLOW)
+        composeRule.onNodeWithTag(EditorTestTags.brush(BrushKind.PENCIL)).assertIsSelected()
+        assertEquals(4, lockCount())
+        assertTrue(repository.unlockWrites.isEmpty())
+    }
+
+    @Test
+    fun proWatch_background_noGrant_nothingChanges() {
+        useProFake()
+        show()
+        watchFor(BrushKind.GLOW)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.brush(BrushKind.PENCIL)).assertIsSelected()
+        assertEquals(4, lockCount())
+        assertTrue(exists(EditorTestTags.PRO_INVITE))
+        assertTrue(repository.unlockWrites.isEmpty())
     }
 
     private companion object {

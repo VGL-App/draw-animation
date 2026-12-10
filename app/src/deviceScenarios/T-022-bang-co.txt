@@ -1,5 +1,5 @@
 ticket: T-022
-criterion: Chạm lại công cụ cọ đang chọn thì bảng "Brush" mở với 8 cọ, "Size", "Opacity", "Stabilizer", "Pressure from stylus"; chạm "Ink" thì cọ đó được chọn; Back đóng bảng mà không rời màn vẽ; chạm lại công cụ tẩy đang chọn thì bảng "Eraser" mở (T-060), Back đóng nó; chạm ô màu ở cột phải thì bảng "Color" mở với 12 ô màu, "Opacity" và dòng mẹo; chạm một ô rồi đóng bảng; chạm nút "thêm" thì menu mở với dòng "Eyedropper"; chạm "Eyedropper" thì menu đóng; chạm canvas thì màn vẽ vẫn mở, không có bảng nào (T-060)
+criterion: Chạm lại công cụ cọ đang chọn thì bảng "Brush" mở với 12 cọ, "Size", "Opacity", "Stabilizer", hàng cọ nâng cao; chạm "Ink" thì cọ đó được chọn; Back đóng bảng mà không rời màn vẽ; chạm lại công cụ tẩy đang chọn thì bảng "Eraser" mở (T-060), Back đóng nó; chạm ô màu ở cột phải thì bảng "Color" mở với 12 ô màu, "Opacity" và dòng mẹo; chạm một ô rồi đóng bảng; chạm nút "thêm" thì menu mở với dòng "Eyedropper"; chạm "Eyedropper" thì menu đóng; chạm canvas thì màn vẽ vẫn mở, không có bảng nào (T-060)
 timeout: 220
 # Same entry as T-011: through onboarding to a new project.
 fresh
@@ -25,8 +25,8 @@ wait id=editor_canvas 30
 # The tools' tags are built in code (EditorTestTags.tool): reached by their description.
 tap desc="Brush"
 wait id=editor_sheet 10
-expect text="Pressure from stylus"
-count idp=editor_brush_ 8
+expect text="Watercolor"
+count idp=editor_brush_ 12
 expect id=editor_slider_size
 expect id=editor_slider_opacity
 expect id=editor_slider_stabilizer

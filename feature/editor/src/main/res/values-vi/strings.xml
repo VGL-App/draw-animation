@@ -64,4 +64,8 @@
     <string name="editor_save_leave_again">Chưa lưu được. Bấm quay lại lần nữa để rời mà không lưu.</string>
     <string name="editor_save_gone">Dự án này không còn nữa.</string>
     <string name="editor_setting_not_saved">Không lưu được cài đặt này.</string>
+    <string name="editor_brush_locked">Đã khóa</string>
+    <string name="editor_pro_title">Cọ nâng cao</string>
+    <string name="editor_pro_body">Xem một quảng cáo để mở 4 cọ nâng cao trong 24 giờ.</string>
+    <string name="editor_pro_watch">Xem quảng cáo</string>
 </resources>
