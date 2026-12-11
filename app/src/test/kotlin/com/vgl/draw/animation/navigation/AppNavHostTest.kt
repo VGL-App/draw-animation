@@ -852,10 +852,18 @@ class AppNavHostTest {
         assertNear("the drawing screen ends above the navigation bar", windowBottom() - navigationPx, before.bottom)
         sendBottomInsets(navigationPx, keyboardPx)
         assertEquals("the drawing screen keeps its place and height with the keyboard open", before, bounds(EDITOR))
-        // Back on the list with the keyboard still open, then the Create screen: it ends above the keyboard.
+        // Back on the list, then the Create screen, the same insets given again (Robolectric gives the window its own
+        // empty insets after a change of screen): without the keyboard above the navigation bar, with it above it.
         back()
         composeRule.onNodeWithTag(FAKE_NEW).performClick()
         composeRule.waitForIdle()
+        sendBottomInsets(navigationPx, keyboardPx = 0)
+        assertNear(
+            "control: new project ends above the navigation bar",
+            windowBottom() - navigationPx,
+            bounds(NEW_PROJECT).bottom,
+        )
+        sendBottomInsets(navigationPx, keyboardPx)
         assertNear("new project ends above the keyboard", windowBottom() - keyboardPx, bounds(NEW_PROJECT).bottom)
     }
 

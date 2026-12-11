@@ -5,10 +5,10 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -91,7 +91,11 @@ class EditorShapeTextSheetTest {
             AppTheme(darkTheme = false) {
                 primary = MaterialTheme.colorScheme.primary.toArgb()
                 // The padding the shell (AppNavHost) gives the drawing screen: the system bars, never the keyboard.
-                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime))) {
+                Box(
+                    Modifier.fillMaxSize().windowInsetsPadding(
+                        WindowInsets.systemBars.union(WindowInsets.displayCutout),
+                    ),
+                ) {
                     EditorScreen(
                         uiState = uiState.value,
                         snackbarHostState = remember { SnackbarHostState() },

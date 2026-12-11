@@ -4,11 +4,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -144,9 +145,10 @@ fun AppNavHost(
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { innerPadding ->
             // The drawing screen keeps its whole height when the keyboard opens, so its canvas stays where it is;
-            // its "Text" sheet pads itself above the keyboard (plan T-025). Every other screen ends above it.
+            // its "Text" sheet pads itself above the keyboard (plan T-025). Every other screen ends above it. Not
+            // safeDrawing minus the keyboard: the keyboard's inset holds the navigation bar, so that would lose it.
             val insets = if (entry?.destination?.hasRoute<EditorDestination>() == true) {
-                WindowInsets.safeDrawing.exclude(WindowInsets.ime)
+                WindowInsets.systemBars.union(WindowInsets.displayCutout)
             } else {
                 WindowInsets.safeDrawing
             }
