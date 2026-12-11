@@ -27,7 +27,7 @@ created: 2026-11-22
 
 **Không bao gồm:**
 
-- Bước của tô màu (T-024), vùng chọn (T-025), thêm, xóa layer (T-027), thêm, xóa khung (T-030): mỗi ticket đó đăng ký bước của mình vào khung lịch sử của ticket này. Ticket này chỉ đăng ký bước của nét cọ.
+- Bước của tô màu (T-024), hình và chữ (T-025), vùng chọn (T-062), thêm, xóa layer (T-027), thêm, xóa khung (T-030): mỗi ticket đó đăng ký bước của mình vào khung lịch sử của ticket này. Ticket này chỉ đăng ký bước của nét cọ.
 
 ## Rủi ro sơ bộ
 
