@@ -323,7 +323,7 @@ Câu hỏi của plan phiên bản 1 không còn áp dụng: cách khoanh và th
   - núm công tắc của `SwitchRow` có sẵn khác thiết kế;
   - bảng "Text" cao hơn thiết kế khoảng 10 dp;
   - kịch bản emulator không kiểm bàn phím thật.
-- **Kết quả CI:** `scripts/check.sh` trên máy qua (3898 test JVM, 0 lỗi; 201 ảnh). `pr-check` xanh ở vòng đầu (lần chạy 48766472524, commit a5c3290). `main-guard` của commit merge: xem báo cáo phiên.
+- **Kết quả CI:** `scripts/check.sh` trên máy qua (3898 test JVM, 0 lỗi; 201 ảnh). `pr-check` xanh ở vòng đầu (lần chạy 48766472524, commit a5c3290). `main-guard` của commit merge xanh (lần chạy 48769283544, `guard` và `ui-test`).
 - **Lệch so với plan:** Không có. Không có file ngoài mục 3.2. Không đổi file test sau commit test. Không dùng phương án dự phòng nào của mục 3.4.
 - **Việc còn lại:** kiểm tay trên máy thật theo mục 4 (bàn phím thật, gõ tiếng Việt bằng bộ gõ có ghép chữ, Android 8 tới 10). Kịch bản `app/src/deviceScenarios/T-025-hinh-va-chu.txt` chạy ở `device-session` cuối phiên.
 - **Cần người xem:**
