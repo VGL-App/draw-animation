@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.editor.drawing
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 import com.vgl.draw.animation.core.project.model.FrameId
@@ -17,15 +18,23 @@ class PatchStep(
     val before: CellPatch,
     val after: CellPatch,
 ) : EditorStep {
-    override suspend fun prepare(codec: PatchCodec): Boolean = false
+    override suspend fun prepare(codec: PatchCodec): Boolean = before.prepare(codec)
 
-    override suspend fun prepareRedo(codec: PatchCodec): Boolean = false
+    override suspend fun prepareRedo(codec: PatchCodec): Boolean = after.prepare(codec)
 
-    override fun undo(frame: FrameContent?): Boolean = false
+    override fun undo(frame: FrameContent?): Boolean = put(frame, before)
 
-    override fun redo(frame: FrameContent?): Boolean = false
+    override fun redo(frame: FrameContent?): Boolean = put(frame, after)
+
+    private fun put(frame: FrameContent?, patch: CellPatch): Boolean {
+        if (frame == null || frame.frameId != frameId) return false
+        val cell = frame.layers.firstOrNull { it.layerId == layerId } ?: return false
+        return patch.restore(cell, frame.width, frame.height)
+    }
 
     override suspend fun pack(codec: PatchCodec) {
+        before.pack(codec)
+        after.pack(codec)
     }
 }
 
@@ -35,4 +44,16 @@ class PatchStep(
  * such layer or the box lies wholly beside the canvas. When memory is too short to keep the box, the drawing is still
  * done and the step's patch is [CellPatch.lost], as a stroke's (plan T-061).
  */
-fun FrameContent.commitPatch(layerId: LayerId, box: Rect, label: String, draw: (Canvas) -> Unit): PatchStep? = null
+fun FrameContent.commitPatch(layerId: LayerId, box: Rect, label: String, draw: (Canvas) -> Unit): PatchStep? {
+    val cell = layers.firstOrNull { it.layerId == layerId } ?: return null
+    val area = Rect(box)
+    if (!area.intersect(0, 0, width, height) || area.isEmpty) return null
+    val before = CellPatch.capture(cell, area, copyArea)
+    val image = cell.bitmap ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { cell.bitmap = it }
+    val canvas = Canvas(image)
+    canvas.clipRect(area)
+    draw(canvas)
+    cell.edited = true
+    val after = CellPatch.capture(cell, area, copyArea)
+    return PatchStep(frameId, layerId, label, before, after)
+}

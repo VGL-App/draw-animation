@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.graphics.PointF
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,8 +31,11 @@ import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.UndoHistory
 import com.vgl.draw.animation.feature.editor.drawing.commitEraseAll
 import com.vgl.draw.animation.feature.editor.drawing.commitFill
+import com.vgl.draw.animation.feature.editor.drawing.commitPatch
 import com.vgl.draw.animation.feature.editor.drawing.commitStep
+import com.vgl.draw.animation.feature.editor.drawing.drawShape
 import com.vgl.draw.animation.feature.editor.drawing.pro
+import com.vgl.draw.animation.feature.editor.drawing.shapeBounds
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -457,6 +461,13 @@ class EditorViewModel @Inject constructor(
             updateHistoryState(bumpRevision = false)
             return
         }
+        if (!undo && !step.prepareRedo(repository)) {
+            // A shape or a text puts back the pixels it kept, packed: they cannot be read, it can never be redone.
+            history.dropRedo()
+            logger.warn(LOG_TAG, "Redo: ${step.label} dropped")
+            updateHistoryState(bumpRevision = false)
+            return
+        }
         // Unpacking may not be stoppable: a new opening, or another frame chosen meanwhile, wins.
         val current = state.value as? EditorUiState.Ready
         if (generation != historyGeneration || current == null || current.frame !== frame) {
@@ -480,7 +491,8 @@ class EditorViewModel @Inject constructor(
         logger.debug(LOG_TAG, "$name: ${step.label}")
         // An undo back to a cell that never had an image leaves nothing to write (plan T-061).
         if (frame.layers.any { it.edited }) markUnsaved() else updateSaveStatus()
-        if (undo) packLater(step)
+        // Packed again what the step unpacked: the pixels a shape or a text put back on redo, too.
+        packLater(step)
     }
 
     /**
@@ -582,7 +594,7 @@ class EditorViewModel @Inject constructor(
         savedState[KEY_TOOL] = tool.name
         state.update { if (it is EditorUiState.Ready) it.copy(tool = tool) else it }
         logger.info(LOG_TAG, "Tool: ${tool.name}")
-        setSheet(null)
+        setSheet(if (tool == EditorTool.TEXT) EditorSheet.TEXT else null)
         onEyedropperCancel()
     }
 
@@ -596,6 +608,8 @@ class EditorViewModel @Inject constructor(
             EditorTool.BRUSH -> onSheetOpen(EditorSheet.BRUSH)
             EditorTool.ERASER -> onSheetOpen(EditorSheet.ERASER)
             EditorTool.FILL -> onSheetOpen(EditorSheet.FILL)
+            EditorTool.SHAPE -> onSheetOpen(EditorSheet.SHAPE)
+            EditorTool.TEXT -> onSheetOpen(EditorSheet.TEXT)
             else -> effectChannel.trySend(EditorEffect.ComingSoon)
         }
     }
@@ -611,6 +625,19 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun commitShape(frameId: FrameId, drag: ShapeDrag) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
+        if (current.tool != EditorTool.SHAPE || current.eyedropper || drag.tooShort) return
+        val spec = current.shapeSpec()
+        val box = shapeBounds(spec, drag, frame.width, frame.height)
+        val step = frame.commitPatch(current.activeLayerId, box, LABEL_SHAPE) { it.drawShape(spec, drag) } ?: return
+        pushStep(current, step)
+        // Never where it was drawn or in which color: only what kind of shape.
+        logger.debug(LOG_TAG, "Shape: ${spec.kind.name}")
+        // A shape is drawn with the finger as a stroke is: it counts as the first stroke; a fill does not (plan T-024).
+        markFirstStrokeOnce()
+        markUnsaved()
+        packLater(step)
     }
 
     /** "Done" of the "Text" sheet: the text typed goes into the selected layer, in one step; the sheet closes. */
@@ -619,6 +646,31 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun commitText(rasterizer: TextRasterizer) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val draft = current.draft ?: return
+        val spec = current.textSpec()
+        if (spec == null) {
+            // Nothing visible typed: nothing to draw, the sheet only closes.
+            setSheet(null)
+            return
+        }
+        // The frame is still being read: nothing can be drawn yet; the sheet and the text stay for the next "Done".
+        val frame = current.frame ?: return
+        val center = PointF(draft.x, draft.y)
+        val step = frame.commitPatch(current.activeLayerId, rasterizer.bounds(spec, center), LABEL_TEXT) {
+            rasterizer.draw(it, spec, center)
+        }
+        if (step == null) {
+            setSheet(null)
+            return
+        }
+        pushStep(current, step)
+        // Never the text typed (ADR-0019): only the font.
+        logger.debug(LOG_TAG, "Text: placed, font=${spec.font.name}")
+        markFirstStrokeOnce()
+        markUnsaved()
+        packLater(step)
+        setSheet(null)
     }
 
     /** Runs [action] now, or after the undo or redo still running, as [onStroke] does. */
@@ -915,13 +967,29 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun updateShape(change: (ShapeSettings) -> ShapeSettings) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val shape = change(current.shape)
+        savedState[KEY_SHAPE_KIND] = shape.kind.name
+        savedState[KEY_SHAPE_STROKE] = shape.strokePx
+        savedState[KEY_SHAPE_FILLED] = shape.filled
+        state.update { if (it is EditorUiState.Ready) it.copy(shape = shape) else it }
     }
 
     private fun updateText(change: (TextSettings) -> TextSettings) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val text = change(current.text)
+        savedState[KEY_TEXT_FONT] = text.font.name
+        savedState[KEY_TEXT_SIZE] = text.sizePt
+        savedState[KEY_TEXT_COLOR] = text.colorIndex
+        state.update { if (it is EditorUiState.Ready) it.copy(text = text) else it }
     }
 
     /** Changes the text being typed; nothing when none is (the "Text" sheet is closed). */
     private fun updateDraft(change: (TextDraft) -> TextDraft) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val draft = change(current.draft ?: return)
+        keepDraft(draft)
+        state.update { if (it is EditorUiState.Ready) it.copy(draft = draft) else it }
     }
 
     private fun keepDraft(draft: TextDraft?) {
@@ -979,7 +1047,7 @@ class EditorViewModel @Inject constructor(
         savedState[KEY_SHEET] = sheet?.name
         // The invite lives on the "Brush" sheet only; the brush waiting stays, for a reward that comes late.
         savedState.remove<Boolean>(KEY_PRO_INVITE)
-        val draft: TextDraft? = null
+        val draft = if (sheet == EditorSheet.TEXT) newDraft(current.project) else null
         keepDraft(draft)
         state.update {
             if (it is EditorUiState.Ready) it.copy(sheet = sheet, proInvite = false, draft = draft) else it
