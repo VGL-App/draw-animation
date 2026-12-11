@@ -24,6 +24,7 @@ Menu "thêm" (hút màu, thước, đối xứng, nhập ảnh hay video, âm th
 ## Phạm vi
 
 - Trạng thái `more-menu`, `ruler`, `symmetry`. Khung menu "thêm" và dòng "Eyedropper" đã có từ T-060; ticket này thêm các dòng còn lại và ảnh chuẩn `more-menu`.
+- Tiêu chí của KB-5 thuộc ticket này: 5 (thước), 6 (vẽ đối xứng). Tiêu chí 1 thuộc T-062, tiêu chí 2, 3, 4 thuộc T-025.
 
 **Không bao gồm:**
 
