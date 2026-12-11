@@ -279,6 +279,12 @@ Ghi chú của rà soát độc lập, chưa sửa (người duyệt xem):
 - `pathData` của năm biểu tượng không kiểm được khi không có mạng; chỉ kiểm qua ảnh chuẩn và ảnh so sánh.
 - Thước và trục không vào layer xuất: đã thêm câu khẳng định vào `rulerOn_strokeCommittedOnEdge`.
 
+Phiên chính ghi thêm, sau rà soát (chưa sửa plan):
+
+- Ngân sách kịch bản emulator: theo lần soạn plan T-027 cùng phiên, tổng `timeout` của các tệp trong `app/src/deviceScenarios/` hiện là khoảng 1520 giây. `DEVICE_SCENARIOS_BUDGET` của `scripts/device-session.sh` mặc định là 1600 giây. Thêm tệp `T-026-menu-them-thuoc-doi-xung.txt` với `timeout: 200` sẽ vượt ngân sách, và tệp có thể bị bỏ vì hết giờ.
+- Plan T-027 (PR nháp cùng phiên) chọn nối bước vào cuối `T-025-hinh-va-chu.txt` thay vì tạo tệp mới.
+- Người duyệt chọn một trong hai cách cho T-026: nối bước vào tệp có sẵn như T-027 (hai plan phải thống nhất tổng `timeout`), hoặc tăng ngân sách bằng một plan riêng.
+
 ## 9. Quyết định duyệt
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). Plan `lane: quick`: ghi "Duyệt trong phiên làm nhanh" kèm lời đồng ý. -->
