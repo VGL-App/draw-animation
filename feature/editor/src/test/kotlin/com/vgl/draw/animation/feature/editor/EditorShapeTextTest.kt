@@ -268,6 +268,64 @@ class EditorShapeTextTest {
         assertEquals(0, rasterizer.draws)
     }
 
+    /** "Done" before the frame is read: nothing can be drawn yet, so the sheet and the text stay, nothing is lost. */
+    @Test
+    fun text_doneBeforeFrameRead_keepsSheetAndText() = runTest {
+        repository.hold(0)
+        val (viewModel, _) = newViewModel()
+        viewModel.onToolClick(EditorTool.TEXT)
+        viewModel.onTextChange("Hi")
+        assertNull("control: the frame is still being read", viewModel.ready().frame)
+        viewModel.onTextDone(rasterizer)
+        assertEquals(EditorSheet.TEXT, viewModel.ready().sheet)
+        assertEquals("Hi", viewModel.ready().draft?.text)
+        repository.release(0)
+        runCurrent()
+        viewModel.onTextDone(rasterizer)
+        assertEquals("drawn once the frame is there", 1, rasterizer.draws)
+        assertNull(viewModel.ready().sheet)
+    }
+
+    /** A pasted text is cut to 200 characters: the saved state never holds more (plan T-025, question 5). */
+    @Test
+    fun text_longPaste_cutTo200() = runTest {
+        val savedState = SavedStateHandle(mapOf("projectId" to SAMPLE_PROJECT_ID.value))
+        val (viewModel, _) = newViewModel(savedState)
+        viewModel.onToolClick(EditorTool.TEXT)
+        viewModel.onTextChange("a".repeat(10_000))
+        assertEquals(200, viewModel.ready().draft?.text?.length)
+        assertEquals(200, savedState.get<String>("draftText")?.length)
+        viewModel.onTextChange("Hi")
+        assertEquals("control: a short text stays whole", "Hi", viewModel.ready().draft?.text)
+    }
+
+    /**
+     * The pixels a shape put back on redo cannot be read any more: the step leaves the redo side, nothing is drawn,
+     * and the log says so; the same redo with readable pixels draws it again (plan T-025).
+     */
+    @Test
+    fun redo_patchUnreadable_dropsStep() = runTest {
+        val (viewModel, _) = newViewModel()
+        viewModel.onToolClick(EditorTool.SHAPE)
+        viewModel.onShapeFilledChange(true)
+        viewModel.onShape(sampleFrameId(1), drag(200f, 200f, 400f, 400f))
+        runCurrent()
+        viewModel.onUndoClick()
+        runCurrent()
+        viewModel.onRedoClick()
+        runCurrent()
+        assertTrue("control: readable, redone", Color.alpha(pixel(300, 300)) > 0)
+        viewModel.onUndoClick()
+        runCurrent()
+        assertTrue(viewModel.ready().canRedo)
+        repository.patchesUnreadable = true
+        viewModel.onRedoClick()
+        runCurrent()
+        assertEquals("not drawn again", Color.TRANSPARENT, pixel(300, 300))
+        assertFalse("the step left the redo side", viewModel.ready().canRedo)
+        assertTrue(logger.entries.any { it.level == LogLevel.WARN && it.message == "Redo: shape dropped" })
+    }
+
     @Test
     fun text_sheetClosedOtherwise_dropsDraft_newOneEmpty() = runTest {
         val (viewModel, _) = newViewModel()

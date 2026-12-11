@@ -62,6 +62,18 @@ class TextStampTest {
         assertNotEquals(counts[TextFont.INTER], counts[TextFont.MARKER])
     }
 
+    /**
+     * Marker lacks most Vietnamese letters with marks (ế, ệ, ơ, ư, đ and more): each still gets ink, from the system's
+     * fallback font, never a blank (plan T-025, question 1).
+     */
+    @Test
+    fun marker_vietnameseLetters_eachInked() {
+        for (letter in "Tiếng Việt ơi, đường".filter { !it.isWhitespace() && it != ',' }) {
+            val ink = inked(drawn(TextSpec(letter.toString(), TextFont.MARKER, 165f, INK)), null, wantInside = true)
+            assertTrue("\"$letter\" has ink: $ink", ink > 200)
+        }
+    }
+
     @Test
     fun size_doubled_widerBox() {
         val small = rasterizer.bounds(spec(TextFont.SPACE_GROTESK, 80f), center)

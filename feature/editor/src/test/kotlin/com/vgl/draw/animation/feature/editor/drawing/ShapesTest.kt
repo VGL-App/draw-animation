@@ -117,6 +117,15 @@ class ShapesTest {
                 it.drawShape(spec(ShapeKind.RECTANGLE), drag(0f, 0f, 1f, 1f))
             },
         )
+        // Control: the same shape on the canvas has a box, out to half the line and the margin, cut to the canvas.
+        assertEquals(
+            Rect(48, 48, 152, 152),
+            shapeBounds(spec(ShapeKind.RECTANGLE), drag(52f, 52f, 148f, 148f), SIZE, SIZE),
+        )
+        assertEquals(
+            Rect(146, 146, 200, 200),
+            shapeBounds(spec(ShapeKind.RECTANGLE), drag(150f, 150f, 300f, 300f), SIZE, SIZE),
+        )
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -414,6 +415,36 @@ class EditorRouteTest {
         assertTrue(!exists(EditorTestTags.CANVAS))
         assertEquals(1, repository.saves.size)
         assertEquals(0, backCalls)
+    }
+
+    /**
+     * While the drawing screen is shown the window resizes for the keyboard, so the "Text" sheet can sit above it on
+     * Android 8 to 10 too (plan T-025); the mode the window had comes back once the screen is gone, so no other
+     * screen changes.
+     */
+    @Test
+    fun softInput_resizeWhileShown_restoredWhenLeft() {
+        val window = composeRule.activity.window
+        val panned = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN or
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+        composeRule.runOnUiThread { window.setSoftInputMode(panned) }
+        show()
+        val mask = WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+        assertEquals(
+            "resize while shown",
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+            window.attributes.softInputMode and mask,
+        )
+        assertEquals(
+            "the state part is kept",
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN,
+            window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE,
+        )
+        composeRule.runOnUiThread {
+            navController.navigate(ElsewhereDestination) { popUpTo<EditorDestination> { inclusive = true } }
+        }
+        composeRule.waitForIdle()
+        assertEquals("the mode before comes back", panned, window.attributes.softInputMode)
     }
 
     @Test

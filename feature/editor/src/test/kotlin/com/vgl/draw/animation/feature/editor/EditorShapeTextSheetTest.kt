@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
@@ -26,8 +28,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
@@ -286,6 +292,89 @@ class EditorShapeTextSheetTest {
         for (id in listOf(R.string.editor_slider_stroke, R.string.editor_slider_size)) {
             val word = string(id).lowercase()
             assertFalse(word, listOf("mảnh", "mỏng", "nhỏ").any { it in word })
+        }
+    }
+
+    /**
+     * The keyboard open, [keyboard] high (spec editor, KB-5, criterion 4: the text shows on the canvas while it is
+     * typed): the "Text" sheet keeps only its field and "Done", above the keyboard, and the box of a new text, where
+     * the view model puts it (the middle across, a fifth down), stays wholly above the sheet. The keyboard is given to
+     * the window as an inset of the IME, as the system gives it.
+     */
+    private fun assertDraftSeenWithKeyboard(keyboard: Dp) {
+        show(textState.copy(draft = TextDraft("BOING!", 540f, 384f)))
+        val composeView = composeRule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val imeBottom = px(keyboard).toInt()
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottom))
+            .setVisible(WindowInsetsCompat.Type.ime(), true)
+            .build()
+        composeRule.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(composeView, insets) }
+        composeRule.waitForIdle()
+        val screen = rect(EditorTestTags.SCREEN)
+        val sheet = rect(EditorTestTags.SHEET)
+        assertNear("the sheet sits on the keyboard", keyboard, screen.bottom - sheet.bottom)
+        assertTrue("field still there", exists(EditorTestTags.TEXT_FIELD))
+        assertTrue("Done still there", exists(EditorTestTags.TEXT_DONE))
+        assertFalse("fonts hidden while the keyboard is open", exists(EditorTestTags.textFont(TextFont.INTER)))
+        assertFalse("size hidden", exists(EditorTestTags.SLIDER_TEXT_SIZE))
+        assertFalse("colors hidden", exists(EditorTestTags.textColor(0)))
+        val canvas = rect(EditorTestTags.CANVAS)
+        // 44 pt is 44 / 288 of the canvas's width high; the box reaches about 0.8 of that above and below the middle.
+        val middle = canvas.top + canvas.height * 384f / 1920f
+        val reach = canvas.width * 44f / 288f * 0.8f
+        assertTrue(
+            "box of the text ${dp(middle - reach)}..${dp(middle + reach)} dp above the sheet at ${dp(sheet.top)} dp",
+            middle + reach <= sheet.top,
+        )
+        assertTrue("and below the top of the canvas", middle - reach >= canvas.top)
+
+        // Control: the keyboard closed, the whole sheet is back.
+        val closed = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+            .setVisible(WindowInsetsCompat.Type.ime(), false)
+            .build()
+        composeRule.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(composeView, closed) }
+        composeRule.waitForIdle()
+        assertTrue("fonts back", exists(EditorTestTags.textFont(TextFont.INTER)))
+    }
+
+    @Test
+    fun keyboardOpen_textSheetShrinks_newTextSeen() {
+        assertDraftSeenWithKeyboard(300.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun smallScreen_keyboardOpen_newTextSeen() {
+        assertDraftSeenWithKeyboard(260.dp)
+    }
+
+    /** The Vietnamese labels of the "Shape" sheet fit their chips and rows, never cut (plan T-025). */
+    @Test
+    @Config(qualifiers = "vi-w411dp-h891dp-xxhdpi")
+    fun labels_notCut_vi() {
+        show()
+        for (kind in ShapeKind.entries) {
+            assertNear(
+                "$kind chip height",
+                28.dp,
+                rect(EditorTestTags.shapeKind(kind)).height,
+            )
+        }
+        val labels =
+            listOf("Đường", "Chữ nhật", "Elip", "Mũi tên", "Tô kín hình", "Tô màu đang chọn vào bên trong hình.")
+        for (text in labels) {
+            val node = composeRule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().first()
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            val layout = layouts.single()
+            assertEquals("\"$text\" on one line", 1, layout.lineCount)
+            assertFalse("\"$text\" cut", layout.isLineEllipsized(0))
+            assertTrue(
+                "\"$text\" fits: line right ${layout.getLineRight(0)}, node ${node.size.width}",
+                layout.getLineRight(0) <= node.size.width + 0.5f,
+            )
         }
     }
 
