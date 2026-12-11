@@ -1,7 +1,7 @@
 ---
 ticket: T-025
 title: Hình và chữ
-status: approved               # draft | approved | stopped | done
+status: done               # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 11               # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -308,3 +308,25 @@ Câu hỏi của plan phiên bản 1 không còn áp dụng: cách khoanh và th
 - **Ghi chú:** Duyệt cả đợt 20261211-01 ngày 2026-12-11, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261211-01: tách T-025 và tạo T-062, T-063, plan T-025 và danh sách RUN-20261211-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của plan; đóng PR #97. Tôi vừa duyệt vừa duyệt chéo T-025 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất (câu 8: giữ canvas đứng yên, anh Nhật chọn trong phiên).
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261211-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (2026-12-11 11:02 UTC, commit merge 4bcbcfa).
+- **Nhánh, PR:** `claude/T-025-hinh-va-chu`, PR #101. Commit 23bc2de (test), 5589009 (code, sáu ảnh chuẩn, kịch bản emulator), a5c3290 (ảnh so sánh thiết kế). Bước 3 đến 5 do phiên con làm trong worktree `../task-T-025`.
+- **Đã làm:** đúng mục 3.1 và 3.2. Code và test giống từng byte đầu nhánh `trial/T-025-hinh-chu` (b099fb1). Phông lấy bằng `git show` từ nhánh thử, SHA-256 đúng `28f82c8a…46c5`, 74 632 byte. Ảnh chuẩn và ảnh so sánh do phiên tự ghi trên Linux, không chép từ nhánh thử. Khi ghi ảnh, ngoài sáu ảnh mới không ảnh nào đổi. `design-compare.sh editor`: chỉ bốn dòng mới của `summary.md` đổi (tool-shape dark 7.9%, light 5.2%; tool-text dark 11.4%, light 7.8%).
+- **Test viết trước:** trên khung thân rỗng có 48 test chạy. 10 test chặn qua ngay, đúng danh sách của mục 4. 38 test đỏ đúng lý do (37 của editor, cùng `AppNavHostTest.keyboard_editorKeepsHeight_newProjectEndsAboveKeyboard`). Sáu test ảnh chưa có ảnh chuẩn. Không phải siết thêm test nào (0). Test JVM của mọi module trên khung: không có test đỏ ngoài mục 3.2.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 7 ghi chú, xem mô tả PR #101:
+  - `BasicTextField` nhận giá trị qua `uiState`, rủi ro với Telex hay VNI;
+  - chế độ bàn phím có thể trả sai nếu sau này có chuyển màn vẽ sang màn vẽ;
+  - có thể nháy một khung hình khi nhấc ngón;
+  - lớp đệm đổi trong lúc chuyển màn khi bàn phím còn mở;
+  - núm công tắc của `SwitchRow` có sẵn khác thiết kế;
+  - bảng "Text" cao hơn thiết kế khoảng 10 dp;
+  - kịch bản emulator không kiểm bàn phím thật.
+- **Kết quả CI:** `scripts/check.sh` trên máy qua (3898 test JVM, 0 lỗi; 201 ảnh). `pr-check` xanh ở vòng đầu (lần chạy 48766472524, commit a5c3290). `main-guard` của commit merge xanh (lần chạy 48769283544, `guard` và `ui-test`).
+- **Lệch so với plan:** Không có. Không có file ngoài mục 3.2. Không đổi file test sau commit test. Không dùng phương án dự phòng nào của mục 3.4.
+- **Việc còn lại:** kiểm tay trên máy thật theo mục 4 (bàn phím thật, gõ tiếng Việt bằng bộ gõ có ghép chữ, Android 8 tới 10). Kịch bản `app/src/deviceScenarios/T-025-hinh-va-chu.txt` chạy ở `device-session` cuối phiên.
+- **Cần người xem:**
+  - sáu ảnh chuẩn mới `feature/editor/src/test/screenshots/EditorScreen_tool-{shape,text}_{light,dark,small}.png`;
+  - bốn ảnh so sánh trong `docs/features/editor/design/review/`;
+  - các câu hỏi 1, 8, 9 của mục 8: phông "Marker" thiếu chữ có dấu, bảng thu lại khi bàn phím mở, màn giấy phép.

@@ -252,3 +252,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `auto-run.md`, mục Giao bước 3 đến 5 cho phiên con: phiên chính chỉ giao task đầu sau khi `check.sh` đầu phiên xong, hoặc lời giao có dòng "chưa chạy Gradle tới khi phiên chính báo `check.sh` đầu phiên xong"; lời giao chung ghi lệnh test mọi module với `--max-workers=2`. Làm cùng L-017.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-024. Chạy thử cả plan trên nhánh thử trước khi duyệt làm task Cao chạy một mạch
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261211-01, T-025.
+- **Chuyện gì:** plan T-025 (rủi ro Cao, 37 file, 54 test mới) đã được chạy thử toàn bộ trước khi duyệt trên nhánh `trial/T-025-hinh-chu`, qua `check.sh`, và lần chạy thử tìm ra một lỗi thật của cách làm lại (`prepareRedo`) để sửa ngay trong plan. Phiên con chép code và test từ nhánh thử (giống từng byte), tự ghi ảnh chuẩn trên Linux. Bước 3 đến 5 xong trong khoảng 37 phút. Rà soát độc lập không có điểm chặn hay nên sửa. `pr-check` xanh ở vòng đầu. Token 1,1 lần ước tính.
+- **Bằng chứng:** báo cáo phiên RUN-20261211-01, Dòng thời gian (10:03 giao, 10:40 xong, 11:02 merge); nhật ký plan T-025; PR #101.
+- **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: với plan rủi ro Cao hay cỡ L, khuyến nghị chạy thử cả plan trên một nhánh `trial/*` và ghi các commit vào mục 3.1, kèm hai quy tắc đã dùng ở đây: không chép ảnh chuẩn vẽ trên máy khác hệ điều hành, và tệp nhị phân lấy bằng `git show` từ nhánh thử rồi so mã băm.
+- **Áp dụng:**
+- **Kiểm chứng:**
