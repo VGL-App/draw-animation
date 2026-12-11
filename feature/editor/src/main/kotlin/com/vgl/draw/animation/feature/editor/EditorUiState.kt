@@ -5,10 +5,13 @@ import androidx.annotation.StringRes
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushSpec
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.ShapeSpec
+import com.vgl.draw.animation.feature.editor.drawing.TextSpec
 
 /** Every state of the drawing screen (spec editor, KB-1, KB-22). */
 sealed interface EditorUiState {
@@ -56,7 +59,24 @@ sealed interface EditorUiState {
         val eyedropper: Boolean = false,
         val proUnlocked: Boolean = false,
         val proInvite: Boolean = false,
+        val shape: ShapeSettings = ShapeSettings(),
+        val text: TextSettings = TextSettings(),
+        val draft: TextDraft? = null,
     ) : EditorUiState {
+        /** How a drag of the shape tool is drawn: the color chosen, as a fill (spec editor, KB-5, question 23). */
+        fun shapeSpec(): ShapeSpec = ShapeSpec(shape.kind, shape.strokePx.toFloat(), fillColor(), shape.filled)
+
+        /**
+         * The text being typed as it is drawn, null when none is, or it has no visible character. 1 pt is the canvas's
+         * short side / 288, so a size looks the same on every resolution and ratio.
+         */
+        fun textSpec(): TextSpec? {
+            val typed = draft?.text?.takeIf { it.isNotBlank() } ?: return null
+            val size = canvasSize(project.aspectRatio, project.resolution)
+            val pxPerPt = minOf(size.width, size.height) / ToolLimits.PT_PER_SHORT_SIDE
+            return TextSpec(typed, text.font, text.sizePt * pxPerPt, TextPalette.colors[text.colorIndex])
+        }
+
         /** The layer strokes are drawn into: the top one, until layers can be chosen (T-027). */
         val activeLayerId: LayerId get() = project.layers.last().id
 

@@ -80,4 +80,18 @@
     <string name="editor_pro_title">Cọ nâng cao</string>
     <string name="editor_pro_body">Xem một quảng cáo để mở 4 cọ nâng cao trong 24 giờ.</string>
     <string name="editor_pro_watch">Xem quảng cáo</string>
+
+    <!-- "Shape" and "Text" sheets -->
+    <string name="editor_sheet_shape">Hình</string>
+    <string name="editor_shape_line">Đường</string>
+    <string name="editor_shape_rectangle">Chữ nhật</string>
+    <string name="editor_shape_ellipse">Elip</string>
+    <string name="editor_shape_arrow">Mũi tên</string>
+    <string name="editor_slider_stroke">Nét</string>
+    <string name="editor_fill_shape">Tô kín hình</string>
+    <string name="editor_fill_shape_hint">Tô màu đang chọn vào bên trong hình.</string>
+    <string name="editor_sheet_text">Chữ</string>
+    <string name="editor_text_field">Chữ</string>
+    <string name="editor_text_done">Xong</string>
+    <string name="editor_text_color">Màu chữ %1$d</string>
 </resources>

@@ -26,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import kotlin.math.abs
@@ -65,6 +66,10 @@ class EditorCanvasGestureTest {
 
     /** Where the finger of the fill tool left the canvas, in pixels of the canvas (plan T-024). */
     private val fills = mutableListOf<Pair<FrameId, StrokePoint>>()
+
+    /** The drags of the shape tool, and the moves of the text being typed, in pixels of the canvas (plan T-025). */
+    private val shapes = mutableListOf<Pair<FrameId, ShapeDrag>>()
+    private val textMoves = mutableListOf<Pair<Float, Float>>()
     private var surface = 0
 
     private fun show() {
@@ -84,6 +89,8 @@ class EditorCanvasGestureTest {
                         sheetActions = EditorSheetActions(
                             onColorPick = { frameId, x, y -> picks += frameId to StrokePoint(x, y, pressure = 1f) },
                             onFill = { frameId, x, y -> fills += frameId to StrokePoint(x, y, pressure = 1f) },
+                            onShape = { frameId, drag -> shapes += frameId to drag },
+                            onTextMove = { dx, dy -> textMoves += dx to dy },
                         ),
                     )
                 }
@@ -420,6 +427,50 @@ class EditorCanvasGestureTest {
         up(0)
         assertEquals(1, strokes.size)
         assertEquals(1, picks.size)
+    }
+
+    /**
+     * The shape tool (plan T-025; spec editor, KB-5): the shape shows under the finger, and goes to the view model
+     * from where the finger landed to where it left; no stroke; two fingers draw no shape.
+     */
+    @Test
+    fun shape_dragShowsShape_reportsOnLift_noStroke_twoFingersNothing() {
+        uiState.value = uiState.value.copy(tool = EditorTool.SHAPE)
+        show()
+        val ink = uiState.value.fillColor()
+        drag(onScreen(200f, 400f), onScreen(300f, 450f), onScreen(400f, 600f))
+        assertColor("the top edge shows under the finger", ink, onScreen(300f, 400f))
+        assertColor("inside stays the canvas", WHITE, onScreen(300f, 500f))
+        assertTrue("nothing reported while the finger is down", shapes.isEmpty())
+        up(0)
+        assertTrue("no stroke: $strokes", strokes.isEmpty())
+        val (frameId, reported) = shapes.single()
+        assertEquals(sampleFrameId(1), frameId)
+        assertPoint("from", 200f, 400f, StrokePoint(reported.start.x, reported.start.y, 1f))
+        assertPoint("to", 400f, 600f, StrokePoint(reported.end.x, reported.end.y, 1f))
+        assertColor("gone from under the finger once reported", WHITE, onScreen(300f, 400f))
+
+        twoFingers(areaCenter(), Offset(100f, 0f), Offset(150f, 0f))
+        assertEquals("two fingers draw no shape", 1, shapes.size)
+    }
+
+    /** The text being typed (plan T-025; spec editor, KB-5): one finger anywhere drags it by how far it went. */
+    @Test
+    fun text_dragMovesDraft_noStroke_noDraftNothing() {
+        uiState.value = uiState.value.copy(tool = EditorTool.TEXT, draft = TextDraft("BOING!", 540f, 384f))
+        show()
+        drag(onScreen(540f, 1000f), onScreen(600f, 1100f), onScreen(640f, 1200f))
+        up(0)
+        assertTrue("no stroke: $strokes", strokes.isEmpty())
+        val (dx, dy) = textMoves.single()
+        assertTrue("moved by ($dx, $dy)", abs(dx - 100f) < 1f && abs(dy - 200f) < 1f)
+
+        // Control: no text being typed, nothing to move.
+        uiState.value = uiState.value.copy(draft = null)
+        composeRule.waitForIdle()
+        drag(onScreen(540f, 1000f), onScreen(600f, 1100f), onScreen(640f, 1200f))
+        up(0)
+        assertEquals(1, textMoves.size)
     }
 
     /** The fill tool (plan T-024; spec editor, KB-4): one finger fills where it leaves the canvas; two fill nothing. */
