@@ -1,5 +1,8 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.app.Activity
+import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -33,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -111,6 +116,7 @@ internal fun EditorRoute(
     val currentOnDisabled by rememberUpdatedState(onDisabled)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnExport by rememberUpdatedState(onExport)
+    ResizeForKeyboardWhileShown()
     // Reads the fonts for "Done" of the "Text" sheet: the view model holds no Context.
     val context = LocalContext.current
     val textRasterizer = remember(context) { AndroidTextRasterizer(context) }
@@ -192,6 +198,28 @@ internal fun EditorRoute(
         ),
         proBrushUnlock = proBrushUnlock,
     )
+}
+
+/**
+ * While this screen is shown, the window resizes for the keyboard, so the keyboard's height reaches Compose
+ * (`WindowInsets.ime`) also on Android 8 to 10 and the "Text" sheet sits above it; the mode the window had before
+ * comes back when the screen leaves, so no other screen of the app changes (plan T-025).
+ */
+@Composable
+private fun ResizeForKeyboardWhileShown() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>()
+            .firstOrNull()
+            ?.window
+        val before = window?.attributes?.softInputMode
+        if (window != null && before != null) {
+            val adjust = WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+            window.setSoftInputMode((before and adjust.inv()) or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        onDispose { if (window != null && before != null) window.setSoftInputMode(before) }
+    }
 }
 
 /**

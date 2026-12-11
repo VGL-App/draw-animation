@@ -7,7 +7,6 @@ import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.Typeface
 import androidx.annotation.FontRes
-import androidx.core.content.res.ResourcesCompat
 import com.vgl.draw.animation.core.designsystem.R as DesignR
 import com.vgl.draw.animation.feature.editor.R
 import kotlin.math.ceil
@@ -50,9 +49,8 @@ class AndroidTextRasterizer(context: Context) : TextRasterizer {
     private val typefaces = mutableMapOf<TextFont, Typeface>()
 
     private fun paint(spec: TextSpec): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = typefaces.getOrPut(spec.font) {
-            ResourcesCompat.getFont(appContext, spec.font.res) ?: Typeface.DEFAULT_BOLD
-        }
+        // Resources.getFont is there from API 26, the minSdk.
+        typeface = typefaces.getOrPut(spec.font) { appContext.resources.getFont(spec.font.res) }
         textSize = spec.sizePx
         color = spec.argb
     }

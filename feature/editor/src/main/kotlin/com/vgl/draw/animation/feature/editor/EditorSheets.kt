@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -56,6 +58,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -261,13 +264,16 @@ internal fun EditorSheetHost(
             ShapeSheetBody(state.shape, actions)
         }
         // Above the keyboard: the field and "Done" stay in sight while the user types.
-        EditorSheet.TEXT -> SheetFrame(
-            title = stringResource(R.string.editor_sheet_text),
-            onDismiss = actions.onDismiss,
-            modifier = modifier.imePadding(),
-            trailing = { DoneButton(actions.onTextDone) },
-        ) {
-            TextSheetBody(state, actions)
+        EditorSheet.TEXT -> {
+            val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            SheetFrame(
+                title = stringResource(R.string.editor_sheet_text),
+                onDismiss = actions.onDismiss,
+                modifier = modifier.imePadding(),
+                trailing = { DoneButton(actions.onTextDone) },
+            ) {
+                TextSheetBody(state, actions, keyboardOpen)
+            }
         }
         EditorSheet.MORE, null -> Unit
     }
@@ -785,10 +791,11 @@ private fun ShapeSheetBody(shape: ShapeSettings, actions: EditorSheetActions) {
 
 /**
  * The field of the text, the three fonts, "Size" and the five colors (design/context/EditorScreen_tool-text_light.md;
- * spec editor, KB-5). The field takes the focus when the sheet opens, so the keyboard comes up at once.
+ * spec editor, KB-5). The field takes the focus when the sheet opens, so the keyboard comes up at once; while
+ * [keyboardOpen] only the field shows (the sheet above a keyboard would cover most of the canvas otherwise).
  */
 @Composable
-private fun TextSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
+private fun TextSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions, keyboardOpen: Boolean) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     LaunchedEffect(focus) { focus.requestFocus() }
@@ -816,6 +823,8 @@ private fun TextSheetBody(state: EditorUiState.Ready, actions: EditorSheetAction
             }
         },
     )
+    // While the keyboard is open the sheet keeps the field only, so the canvas above it still shows the text typed.
+    if (keyboardOpen) return
     Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         TextFont.entries.forEach { font ->
             ChoiceChip(

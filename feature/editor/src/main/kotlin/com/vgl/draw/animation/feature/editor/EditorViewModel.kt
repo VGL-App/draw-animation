@@ -649,12 +649,13 @@ class EditorViewModel @Inject constructor(
         val current = state.value as? EditorUiState.Ready ?: return
         val draft = current.draft ?: return
         val spec = current.textSpec()
-        val frame = current.frame
-        if (spec == null || frame == null) {
+        if (spec == null) {
             // Nothing visible typed: nothing to draw, the sheet only closes.
             setSheet(null)
             return
         }
+        // The frame is still being read: nothing can be drawn yet; the sheet and the text stay for the next "Done".
+        val frame = current.frame ?: return
         val center = PointF(draft.x, draft.y)
         val step = frame.commitPatch(current.activeLayerId, rasterizer.bounds(spec, center), LABEL_TEXT) {
             rasterizer.draw(it, spec, center)
@@ -707,7 +708,8 @@ class EditorViewModel @Inject constructor(
 
     /** The text typed changes: never logged (ADR-0019). */
     fun onTextChange(value: String) {
-        updateDraft { it.copy(text = value) }
+        // A pasted page would not fit on the canvas, and the saved state has to stay small.
+        updateDraft { it.copy(text = value.take(MAX_TEXT_CHARS)) }
     }
 
     /** The text being typed moves by ([dx], [dy]) pixels of the canvas, its middle kept on the canvas. */
@@ -1406,6 +1408,9 @@ class EditorViewModel @Inject constructor(
 
         /** A new text starts this share of the canvas's height from its top, above the "Text" sheet. */
         const val DRAFT_TOP_SHARE = 0.2f
+
+        /** The most characters a text may have (plan T-025, question 5). */
+        const val MAX_TEXT_CHARS = 200
 
         private const val OPAQUE = 0xFF000000.toInt()
         private const val ALPHA_SHIFT = 24
