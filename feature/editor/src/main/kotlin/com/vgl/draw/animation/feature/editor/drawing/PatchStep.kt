@@ -45,7 +45,6 @@ class PatchStep(
  * done and the step's patch is [CellPatch.lost], as a stroke's (plan T-061).
  */
 fun FrameContent.commitPatch(layerId: LayerId, box: Rect, label: String, draw: (Canvas) -> Unit): PatchStep? {
-    if (SKELETON) return null
     val cell = layers.firstOrNull { it.layerId == layerId } ?: return null
     val area = Rect(box)
     if (!area.intersect(0, 0, width, height) || area.isEmpty) return null
@@ -58,6 +57,3 @@ fun FrameContent.commitPatch(layerId: LayerId, box: Rect, label: String, draw: (
     val after = CellPatch.capture(cell, area, copyArea)
     return PatchStep(frameId, layerId, label, before, after)
 }
-
-/** Trial skeleton only: true until the code commit. */
-internal val SKELETON: Boolean get() = System.getProperty("t025.full") == null

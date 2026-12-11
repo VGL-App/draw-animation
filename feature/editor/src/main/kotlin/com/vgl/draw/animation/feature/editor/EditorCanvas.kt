@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
-import com.vgl.draw.animation.feature.editor.drawing.SKELETON
 import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
 import com.vgl.draw.animation.feature.editor.drawing.CanvasViewport
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
@@ -83,10 +82,10 @@ internal fun EditorCanvas(
     // The fill tool fills where one finger leaves the canvas; it draws no stroke (spec editor, KB-4).
     val filling = !picking && state.tool == EditorTool.FILL
     // The shape tool draws its shape from where one finger lands to where it leaves (spec editor, KB-5).
-    val shaping = !SKELETON && !picking && state.tool == EditorTool.SHAPE
+    val shaping = !picking && state.tool == EditorTool.SHAPE
     // While a text is being typed, one finger anywhere drags it; read at the end of the drag, not as a key of the
     // block: a key that changes would drop the drag under way.
-    val texting = !SKELETON && !picking && state.tool == EditorTool.TEXT
+    val texting = !picking && state.tool == EditorTool.TEXT
     val draft by rememberUpdatedState(state.draft)
     // The brush or eraser of the tool chosen; null for a tool that does not draw with one finger.
     val brush by rememberUpdatedState(state.strokeSpec())

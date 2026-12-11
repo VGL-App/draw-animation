@@ -57,11 +57,9 @@ class AndroidTextRasterizer(context: Context) : TextRasterizer {
         color = spec.argb
     }
 
-    override fun bounds(spec: TextSpec, center: PointF): Rect =
-        if (SKELETON) Rect() else layout(paint(spec), spec, center).box
+    override fun bounds(spec: TextSpec, center: PointF): Rect = layout(paint(spec), spec, center).box
 
     override fun draw(canvas: Canvas, spec: TextSpec, center: PointF) {
-        if (SKELETON) return
         val paint = paint(spec)
         val layout = layout(paint, spec, center)
         layout.lines.forEachIndexed { index, line ->

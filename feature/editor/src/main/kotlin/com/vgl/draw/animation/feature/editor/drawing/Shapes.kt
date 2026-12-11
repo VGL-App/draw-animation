@@ -92,7 +92,6 @@ fun shapeBounds(spec: ShapeSpec, drag: ShapeDrag, width: Int, height: Int): Rect
 
 /** Draws the shape of [spec] for [drag]: smoothed edges, round ends and corners; the inside first when filled. */
 fun Canvas.drawShape(spec: ShapeSpec, drag: ShapeDrag) {
-    if (SKELETON) return
     val path = shapePath(spec, drag)
     if (spec.filled && spec.kind.closed) {
         drawPath(

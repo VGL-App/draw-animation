@@ -22,7 +22,6 @@ import com.vgl.draw.animation.feature.editor.drawing.EraseAllStep
 import com.vgl.draw.animation.feature.editor.drawing.FillStep
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.PatchStep
-import com.vgl.draw.animation.feature.editor.drawing.SKELETON
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
@@ -462,7 +461,7 @@ class EditorViewModel @Inject constructor(
             updateHistoryState(bumpRevision = false)
             return
         }
-        if (!undo && !SKELETON && !step.prepareRedo(repository)) {
+        if (!undo && !step.prepareRedo(repository)) {
             // A shape or a text puts back the pixels it kept, packed: they cannot be read, it can never be redone.
             history.dropRedo()
             logger.warn(LOG_TAG, "Redo: ${step.label} dropped")
@@ -595,7 +594,7 @@ class EditorViewModel @Inject constructor(
         savedState[KEY_TOOL] = tool.name
         state.update { if (it is EditorUiState.Ready) it.copy(tool = tool) else it }
         logger.info(LOG_TAG, "Tool: ${tool.name}")
-        setSheet(if (tool == EditorTool.TEXT && !SKELETON) EditorSheet.TEXT else null)
+        setSheet(if (tool == EditorTool.TEXT) EditorSheet.TEXT else null)
         onEyedropperCancel()
     }
 
@@ -609,8 +608,8 @@ class EditorViewModel @Inject constructor(
             EditorTool.BRUSH -> onSheetOpen(EditorSheet.BRUSH)
             EditorTool.ERASER -> onSheetOpen(EditorSheet.ERASER)
             EditorTool.FILL -> onSheetOpen(EditorSheet.FILL)
-            EditorTool.SHAPE -> if (SKELETON) effectChannel.trySend(EditorEffect.ComingSoon) else onSheetOpen(EditorSheet.SHAPE)
-            EditorTool.TEXT -> if (SKELETON) effectChannel.trySend(EditorEffect.ComingSoon) else onSheetOpen(EditorSheet.TEXT)
+            EditorTool.SHAPE -> onSheetOpen(EditorSheet.SHAPE)
+            EditorTool.TEXT -> onSheetOpen(EditorSheet.TEXT)
             else -> effectChannel.trySend(EditorEffect.ComingSoon)
         }
     }
@@ -626,7 +625,6 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun commitShape(frameId: FrameId, drag: ShapeDrag) {
-        if (SKELETON) return
         val current = state.value as? EditorUiState.Ready ?: return
         val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
         if (current.tool != EditorTool.SHAPE || current.eyedropper || drag.tooShort) return
@@ -648,7 +646,6 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun commitText(rasterizer: TextRasterizer) {
-        if (SKELETON) return
         val current = state.value as? EditorUiState.Ready ?: return
         val draft = current.draft ?: return
         val spec = current.textSpec()
@@ -968,7 +965,6 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun updateShape(change: (ShapeSettings) -> ShapeSettings) {
-        if (SKELETON) return
         val current = state.value as? EditorUiState.Ready ?: return
         val shape = change(current.shape)
         savedState[KEY_SHAPE_KIND] = shape.kind.name
@@ -978,7 +974,6 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun updateText(change: (TextSettings) -> TextSettings) {
-        if (SKELETON) return
         val current = state.value as? EditorUiState.Ready ?: return
         val text = change(current.text)
         savedState[KEY_TEXT_FONT] = text.font.name
@@ -989,7 +984,6 @@ class EditorViewModel @Inject constructor(
 
     /** Changes the text being typed; nothing when none is (the "Text" sheet is closed). */
     private fun updateDraft(change: (TextDraft) -> TextDraft) {
-        if (SKELETON) return
         val current = state.value as? EditorUiState.Ready ?: return
         val draft = change(current.draft ?: return)
         keepDraft(draft)
