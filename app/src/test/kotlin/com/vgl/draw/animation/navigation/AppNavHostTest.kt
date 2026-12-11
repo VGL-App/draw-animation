@@ -24,6 +24,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -827,6 +831,33 @@ class AppNavHostTest {
         assertTrue(exists(PROJECTS))
         assertFalse(exists(EDITOR))
         assertFalse(composeRule.activity.isFinishing)
+    }
+
+    /**
+     * The keyboard open (plan T-025): the drawing screen keeps its whole height, so its canvas does not shrink; its
+     * "Text" sheet pads itself above the keyboard. Every other screen still ends above the keyboard, as before.
+     */
+    @Test
+    fun keyboard_editorKeepsHeight_newProjectEndsAboveKeyboard() {
+        show()
+        val keyboardPx = 900
+        val activity = composeRule.activity
+        val keyboard = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardPx))
+            .setVisible(WindowInsetsCompat.Type.ime(), true)
+            .build()
+        composeRule.runOnUiThread {
+            WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+            ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, keyboard)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FAKE_NEW).performClick()
+        composeRule.waitForIdle()
+        assertNear("new project ends above the keyboard", windowBottom() - keyboardPx, bounds(NEW_PROJECT).bottom)
+        composeRule.onNodeWithTag(FAKE_CREATE).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        assertNear("the drawing screen keeps its height", windowBottom(), bounds(EDITOR).bottom)
     }
 
     @Test

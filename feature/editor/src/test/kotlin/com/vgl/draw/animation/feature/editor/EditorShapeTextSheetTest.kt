@@ -2,10 +2,14 @@ package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
@@ -84,7 +89,8 @@ class EditorShapeTextSheetTest {
         composeRule.setContent {
             AppTheme(darkTheme = false) {
                 primary = MaterialTheme.colorScheme.primary.toArgb()
-                Box(Modifier.fillMaxSize()) {
+                // The padding the shell (AppNavHost) gives the drawing screen: the system bars, never the keyboard.
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime))) {
                     EditorScreen(
                         uiState = uiState.value,
                         snackbarHostState = remember { SnackbarHostState() },
@@ -298,19 +304,25 @@ class EditorShapeTextSheetTest {
     /**
      * The keyboard open, [keyboard] high (spec editor, KB-5, criterion 4: the text shows on the canvas while it is
      * typed): the "Text" sheet keeps only its field and "Done", above the keyboard, and the box of a new text, where
-     * the view model puts it (the middle across, a fifth down), stays wholly above the sheet. The keyboard is given to
-     * the window as an inset of the IME, as the system gives it.
+     * the view model puts it (the middle across, a fifth down), stays wholly above the sheet; the canvas keeps its
+     * size and place. The keyboard is given to the window, drawn edge to edge as `MainActivity` draws it, as an inset
+     * of the IME, and the screen sits in the padding the shell gives it ([show]).
      */
     private fun assertDraftSeenWithKeyboard(keyboard: Dp) {
         show(textState.copy(draft = TextDraft("BOING!", 540f, 384f)))
-        val composeView = composeRule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val window = composeRule.activity.window
+        val canvasBefore = rect(EditorTestTags.CANVAS)
         val imeBottom = px(keyboard).toInt()
         val insets = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottom))
             .setVisible(WindowInsetsCompat.Type.ime(), true)
             .build()
-        composeRule.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(composeView, insets) }
+        composeRule.runOnUiThread {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            ViewCompat.dispatchApplyWindowInsets(window.decorView, insets)
+        }
         composeRule.waitForIdle()
+        assertEquals("the canvas keeps its place and size", canvasBefore, rect(EditorTestTags.CANVAS))
         val screen = rect(EditorTestTags.SCREEN)
         val sheet = rect(EditorTestTags.SHEET)
         assertNear("the sheet sits on the keyboard", keyboard, screen.bottom - sheet.bottom)
@@ -334,7 +346,7 @@ class EditorShapeTextSheetTest {
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
             .setVisible(WindowInsetsCompat.Type.ime(), false)
             .build()
-        composeRule.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(composeView, closed) }
+        composeRule.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(window.decorView, closed) }
         composeRule.waitForIdle()
         assertTrue("fonts back", exists(EditorTestTags.textFont(TextFont.INTER)))
     }

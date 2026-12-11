@@ -430,16 +430,20 @@ class EditorRouteTest {
         composeRule.runOnUiThread { window.setSoftInputMode(panned) }
         show()
         val mask = WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
-        assertEquals(
-            "resize while shown",
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
-            window.attributes.softInputMode and mask,
-        )
+        val resize = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        assertEquals("resize while shown", resize, window.attributes.softInputMode and mask)
         assertEquals(
             "the state part is kept",
             WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN,
             window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE,
         )
+        // Another screen over the drawing screen, which stays on the back stack (the way to Export): the mode before.
+        composeRule.runOnUiThread { navController.navigate(ElsewhereDestination) }
+        composeRule.waitForIdle()
+        assertEquals("over the drawing screen, the mode before", panned, window.attributes.softInputMode)
+        composeRule.runOnUiThread { navController.popBackStack() }
+        composeRule.waitForIdle()
+        assertEquals("back on the drawing screen, resize again", resize, window.attributes.softInputMode and mask)
         composeRule.runOnUiThread {
             navController.navigate(ElsewhereDestination) { popUpTo<EditorDestination> { inclusive = true } }
         }
