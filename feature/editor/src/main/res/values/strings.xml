@@ -103,4 +103,22 @@
     <string name="editor_save_leave_again">Couldn\'t save. Press back again to leave without saving.</string>
     <string name="editor_save_gone">This project no longer exists.</string>
     <string name="editor_setting_not_saved">Couldn\'t save this setting.</string>
+
+    <!-- "Shape" and "Text" sheets -->
+    <string name="editor_sheet_shape">Shape</string>
+    <string name="editor_shape_line">Line</string>
+    <string name="editor_shape_rectangle">Rectangle</string>
+    <string name="editor_shape_ellipse">Ellipse</string>
+    <string name="editor_shape_arrow">Arrow</string>
+    <string name="editor_slider_stroke">Stroke</string>
+    <string name="editor_fill_shape">Fill shape</string>
+    <string name="editor_fill_shape_hint">Use the selected color inside the shape.</string>
+    <string name="editor_sheet_text">Text</string>
+    <string name="editor_text_field">Text</string>
+    <string name="editor_text_done">Done</string>
+    <string name="editor_font_space_grotesk" translatable="false">Space Grotesk</string>
+    <string name="editor_font_inter" translatable="false">Inter</string>
+    <string name="editor_font_marker" translatable="false">Marker</string>
+    <string name="editor_size_pt" translatable="false">%1$d pt</string>
+    <string name="editor_text_color">Text color %1$d</string>
 </resources>

@@ -21,6 +21,12 @@ interface EditorStep {
     /** Gets ready to [undo]: unpacks what was packed. False when that cannot be read any more. */
     suspend fun prepare(codec: PatchCodec): Boolean = true
 
+    /**
+     * Gets ready to [redo]: unpacks what redo puts back, for a step that cannot draw itself again. False when that
+     * cannot be read any more. Nothing to do for a step that redraws.
+     */
+    suspend fun prepareRedo(codec: PatchCodec): Boolean = true
+
     /** Takes the step back on [frame], the open one. False, and nothing changes, when [frame] has nothing of it. */
     fun undo(frame: FrameContent?): Boolean
 

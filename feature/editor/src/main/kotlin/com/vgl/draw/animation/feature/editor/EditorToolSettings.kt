@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FillSpec
+import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
+import com.vgl.draw.animation.feature.editor.drawing.TextFont
 
 /**
  * The brush as the "Brush" sheet sets it (spec editor, KB-2): one size, opacity and stabilizer for every kind of
@@ -60,12 +62,57 @@ enum class GapLevel(val px: Int, @StringRes val label: Int) {
     LARGE(8, R.string.editor_gaps_large),
 }
 
-/** The sheets of the drawing screen: four open from the bottom, the menu of "more" beside the toolbar. */
+/**
+ * The shape tool as the "Shape" sheet sets it (spec editor, KB-5): "Rectangle", a 6 px line, "Fill shape" off, as the
+ * design shows (design/context/EditorScreen_tool-shape_light.md). The line is in pixels of the canvas, as a brush's
+ * size. Kept as [BrushSettings] is.
+ */
+data class ShapeSettings(
+    val kind: ShapeKind = ShapeKind.RECTANGLE,
+    val strokePx: Int = DEFAULT_STROKE_PX,
+    val filled: Boolean = false,
+) {
+    private companion object {
+        const val DEFAULT_STROKE_PX = 6
+    }
+}
+
+/**
+ * The text tool as the "Text" sheet sets it (spec editor, KB-5): "Space Grotesk", 44 pt, the first of the five colors
+ * of [TextPalette], as the design shows (design/context/EditorScreen_tool-text_light.md). Kept as [BrushSettings] is.
+ */
+data class TextSettings(
+    val font: TextFont = TextFont.SPACE_GROTESK,
+    val sizePt: Int = DEFAULT_SIZE_PT,
+    val colorIndex: Int = 0,
+) {
+    private companion object {
+        const val DEFAULT_SIZE_PT = 44
+    }
+}
+
+/**
+ * The text being typed on the "Text" sheet, not in the drawing yet: [text], and the middle of its box at ([x], [y]) in
+ * pixels of the canvas.
+ */
+data class TextDraft(val text: String, val x: Float, val y: Float)
+
+/**
+ * The five colors of the "Text" sheet, in the design's order (design/context/EditorScreen_tool-text_light.md): colors
+ * of the drawing, the same in the light and dark theme.
+ */
+object TextPalette {
+    val colors: List<Int> = listOf(0xFF1A1C22, 0xFF2F6FE0, 0xFFFF5A5F, 0xFF3D6A00, 0xFFFFFFFF).map { it.toInt() }
+}
+
+/** The sheets of the drawing screen: six open from the bottom, the menu of "more" beside the toolbar. */
 enum class EditorSheet {
     BRUSH,
     ERASER,
     COLOR,
     FILL,
+    SHAPE,
+    TEXT,
     MORE,
     ;
 
@@ -105,4 +152,13 @@ object ToolLimits {
     val sizes = MIN_SIZE_PX..MAX_SIZE_PX
     val opacities = MIN_OPACITY_PERCENT..MAX_PERCENT
     val percents = MIN_PERCENT..MAX_PERCENT
+
+    /** "Stroke" of the "Shape" sheet, in pixels of the canvas: 6 px sits where the design's thumb does. */
+    val strokes = 1..48
+
+    /** "Size" of the "Text" sheet, in pt (1 pt is the canvas's short side / 288): 44 pt sits where the design's does. */
+    val textSizes = 12..120
+
+    /** The canvas's short side counts this many pt: the design's canvas is 288 dp wide and draws 44 pt as 44 dp. */
+    const val PT_PER_SHORT_SIDE = 288f
 }

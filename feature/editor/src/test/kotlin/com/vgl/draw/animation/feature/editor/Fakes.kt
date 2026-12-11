@@ -2,6 +2,9 @@ package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PointF
 import android.graphics.Rect
 import com.vgl.draw.animation.core.analytics.Analytics
 import com.vgl.draw.animation.core.analytics.AnalyticsEvent
@@ -32,6 +35,8 @@ import com.vgl.draw.animation.feature.editor.drawing.FillAreaFinder
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.GapFill
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
+import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
+import com.vgl.draw.animation.feature.editor.drawing.TextSpec
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -124,7 +129,13 @@ fun readyState(
     sheet: EditorSheet? = null,
     eraser: EraserSettings = EraserSettings(),
     eyedropper: Boolean = false,
+    shape: ShapeSettings = ShapeSettings(),
+    text: TextSettings = TextSettings(),
+    draft: TextDraft? = null,
 ): EditorUiState.Ready = EditorUiState.Ready(
+    shape = shape,
+    text = text,
+    draft = draft,
     project = project,
     frameIndex = frameIndex,
     tool = tool,
@@ -412,6 +423,32 @@ class FakeFeatureFlags(vararg off: FeatureFlag, private val finished: Boolean = 
 
     override fun enabled(flag: FeatureFlag): Flow<Boolean> =
         if (finished) flowOf(values.getValue(flag).value) else values.getValue(flag)
+}
+
+/**
+ * A [TextRasterizer] without fonts: a text is a solid block in its color, as wide as 0.5 of its size for each
+ * character of its longest line and as high as its size for each line, centered. [draws] counts the texts drawn.
+ */
+class FakeTextRasterizer : TextRasterizer {
+    var draws = 0
+        private set
+
+    override fun bounds(spec: TextSpec, center: PointF): Rect {
+        val lines = spec.text.split('\n')
+        val halfWidth = lines.maxOf { it.length } * spec.sizePx * 0.5f / 2f
+        val halfHeight = lines.size * spec.sizePx / 2f
+        return Rect(
+            (center.x - halfWidth).toInt(),
+            (center.y - halfHeight).toInt(),
+            (center.x + halfWidth).toInt(),
+            (center.y + halfHeight).toInt(),
+        )
+    }
+
+    override fun draw(canvas: Canvas, spec: TextSpec, center: PointF) {
+        draws++
+        canvas.drawRect(bounds(spec, center), Paint().apply { color = spec.argb })
+    }
 }
 
 /** Records every analytics event. */

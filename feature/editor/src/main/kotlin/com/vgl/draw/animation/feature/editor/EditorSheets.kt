@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +31,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,18 +40,25 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -62,6 +73,9 @@ import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
+import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
+import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
+import com.vgl.draw.animation.feature.editor.drawing.TextFont
 import com.vgl.draw.animation.feature.editor.drawing.pro
 import kotlin.math.roundToInt
 
@@ -84,6 +98,20 @@ private val TrackHeight = 4.dp
 private val ThumbSize = 20.dp
 private val SwitchGap = 12.dp
 private const val BRUSHES_PER_ROW = 4
+
+// Numbers of design/context/EditorScreen_tool-shape_*.md and EditorScreen_tool-text_*.md that have no Spacing token.
+private val ChipHeight = 28.dp
+private val ChipCorner = 8.dp
+private val ChipHorizontalPadding = 12.dp
+private val FieldBorder = 2.dp
+private val FieldCorner = 8.dp
+
+// The design's 10 and 16 dp inside its 2 dp border; a Compose border is drawn inside the padding.
+private val FieldVerticalPadding = 12.dp
+private val FieldHorizontalPadding = 18.dp
+private val DoneCorner = 14.dp
+private val DoneStartPadding = 20.dp
+private const val TEXT_FIELD_MAX_LINES = 3
 
 // Numbers of design/context/EditorScreen_brush-locked_*.md that have no Spacing token.
 private val LockSize = 12.dp
@@ -141,7 +169,34 @@ class EditorSheetActions(
     val onToleranceChange: (Int) -> Unit = {},
     val onUnderLinesChange: (Boolean) -> Unit = {},
     val onFill: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
+    val onShapeKindChange: (ShapeKind) -> Unit = {},
+    val onShapeStrokeChange: (Int) -> Unit = {},
+    val onShapeFilledChange: (Boolean) -> Unit = {},
+    val onShape: (FrameId, ShapeDrag) -> Unit = { _, _ -> },
+    val onTextChange: (String) -> Unit = {},
+    val onTextFontChange: (TextFont) -> Unit = {},
+    val onTextSizeChange: (Int) -> Unit = {},
+    val onTextColorChange: (Int) -> Unit = {},
+    val onTextMove: (Float, Float) -> Unit = { _, _ -> },
+    val onTextDone: () -> Unit = {},
 )
+
+@get:StringRes
+internal val ShapeKind.label: Int
+    get() = when (this) {
+        ShapeKind.LINE -> R.string.editor_shape_line
+        ShapeKind.RECTANGLE -> R.string.editor_shape_rectangle
+        ShapeKind.ELLIPSE -> R.string.editor_shape_ellipse
+        ShapeKind.ARROW -> R.string.editor_shape_arrow
+    }
+
+@get:StringRes
+internal val TextFont.label: Int
+    get() = when (this) {
+        TextFont.SPACE_GROTESK -> R.string.editor_font_space_grotesk
+        TextFont.INTER -> R.string.editor_font_inter
+        TextFont.MARKER -> R.string.editor_font_marker
+    }
 
 /** The icon and the name of each brush on the "Brush" sheet; "Soft" has the brush of the toolbar. */
 @get:DrawableRes
@@ -205,13 +260,36 @@ internal fun EditorSheetHost(
         EditorSheet.FILL -> SheetFrame(stringResource(R.string.editor_sheet_fill), actions.onDismiss, modifier) {
             FillSheetBody(state.fill, actions)
         }
+        EditorSheet.SHAPE -> SheetFrame(stringResource(R.string.editor_sheet_shape), actions.onDismiss, modifier) {
+            ShapeSheetBody(state.shape, actions)
+        }
+        // Above the keyboard: the field and "Done" stay in sight while the user types.
+        EditorSheet.TEXT -> {
+            val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            SheetFrame(
+                title = stringResource(R.string.editor_sheet_text),
+                onDismiss = actions.onDismiss,
+                modifier = modifier.imePadding(),
+                trailing = { DoneButton(actions.onTextDone) },
+            ) {
+                TextSheetBody(state, actions, keyboardOpen)
+            }
+        }
         EditorSheet.MORE, null -> Unit
     }
 }
 
-/** Handle, title with the close button, then [body] in a column that scrolls. */
+/**
+ * Handle, title with the close button (or [trailing] in its place), then [body] in a column that scrolls.
+ */
 @Composable
-private fun SheetFrame(title: String, onDismiss: () -> Unit, modifier: Modifier, body: @Composable () -> Unit) {
+private fun SheetFrame(
+    title: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+    body: @Composable () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier
@@ -245,12 +323,19 @@ private fun SheetFrame(title: String, onDismiss: () -> Unit, modifier: Modifier,
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 1,
             )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.SHEET_CLOSE)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_editor_close),
-                    contentDescription = stringResource(R.string.editor_sheet_close),
-                    tint = colors.onSurface,
-                )
+            if (trailing != null) {
+                trailing()
+            } else {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.SHEET_CLOSE),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_editor_close),
+                        contentDescription = stringResource(R.string.editor_sheet_close),
+                        tint = colors.onSurface,
+                    )
+                }
             }
         }
         Column(
@@ -671,15 +756,166 @@ private fun ColorSheetBody(brush: BrushSettings, actions: EditorSheetActions) {
     )
 }
 
-/** A color of the palette: a 32 dp disc with a thin outline, or, chosen, a 28 dp disc in a 36 dp ring. */
+/**
+ * The four shapes, "Stroke" and "Fill shape" with its line (design/context/EditorScreen_tool-shape_light.md; spec
+ * editor, KB-5).
+ */
 @Composable
-private fun Swatch(index: Int, argb: Int, selected: Boolean, onClick: () -> Unit) {
+private fun ShapeSheetBody(shape: ShapeSettings, actions: EditorSheetActions) {
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        ShapeKind.entries.forEach { kind ->
+            ChoiceChip(
+                text = stringResource(kind.label),
+                selected = kind == shape.kind,
+                onClick = { actions.onShapeKindChange(kind) },
+                tag = EditorTestTags.shapeKind(kind),
+            )
+        }
+    }
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_stroke),
+        valueText = stringResource(R.string.editor_size_px, shape.strokePx),
+        value = shape.strokePx,
+        range = ToolLimits.strokes,
+        onChange = actions.onShapeStrokeChange,
+        tag = EditorTestTags.SLIDER_STROKE,
+    )
+    SwitchRow(
+        text = stringResource(R.string.editor_fill_shape),
+        checked = shape.filled,
+        onChange = actions.onShapeFilledChange,
+        tag = EditorTestTags.FILL_SHAPE,
+        supporting = stringResource(R.string.editor_fill_shape_hint),
+    )
+}
+
+/**
+ * The field of the text, the three fonts, "Size" and the five colors (design/context/EditorScreen_tool-text_light.md;
+ * spec editor, KB-5). The field takes the focus when the sheet opens, so the keyboard comes up at once; while
+ * [keyboardOpen] only the field shows (the sheet above a keyboard would cover most of the canvas otherwise).
+ */
+@Composable
+private fun TextSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions, keyboardOpen: Boolean) {
     val colors = MaterialTheme.colorScheme
-    val description = stringResource(R.string.editor_swatch, index + 1)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(focus) { focus.requestFocus() }
+    BasicTextField(
+        value = state.draft?.text.orEmpty(),
+        onValueChange = actions.onTextChange,
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(EditorTestTags.TEXT_FIELD),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        maxLines = TEXT_FIELD_MAX_LINES,
+        decorationBox = { field ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .border(FieldBorder, colors.primary, RoundedCornerShape(FieldCorner))
+                    .padding(horizontal = FieldHorizontalPadding, vertical = FieldVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(SupportingGap),
+            ) {
+                Text(
+                    text = stringResource(R.string.editor_text_field),
+                    color = colors.primary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                field()
+            }
+        },
+    )
+    // While the keyboard is open the sheet keeps the field only, so the canvas above it still shows the text typed.
+    if (keyboardOpen) return
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        TextFont.entries.forEach { font ->
+            ChoiceChip(
+                text = stringResource(font.label),
+                selected = font == state.text.font,
+                onClick = { actions.onTextFontChange(font) },
+                tag = EditorTestTags.textFont(font),
+            )
+        }
+    }
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_size),
+        valueText = stringResource(R.string.editor_size_pt, state.text.sizePt),
+        value = state.text.sizePt,
+        range = ToolLimits.textSizes,
+        onChange = actions.onTextSizeChange,
+        tag = EditorTestTags.SLIDER_TEXT_SIZE,
+    )
+    // As on the "Color" sheet: 48 dp touch targets, the first swatch in line with the text above.
+    Row(Modifier.offset(x = -SwatchInset).selectableGroup()) {
+        TextPalette.colors.forEachIndexed { index, argb ->
+            Swatch(
+                index = index,
+                argb = argb,
+                selected = index == state.text.colorIndex,
+                onClick = { actions.onTextColorChange(index) },
+                tag = EditorTestTags.textColor(index),
+                description = stringResource(R.string.editor_text_color, index + 1),
+            )
+        }
+    }
+}
+
+/** "Done" of the "Text" sheet, in primary as the design draws it; its color is set here, not left to the button. */
+@Composable
+private fun DoneButton(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = TouchTarget).testTag(EditorTestTags.TEXT_DONE),
+        shape = RoundedCornerShape(DoneCorner),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+        contentPadding = PaddingValues(start = DoneStartPadding, end = Spacing.lg),
+    ) {
+        Text(text = stringResource(R.string.editor_text_done), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/**
+ * A choice of a row (a shape, a font): a 28 dp chip, in primaryContainer when chosen. Its touch area reaches 48 dp
+ * high, as Compose widens a small target; the row keeps the design's height.
+ */
+@Composable
+private fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, tag: String) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .height(ChipHeight)
+            .clip(RoundedCornerShape(ChipCorner))
+            .background(if (selected) colors.primaryContainer else colors.surfaceContainerHigh)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .testTag(tag)
+            .padding(horizontal = ChipHorizontalPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * A color of the palette: a 32 dp disc with a thin outline, or, chosen, a 28 dp disc in a 36 dp ring. [tag] and
+ * [description] are those of the "Color" sheet unless told otherwise.
+ */
+@Composable
+private fun Swatch(
+    index: Int,
+    argb: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    tag: String = EditorTestTags.swatch(index),
+    description: String = stringResource(R.string.editor_swatch, index + 1),
+) {
+    val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .size(TouchTarget)
-            .testTag(EditorTestTags.swatch(index))
+            .testTag(tag)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
