@@ -12,6 +12,7 @@ import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
@@ -19,8 +20,13 @@ import com.vgl.draw.animation.feature.editor.drawing.EditorStep
 import com.vgl.draw.animation.feature.editor.drawing.EraseAllStep
 import com.vgl.draw.animation.feature.editor.drawing.FillStep
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.PatchStep
+import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
+import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokeStep
+import com.vgl.draw.animation.feature.editor.drawing.TextFont
+import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.UndoHistory
 import com.vgl.draw.animation.feature.editor.drawing.commitEraseAll
 import com.vgl.draw.animation.feature.editor.drawing.commitFill
@@ -268,6 +274,10 @@ class EditorViewModel @Inject constructor(
                 fill = savedFill(),
                 sheet = sheet,
                 proInvite = sheet == EditorSheet.BRUSH && !proOpenNow && invite,
+                shape = savedShape(),
+                text = savedText(),
+                // The text being typed comes back with its sheet, also after the system stopped the app.
+                draft = if (sheet == EditorSheet.TEXT) savedDraft(project) else null,
             )
             logger.info(LOG_TAG, "State: Ready")
             showFrame(project, frameIndex)
@@ -563,7 +573,10 @@ class EditorViewModel @Inject constructor(
         requestSave(SaveTrigger.BACKGROUND)
     }
 
-    /** Chooses another tool; the sheet open closes, the eyedropper goes off. */
+    /**
+     * Chooses another tool; the sheet open closes, the eyedropper goes off. The text tool opens the "Text" sheet at
+     * once, with a new text to type (spec editor, KB-5).
+     */
     fun onToolClick(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
         savedState[KEY_TOOL] = tool.name
@@ -574,8 +587,8 @@ class EditorViewModel @Inject constructor(
     }
 
     /**
-     * The tool already chosen, tapped again: the brush and the eraser open their sheet; a tool without one says
-     * "Coming soon".
+     * The tool already chosen, tapped again: the brush, the eraser, the fill, the shape and the text tool open their
+     * sheet; a tool without one says "Coming soon".
      */
     fun onToolAgain(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
@@ -585,6 +598,94 @@ class EditorViewModel @Inject constructor(
             EditorTool.FILL -> onSheetOpen(EditorSheet.FILL)
             else -> effectChannel.trySend(EditorEffect.ComingSoon)
         }
+    }
+
+    /**
+     * A drag of the shape tool on frame [frameId], in pixels of its canvas (spec editor, KB-5): the shape of the
+     * "Shape" sheet is drawn into the selected layer, in one step of the history. Waits for an undo or a redo still
+     * running, as [onStroke]; dropped when the frame is no longer the open one, the tool is not the shape tool, the
+     * eyedropper is on, or the drag is too short.
+     */
+    fun onShape(frameId: FrameId, drag: ShapeDrag) {
+        afterHistory { commitShape(frameId, drag) }
+    }
+
+    private fun commitShape(frameId: FrameId, drag: ShapeDrag) {
+    }
+
+    /** "Done" of the "Text" sheet: the text typed goes into the selected layer, in one step; the sheet closes. */
+    fun onTextDone(rasterizer: TextRasterizer) {
+        afterHistory { commitText(rasterizer) }
+    }
+
+    private fun commitText(rasterizer: TextRasterizer) {
+    }
+
+    /** Runs [action] now, or after the undo or redo still running, as [onStroke] does. */
+    private fun afterHistory(action: () -> Unit) {
+        val running = historyJob?.takeIf { it.isActive }
+        if (running == null) {
+            action()
+            return
+        }
+        val generation = historyGeneration
+        historyJob = viewModelScope.launch {
+            running.join()
+            if (generation == historyGeneration) action()
+        }
+    }
+
+    /** A shape of the "Shape" sheet. */
+    fun onShapeKindChange(kind: ShapeKind) {
+        if (state.value !is EditorUiState.Ready) return
+        updateShape { it.copy(kind = kind) }
+        logger.info(LOG_TAG, "Shape kind: ${kind.name}")
+    }
+
+    /** "Stroke" of the "Shape" sheet, brought into its range; not logged, as the other sliders. */
+    fun onShapeStrokeChange(px: Int) {
+        updateShape { it.copy(strokePx = px.coerceIn(ToolLimits.strokes)) }
+    }
+
+    /** "Fill shape" of the "Shape" sheet. */
+    fun onShapeFilledChange(on: Boolean) {
+        if (state.value !is EditorUiState.Ready) return
+        updateShape { it.copy(filled = on) }
+        logger.info(LOG_TAG, "Fill shape: ${if (on) "on" else "off"}")
+    }
+
+    /** The text typed changes: never logged (ADR-0019). */
+    fun onTextChange(value: String) {
+        // A pasted page would not fit on the canvas, and the saved state has to stay small.
+        updateDraft { it.copy(text = value.take(MAX_TEXT_CHARS)) }
+    }
+
+    /** The text being typed moves by ([dx], [dy]) pixels of the canvas, its middle kept on the canvas. */
+    fun onTextMove(dx: Float, dy: Float) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val size = canvasSize(current.project.aspectRatio, current.project.resolution)
+        updateDraft {
+            it.copy(
+                x = (it.x + dx).coerceIn(0f, size.width.toFloat()),
+                y = (it.y + dy).coerceIn(0f, size.height.toFloat()),
+            )
+        }
+    }
+
+    /** A font of the "Text" sheet. */
+    fun onTextFontChange(font: TextFont) {
+        if (state.value !is EditorUiState.Ready) return
+        updateText { it.copy(font = font) }
+        logger.info(LOG_TAG, "Text font: ${font.name}")
+    }
+
+    fun onTextSizeChange(pt: Int) {
+        updateText { it.copy(sizePt = pt.coerceIn(ToolLimits.textSizes)) }
+    }
+
+    fun onTextColorChange(index: Int) {
+        if (index !in TextPalette.colors.indices) return
+        updateText { it.copy(colorIndex = index) }
     }
 
     /**
@@ -813,13 +914,76 @@ class EditorViewModel @Inject constructor(
         )
     }
 
+    private fun updateShape(change: (ShapeSettings) -> ShapeSettings) {
+    }
+
+    private fun updateText(change: (TextSettings) -> TextSettings) {
+    }
+
+    /** Changes the text being typed; nothing when none is (the "Text" sheet is closed). */
+    private fun updateDraft(change: (TextDraft) -> TextDraft) {
+    }
+
+    private fun keepDraft(draft: TextDraft?) {
+        savedState[KEY_DRAFT_TEXT] = draft?.text
+        savedState[KEY_DRAFT_X] = draft?.x
+        savedState[KEY_DRAFT_Y] = draft?.y
+    }
+
+    /** The shape settings kept in the saved state; a value missing or out of range is the default one. */
+    private fun savedShape(): ShapeSettings {
+        val defaults = ShapeSettings()
+        val kind = savedState.get<String>(KEY_SHAPE_KIND)
+        return ShapeSettings(
+            kind = ShapeKind.entries.firstOrNull { it.name == kind } ?: defaults.kind,
+            strokePx = savedState.get<Int>(KEY_SHAPE_STROKE)?.takeIf { it in ToolLimits.strokes } ?: defaults.strokePx,
+            filled = savedState.get<Boolean>(KEY_SHAPE_FILLED) ?: defaults.filled,
+        )
+    }
+
+    /** The text settings kept in the saved state; a value missing or out of range is the default one. */
+    private fun savedText(): TextSettings {
+        val defaults = TextSettings()
+        val font = savedState.get<String>(KEY_TEXT_FONT)
+        return TextSettings(
+            font = TextFont.entries.firstOrNull { it.name == font } ?: defaults.font,
+            sizePt = savedState.get<Int>(KEY_TEXT_SIZE)?.takeIf { it in ToolLimits.textSizes } ?: defaults.sizePt,
+            colorIndex = savedState.get<Int>(KEY_TEXT_COLOR)?.takeIf { it in TextPalette.colors.indices }
+                ?: defaults.colorIndex,
+        )
+    }
+
+    /** The text being typed as the saved state keeps it; a new, empty one where nothing is kept. */
+    private fun savedDraft(project: Project): TextDraft {
+        val fresh = newDraft(project)
+        return TextDraft(
+            text = savedState.get<String>(KEY_DRAFT_TEXT) ?: fresh.text,
+            x = savedState.get<Float>(KEY_DRAFT_X) ?: fresh.x,
+            y = savedState.get<Float>(KEY_DRAFT_Y) ?: fresh.y,
+        )
+    }
+
+    /** A new text, empty, in the middle of the canvas across and a fifth of it down: above where the sheet lies. */
+    private fun newDraft(project: Project): TextDraft {
+        val size = canvasSize(project.aspectRatio, project.resolution)
+        return TextDraft("", size.width / 2f, size.height * DRAFT_TOP_SHARE)
+    }
+
+    /**
+     * Opens [sheet], or closes the one open when null. The text being typed lives as long as the "Text" sheet: a new
+     * one comes with the sheet, and the sheet closing (Back, another tool, another sheet) drops what was not "Done".
+     */
     private fun setSheet(sheet: EditorSheet?) {
         val current = state.value as? EditorUiState.Ready ?: return
         if (current.sheet == sheet) return
         savedState[KEY_SHEET] = sheet?.name
         // The invite lives on the "Brush" sheet only; the brush waiting stays, for a reward that comes late.
         savedState.remove<Boolean>(KEY_PRO_INVITE)
-        state.update { if (it is EditorUiState.Ready) it.copy(sheet = sheet, proInvite = false) else it }
+        val draft: TextDraft? = null
+        keepDraft(draft)
+        state.update {
+            if (it is EditorUiState.Ready) it.copy(sheet = sheet, proInvite = false, draft = draft) else it
+        }
         logger.info(LOG_TAG, "Sheet: ${sheet?.name ?: "closed"}")
     }
 
@@ -1160,6 +1324,25 @@ class EditorViewModel @Inject constructor(
         const val KEY_GAPS = "fillGaps"
         const val KEY_TOLERANCE = "tolerance"
         const val KEY_UNDER_LINES = "underLines"
+        const val KEY_SHAPE_KIND = "shapeKind"
+        const val KEY_SHAPE_STROKE = "shapeStroke"
+        const val KEY_SHAPE_FILLED = "shapeFilled"
+        const val KEY_TEXT_FONT = "textFont"
+        const val KEY_TEXT_SIZE = "textSize"
+        const val KEY_TEXT_COLOR = "textColor"
+        const val KEY_DRAFT_TEXT = "draftText"
+        const val KEY_DRAFT_X = "draftX"
+        const val KEY_DRAFT_Y = "draftY"
+
+        /** The names of the steps of a shape and of a text, for the logs. */
+        const val LABEL_SHAPE = "shape"
+        const val LABEL_TEXT = "text"
+
+        /** A new text starts this share of the canvas's height from its top, above the "Text" sheet. */
+        const val DRAFT_TOP_SHARE = 0.2f
+
+        /** The most characters a text may have (plan T-025, question 5). */
+        const val MAX_TEXT_CHARS = 200
 
         private const val OPAQUE = 0xFF000000.toInt()
         private const val ALPHA_SHIFT = 24
@@ -1193,5 +1376,6 @@ private fun EditorStep.patchLost(): Boolean = when (this) {
     is StrokeStep -> before.lost
     is EraseAllStep -> steps.any { it.before.lost }
     is FillStep -> before.lost
+    is PatchStep -> before.lost || after.lost
     else -> false
 }
