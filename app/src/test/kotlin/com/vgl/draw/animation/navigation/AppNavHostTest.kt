@@ -840,24 +840,38 @@ class AppNavHostTest {
     @Test
     fun keyboard_editorKeepsHeight_newProjectEndsAboveKeyboard() {
         show()
+        // The keyboard's inset is counted from the bottom of the window, so it holds the navigation bar too.
+        val navigationPx = 63
         val keyboardPx = 900
-        val activity = composeRule.activity
-        val keyboard = WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardPx))
-            .setVisible(WindowInsetsCompat.Type.ime(), true)
-            .build()
-        composeRule.runOnUiThread {
-            WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-            ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, keyboard)
-        }
+        // The drawing screen without the keyboard first, then with it: the same place and height.
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
         composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        sendBottomInsets(navigationPx, keyboardPx = 0)
+        val before = bounds(EDITOR)
+        assertNear("the drawing screen ends above the navigation bar", windowBottom() - navigationPx, before.bottom)
+        sendBottomInsets(navigationPx, keyboardPx)
+        assertEquals("the drawing screen keeps its place and height with the keyboard open", before, bounds(EDITOR))
+        // Back on the list with the keyboard still open, then the Create screen: it ends above the keyboard.
+        back()
         composeRule.onNodeWithTag(FAKE_NEW).performClick()
         composeRule.waitForIdle()
         assertNear("new project ends above the keyboard", windowBottom() - keyboardPx, bounds(NEW_PROJECT).bottom)
-        composeRule.onNodeWithTag(FAKE_CREATE).performClick()
+    }
+
+    /** A navigation bar of [navigationPx] at the bottom and, when [keyboardPx] is not 0, a keyboard that tall. */
+    private fun sendBottomInsets(navigationPx: Int, keyboardPx: Int) {
+        val activity = composeRule.activity
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navigationPx))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardPx))
+            .setVisible(WindowInsetsCompat.Type.ime(), keyboardPx > 0)
+            .build()
+        composeRule.runOnUiThread {
+            WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+            ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, insets)
+        }
         composeRule.waitForIdle()
-        assertTrue(exists(EDITOR))
-        assertNear("the drawing screen keeps its height", windowBottom(), bounds(EDITOR).bottom)
     }
 
     @Test

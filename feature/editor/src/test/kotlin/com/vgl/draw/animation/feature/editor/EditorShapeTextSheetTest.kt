@@ -29,6 +29,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -310,22 +311,18 @@ class EditorShapeTextSheetTest {
      */
     private fun assertDraftSeenWithKeyboard(keyboard: Dp) {
         show(textState.copy(draft = TextDraft("BOING!", 540f, 384f)))
-        val window = composeRule.activity.window
+        // The keyboard's inset is counted from the bottom of the window, so it holds the navigation bar too.
+        val navigation = 21.dp
+        sendBottomInsets(navigation, 0.dp)
         val canvasBefore = rect(EditorTestTags.CANVAS)
-        val imeBottom = px(keyboard).toInt()
-        val insets = WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottom))
-            .setVisible(WindowInsetsCompat.Type.ime(), true)
-            .build()
-        composeRule.runOnUiThread {
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            ViewCompat.dispatchApplyWindowInsets(window.decorView, insets)
-        }
-        composeRule.waitForIdle()
+        val screenBefore = rect(EditorTestTags.SCREEN)
+        val windowBottom = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        assertNear("control: the screen ends above the navigation bar", navigation, windowBottom - screenBefore.bottom)
+        sendBottomInsets(navigation, keyboard)
         assertEquals("the canvas keeps its place and size", canvasBefore, rect(EditorTestTags.CANVAS))
-        val screen = rect(EditorTestTags.SCREEN)
+        assertEquals("the screen keeps its place and size", screenBefore, rect(EditorTestTags.SCREEN))
         val sheet = rect(EditorTestTags.SHEET)
-        assertNear("the sheet sits on the keyboard", keyboard, screen.bottom - sheet.bottom)
+        assertNear("the sheet sits right on the keyboard", keyboard, windowBottom - sheet.bottom)
         assertTrue("field still there", exists(EditorTestTags.TEXT_FIELD))
         assertTrue("Done still there", exists(EditorTestTags.TEXT_DONE))
         assertFalse("fonts hidden while the keyboard is open", exists(EditorTestTags.textFont(TextFont.INTER)))
@@ -342,13 +339,26 @@ class EditorShapeTextSheetTest {
         assertTrue("and below the top of the canvas", middle - reach >= canvas.top)
 
         // Control: the keyboard closed, the whole sheet is back.
-        val closed = WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
-            .setVisible(WindowInsetsCompat.Type.ime(), false)
-            .build()
-        composeRule.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(window.decorView, closed) }
-        composeRule.waitForIdle()
+        sendBottomInsets(navigation, 0.dp)
         assertTrue("fonts back", exists(EditorTestTags.textFont(TextFont.INTER)))
+    }
+
+    /**
+     * A navigation bar [navigation] high at the bottom and, when [keyboard] is not 0, a keyboard that tall, given to
+     * the window drawn edge to edge as `MainActivity` draws it.
+     */
+    private fun sendBottomInsets(navigation: Dp, keyboard: Dp) {
+        val window = composeRule.activity.window
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, px(navigation).toInt()))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, px(keyboard).toInt()))
+            .setVisible(WindowInsetsCompat.Type.ime(), keyboard > 0.dp)
+            .build()
+        composeRule.runOnUiThread {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            ViewCompat.dispatchApplyWindowInsets(window.decorView, insets)
+        }
+        composeRule.waitForIdle()
     }
 
     @Test
