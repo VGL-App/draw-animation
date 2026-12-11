@@ -10,6 +10,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -226,6 +229,76 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /** The "Shape" sheet of the design: "Rectangle", 6 px, "Fill shape" off (plan T-025). */
+    @Test
+    fun toolShape_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-shape_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, sheet = EditorSheet.SHAPE, tool = EditorTool.SHAPE)
+        }
+    }
+
+    @Test
+    fun toolShape_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-shape_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar, sheet = EditorSheet.SHAPE, tool = EditorTool.SHAPE)
+        }
+    }
+
+    /** The low frame: the "Shape" sheet under the top bar, its body scrolling. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun toolShape_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-shape_small.png") {
+            Screen(darkTheme = false, sheet = EditorSheet.SHAPE, tool = EditorTool.SHAPE)
+        }
+    }
+
+    /**
+     * The "Text" sheet of the design: "BOING!" in its dashed box on the canvas, "Space Grotesk", 44 pt, the first
+     * color (plan T-025). The field has the focus and its cursor blinks for ever: the clock stops and the image is
+     * taken at a fixed time (CLAUDE.md, step 10).
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun toolText_light() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { TextScreen(darkTheme = false, statusBar = DesignStatusBar) }
+        mainClock.advanceTimeBy(TEXT_CLOCK_MILLIS)
+        onRoot().captureRoboImage("src/test/screenshots/EditorScreen_tool-text_light.png")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun toolText_dark() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { TextScreen(darkTheme = true, statusBar = DesignStatusBar) }
+        mainClock.advanceTimeBy(TEXT_CLOCK_MILLIS)
+        onRoot().captureRoboImage("src/test/screenshots/EditorScreen_tool-text_dark.png")
+    }
+
+    /** The low frame: "Done" and the field under the top bar, the canvas above the sheet. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun toolText_small() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { TextScreen(darkTheme = false) }
+        mainClock.advanceTimeBy(TEXT_CLOCK_MILLIS)
+        onRoot().captureRoboImage("src/test/screenshots/EditorScreen_tool-text_small.png")
+    }
+
+    @Composable
+    private fun TextScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        Screen(
+            darkTheme = darkTheme,
+            statusBar = statusBar,
+            frame = remember { sampleFrameContent() },
+            sheet = EditorSheet.TEXT,
+            tool = EditorTool.TEXT,
+            draft = DesignDraft,
+        )
+    }
+
     @Composable
     private fun Screen(
         darkTheme: Boolean,
@@ -238,6 +311,7 @@ class EditorScreenScreenshotTest {
         brush: BrushSettings = BrushSettings(),
         tool: EditorTool = EditorTool.BRUSH,
         proInvite: Boolean = false,
+        draft: TextDraft? = null,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -251,6 +325,7 @@ class EditorScreenScreenshotTest {
                         saveStatus = saveStatus,
                         brush = brush,
                         sheet = sheet,
+                        draft = draft,
                     ).copy(proUnlocked = false, proInvite = proInvite),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
@@ -276,5 +351,14 @@ class EditorScreenScreenshotTest {
 
         /** The color chosen on design/context/EditorScreen_color-picker_light.md. */
         val DesignColor = BrushSettings(argb = 0xFF3E9BF5.toInt())
+
+        /**
+         * The text of design/context/EditorScreen_tool-text_light.md: its box is centered at (135.5, 100) dp of the
+         * 288 x 512 dp canvas, (508, 375) pixels of the 1080 x 1920 canvas.
+         */
+        val DesignDraft = TextDraft("BOING!", 508f, 375f)
+
+        /** When the image of the "Text" sheet is taken, the clock stopped. */
+        const val TEXT_CLOCK_MILLIS = 1_000L
     }
 }

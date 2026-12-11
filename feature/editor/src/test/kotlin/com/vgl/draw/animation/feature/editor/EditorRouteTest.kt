@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -38,6 +40,8 @@ import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
+import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
+import com.vgl.draw.animation.feature.editor.drawing.TextFont
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import kotlin.math.abs
 import kotlinx.serialization.Serializable
@@ -413,6 +417,40 @@ class EditorRouteTest {
         assertEquals(0, backCalls)
     }
 
+    /**
+     * While the drawing screen is shown the window resizes for the keyboard, so the "Text" sheet can sit above it on
+     * Android 8 to 10 too (plan T-025); the mode the window had comes back once the screen is gone, so no other
+     * screen changes.
+     */
+    @Test
+    fun softInput_resizeWhileShown_restoredWhenLeft() {
+        val window = composeRule.activity.window
+        val panned = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN or
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+        composeRule.runOnUiThread { window.setSoftInputMode(panned) }
+        show()
+        val mask = WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+        val resize = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        assertEquals("resize while shown", resize, window.attributes.softInputMode and mask)
+        assertEquals(
+            "the state part is kept",
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN,
+            window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE,
+        )
+        // Another screen over the drawing screen, which stays on the back stack (the way to Export): the mode before.
+        composeRule.runOnUiThread { navController.navigate(ElsewhereDestination) }
+        composeRule.waitForIdle()
+        assertEquals("over the drawing screen, the mode before", panned, window.attributes.softInputMode)
+        composeRule.runOnUiThread { navController.popBackStack() }
+        composeRule.waitForIdle()
+        assertEquals("back on the drawing screen, resize again", resize, window.attributes.softInputMode and mask)
+        composeRule.runOnUiThread {
+            navController.navigate(ElsewhereDestination) { popUpTo<EditorDestination> { inclusive = true } }
+        }
+        composeRule.waitForIdle()
+        assertEquals("the mode before comes back", panned, window.attributes.softInputMode)
+    }
+
     @Test
     fun export_savesThenOpensExport() {
         show()
@@ -582,6 +620,43 @@ class EditorRouteTest {
         assertTrue("the sheet is still open", exists(EditorTestTags.SHEET))
         composeRule.onNodeWithTag(EditorTestTags.brush(BrushKind.CHALK)).assertIsSelected()
         assertTrue("size kept", hasText("42 px"))
+    }
+
+    /**
+     * The "Shape" settings and the text being typed come back after the activity is built again (plan T-025); the
+     * "Text" sheet is still open with its text, and Back closes it without drawing.
+     */
+    @Test
+    fun recreate_keepsShapeAndTextSettings_backClosesText() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.SHAPE)).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.SHAPE)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.shapeKind(ShapeKind.ELLIPSE)).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.SLIDER_STROKE)
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(12f) }
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.TEXT)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.textFont(TextFont.MARKER)).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.TEXT_FIELD).performTextInput("Hi")
+        composeRule.waitForIdle()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        composeRule.waitForIdle()
+
+        assertTrue("the text sheet is still open", exists(EditorTestTags.TEXT_FIELD))
+        composeRule.onNodeWithTag(EditorTestTags.textFont(TextFont.MARKER)).assertIsSelected()
+        assertTrue("the text typed is kept", hasText("Hi"))
+        pressBack()
+        assertTrue("Back closes the sheet", !exists(EditorTestTags.SHEET))
+        assertEquals("and stays on the screen", 0, backCalls)
+        composeRule.onNodeWithTag(EditorTestTags.UNDO).assertIsNotEnabled()
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.SHAPE)).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.SHAPE)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.shapeKind(ShapeKind.ELLIPSE)).assertIsSelected()
+        assertTrue("stroke kept", hasText("12 px"))
     }
 
     /** The middle of a node, in the window. */

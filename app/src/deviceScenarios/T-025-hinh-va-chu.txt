@@ -1,0 +1,51 @@
+ticket: T-025
+criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở
+timeout: 200
+# Same entry as T-011: through onboarding to a new project.
+fresh
+consent decline 30
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" | id=loading_retry 60
+tap_if id=loading_retry
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" 60
+tap_if text="Continue to app" | desc="Continue to app"
+wait id=onboarding_screen 30
+tap id=onboarding_button
+wait text="2 / 4" 10
+tap id=onboarding_button
+wait text="3 / 4" 10
+tap id=onboarding_button
+wait text="4 / 4" 10
+tap id=onboarding_button
+wait id=projects_screen 30
+tap id=projects_new
+wait id=new_project_screen 15
+wait id=new_project_create enabled=true 15
+tap id=new_project_create
+wait id=editor_canvas 30
+# The tools' tags are built in code (EditorTestTags.tool): reached by their description.
+tap desc="Shape"
+tap desc="Shape"
+wait id=editor_sheet 10
+expect text="Line"
+expect text="Rectangle"
+expect text="Ellipse"
+expect text="Arrow"
+expect text="Stroke"
+expect text="6 px"
+expect text="Fill shape"
+expect id=editor_fill_shape
+shot shape
+back
+wait id=editor_canvas 10
+expect_no id=editor_sheet
+tap desc="Text"
+wait id=editor_text_field 10
+# The field takes the focus: with a soft keyboard the sheet keeps the field and "Done" only, so the fonts and
+# "Size" are not checked here (an emulator may have no soft keyboard). The shot shows which it was.
+expect id=editor_text_done
+expect id=editor_canvas
+shot text
+tap id=editor_text_done
+wait id=editor_canvas 10
+expect_no id=editor_sheet
+shot text-closed

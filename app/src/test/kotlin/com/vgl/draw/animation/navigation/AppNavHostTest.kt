@@ -24,6 +24,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -827,6 +831,55 @@ class AppNavHostTest {
         assertTrue(exists(PROJECTS))
         assertFalse(exists(EDITOR))
         assertFalse(composeRule.activity.isFinishing)
+    }
+
+    /**
+     * The keyboard open (plan T-025): the drawing screen keeps its whole height, so its canvas does not shrink; its
+     * "Text" sheet pads itself above the keyboard. Every other screen still ends above the keyboard, as before.
+     */
+    @Test
+    fun keyboard_editorKeepsHeight_newProjectEndsAboveKeyboard() {
+        show()
+        // The keyboard's inset is counted from the bottom of the window, so it holds the navigation bar too.
+        val navigationPx = 63
+        val keyboardPx = 900
+        // The drawing screen without the keyboard first, then with it: the same place and height.
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        sendBottomInsets(navigationPx, keyboardPx = 0)
+        val before = bounds(EDITOR)
+        assertNear("the drawing screen ends above the navigation bar", windowBottom() - navigationPx, before.bottom)
+        sendBottomInsets(navigationPx, keyboardPx)
+        assertEquals("the drawing screen keeps its place and height with the keyboard open", before, bounds(EDITOR))
+        // Back on the list, then the Create screen, the same insets given again (Robolectric gives the window its own
+        // empty insets after a change of screen): without the keyboard above the navigation bar, with it above it.
+        back()
+        composeRule.onNodeWithTag(FAKE_NEW).performClick()
+        composeRule.waitForIdle()
+        sendBottomInsets(navigationPx, keyboardPx = 0)
+        assertNear(
+            "control: new project ends above the navigation bar",
+            windowBottom() - navigationPx,
+            bounds(NEW_PROJECT).bottom,
+        )
+        sendBottomInsets(navigationPx, keyboardPx)
+        assertNear("new project ends above the keyboard", windowBottom() - keyboardPx, bounds(NEW_PROJECT).bottom)
+    }
+
+    /** A navigation bar of [navigationPx] at the bottom and, when [keyboardPx] is not 0, a keyboard that tall. */
+    private fun sendBottomInsets(navigationPx: Int, keyboardPx: Int) {
+        val activity = composeRule.activity
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navigationPx))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardPx))
+            .setVisible(WindowInsetsCompat.Type.ime(), keyboardPx > 0)
+            .build()
+        composeRule.runOnUiThread {
+            WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+            ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, insets)
+        }
+        composeRule.waitForIdle()
     }
 
     @Test

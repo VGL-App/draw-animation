@@ -1,5 +1,8 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.app.Activity
+import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,6 +36,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,8 +52,11 @@ import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
+import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
+import com.vgl.draw.animation.feature.editor.drawing.TextFont
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -107,6 +116,10 @@ internal fun EditorRoute(
     val currentOnDisabled by rememberUpdatedState(onDisabled)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnExport by rememberUpdatedState(onExport)
+    ResizeForKeyboardWhileShown()
+    // Reads the fonts for "Done" of the "Text" sheet: the view model holds no Context.
+    val context = LocalContext.current
+    val textRasterizer = remember(context) { AndroidTextRasterizer(context) }
 
     if (uiState is EditorUiState.Disabled) {
         // On the main thread, with no suspension before it: the shell navigates from here.
@@ -172,9 +185,41 @@ internal fun EditorRoute(
             onToleranceChange = viewModel::onToleranceChange,
             onUnderLinesChange = viewModel::onUnderLinesChange,
             onFill = viewModel::onFill,
+            onShapeKindChange = viewModel::onShapeKindChange,
+            onShapeStrokeChange = viewModel::onShapeStrokeChange,
+            onShapeFilledChange = viewModel::onShapeFilledChange,
+            onShape = viewModel::onShape,
+            onTextChange = viewModel::onTextChange,
+            onTextFontChange = viewModel::onTextFontChange,
+            onTextSizeChange = viewModel::onTextSizeChange,
+            onTextColorChange = viewModel::onTextColorChange,
+            onTextMove = viewModel::onTextMove,
+            onTextDone = { viewModel.onTextDone(textRasterizer) },
         ),
         proBrushUnlock = proBrushUnlock,
     )
+}
+
+/**
+ * While this screen is shown, the window resizes for the keyboard, so the keyboard's height reaches Compose
+ * (`WindowInsets.ime`) also on Android 8 to 10 and the "Text" sheet sits above it; the mode the window had before
+ * comes back when the screen leaves, so no other screen of the app changes (plan T-025).
+ */
+@Composable
+private fun ResizeForKeyboardWhileShown() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>()
+            .firstOrNull()
+            ?.window
+        val before = window?.attributes?.softInputMode
+        if (window != null && before != null) {
+            val adjust = WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+            window.setSoftInputMode((before and adjust.inv()) or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        onDispose { if (window != null && before != null) window.setSoftInputMode(before) }
+    }
 }
 
 /**
@@ -442,4 +487,22 @@ object EditorTestTags {
 
     /** [index] from 0. */
     fun frame(index: Int): String = "editor_frame_$index"
+
+    /** "Stroke" and "Fill shape" of the "Shape" sheet. */
+    const val SLIDER_STROKE = "editor_slider_stroke"
+    const val FILL_SHAPE = "editor_fill_shape"
+
+    /** `editor_shape_line`, and so on: the shapes of the "Shape" sheet. */
+    fun shapeKind(kind: ShapeKind): String = "editor_shape_" + kind.name.lowercase(Locale.ROOT)
+
+    /** The field, "Size" and "Done" of the "Text" sheet, and the box of the text on the canvas. */
+    const val TEXT_FIELD = "editor_text_field"
+    const val SLIDER_TEXT_SIZE = "editor_slider_text_size"
+    const val TEXT_DONE = "editor_text_done"
+
+    /** `editor_font_space_grotesk`, and so on: the fonts of the "Text" sheet. */
+    fun textFont(font: TextFont): String = "editor_font_" + font.name.lowercase(Locale.ROOT)
+
+    /** `editor_text_color_0` to `editor_text_color_4`: the five colors of the "Text" sheet. */
+    fun textColor(index: Int): String = "editor_text_color_$index"
 }
