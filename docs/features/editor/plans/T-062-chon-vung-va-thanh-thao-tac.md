@@ -142,6 +142,8 @@ Nơi khác đọc các file bị đổi: `grep -rn "EditorScreen_tool-select" sc
 - **Điều kiện chuyển:** không có trong phiên: phiên không chuyển phương án vì độ mượt, vì không có cách đo tự động. Nếu bước kiểm tay trên máy thật (mục 4) thấy khựng rõ, người mở ticket theo sau, không sửa trong task này. Hướng cho ticket đó: kẹp `saveLayer` vào `underRect ∪ covered(shown)` thay vì cả canvas (phần ngoài khung vẽ như thường), hoặc trong lúc kéo chỉ vẽ khung nét đứt ở chỗ mới. Plan không làm sẵn kẹp `saveLayer`: không đo được lợi trên JVM, và thêm một tham số khung cho `FrameContent.draw` mà T-027 cũng sửa.
 - **Cách làm thay:** Không có trong phiên (xem trên).
 
+- **Tệp dùng chung `ic_editor_flip.xml`:** T-062 dùng tệp do T-026 tạo. Điều kiện chuyển: T-026 dừng hay chưa merge khi T-062 chạy (tệp không có trên nhánh chính). Cách làm thay: tạo `feature/editor/src/main/res/drawable/ic_editor_flip.xml` như nhánh thử `trial/T-062-chon-vung` (caa3b13, `git show`), ghi vào nhật ký là phần ngoài mục 3.2 theo plan; không phải điều kiện dừng.
+
 ### 3.5. Hành vi đã có bị đổi
 
 `scripts/existing-tests.py` (cuối mục) liệt kê test có sẵn. Các hành vi đổi:
