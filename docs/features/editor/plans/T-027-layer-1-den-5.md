@@ -249,6 +249,7 @@ Ticket chấm sơ bộ `low`. Plan ra Cao vì A, B, D, E đều 2: cần dev cò
 - Đề xuất thứ tự chạy: như phiên dự kiến (sau T-026, trước T-062), trước T-028, T-029, T-030.
 
 **Chạy thử chồng bốn task của đợt (2026-12-14, nhánh tham khảo `trial/stack-20261212`, `check.sh` qua 4057 test).** Khi chạy sau T-026: trong `commitStroke`, `val eraseAll` và phép chặn layer ẩn đặt trước `current.guide(...)` của T-026; vòng nét gốc và nét đối xứng dùng `if (eraseAll)`, phần gộp `GroupStep` giữ nguyên; `GroupStep` không cần sửa (`projectAfter` mặc định đúng vì nó có `frameId`). Câu đối xứng trong `hiddenActive_strokeFillShapeTextDropped`: chọn cọ, `onSymmetryToggle(true)`, vẽ, mọi ô vẫn `bitmap == null`, `canUndo` sai. T-063 không sửa ViewModel nên phép chặn layer ẩn vẫn đứng trước `frame.commitFill`. Phiên chạy `scripts/design-compare.sh editor` và commit dòng `EditorScreen_layers_*` của `summary.md` cùng hai ảnh `_compare.png` (nhánh thử chưa chạy lệnh này).
+T-026 dừng hay chưa merge thì bỏ câu đối xứng của `hiddenActive_strokeFillShapeTextDropped`, `commitStroke` giữ như nhánh thử 86176ee, ghi vào nhật ký. Khi T-026 đã merge như nhánh thử, bản gộp đúng của các tệp xung đột có ở `git show 8d908b3:<tệp>` (commit gộp T-027 trên nhánh `trial/stack-20261212`, sau `git fetch origin trial/stack-20261212`) để đối chiếu.
 
 ## 7. Điều kiện dừng riêng
 

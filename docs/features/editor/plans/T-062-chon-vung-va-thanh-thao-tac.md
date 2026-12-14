@@ -220,6 +220,7 @@ Phần chia commit của bước 3: test, `Fakes.packedImages`, các danh sách 
   - Khung trả mặc định (`Selection.kt` như mục 4, phần chia commit; phần còn lại là code thật): 29 trong 30 test đỏ, cả 29 bằng `AssertionError` ở câu kiểm ("lifted", "expected a change of pixels", ...); `select_dragReportsLassoOnLift...` qua vì cử chỉ của canvas đã có (trên khung của phiên, chưa có nhánh `selecting`, nó đỏ ở `lassos.single()` như lần chạy đầu).
   - Sau sửa (e507f92): 30 test qua, cùng cả lớp `EditorCanvasGestureTest`; ghi lại ba ảnh (thêm đường đất); `design-compare.sh`: light 4,7 %, dark 8,3 % (tăng 0,2 vì đường đất của ảnh chuẩn nằm cao hơn thiết kế một dải quảng cáo).
   - `scripts/check.sh` trên e507f92: dừng ở bước test của script, trước Gradle, vì một test đo giờ của `device-scenario.py` ("a hanging am start counts as no process and is retried": mọi số đếm đúng, chỉ phần "chạy dưới 15 giây" sai). Máy dev lúc đó tải 28 tới 42 (bốn agent chạy Gradle và `check.sh` cùng lúc), cả lượt chạy 37 566 giây; plan không sửa script nào. Lượt `check.sh` đầy đủ trên caa3b13 đã qua (dòng trên); phần code đổi sau đó đã qua bằng lệnh Gradle của các lớp test liên quan. Người điều phối chạy lại `check.sh` trên e507f92 khi máy rảnh.
+  - Cập nhật 2026-12-14: lượt `check.sh` trên nhánh chồng `trial/stack-20261212` (gồm e507f92) qua: 4057 test JVM, 215 ảnh.
   - Phương án dự phòng ở mục 3.4 chưa cần.
 
 ## 5. Chấm rủi ro
@@ -253,6 +254,8 @@ Phần chia commit của bước 3: test, `Fakes.packedImages`, các danh sách 
 - Trong `EditorWorkspace`, khối `state.selection?.let { EditorSelectionBar(...) }` đặt sau `GuideChips` (T-026) và trước lớp menu, để thanh vẽ đè lên chip (git không tự giữ thứ tự này). Câu hỏi 6.
 - `ic_editor_flip.xml`: dùng tệp của T-026, không tạo.
 - `app/src/deviceScenarios/T-025-hinh-va-chu.txt`: phần của T-062 nối sau phần của T-027; `timeout` của tệp sau T-027 là 240, thành 250; nối câu "(T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`)" vào `criterion:`. Lúc bước của T-062 chạy, layer đang chọn là "Layer 2" (đang hiện), nên bước không bị ảnh hưởng bởi phần T-027 ẩn "Layer 1".
+- T-027 dừng hay chưa merge: `timeout` của tệp là 200, thành 210; phần của T-062 nối sau `shot text-closed`; bỏ phần nối với các hàm layer và hai test của chúng (như đã ghi ở mục 3.1 b).
+- Khi các task trước đã merge như nhánh thử, bản gộp đúng của các tệp xung đột có ở `git show FETCH_HEAD:<tệp>` sau `git fetch origin trial/stack-20261212` (commit 2d5ab5d gộp T-062, 1f830f9 thêm ảnh so sánh của T-027) để đối chiếu.
 
 ## 7. Điều kiện dừng riêng
 

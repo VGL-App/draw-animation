@@ -137,6 +137,8 @@ Mọi thay đổi code nằm trong `:feature:editor`, theo mẫu của T-025 (c�
 | Tạo | `docs/features/editor/design/review/EditorScreen_symmetry_dark_compare.png` | Như trên |
 | Sửa | `docs/features/editor/design/review/summary.md` | Sáu dòng `more-menu`, `ruler`, `symmetry` (thay "thiếu ảnh chuẩn screenshot") |
 
+`scripts/design-compare.sh editor` vẽ lại cả thư mục `review/`: phiên chỉ giữ sáu ảnh `_compare.png` và sáu dòng `more-menu`, `ruler`, `symmetry` của `summary.md`; ảnh `_compare.png` khác đổi vì nhiễu thì trả bằng `git checkout -- <ảnh>`, dòng `%` khác của `summary.md` đổi trên Linux thì sửa tay để chỉ sáu dòng đó đổi.
+
 Nơi đọc file bị đổi: ảnh chuẩn mới chỉ do `verifyRoborazziDebug` của `:feature:editor` và `scripts/design-compare.sh` đọc; không ảnh chuẩn có sẵn nào đổi (menu chỉ hiện ở trạng thái `MORE`, chưa có ảnh chuẩn; thước và trục chỉ vẽ khi bật). `FrameContent.draw` được gọi ở `EditorCanvas.kt` và các test `FrameContentTest`, `EraserTest`, `EraseAllTest` (tham số mới có mặc định, các lời gọi đó không đổi). `docs/features/editor/design/review/summary.md` được `scripts/design-compare/DesignCompare.java` sinh ra và được `scripts/device-session.sh`, `.github/workflows/device-session.yml`, `scripts/tests/run.sh` nhắc tới: plan chỉ để `scripts/design-compare.sh editor` ghi lại sáu dòng theo đúng định dạng của script, không sửa tay, nên các file đó không bị ảnh hưởng.
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
