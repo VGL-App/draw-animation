@@ -243,6 +243,15 @@ Phần chia commit của bước 3: test, `Fakes.packedImages`, các danh sách 
   - T-037 (camera ảo, sau này) lấy lại ba test `ComingSoon` của mục 3.5: khi đó không còn công cụ nào "Coming soon".
 - Đề xuất thứ tự chạy: sau T-063, T-026, T-027 như danh sách đợt (vùng chọn nhấc từ layer đang vẽ của T-027).
 
+**Chạy thử chồng bốn task của đợt (2026-12-14, nhánh tham khảo `trial/stack-20261212`, T-063 → T-026 → T-027 → T-062 gộp trên main, `check.sh` qua 4057 test).** Phiên làm đúng các điểm nối sau khi T-026 và T-027 đã merge:
+
+- `endSelection()` đặt sau phép kiểm trả sớm của `onLayerSelect`, `onLayerVisibilityToggle`, `onLayerMove`, và trong `addLayer` (thân của `onLayerAdd`) sau phép kiểm giới hạn layer; chạm giới hạn ("Coming soon") thì vùng chọn còn nguyên. Hai test `layerChange_endsSelection_cellUnchanged` (lần lượt bốn cách đổi layer trên `sampleLayersProject()`) và `hiddenLayer_lassoLiftsNothing` như nhánh stack.
+- `commitLasso` kiểm `!activeLayerVisible` ngay sau phép kiểm công cụ, trước `endSelection()`, log debug "Select: layer hidden".
+- `FrameContent.draw` có cả `mirror` (T-026) và `activeOverlay`, đều có mặc định, `mirror` đứng trước. Trong `EditorCanvas.drawFrame`, nhánh `activeOverlay` vẽ vào `floating.layerId` không kèm `mirror` (công cụ chọn vùng không có nét); nhánh còn lại giữ `state.guide(...)` của T-026.
+- Trong `EditorWorkspace`, khối `state.selection?.let { EditorSelectionBar(...) }` đặt sau `GuideChips` (T-026) và trước lớp menu, để thanh vẽ đè lên chip (git không tự giữ thứ tự này). Câu hỏi 6.
+- `ic_editor_flip.xml`: dùng tệp của T-026, không tạo.
+- `app/src/deviceScenarios/T-025-hinh-va-chu.txt`: phần của T-062 nối sau phần của T-027; `timeout` của tệp sau T-027 là 240, thành 250; nối câu "(T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`)" vào `criterion:`. Lúc bước của T-062 chạy, layer đang chọn là "Layer 2" (đang hiện), nên bước không bị ảnh hưởng bởi phần T-027 ẩn "Layer 1".
+
 ## 7. Điều kiện dừng riêng
 
 - Hoàn tác hay làm lại một thao tác của vùng chọn không trả đúng từng điểm ảnh (`EditorSelectionTest.eachOperation_isOneUndoStep_undoRedoExact` vẫn đỏ sau 2 lần sửa): dừng, vì lịch sử sai làm mất tranh.
@@ -256,6 +265,7 @@ Phần chia commit của bước 3: test, `Fakes.packedImages`, các danh sách 
 3. **Chỗ của thanh.** Spec ghi "cạnh vùng chọn", thiết kế đặt thanh cố định ở đáy vùng làm việc. Đề xuất theo thiết kế (thanh không đi theo vùng, không che vùng khi vùng ở giữa). Hệ quả: thanh đè đáy canvas khoảng 23 dp ở khung 411 dp (như thiết kế) và khoảng 48 dp ở khung 360 dp (ảnh `tool-select_small`); vùng chọn ở đáy canvas thì bị thanh che một phần, kéo dời lên được. Phương án khác: thanh nhảy lên trên vùng chọn khi vùng chạm đáy.
 4. **Khoanh tự do, khung chữ nhật.** Biểu tượng là lasso, spec nói "khoanh", thiết kế vẽ khung chữ nhật. Đề xuất: khoanh tự do, khung hiện là khung chữ nhật bao đường khoanh (xoay theo vùng khi xoay).
 5. **Ngân sách kịch bản emulator.** Plan nối khoảng 10 giây vào `T-025-hinh-va-chu.txt` (không thêm tệp). Người điều phối quyết ngân sách chung của đợt.
+6. **Thanh vùng chọn và chip thước, đối xứng (T-026).** Khi thước hay đối xứng đang bật mà có vùng chọn, thanh thao tác vẽ đè lên một phần chip ở đáy vùng làm việc; chip vẫn chạm được ở phần lộ ra. Chưa có test hay ảnh cho trường hợp này. Đề xuất của AI: giữ như vậy (thanh trên, chip dưới), ghi bước kiểm tay. Phương án khác: ẩn chip khi có vùng chọn.
 
 ## 9. Quyết định duyệt
 
