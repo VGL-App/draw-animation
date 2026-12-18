@@ -26,6 +26,7 @@ import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.GroupStep
 import com.vgl.draw.animation.feature.editor.drawing.PatchStep
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
+import com.vgl.draw.animation.feature.editor.drawing.SelectionChange
 import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
 import com.vgl.draw.animation.feature.editor.drawing.SelectionMode
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
@@ -39,11 +40,17 @@ import com.vgl.draw.animation.feature.editor.drawing.commitEraseAll
 import com.vgl.draw.animation.feature.editor.drawing.commitFill
 import com.vgl.draw.animation.feature.editor.drawing.commitPatch
 import com.vgl.draw.animation.feature.editor.drawing.commitStep
+import com.vgl.draw.animation.feature.editor.drawing.copySelection
+import com.vgl.draw.animation.feature.editor.drawing.deleteSelection
+import com.vgl.draw.animation.feature.editor.drawing.dragTransform
 import com.vgl.draw.animation.feature.editor.drawing.drawShape
+import com.vgl.draw.animation.feature.editor.drawing.liftSelection
+import com.vgl.draw.animation.feature.editor.drawing.moveSelection
 import com.vgl.draw.animation.feature.editor.drawing.pro
 import com.vgl.draw.animation.feature.editor.drawing.shapeBounds
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.floor
 import kotlinx.coroutines.CoroutineScope
@@ -345,8 +352,10 @@ class EditorViewModel @Inject constructor(
     /** Leaves the open frame, its strokes kept, and opens frame [index]: from the timeline, and from an undo. */
     private fun goToFrame(current: EditorUiState.Ready, index: Int) {
         savedState[KEY_FRAME] = current.project.frames[index].id.value
+        // The selection belongs to the frame left: it ends there, drawn where it is (plan T-062).
+        if (current.selection != null) logger.info(LOG_TAG, "Select: ended")
         keepStrokes(current.frame)
-        state.value = current.copy(frameIndex = index, frame = null)
+        state.value = current.copy(frameIndex = index, frame = null, selection = null)
         showFrame(current.project, index)
     }
 
@@ -469,6 +478,8 @@ class EditorViewModel @Inject constructor(
         val before = historyJob?.takeIf { it.isActive }
         // Nothing to do and nothing running that could change that: nothing happens, nothing is logged.
         if (before == null && !(if (undo) history.canUndo else history.canRedo)) return
+        // The pixels a step puts back may lie under the selection: it ends first, drawn where it is (plan T-062).
+        endSelection()
         val generation = historyGeneration
         historyJob = viewModelScope.launch {
             before?.join()
@@ -654,6 +665,7 @@ class EditorViewModel @Inject constructor(
     fun onToolClick(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
         savedState[KEY_TOOL] = tool.name
+        endSelection()
         state.update { if (it is EditorUiState.Ready) it.copy(tool = tool) else it }
         logger.info(LOG_TAG, "Tool: ${tool.name}")
         setSheet(if (tool == EditorTool.TEXT) EditorSheet.TEXT else null)
@@ -662,11 +674,12 @@ class EditorViewModel @Inject constructor(
 
     /**
      * The tool already chosen, tapped again: the brush, the eraser, the fill, the shape and the text tool open their
-     * sheet; a tool without one says "Coming soon".
+     * sheet; the selection tool ends the selection lifted, if any (plan T-062); a tool without one says "Coming soon".
      */
     fun onToolAgain(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
         when (tool) {
+            EditorTool.SELECT -> endSelection()
             EditorTool.BRUSH -> onSheetOpen(EditorSheet.BRUSH)
             EditorTool.ERASER -> onSheetOpen(EditorSheet.ERASER)
             EditorTool.FILL -> onSheetOpen(EditorSheet.FILL)
@@ -812,23 +825,137 @@ class EditorViewModel @Inject constructor(
         updateText { it.copy(colorIndex = index) }
     }
 
-    // Empty frame of plan T-062, step 3.
-    @Suppress("UNUSED_PARAMETER")
-    fun onLasso(frameId: FrameId, lasso: List<PointF>) {}
+    /**
+     * A lasso of the selection tool on frame [frameId], points in pixels of its canvas (spec editor, KB-5): what the
+     * selected layer shows inside it is lifted, and the selection bar shows. A selection already lifted ends first.
+     * Lifting changes no pixel and is no step of the history (plan T-062, section 3.1). Waits for an undo or a redo
+     * still running, as [onStroke].
+     */
+    fun onLasso(frameId: FrameId, lasso: List<PointF>) {
+        afterHistory { commitLasso(frameId, lasso) }
+    }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun onSelectionDrag(frameId: FrameId, grip: SelectionGrip, from: PointF, to: PointF) {}
+    private fun commitLasso(frameId: FrameId, lasso: List<PointF>) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
+        if (current.tool != EditorTool.SELECT || current.eyedropper) return
+        // Nothing is lifted from a hidden layer, as nothing is drawn into it (plan T-027, section 6).
+        if (!current.activeLayerVisible) {
+            logger.debug(LOG_TAG, "Select: layer hidden")
+            return
+        }
+        endSelection()
+        val lifted = try {
+            frame.liftSelection(current.activeLayerId, lasso)
+        } catch (e: OutOfMemoryError) {
+            // Up to 3 copies of the lasso's box: nothing is lifted, the drawing stays as it was.
+            logger.warn(LOG_TAG, "Select: no memory")
+            return
+        }
+        if (lifted == null) {
+            // Nothing drawn inside, or a lasso too small: no selection.
+            logger.info(LOG_TAG, "Select: nothing lifted")
+            return
+        }
+        state.update { if (it is EditorUiState.Ready) it.copy(selection = SelectionUi(lifted)) else it }
+        logger.info(LOG_TAG, "Select: lifted")
+    }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun onSelectionModeChange(mode: SelectionMode) {}
+    /**
+     * A drag of the selection from [from] to [to], pixels of the canvas of frame [frameId], that began on [grip]: a
+     * corner resizes, the box does what the mode chosen does. One step of the history.
+     */
+    fun onSelectionDrag(frameId: FrameId, grip: SelectionGrip, from: PointF, to: PointF) {
+        afterHistory {
+            val selection = (state.value as? EditorUiState.Ready)?.selection ?: return@afterHistory
+            if (selection.floating.frameId != frameId) return@afterHistory
+            val mode = if (grip == SelectionGrip.CORNER) SelectionMode.RESIZE else selection.mode
+            val floating = selection.floating
+            val target = dragTransform(floating.transform, floating.center(), mode, from, to)
+            changeSelection("select_" + mode.name.lowercase(Locale.ROOT), mode.name) {
+                moveSelection(floating, target, it)
+            }
+        }
+    }
 
-    fun onSelectionFlip() {}
+    /** What a drag of the selection does from now on: move, resize or turn it. */
+    fun onSelectionModeChange(mode: SelectionMode) {
+        state.update {
+            val ready = it as? EditorUiState.Ready
+            val selection = ready?.selection
+            if (ready != null && selection != null) ready.copy(selection = selection.copy(mode = mode)) else it
+        }
+        logger.info(LOG_TAG, "Select mode: ${mode.name}")
+    }
 
-    fun onSelectionCopy() {}
+    /** "Flip": the selection mirrored left to right, in one step. */
+    fun onSelectionFlip() {
+        afterHistory {
+            val floating = (state.value as? EditorUiState.Ready)?.selection?.floating ?: return@afterHistory
+            val target = floating.transform.copy(flipped = !floating.transform.flipped)
+            changeSelection(LABEL_SELECT_FLIP, "FLIP") { moveSelection(floating, target, it) }
+        }
+    }
 
-    fun onSelectionDelete() {}
+    /** "Duplicate": the selection stays drawn where it is, and a copy of it is lifted a little lower right. */
+    fun onSelectionCopy() {
+        afterHistory {
+            val floating = (state.value as? EditorUiState.Ready)?.selection?.floating ?: return@afterHistory
+            changeSelection(LABEL_SELECT_COPY, "COPY") { copySelection(floating, it) }
+        }
+    }
 
-    fun onSelectionEnd() {}
+    /** "Delete": the selection is taken out of the drawing, in one step, and ends. */
+    fun onSelectionDelete() {
+        afterHistory {
+            val floating = (state.value as? EditorUiState.Ready)?.selection?.floating ?: return@afterHistory
+            changeSelection(LABEL_SELECT_DELETE, "DELETE", ends = true) { deleteSelection(floating, it) }
+        }
+    }
+
+    /** The selection ends where it is: a tap beside it, Back. No pixel changes, nothing goes into the history. */
+    fun onSelectionEnd() {
+        endSelection()
+    }
+
+    /**
+     * Applies [change] to the open frame, named [label] in the history and [op] in the logs (never where or how
+     * much, ADR-0019). Nothing happens when the frame of the selection is not the open one, or memory is too short.
+     */
+    private fun changeSelection(
+        label: String,
+        op: String,
+        ends: Boolean = false,
+        change: FrameContent.(String) -> SelectionChange,
+    ) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val selection = current.selection ?: return
+        val frame = current.frame?.takeIf { it.frameId == selection.floating.frameId } ?: return
+        val step = when (val change = frame.change(label)) {
+            is SelectionChange.Changed -> change.step
+            SelectionChange.NoMemory -> {
+                logger.warn(LOG_TAG, "Select: no memory")
+                return
+            }
+            SelectionChange.Unchanged -> {
+                // Wholly beside the canvas: no pixel to change, no step. "Delete" still ends the selection.
+                if (ends) endSelection()
+                return
+            }
+        }
+        pushStep(if (ends) current.copy(selection = null) else current, step)
+        logger.debug(LOG_TAG, "Select: $op")
+        markUnsaved()
+        packLater(step)
+    }
+
+    /** The selection ends, its pixels left where they are drawn: the cell already shows them (plan T-062, 3.1). */
+    private fun endSelection() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.selection == null) return
+        state.update { if (it is EditorUiState.Ready) it.copy(selection = null) else it }
+        logger.info(LOG_TAG, "Select: ended")
+    }
 
     /**
      * Opens [sheet], in place of the one open: from the cells of the options column ("Color", size, opacity) and from
@@ -850,6 +977,8 @@ class EditorViewModel @Inject constructor(
         val current = state.value as? EditorUiState.Ready ?: return
         val index = current.project.layers.indexOfFirst { it.id == id }
         if (index < 0 || id == current.activeLayerId) return
+        // The selection belongs to the layer it was lifted from: it ends, drawn where it is (plan T-062, 3.1 b).
+        endSelection()
         savedState[KEY_LAYER] = id.value
         state.update { if (it is EditorUiState.Ready) it.copy(activeLayerId = id) else it }
         logger.info(LOG_TAG, "Layer: select index=$index")
@@ -872,6 +1001,7 @@ class EditorViewModel @Inject constructor(
             effectChannel.trySend(EditorEffect.ComingSoon)
             return
         }
+        endSelection()
         val layer = Layer(LayerId.random(), name, visible = true)
         val index = layers.indexOfFirst { it.id == current.activeLayerId } + 1
         history.push(AddLayerStep(layer, index, current.activeLayerId))
@@ -885,6 +1015,7 @@ class EditorViewModel @Inject constructor(
         val layers = current.project.layers
         val from = layers.indexOfFirst { it.id == id }
         if (from < 0 || toIndex !in layers.indices || toIndex == from) return
+        endSelection()
         val moved = layers.toMutableList().apply { add(toIndex, removeAt(from)) }
         applyLayers(moved, current.activeLayerId)
         logger.info(LOG_TAG, "Layer move: from=$from to=$toIndex")
@@ -895,6 +1026,7 @@ class EditorViewModel @Inject constructor(
         val current = state.value as? EditorUiState.Ready ?: return
         val index = current.project.layers.indexOfFirst { it.id == id }
         if (index < 0) return
+        endSelection()
         val layers = current.project.layers.toMutableList()
         layers[index] = layers[index].let { it.copy(visible = !it.visible) }
         applyLayers(layers, current.activeLayerId)
@@ -1680,6 +1812,11 @@ class EditorViewModel @Inject constructor(
         /** The names of the steps of a shape and of a text, for the logs. */
         const val LABEL_SHAPE = "shape"
         const val LABEL_TEXT = "text"
+
+        /** The names of the steps of the selection; a drag is `select_move`, `select_resize` or `select_rotate`. */
+        const val LABEL_SELECT_FLIP = "select_flip"
+        const val LABEL_SELECT_COPY = "select_copy"
+        const val LABEL_SELECT_DELETE = "select_delete"
 
         /** A new text starts this share of the canvas's height from its top, above the "Text" sheet. */
         const val DRAFT_TOP_SHARE = 0.2f

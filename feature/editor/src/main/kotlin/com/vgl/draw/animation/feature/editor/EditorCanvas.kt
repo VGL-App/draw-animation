@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.editor
 
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
 import androidx.compose.foundation.background
@@ -36,19 +37,24 @@ import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
 import com.vgl.draw.animation.feature.editor.drawing.CanvasViewport
+import com.vgl.draw.animation.feature.editor.drawing.FloatingSelection
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.RulerHit
+import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
+import com.vgl.draw.animation.feature.editor.drawing.SelectionMode
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.detectCanvasGestures
+import com.vgl.draw.animation.feature.editor.drawing.dragTransform
 import com.vgl.draw.animation.feature.editor.drawing.drawRuler
 import com.vgl.draw.animation.feature.editor.drawing.drawShape
 import com.vgl.draw.animation.feature.editor.drawing.drawSymmetryAxis
 import com.vgl.draw.animation.feature.editor.drawing.hit
 import com.vgl.draw.animation.feature.editor.drawing.moved
 import com.vgl.draw.animation.feature.editor.drawing.rotated
+import kotlin.math.hypot
 
 /**
  * The canvas in the middle of the work area, [canvasSize] large before the user zooms. The gestures belong to the whole
@@ -71,11 +77,19 @@ internal fun EditorCanvas(
     onShape: (FrameId, ShapeDrag) -> Unit = { _, _ -> },
     onTextMove: (Float, Float) -> Unit = { _, _ -> },
     onRulerChange: (Ruler) -> Unit = {},
+    onLasso: (FrameId, List<PointF>) -> Unit = { _, _ -> },
+    onSelectionDrag: (FrameId, SelectionGrip, PointF, PointF) -> Unit = { _, _, _, _ -> },
+    onSelectionEnd: () -> Unit = {},
 ) {
     var viewport by rememberSaveable(state.project.id.value, stateSaver = CanvasViewport.Saver) {
         mutableStateOf(CanvasViewport())
     }
     var livePoints by remember { mutableStateOf(emptyList<StrokePoint>()) }
+    val currentOnLasso by rememberUpdatedState(onLasso)
+    val currentOnSelectionDrag by rememberUpdatedState(onSelectionDrag)
+    val currentOnSelectionEnd by rememberUpdatedState(onSelectionEnd)
+    // Read when a finger leaves, not a key of the block: a key that changes would drop the drag under way.
+    val selection by rememberUpdatedState(state.selection)
     val currentOnStroke by rememberUpdatedState(onStroke)
     val currentOnColorPick by rememberUpdatedState(onColorPick)
     val currentOnFill by rememberUpdatedState(onFill)
@@ -94,6 +108,8 @@ internal fun EditorCanvas(
     // While a text is being typed, one finger anywhere drags it; read at the end of the drag, not as a key of the
     // block: a key that changes would drop the drag under way.
     val texting = !picking && state.tool == EditorTool.TEXT
+    // The selection tool draws a lasso, or drags the selection lifted (spec editor, KB-5; plan T-062).
+    val selecting = !picking && state.tool == EditorTool.SELECT
     val draft by rememberUpdatedState(state.draft)
     // The brush or eraser of the tool chosen; null for a tool that does not draw with one finger.
     val brush by rememberUpdatedState(state.strokeSpec())
@@ -190,6 +206,18 @@ internal fun EditorCanvas(
                         } else if (frame != null && shaping && last != null) {
                             val first = livePoints.first()
                             currentOnShape(frame.frameId, ShapeDrag(PointF(first.x, first.y), PointF(last.x, last.y)))
+                        } else if (frame != null && selecting && last != null) {
+                            // Pixels of the canvas per pixel of the screen, through the zoom.
+                            val perPx = frame.width / (box.width * viewport.scale)
+                            endSelecting(
+                                points = livePoints,
+                                floating = selection?.floating?.takeIf { it.frameId == frame.frameId },
+                                tapSlop = TapSlop.toPx() * perPx,
+                                handleSlop = HandleSlop.toPx() * perPx,
+                                onLasso = { currentOnLasso(frame.frameId, it) },
+                                onDrag = { grip, from, to -> currentOnSelectionDrag(frame.frameId, grip, from, to) },
+                                onEnd = { currentOnSelectionEnd() },
+                            )
                         } else if (texting && last != null) {
                             val first = livePoints.first()
                             if (draft != null) currentOnTextMove(last.x - first.x, last.y - first.y)
@@ -215,7 +243,8 @@ internal fun EditorCanvas(
                 }
                 detectCanvasGestures(
                     drawEnabled =
-                    frame != null && (picking || filling || shaping || texting || state.strokeSpec() != null),
+                    frame != null &&
+                        (picking || filling || shaping || texting || selecting || state.strokeSpec() != null),
                     listener,
                 )
             },
@@ -252,6 +281,8 @@ internal fun EditorCanvas(
                         rasterizer = rasterizer,
                         boxColor = boxColor,
                         ruler = dragRuler ?: state.ruler,
+                        selectionDrag = livePoints.takeIf { selecting }.orEmpty(),
+                        zoom = viewport.scale,
                     )
                 },
         )
@@ -272,6 +303,8 @@ private fun DrawScope.drawFrame(
     rasterizer: TextRasterizer,
     boxColor: Color,
     ruler: Ruler?,
+    selectionDrag: List<StrokePoint> = emptyList(),
+    zoom: Float = 1f,
 ) {
     val frame = state.frame ?: return
     drawIntoCanvas {
@@ -281,7 +314,37 @@ private fun DrawScope.drawFrame(
         canvas.scale(scale, size.height / frame.height)
         val eraseAll = state.tool == EditorTool.ERASER && state.eraser.allLayers
         val guided = live?.let { stroke -> state.guide(stroke, frame.width) }
-        frame.draw(canvas, state.activeLayerId, guided?.first(), eraseAll, mirror = guided?.getOrNull(1))
+        val floating = state.selection?.floating?.takeIf { f -> f.frameId == frame.frameId }
+        val first = selectionDrag.firstOrNull()
+        val last = selectionDrag.lastOrNull()
+        // A drag that began on the selection shows it where it goes; one beside it draws a lasso.
+        val grip = if (floating != null && first != null) {
+            floating.hit(first.x, first.y, HandleSlop.toPx() / scale / zoom)
+        } else {
+            null
+        }
+        val shown = if (floating != null && grip != null && first != null && last != null) {
+            val mode = if (grip ==
+                SelectionGrip.CORNER
+            ) {
+                SelectionMode.RESIZE
+            } else {
+                state.selection?.mode ?: SelectionMode.MOVE
+            }
+            dragTransform(floating.transform, floating.center(), mode, PointF(first.x, first.y), PointF(last.x, last.y))
+        } else {
+            floating?.transform
+        }
+        if (floating != null && shown != null && shown != floating.transform) {
+            // Into the selection's own layer, whichever layer is chosen now (T-027).
+            frame.draw(canvas, floating.layerId, live, eraseAll, activeOverlay = { c ->
+                floating.drawPreview(c, shown)
+            })
+        } else {
+            frame.draw(canvas, state.activeLayerId, guided?.first(), eraseAll, mirror = guided?.getOrNull(1))
+        }
+        if (floating != null && shown != null) drawSelectionBox(canvas, floating.corners(shown), scale, boxColor)
+        if (grip == null && selectionDrag.size > 1) drawLasso(canvas, selectionDrag, scale, boxColor)
         if (liveShape != null && !liveShape.tooShort) canvas.drawShape(state.shapeSpec(), liveShape)
         val draft = state.draft
         if (draft != null) {
@@ -339,6 +402,95 @@ private fun emptyBox(center: PointF, side: Float): Rect = Rect(
     (center.x + side / 2f).toInt(),
     (center.y + side / 2f).toInt(),
 )
+
+/**
+ * One finger of the selection tool left the canvas after [points], pixels of the canvas (plan T-062): a drag that
+ * began on [floating] (its box, or within [handleSlop] of a corner) changes it; a tap beside it ends it; a drag
+ * beside it, or with nothing lifted, is a lasso. A tap moves less than [tapSlop].
+ */
+internal fun endSelecting(
+    points: List<StrokePoint>,
+    floating: FloatingSelection?,
+    tapSlop: Float,
+    handleSlop: Float,
+    onLasso: (List<PointF>) -> Unit,
+    onDrag: (SelectionGrip, PointF, PointF) -> Unit,
+    onEnd: () -> Unit,
+) {
+    val first = points.firstOrNull() ?: return
+    val last = points.last()
+    val moved = hypot(last.x - first.x, last.y - first.y) > tapSlop
+    val grip = floating?.hit(first.x, first.y, handleSlop)
+    when {
+        grip != null -> if (moved) onDrag(grip, PointF(first.x, first.y), PointF(last.x, last.y))
+        !moved -> if (floating != null) onEnd()
+        else -> onLasso(points.map { PointF(it.x, it.y) })
+    }
+}
+
+/** The dashed box of a selection through its four [corners], and a handle on each (design: tool-select). */
+private fun DrawScope.drawSelectionBox(
+    canvas: android.graphics.Canvas,
+    corners: FloatArray,
+    scale: Float,
+    color: Color,
+) {
+    val path = Path().apply {
+        moveTo(corners[0], corners[1])
+        for (i in 1 until CORNER_COUNT) lineTo(corners[2 * i], corners[2 * i + 1])
+        close()
+    }
+    canvas.drawPath(path, dashed(color, scale))
+    val half = SelectionHandle.toPx() / scale / 2f
+    val fill = Paint().apply { this.color = android.graphics.Color.WHITE }
+    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = SelectionHandleLine.toPx() / scale
+        this.color = color.toArgb()
+    }
+    for (i in 0 until CORNER_COUNT) {
+        val handle = android.graphics.RectF(
+            corners[2 * i] - half,
+            corners[2 * i + 1] - half,
+            corners[2 * i] + half,
+            corners[2 * i + 1] + half,
+        )
+        canvas.drawRect(handle, fill)
+        // The line inside the handle, as the design's 2 dp border lies inside its 10 dp.
+        val inset = line.strokeWidth / 2f
+        canvas.drawRect(handle.left + inset, handle.top + inset, handle.right - inset, handle.bottom - inset, line)
+    }
+}
+
+/** The lasso under the finger, dashed as the box of a selection. */
+private fun DrawScope.drawLasso(
+    canvas: android.graphics.Canvas,
+    points: List<StrokePoint>,
+    scale: Float,
+    color: Color,
+) {
+    val path = Path().apply {
+        moveTo(points.first().x, points.first().y)
+        points.drop(1).forEach { lineTo(it.x, it.y) }
+    }
+    canvas.drawPath(path, dashed(color, scale))
+}
+
+private fun DrawScope.dashed(color: Color, scale: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    strokeWidth = TextBoxLine.toPx() / scale
+    this.color = color.toArgb()
+    val dash = TextBoxDash.toPx() / scale
+    pathEffect = DashPathEffect(floatArrayOf(dash, dash), 0f)
+}
+
+// The selection of design/context/EditorScreen_tool-select_light.md: handles of 10 dp with a 2 dp line. A finger
+// within 24 dp of a corner takes it (a 48 dp target); one that moves less than 8 dp taps.
+private val SelectionHandle = 10.dp
+private val SelectionHandleLine = 2.dp
+private val HandleSlop = 24.dp
+private val TapSlop = 8.dp
+private const val CORNER_COUNT = 4
 
 // The dashed box of the text being typed (design/context/EditorScreen_tool-text_light.md): 1.5 dp in secondary.
 private val TextBoxLine = 1.5.dp

@@ -83,6 +83,9 @@ private val ChipIconSize = 18.dp
 /** Width the two bars and their gaps take beside the canvas: 288 dp are left for it on the design's 411 dp. */
 private val CanvasSideSpace = 123.dp
 
+/** The selection bar of design/context/EditorScreen_tool-select_light.md: six 48 dp buttons and 4 dp each side. */
+private val SelectionBarWidth = TouchTarget * SelectionAction.entries.size + Spacing.xs * 2
+
 /** Space kept above and below the canvas together. */
 private val CanvasVerticalSpace = 16.dp
 
@@ -144,6 +147,9 @@ internal fun EditorWorkspace(
             onShape = actions.onShape,
             onTextMove = actions.onTextMove,
             onRulerChange = actions.onRulerChange,
+            onLasso = actions.onLasso,
+            onSelectionDrag = actions.onSelectionDrag,
+            onSelectionEnd = actions.onSelectionEnd,
         )
         OptionsColumn(
             state = state,
@@ -156,6 +162,17 @@ internal fun EditorWorkspace(
         // lies where the chips are, so they wait for it to close.
         if (state.sheet?.atBottom != true) {
             GuideChips(state, actions, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.xs))
+        }
+        // Over the bottom of the canvas, as the design (plan T-062): it takes its own touches. In the middle, but never
+        // under the toolbar: on a 360 dp screen it starts where the toolbar ends. After the chips of the ruler and
+        // symmetry, so with both on it lies over them (plan T-062, section 6).
+        state.selection?.let { selection ->
+            val barStart = maxOf((maxWidth - SelectionBarWidth) / 2, ToolbarStartMargin + ToolbarWidth)
+            EditorSelectionBar(
+                selection = selection,
+                actions = actions,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = barStart, bottom = Spacing.md),
+            )
         }
         val menuOpen = state.sheet == EditorSheet.MORE
         // The latest actions: the block of pointerInput(Unit) lives as long as the layer under the menu.
