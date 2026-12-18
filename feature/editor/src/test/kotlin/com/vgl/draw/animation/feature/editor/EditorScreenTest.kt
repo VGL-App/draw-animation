@@ -79,6 +79,7 @@ class EditorScreenTest {
     private val tools = mutableListOf<EditorTool>()
     private val toolAgain = mutableListOf<EditorTool>()
     private val frames = mutableListOf<Int>()
+    private val sheets = mutableListOf<EditorSheet>()
 
     private fun show(state: EditorUiState = readyState(), size: DpSize? = null) {
         uiState.value = state
@@ -104,6 +105,7 @@ class EditorScreenTest {
                             onUndo = { undoCalls++ },
                             onRedo = { redoCalls++ },
                             onToolAgain = { toolAgain += it },
+                            sheetActions = EditorSheetActions(onSheetOpen = { sheets += it }),
                         )
                     }
                 }
@@ -507,14 +509,13 @@ class EditorScreenTest {
     fun notBuiltControls_callComingSoon() {
         show()
         val notBuilt = listOf(
-            EditorTestTags.LAYERS,
             EditorTestTags.ONION,
             EditorTestTags.PLAY,
             EditorTestTags.FPS,
             EditorTestTags.DUPLICATE,
             EditorTestTags.ADD_FRAME,
         )
-        assertEquals(6, notBuilt.size)
+        assertEquals(5, notBuilt.size)
         notBuilt.forEachIndexed { index, tag ->
             composeRule.onNodeWithTag(tag).performClick()
             composeRule.waitForIdle()
@@ -525,17 +526,26 @@ class EditorScreenTest {
         listOf(EditorTestTags.MORE, EditorTestTags.COLOR, EditorTestTags.SIZE, EditorTestTags.OPACITY).forEach { tag ->
             composeRule.onNodeWithTag(tag).performClick()
             composeRule.waitForIdle()
-            assertEquals("calls after $tag", 6, comingSoonCalls)
+            assertEquals("calls after $tag", 5, comingSoonCalls)
         }
         // The tool already chosen is no longer this screen's to answer: it asks the view model, which says "Coming
         // soon" for a tool without sheet (EditorToolsTest, EditorRouteTest.toolAgain_notBuiltTool_showsComingSoon).
         composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.BRUSH)).performClick()
         composeRule.waitForIdle()
-        assertEquals(6, comingSoonCalls)
+        assertEquals(5, comingSoonCalls)
         assertEquals(listOf(EditorTool.BRUSH), toolAgain)
         assertTrue(tools.isEmpty())
         assertTrue(frames.isEmpty())
         assertEquals(0, backClicks)
+    }
+
+    @Test
+    fun layersCell_opensLayersSheet() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.LAYERS).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(EditorSheet.LAYERS), sheets)
+        assertEquals(0, comingSoonCalls)
     }
 
     @Test

@@ -2,11 +2,15 @@ package com.vgl.draw.animation.feature.editor
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +20,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -44,8 +50,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +67,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -69,9 +82,15 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.Layer
+import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
@@ -136,6 +155,17 @@ private val SwatchChosenDisc = 28.dp
 private val SwatchRingWidth = 2.dp
 private val SwatchOutlineWidth = 1.dp
 
+// Numbers of design/context/EditorScreen_layers_*.md that have no Spacing token.
+private val LayerRowHeight = 56.dp
+private val LayerRowCorner = 8.dp
+private val LayerRowStartPadding = 12.dp
+private val LayerRowGap = 12.dp
+private val LayerThumbSize = 40.dp
+private val LayerThumbCorner = 8.dp
+private val DragIconSize = 20.dp
+private val VisibilityIconSize = 22.dp
+private const val HIDDEN_LAYER_ALPHA = 0.4f
+
 /** Half of what the 48 dp touch target of a swatch adds to its 36 dp. */
 private val SwatchInset = 6.dp
 private val MenuWidth = 296.dp
@@ -184,6 +214,10 @@ class EditorSheetActions(
     val onSymmetryToggle: (Boolean) -> Unit = {},
     val onRulerChange: (Ruler) -> Unit = {},
     val onMoreComingSoon: () -> Unit = {},
+    val onLayerAdd: (String) -> Unit = {},
+    val onLayerSelect: (LayerId) -> Unit = {},
+    val onLayerMove: (LayerId, Int) -> Unit = { _, _ -> },
+    val onLayerVisibilityToggle: (LayerId) -> Unit = {},
 )
 
 @get:StringRes
@@ -280,9 +314,211 @@ internal fun EditorSheetHost(
                 TextSheetBody(state, actions, keyboardOpen)
             }
         }
+        // No close button in the design: Back, or the layers cell again, closes it (plan T-027, question 2).
+        EditorSheet.LAYERS -> SheetFrame(
+            title = stringResource(R.string.editor_layers),
+            onDismiss = actions.onDismiss,
+            modifier = modifier,
+            trailing = { LayersHeaderEnd(state, actions) },
+        ) {
+            LayersSheetBody(state, actions)
+        }
         EditorSheet.MORE, null -> Unit
     }
 }
+
+/** The count of layers over the limit, then "Add layer"; the name of the layer it adds comes from the strings. */
+@Composable
+private fun LayersHeaderEnd(state: EditorUiState.Ready, actions: EditorSheetActions) {
+    val colors = MaterialTheme.colorScheme
+    val count = state.project.layers.size
+    val nextName = stringResource(R.string.editor_layer_default_name, count + 1)
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(R.string.editor_layers_count, count, state.layerLimit),
+            modifier = Modifier.testTag(EditorTestTags.LAYERS_COUNT),
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+        )
+        IconButton(
+            onClick = { actions.onLayerAdd(nextName) },
+            modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.LAYER_ADD),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_editor_add),
+                contentDescription = stringResource(R.string.editor_layer_add),
+                tint = colors.onSurface,
+            )
+        }
+    }
+}
+
+/**
+ * The layers, top one first, then the line on the free layers (spec editor, KB-6). A row dragged by its handle
+ * follows the finger and, once let go, reports where it lands; a drag the system cancels puts it back.
+ */
+@Composable
+private fun LayersSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
+    val layers = state.project.layers
+    val pitchPx = with(LocalDensity.current) { (LayerRowHeight + Spacing.xs).toPx() }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        layers.asReversed().forEachIndexed { display, layer ->
+            key(layer.id) {
+                LayerRow(
+                    state = state,
+                    layer = layer,
+                    display = display,
+                    onDragEnd = { dy ->
+                        val to = layerDropIndex(display, dy, pitchPx, layers.size)
+                        if (to != display) actions.onLayerMove(layer.id, layers.size - 1 - to)
+                    },
+                    actions = actions,
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.editor_layers_free),
+            modifier = Modifier.testTag(EditorTestTags.LAYERS_FREE),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/**
+ * One layer: handle, thumbnail of its cell in the open frame, name, eye. The handle's touch area is 48 dp wide from
+ * the row's start, over the handle and the first 4 dp of the thumbnail, so the row looks as the design draws it.
+ */
+@Composable
+private fun LayerRow(
+    state: EditorUiState.Ready,
+    layer: Layer,
+    display: Int,
+    onDragEnd: (Float) -> Unit,
+    actions: EditorSheetActions,
+) {
+    val colors = MaterialTheme.colorScheme
+    val selected = layer.id == state.activeLayerId
+    var dy by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    Box(
+        modifier = Modifier
+            .zIndex(if (dragging) 1f else 0f)
+            .offset { IntOffset(0, dy.roundToInt()) }
+            .fillMaxWidth()
+            .height(LayerRowHeight)
+            .clip(RoundedCornerShape(LayerRowCorner))
+            .background(if (selected) colors.primaryContainer else Color.Transparent)
+            .testTag(EditorTestTags.layerRow(display))
+            .clickable { actions.onLayerSelect(layer.id) },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(start = LayerRowStartPadding, end = Spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(LayerRowGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_editor_drag_indicator),
+                contentDescription = null,
+                modifier = Modifier.size(DragIconSize),
+                tint = colors.onSurfaceVariant,
+            )
+            LayerThumbnail(state, layer, Modifier.testTag(EditorTestTags.layerThumb(display)))
+            Text(
+                text = layer.name,
+                modifier = Modifier.weight(1f),
+                color = when {
+                    selected -> colors.onPrimaryContainer
+                    layer.visible -> colors.onSurface
+                    else -> colors.onSurfaceVariant
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            IconButton(
+                onClick = { actions.onLayerVisibilityToggle(layer.id) },
+                modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.layerVisibility(display)),
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (layer.visible) R.drawable.ic_editor_visibility else R.drawable.ic_editor_visibility_off,
+                    ),
+                    contentDescription = stringResource(
+                        if (layer.visible) R.string.editor_layer_hide else R.string.editor_layer_show,
+                    ),
+                    modifier = Modifier.size(VisibilityIconSize),
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+        }
+        val dragLabel = stringResource(R.string.editor_layer_drag)
+        Box(
+            modifier = Modifier
+                .width(TouchTarget)
+                .fillMaxHeight()
+                .testTag(EditorTestTags.layerHandle(display))
+                .semantics { contentDescription = dragLabel }
+                .pointerInput(layer.id) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // Taken at once: the column of the sheet must not scroll, nor the row take it as a tap.
+                        down.consume()
+                        dragging = true
+                        var moved = 0f
+                        val ended = drag(down.id) { change ->
+                            moved += change.position.y - change.previousPosition.y
+                            dy = moved
+                            change.consume()
+                        }
+                        dragging = false
+                        dy = 0f
+                        if (ended) currentOnDragEnd(moved)
+                    }
+                },
+        )
+    }
+}
+
+/** The cell of [layer] in the open frame, fitted into 40 dp on the paper color; 40% opaque while the layer is hidden. */
+@Composable
+private fun LayerThumbnail(state: EditorUiState.Ready, layer: Layer, modifier: Modifier = Modifier) {
+    val paper = AppTheme.colors.canvas
+    val image = state.frame?.layers?.firstOrNull { it.layerId == layer.id }?.bitmap
+    val revision = state.revision
+    Canvas(
+        modifier
+            .size(LayerThumbSize)
+            .graphicsLayer { alpha = if (layer.visible) 1f else HIDDEN_LAYER_ALPHA }
+            .clip(RoundedCornerShape(LayerThumbCorner))
+            .background(paper),
+    ) {
+        // Read so the thumbnail draws again when a stroke changed the image in place.
+        if (image == null || revision < 0) return@Canvas
+        val scale = minOf(size.width / image.width, size.height / image.height)
+        val w = image.width * scale
+        val h = image.height * scale
+        val left = (size.width - w) / 2f
+        val top = (size.height - h) / 2f
+        drawIntoCanvas {
+            it.nativeCanvas.drawBitmap(
+                image,
+                null,
+                android.graphics.RectF(left, top, left + w, top + h),
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+            )
+        }
+    }
+}
+
+/**
+ * Where a row dragged from place [fromDisplay] (0 is the top row) lands after moving [dyPx] down, rows [pitchPx]
+ * apart: the nearest place, kept inside the [size] rows.
+ */
+internal fun layerDropIndex(fromDisplay: Int, dyPx: Float, pitchPx: Float, size: Int): Int =
+    (fromDisplay + (dyPx / pitchPx).roundToInt()).coerceIn(0, size - 1)
 
 /**
  * Handle, title with the close button (or [trailing] in its place), then [body] in a column that scrolls.

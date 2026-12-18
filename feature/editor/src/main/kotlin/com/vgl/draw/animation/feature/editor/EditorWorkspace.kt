@@ -126,7 +126,6 @@ internal fun EditorWorkspace(
     state: EditorUiState.Ready,
     onToolClick: (EditorTool) -> Unit,
     onStroke: (FrameId, Stroke) -> Unit,
-    onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
     onToolAgain: (EditorTool) -> Unit = {},
     actions: EditorSheetActions = EditorSheetActions(),
@@ -149,7 +148,6 @@ internal fun EditorWorkspace(
         OptionsColumn(
             state = state,
             actions = actions,
-            onComingSoon = onComingSoon,
             modifier = Modifier
                 .align(BiasAlignment(1f, OPTIONS_VERTICAL_BIAS))
                 .padding(end = Spacing.xs),
@@ -344,15 +342,13 @@ private fun ToolShape(icon: Int, description: String, selected: Boolean) {
 /**
  * Color, size, opacity and layers. The swatch shows the color of the brush, the `secondary` of the theme until the
  * user chooses one; the size is the one of the tool chosen. The swatch and the opacity open the "Color" sheet, the
- * size the sheet of the eraser when it is chosen, of the brush otherwise; the layers open nothing yet (T-027).
+ * size the sheet of the eraser when it is chosen, of the brush otherwise; the layers open the "Layers" sheet, and close
+ * it when it is open (it has no close button, plan T-027).
  */
 @Composable
-private fun OptionsColumn(
-    state: EditorUiState.Ready,
-    actions: EditorSheetActions,
-    onComingSoon: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun OptionsColumn(state: EditorUiState.Ready, actions: EditorSheetActions, modifier: Modifier = Modifier) {
+    val layersOpen = state.sheet == EditorSheet.LAYERS
+    val toggleLayers = { if (layersOpen) actions.onDismiss() else actions.onSheetOpen(EditorSheet.LAYERS) }
     val colors = MaterialTheme.colorScheme
     val erasing = state.tool == EditorTool.ERASER
     val sizePx = if (erasing) state.eraser.sizePx else state.brush.sizePx
@@ -400,7 +396,7 @@ private fun OptionsColumn(
         OptionCell(EditorTestTags.OPACITY, stringResource(R.string.editor_opacity), openColor) {
             OptionIcon(R.drawable.ic_editor_opacity)
         }
-        OptionCell(EditorTestTags.LAYERS, stringResource(R.string.editor_layers), onComingSoon) {
+        OptionCell(EditorTestTags.LAYERS, stringResource(R.string.editor_layers), toggleLayers) {
             OptionIcon(R.drawable.ic_editor_layers)
         }
     }

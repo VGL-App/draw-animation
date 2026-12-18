@@ -133,4 +133,13 @@
     <string name="editor_font_marker" translatable="false">Marker</string>
     <string name="editor_size_pt" translatable="false">%1$d pt</string>
     <string name="editor_text_color">Text color %1$d</string>
+
+    <!-- Layers sheet (plan T-027) -->
+    <string name="editor_layers_count" translatable="false">%1$d / %2$d</string>
+    <string name="editor_layers_free">5 layers are free. Layers 6 to 10 unlock for this project with one ad.</string>
+    <string name="editor_layer_default_name">Layer %1$d</string>
+    <string name="editor_layer_add">Add layer</string>
+    <string name="editor_layer_hide">Hide layer</string>
+    <string name="editor_layer_show">Show layer</string>
+    <string name="editor_layer_drag">Drag to reorder</string>
 </resources>

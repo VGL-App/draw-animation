@@ -199,6 +199,10 @@ internal fun EditorRoute(
             onSymmetryToggle = viewModel::onSymmetryToggle,
             onRulerChange = viewModel::onRulerChange,
             onMoreComingSoon = viewModel::onMoreComingSoon,
+            onLayerAdd = viewModel::onLayerAdd,
+            onLayerSelect = viewModel::onLayerSelect,
+            onLayerMove = viewModel::onLayerMove,
+            onLayerVisibilityToggle = viewModel::onLayerVisibilityToggle,
         ),
         proBrushUnlock = proBrushUnlock,
     )
@@ -283,7 +287,6 @@ internal fun EditorScreen(
                                     state = uiState,
                                     onToolClick = onToolClick,
                                     onStroke = onStroke,
-                                    onComingSoon = onComingSoon,
                                     modifier = Modifier.fillMaxSize(),
                                     onToolAgain = onToolAgain,
                                     actions = sheetActions,
@@ -481,6 +484,20 @@ object EditorTestTags {
     const val REPLAY_TOUR = "editor_replay_tour"
     const val RULER_CHIP = "editor_ruler_chip"
     const val SYMMETRY_CHIP = "editor_symmetry_chip"
+
+    /** The count, "Add layer" and the line on the free layers of the "Layers" sheet. */
+    const val LAYERS_COUNT = "editor_layers_count"
+    const val LAYER_ADD = "editor_layer_add"
+    const val LAYERS_FREE = "editor_layers_free"
+
+    /** A row of the "Layers" sheet and its parts; [display] 0 is the top row, the top layer. */
+    fun layerRow(display: Int): String = "editor_layer_row_$display"
+
+    fun layerHandle(display: Int): String = "editor_layer_handle_$display"
+
+    fun layerVisibility(display: Int): String = "editor_layer_visibility_$display"
+
+    fun layerThumb(display: Int): String = "editor_layer_thumb_$display"
 
     /** `editor_swatch_0` to `editor_swatch_11`: the colors of the "Color" sheet, in their order. */
     fun swatch(index: Int): String = "editor_swatch_$index"
