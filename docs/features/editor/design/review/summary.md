@@ -46,8 +46,8 @@
 | EditorScreen_tool-eraser_light | 4.8% | `EditorScreen_tool-eraser_light_compare.png` |
 | EditorScreen_tool-fill_dark | 9.2% | `EditorScreen_tool-fill_dark_compare.png` |
 | EditorScreen_tool-fill_light | 5.9% | `EditorScreen_tool-fill_light_compare.png` |
-| EditorScreen_tool-select_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_tool-select_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tool-select_dark | 8.3% | `EditorScreen_tool-select_dark_compare.png` |
+| EditorScreen_tool-select_light | 4.7% | `EditorScreen_tool-select_light_compare.png` |
 | EditorScreen_tool-shape_dark | 7.9% | `EditorScreen_tool-shape_dark_compare.png` |
 | EditorScreen_tool-shape_light | 5.2% | `EditorScreen_tool-shape_light_compare.png` |
 | EditorScreen_tool-text_dark | 11.4% | `EditorScreen_tool-text_dark_compare.png` |
