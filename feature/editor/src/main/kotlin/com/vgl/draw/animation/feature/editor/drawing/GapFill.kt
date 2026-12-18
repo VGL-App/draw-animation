@@ -18,7 +18,16 @@ typealias FillAreaFinder = (pixels: IntArray, width: Int, height: Int, x: Int, y
  * and [bottom] (both last ones past the end) bound every run. A few runs a row for a usual area, so a step of the
  * history keeps it without packing.
  */
-class FillArea(val width: Int, val runs: IntArray, val left: Int, val top: Int, val right: Int, val bottom: Int) {
+class FillArea(
+    val width: Int,
+    val runs: IntArray,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+    val tapped: Int = 0,
+    val limit: Int = 0,
+) {
     /** How many pixels the runs hold, of [kind]. */
     fun count(kind: Int): Int {
         var total = 0
@@ -41,6 +50,10 @@ class FillArea(val width: Int, val runs: IntArray, val left: Int, val top: Int, 
 
         /** A pixel of a line around the area: the color goes under it ("Fill under lines"). */
         const val UNDER = 2
+
+        const val ON_LINE = 3
+
+        const val LINE_EDGE = 4
 
         const val RUN_SIZE = 3
     }
@@ -332,6 +345,8 @@ object GapFill {
             abs(channel(a, 8, alphaA) - channel(b, 8, alphaB)) <= limit &&
             abs(channel(a, 0, alphaA) - channel(b, 0, alphaB)) <= limit
     }
+
+    internal fun sameColor(a: Int, b: Int, limit: Int): Boolean = false
 
     /** The channel at [shift] of [color], premultiplied by [alpha]. */
     private fun channel(color: Int, shift: Int, alpha: Int): Int = (color shr shift and 0xFF) * alpha / 255

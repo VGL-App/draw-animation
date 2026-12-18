@@ -9,6 +9,7 @@ import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import java.io.ByteArrayOutputStream
+import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,9 +46,10 @@ class FillStepTest {
 
     /**
      * The ring from ([LEFT], [TOP]) to ([RIGHT], [BOTTOM]), the middles of its lines, drawn on [layer] as four strokes;
-     * the right side is cut in the middle by a gap of [gap] pixels between the ends of its two strokes (0: none).
+     * the right side is cut in the middle by a gap of [gap] pixels between the ends of its two strokes (0: none), in
+     * [ink].
      */
-    private fun FrameContent.ring(gap: Int, layer: LayerId = top): FrameContent {
+    private fun FrameContent.ring(gap: Int, layer: LayerId = top, ink: Int = INK): FrameContent {
         val middle = (TOP + BOTTOM) / 2f
         // The round ends reach half the width past each end point.
         val half = (gap + LINE_PX) / 2f
@@ -62,7 +64,8 @@ class FillStepTest {
             strokes += listOf(point(RIGHT, TOP), point(RIGHT, middle - half))
             strokes += listOf(point(RIGHT, middle + half), point(RIGHT, BOTTOM))
         }
-        strokes.forEach { assertTrue(commit(layer, Stroke(pencil, it))) }
+        val brush = pencil.copy(argb = ink)
+        strokes.forEach { assertTrue(commit(layer, Stroke(brush, it))) }
         layers.forEach { it.edited = false }
         return this
     }
@@ -158,6 +161,152 @@ class FillStepTest {
         assertEquals("the line tapped", GREEN, image.getPixel(LEFT.toInt(), CENTER_Y))
         assertEquals("the line far from the tap", GREEN, image.getPixel(CENTER_X, TOP.toInt()))
         assertEquals("the inside stays empty", 0, Color.alpha(image.getPixel(CENTER_X, CENTER_Y)))
+    }
+
+    @Test
+    fun tapOnLine_keepsTheSmoothedEdge_undoneToEveryPixel() {
+        // T-063: a tap on the line recolors it and keeps the alpha of every pixel, its smoothed edge included, at any
+        // tolerance (0 % too: the edge read back from the image is rounded) and for inks of every kind.
+        for (ink in listOf(INK, RED, BLUE)) {
+            for (tolerance in listOf(20, 0)) {
+                for (underLines in listOf(true, false)) {
+                    val frame = frame().ring(0, ink = ink)
+                    val before = copy(frame.image(top))
+                    val spec = medium.copy(tolerancePercent = tolerance, underLines = underLines)
+                    val step = checkNotNull(frame.commitFill(top, LEFT.toInt(), CENTER_Y, spec, GREEN))
+                    val after = copy(frame.image(top))
+                    val label = "ink ${Integer.toHexString(ink)}, tolerance $tolerance, under lines $underLines"
+                    assertEquals("$label: pixels whose alpha changed", 0, alphaChanged(before, after))
+                    assertEquals("$label: smoothed pixels", smoothed(before), smoothed(after))
+                    assertEquals("$label: solid across the left line", solidAcross(before), solidAcross(after))
+                    assertEquals("$label: the line tapped", GREEN, after.getPixel(LEFT.toInt(), CENTER_Y))
+                    // At 0 % only the pixels of exactly the ink tapped are joined: where the strokes meet, a pixel off
+                    // by one level cuts the ring (as before T-063), so the rest of it is checked at 20 % only.
+                    if (tolerance > 0) {
+                        assertEquals("$label: the line far from the tap", GREEN, after.getPixel(CENTER_X, TOP.toInt()))
+                        if (underLines) {
+                            assertEquals("$label: pixels not recolored", 0, notRecolored(after))
+                        } else {
+                            // Control: off, the faint edge beyond the tolerance keeps the ink.
+                            assertTrue("$label: not recolored ${notRecolored(after)}", notRecolored(after) > 0)
+                        }
+                    }
+                    assertTrue(step.undo(frame))
+                    assertTrue("$label: one undo gives every pixel back", before.sameAs(frame.image(top)))
+                    assertTrue(step.redo(frame))
+                    assertTrue("$label: redo gives the same", after.sameAs(frame.image(top)))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun tapOnLine_colorUnderItOnAnotherLayer_keepsTheSmoothedEdge() {
+        // T-063: the color filled on a layer of its own under the line (every pixel of it), the line on the top layer.
+        // What the layers show together is solid under the edge; the edge of the line is see-through in its layer.
+        val frame = frame().ring(0)
+        val under = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).apply { eraseColor(GREEN) }
+        frame.cell(bottom).bitmap = under
+        val before = copy(frame.image(top))
+        val step = checkNotNull(frame.commitFill(top, LEFT.toInt(), CENTER_Y, medium, BLUE))
+        val after = copy(frame.image(top))
+        assertEquals("pixels whose alpha changed", 0, alphaChanged(before, after))
+        assertEquals("solid across the left line", solidAcross(before), solidAcross(after))
+        assertEquals("the line tapped", BLUE, after.getPixel(LEFT.toInt(), CENTER_Y))
+        assertTrue("the layer under it unchanged", under.sameAs(frame.image(bottom)))
+        assertTrue(step.undo(frame))
+        assertTrue("one undo gives every pixel back", before.sameAs(frame.image(top)))
+    }
+
+    @Test
+    fun refill_underLines_stillGoesUnderTheLine() {
+        // A tap on an area filled before is a tap on something drawn too: the smoothed edge of the ink around it is
+        // not of the color tapped, so the new color goes under it, as on paper; the edge is not recolored.
+        val frame = frame().ring(0)
+        assertNotNull(frame.commitFill(top, CENTER_X, CENTER_Y, medium.copy(underLines = false), GREEN))
+        val edge = (LEFT.toInt()..CENTER_X).first { Color.alpha(frame.image(top).getPixel(it, CENTER_Y)) in 1..254 }
+        val before = frame.image(top).getPixel(edge, CENTER_Y)
+        assertNotNull(frame.commitFill(top, CENTER_X, CENTER_Y, medium, BLUE))
+        val after = frame.image(top).getPixel(edge, CENTER_Y)
+        assertEquals("inside", BLUE, frame.image(top).getPixel(CENTER_X, CENTER_Y))
+        assertEquals("the edge made solid, the color under it", 255, Color.alpha(after))
+        val shown = Integer.toHexString(after)
+        assertTrue("the ink still shows on the edge: $shown", Color.blue(after) < Color.blue(BLUE))
+        assertEquals("the edge was see-through before", 128, Color.alpha(before))
+    }
+
+    @Test
+    fun tapOnSeeThroughLine_staysSeeThrough() {
+        // A line drawn at half opacity: recolored, it keeps its alpha (T-063).
+        val frame = frame()
+        val half = pencil.copy(opacityPercent = 50)
+        assertTrue(frame.commit(top, Stroke(half, listOf(point(LEFT, TOP), point(RIGHT, TOP)))))
+        val before = frame.image(top).getPixel(CENTER_X, TOP.toInt())
+        assertNotNull(frame.commitFill(top, CENTER_X, TOP.toInt(), medium, GREEN))
+        val after = frame.image(top).getPixel(CENTER_X, TOP.toInt())
+        assertEquals("alpha kept", Color.alpha(before), Color.alpha(after))
+        assertTrue("see-through: ${Color.alpha(after)}", Color.alpha(after) in 1..254)
+        assertTrue("recolored: ${Integer.toHexString(after)}", Color.green(after) > Color.green(INK) + 60)
+    }
+
+    @Test
+    fun tapOnLine_sameColorAgain_null() {
+        val frame = frame().ring(0)
+        assertNotNull(frame.commitFill(top, LEFT.toInt(), CENTER_Y, medium, GREEN))
+        assertNull("nothing changes", frame.commitFill(top, LEFT.toInt(), CENTER_Y, medium, GREEN))
+        // Control: another color changes it again.
+        assertNotNull(frame.commitFill(top, LEFT.toInt(), CENTER_Y, medium, BLUE))
+    }
+
+    @Test
+    fun tapOnLineOfAnotherLayer_changesNothing() {
+        val frame = frame().ring(0, layer = bottom)
+        assertNull(frame.commitFill(top, LEFT.toInt(), CENTER_Y, medium, GREEN))
+        assertNull("the layer drawn on gets nothing", frame.cell(top).bitmap)
+        // Control: the same tap on the layer of the line recolors it.
+        assertNotNull(frame.commitFill(bottom, LEFT.toInt(), CENTER_Y, medium, GREEN))
+    }
+
+    /** How many pixels of [image] are partly see-through: the smoothed edge. */
+    private fun smoothed(image: Bitmap): Int {
+        var count = 0
+        for (y in 0 until HEIGHT) for (x in 0 until WIDTH) if (Color.alpha(image.getPixel(x, y)) in 1..254) count++
+        return count
+    }
+
+    private fun alphaChanged(before: Bitmap, after: Bitmap): Int {
+        var count = 0
+        for (y in 0 until HEIGHT) {
+            for (x in 0 until WIDTH) {
+                if (Color.alpha(before.getPixel(x, y)) != Color.alpha(after.getPixel(x, y))) count++
+            }
+        }
+        return count
+    }
+
+    /** How many solid pixels row [CENTER_Y] has left of the middle: the thickness of the left line. */
+    private fun solidAcross(image: Bitmap): Int =
+        (0..CENTER_X).count { Color.alpha(image.getPixel(it, CENTER_Y)) == 255 }
+
+    /**
+     * Pixels drawn that are not [GREEN]: a channel farther from it than the image rounds a pixel of their alpha
+     * (premultiplied, read back), so left with the old color.
+     */
+    private fun notRecolored(image: Bitmap): Int {
+        var count = 0
+        for (y in 0 until HEIGHT) {
+            for (x in 0 until WIDTH) {
+                val pixel = image.getPixel(x, y)
+                val alpha = Color.alpha(pixel)
+                if (alpha == 0) continue
+                val rounding = 255 / (2 * alpha) + 1
+                val off = abs(Color.red(pixel) - Color.red(GREEN)) > rounding ||
+                    abs(Color.green(pixel) - Color.green(GREEN)) > rounding ||
+                    abs(Color.blue(pixel) - Color.blue(GREEN)) > rounding
+                if (off) count++
+            }
+        }
+        return count
     }
 
     /** Real PNG, for the patches of the history. */
@@ -269,6 +418,7 @@ class FillStepTest {
         const val INK = 0xFF1E1E24.toInt()
         const val GREEN = 0xFF30A46C.toInt()
         const val BLUE = 0xFF3E63DD.toInt()
+        const val RED = 0xFFE5484D.toInt()
 
         /** How much lighter than the color a white edge is, at least. */
         const val WHITE_EDGE = 40
