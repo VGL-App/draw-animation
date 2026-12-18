@@ -1,7 +1,7 @@
 ---
 ticket: T-063
 title: Tô trúng nét giữ mép mịn của nét
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 5                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
@@ -208,3 +208,15 @@ Mọi test dưới đây đã viết và chạy (mục 4.1); tên, thân và câ
 - **Ghi chú:** Duyệt cả đợt 20261212-01 ngày 2026-12-18, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261212-01: plan T-063, T-026, T-027, T-062 và danh sách RUN-20261212-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan, T-027 hiện "4 / 5", đổi ticket T-026 sang cỡ M, rủi ro medium; đóng PR #103 và #104. Tôi vừa duyệt vừa duyệt chéo T-027 và T-062 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261212-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #107, commit merge 488ca93, 2026-12-18 11:52 UTC)
+- **Nhánh, PR:** `claude/T-063-to-trung-net`, #107 (commit test `efe8e27`, commit code `12ba119`)
+- **Đã làm:** bước 3 đến 5 do phiên con làm trong worktree `../task-T-063`. `GapFill` thêm `FillArea.ON_LINE`, `FillArea.LINE_EDGE`, giữ màu điểm chạm và dung sai trong vùng; `FillStep` giữ alpha từng điểm của layer đang vẽ khi tô `ON_LINE` và `LINE_EDGE` cùng màu nét. Code giống hệt nhánh thử `trial/T-063-to-trung-net` (diff rỗng ở cả bốn file).
+- **Test viết trước:** 8 test mới và 3 câu khẳng định viết lại của mục 3.5; trên khung rỗng 9 test đỏ đúng lý do (thông điệp khớp mục 4.1), `refill_underLines_stillGoesUnderTheLine` qua ngay như mục 4 nêu (test chặn hồi quy). Test viết chặt thêm đối chứng: 0. Test JVM mọi module trên khung rỗng: 3906 test, 9 đỏ, đều là 9 test trên; không test nào ngoài mục 3.2 đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 1 ghi chú (nhánh `redo` sau `pack` của `FillStep`, vùng lớn hơn `PACK_RUNS_ABOVE`, chưa test nào đi qua; plan không yêu cầu).
+- **Kết quả CI:** `scripts/check.sh` trên máy qua (3906 test JVM, 0 lỗi, 201 ảnh); `pr-check` xanh vòng đầu (lần chạy 50286458219).
+- **Lệch so với plan:** Không có. Phần ngoài mục 3.2: không có. Câu khẳng định cũ viết lại theo đúng câu viết sẵn ở mục 3.5: `GapFillTest.tapOnLine_takesTheConnectedLineOnly` (`INSIDE` thành `ON_LINE`), `GapFillTest.tolerance_takesNearColorsOnly` (hai câu, `INSIDE` thành `ON_LINE`).
+- **Việc còn lại:** không có.
+- **Cần người xem:** ghi chú của rà soát (nhánh `redo` sau `pack`). Nhánh `claude/T-063-to-trung-net` script merge không xóa được, người xóa tay.
