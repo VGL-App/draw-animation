@@ -1,5 +1,10 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PointF
+import android.graphics.RectF
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +30,7 @@ import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
+import com.vgl.draw.animation.feature.editor.drawing.liftSelection
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -270,6 +276,63 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /**
+     * The selection of the design: the ball lifted in its dashed box with four handles, the bar over the bottom of the
+     * canvas, "Move" chosen (plan T-062).
+     */
+    @Test
+    fun toolSelect_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-select_light.png") {
+            SelectScreen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun toolSelect_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-select_dark.png") {
+            SelectScreen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame: the bar still whole, over the bottom of the smaller canvas. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun toolSelect_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tool-select_small.png") {
+            SelectScreen(darkTheme = false)
+        }
+    }
+
+    @Composable
+    private fun SelectScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        val frame = remember { sampleFrameContent() }
+        val selection = remember(frame) {
+            val cell = frame.layers.last()
+            cell.bitmap = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888).also {
+                // The ground of the design, outside the selection.
+                Canvas(it).drawRect(DesignGround, Paint().apply { color = DESIGN_INK })
+                Canvas(it).drawCircle(
+                    DesignBall.x,
+                    DesignBall.y,
+                    DESIGN_BALL_RADIUS,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = DESIGN_BALL_LINE
+                        color = DESIGN_INK
+                    },
+                )
+            }
+            SelectionUi(checkNotNull(frame.liftSelection(cell.layerId, DesignLasso)))
+        }
+        Screen(
+            darkTheme = darkTheme,
+            statusBar = statusBar,
+            frame = frame,
+            tool = EditorTool.SELECT,
+            selection = selection,
+        )
+    }
+
     /** The low frame: the "Shape" sheet under the top bar, its body scrolling. */
     @Test
     @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
@@ -432,6 +495,7 @@ class EditorScreenScreenshotTest {
         ruler: Ruler? = null,
         symmetry: Boolean = false,
         project: Project = sampleProject(),
+        selection: SelectionUi? = null,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -449,7 +513,7 @@ class EditorScreenScreenshotTest {
                         draft = draft,
                         ruler = ruler,
                         symmetry = symmetry,
-                    ).copy(proUnlocked = false, proInvite = proInvite),
+                    ).copy(proUnlocked = false, proInvite = proInvite, selection = selection),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
                     onRetry = {},
@@ -486,6 +550,25 @@ class EditorScreenScreenshotTest {
 
         /** The ruler of design/context/EditorScreen_ruler_light.md: where it starts on the 1080 x 1920 canvas. */
         val DesignRuler = Ruler.default(1080, 1920)
+
+        /**
+         * The ball and the selection box of design/context/EditorScreen_tool-select_light.md, in pixels of the
+         * 1080 x 1920 canvas (3.75 px a dp of its 288 dp): the ball 60 dp across with a 4 dp line, its middle at
+         * (144, 225) dp of the canvas; the box 84 dp, from (102, 183) dp.
+         */
+        val DesignBall = PointF(540f, 843.75f)
+        const val DESIGN_BALL_RADIUS = 105f
+        const val DESIGN_BALL_LINE = 15f
+        const val DESIGN_INK = 0xFF1A1C22.toInt()
+
+        /** "Ground stroke" of the same context: 242 x 3 dp from (23, 420) dp of the canvas. */
+        val DesignGround = RectF(86.25f, 1575f, 993.75f, 1586.25f)
+        val DesignLasso = listOf(
+            PointF(382.5f, 686.25f),
+            PointF(697.5f, 686.25f),
+            PointF(697.5f, 1001.25f),
+            PointF(382.5f, 1001.25f),
+        )
 
         /** When the image of the "Text" sheet is taken, the clock stopped. */
         const val TEXT_CLOCK_MILLIS = 1_000L

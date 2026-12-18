@@ -127,6 +127,8 @@ internal fun EditorRoute(
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
     BackHandler(enabled = uiState is EditorUiState.Ready) { viewModel.onBackClick() }
+    // A selection ends before the screen is left, drawn where it is (plan T-062); a sheet open closes before it.
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.selection != null) { viewModel.onSelectionEnd() }
     // Registered after the one above, so it wins: an open sheet closes before the screen is left.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.sheet != null) { viewModel.onSheetDismiss() }
     // So does the eyedropper: Back turns it off first.
@@ -203,6 +205,13 @@ internal fun EditorRoute(
             onLayerSelect = viewModel::onLayerSelect,
             onLayerMove = viewModel::onLayerMove,
             onLayerVisibilityToggle = viewModel::onLayerVisibilityToggle,
+            onLasso = viewModel::onLasso,
+            onSelectionDrag = viewModel::onSelectionDrag,
+            onSelectionModeChange = viewModel::onSelectionModeChange,
+            onSelectionFlip = viewModel::onSelectionFlip,
+            onSelectionCopy = viewModel::onSelectionCopy,
+            onSelectionDelete = viewModel::onSelectionDelete,
+            onSelectionEnd = viewModel::onSelectionEnd,
         ),
         proBrushUnlock = proBrushUnlock,
     )
@@ -535,4 +544,10 @@ object EditorTestTags {
 
     /** `editor_text_color_0` to `editor_text_color_4`: the five colors of the "Text" sheet. */
     fun textColor(index: Int): String = "editor_text_color_$index"
+
+    /** The bar of the selection, under the canvas while something is selected (plan T-062). */
+    const val SELECTION_BAR = "editor_selection_bar"
+
+    /** `editor_selection_move`, and so on: the six buttons of the selection bar. */
+    fun selectionAction(action: SelectionAction): String = "editor_selection_" + action.name.lowercase(Locale.ROOT)
 }

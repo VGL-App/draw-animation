@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -543,13 +544,49 @@ class EditorRouteTest {
     @Test
     fun toolAgain_notBuiltTool_showsComingSoon() {
         show()
-        // The select tool has no sheet yet (T-025); the fill tool has one since T-024.
-        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.SELECT)).performClick()
+        // The camera tool has no sheet yet (T-037); the select tool has its bar since T-062.
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.CAMERA)).performClick()
         composeRule.waitForIdle()
         assertMessageAfter("Coming soon") {
-            composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.SELECT)).performClick()
+            composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.CAMERA)).performClick()
         }
         assertTrue("no sheet", !exists(EditorTestTags.SHEET))
+    }
+
+    /**
+     * The selection tool through the whole screen (plan T-062): a lasso drawn with one finger lifts what it encloses
+     * and shows the bar; the first Back ends the selection without leaving or changing a pixel, the second leaves.
+     */
+    @Test
+    fun selection_lassoShowsBar_backEndsItFirst() {
+        val frame = repository.contentOf(0)
+        val cell = frame.layers.last()
+        cell.bitmap = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888).also {
+            Canvas(it).drawRect(400f, 800f, 600f, 1000f, Paint().apply { color = Color.RED })
+        }
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.SELECT)).performClick()
+        composeRule.waitForIdle()
+        val canvas = composeRule.onNodeWithTag(EditorTestTags.CANVAS).fetchSemanticsNode()
+        val area = composeRule.onNodeWithTag(EditorTestTags.CANVAS_AREA).fetchSemanticsNode()
+        val scale = canvas.size.width / frame.width.toFloat()
+        fun at(x: Float, y: Float) = canvas.positionInWindow - area.positionInWindow + Offset(x * scale, y * scale)
+        composeRule.onNodeWithTag(EditorTestTags.CANVAS_AREA).performTouchInput {
+            down(at(350f, 750f))
+            moveTo(at(650f, 750f))
+            moveTo(at(650f, 1050f))
+            moveTo(at(350f, 1050f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("the bar shows", exists(EditorTestTags.SELECTION_BAR))
+        assertTrue("no Coming soon", !hasText("Coming soon"))
+        pressBack()
+        assertTrue("Back ended the selection", !exists(EditorTestTags.SELECTION_BAR))
+        assertEquals(0, backCalls)
+        assertEquals("no pixel changed", Color.RED, checkNotNull(cell.bitmap).getPixel(500, 900))
+        pressBack()
+        assertEquals(1, backCalls)
     }
 
     @Test

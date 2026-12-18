@@ -94,6 +94,13 @@
     <string name="editor_tool_shape">Shape</string>
     <string name="editor_tool_text">Text</string>
     <string name="editor_tool_camera">Camera</string>
+    <!-- The selection bar (plan T-062). -->
+    <string name="editor_selection_move">Move</string>
+    <string name="editor_selection_resize">Resize</string>
+    <string name="editor_selection_rotate">Rotate</string>
+    <string name="editor_selection_flip">Flip</string>
+    <string name="editor_selection_copy">Duplicate</string>
+    <string name="editor_selection_delete">Delete</string>
     <string name="editor_more_tools">More tools</string>
     <string name="editor_color">Color</string>
     <string name="editor_brush_size">Brush size</string>
