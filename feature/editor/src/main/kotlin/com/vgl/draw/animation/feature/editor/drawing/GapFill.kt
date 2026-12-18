@@ -14,11 +14,21 @@ typealias FillAreaFinder = (pixels: IntArray, width: Int, height: Int, x: Int, y
 
 /**
  * The pixels a fill changes, as runs along the rows of a canvas [width] pixels wide: [runs] holds, run after run, the
- * index of its first pixel (`y * width + x`), its length and its kind ([INSIDE] or [UNDER]). [left], [top], [right]
- * and [bottom] (both last ones past the end) bound every run. A few runs a row for a usual area, so a step of the
- * history keeps it without packing.
+ * index of its first pixel (`y * width + x`), its length and its kind ([INSIDE], [UNDER], [ON_LINE] or [LINE_EDGE]).
+ * [left], [top], [right] and [bottom] (both last ones past the end) bound every run. A few runs a row for a usual
+ * area, so a step of the history keeps it without packing. For a tap on a line, [tapped] is the color tapped and
+ * [limit] the tolerance, in levels of a channel, that tell its smoothed edge ([LINE_EDGE]); 0 otherwise.
  */
-class FillArea(val width: Int, val runs: IntArray, val left: Int, val top: Int, val right: Int, val bottom: Int) {
+class FillArea(
+    val width: Int,
+    val runs: IntArray,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+    val tapped: Int = 0,
+    val limit: Int = 0,
+) {
     /** How many pixels the runs hold, of [kind]. */
     fun count(kind: Int): Int {
         var total = 0
@@ -42,6 +52,16 @@ class FillArea(val width: Int, val runs: IntArray, val left: Int, val top: Int, 
         /** A pixel of a line around the area: the color goes under it ("Fill under lines"). */
         const val UNDER = 2
 
+        /** A pixel of the line tapped: it takes the color and keeps its own alpha. */
+        const val ON_LINE = 3
+
+        /**
+         * A pixel around the line tapped, with "Fill under lines": where the layer filled holds the smoothed edge of the
+         * line (see-through, of the color [tapped] within [limit]) it takes the color at its own alpha, as [ON_LINE];
+         * anything else gets the color under it, as [UNDER].
+         */
+        const val LINE_EDGE = 4
+
         const val RUN_SIZE = 3
     }
 }
@@ -51,8 +71,8 @@ class FillArea(val width: Int, val runs: IntArray, val left: Int, val top: Int, 
  * premultiplied, row after row. Pure, so it is tested without a canvas. One rule splits the paper into areas:
  *
  * 1. The pixels within the tolerance of the one tapped are open; the others are lines. A tap on something drawn (its
- *    alpha past the tolerance) is a line tapped itself: every open pixel joined to it takes the color, no gap is
- *    closed. "Off" closes nothing either: the open pixels joined to the tap.
+ *    alpha past the tolerance) is a line tapped itself: every open pixel joined to it takes the color at its own
+ *    alpha ([FillArea.ON_LINE]), no gap is closed. "Off" closes nothing either: the open pixels joined to the tap.
  * 2. Closing gaps of up to `g` pixels, `r = ceil(g / 2)`: the "core" is the open pixels whose centre is farther than
  *    `sqrt(r² + r / 2)` from the centre of every line pixel (integer division: 1, 2.24 and 4.24 px at "Small",
  *    "Medium" and "Large"), in a straight line. A gap of `g` pixels is one whose nearest line pixels across it are
@@ -67,7 +87,8 @@ class FillArea(val width: Int, val runs: IntArray, val left: Int, val top: Int, 
  * 4. A tap on a pixel of one group fills that group: its core and the pixels that belong to it. A tap on a pixel of no
  *    group (a strip or a tip thinner than the gap closed, or the middle of a gap) fills the open pixels of no group
  *    joined to it.
- * 5. "Fill under lines": the pixels of the lines up to [UNDER_LINES_PX] from the area are added as [FillArea.UNDER].
+ * 5. "Fill under lines": the pixels of the lines up to [UNDER_LINES_PX] from the area are added as [FillArea.UNDER];
+ *    for a line tapped, as [FillArea.LINE_EDGE]: the layer filled tells its smoothed edge from other lines.
  *
  * Only the group tapped against all the others is worked out, so one byte a pixel holds the steps and two owners.
  * Memory, for `n` pixels: the input, 4 `n` bytes of flags and owners, 2 `n` bytes of distance.
@@ -104,18 +125,23 @@ object GapFill {
         val radius = (spec.closeGapsPx.coerceAtLeast(0) + 1) / 2
         val distance = ShortArray(size)
         val inside = BooleanArray(size)
-        if (radius == 0 || tapped ushr 24 > limit) {
+        val onLine = tapped ushr 24 > limit
+        if (radius == 0 || onLine) {
             floodInto(width, height, seed, inside) { open[it] }
         } else {
             closedArea(open, distance, inside, width, height, x, y, radius)
         }
         val reach = UNDER_LINES_PX * STRAIGHT
         if (spec.underLines) distanceTo(distance, width, height) { inside[it] }
-        return runsOf(width, height) { index ->
+        // A tap on a line: the layer filled tells its smoothed edge (FillStep), by the color tapped.
+        val edgeOf = if (onLine) tapped else 0
+        return runsOf(width, height, edgeOf, if (onLine) limit else 0) { index ->
+            val near = spec.underLines && !open[index] && distance[index] <= reach
             when {
-                inside[index] -> FillArea.INSIDE
-                spec.underLines && !open[index] && distance[index] <= reach -> FillArea.UNDER
-                else -> 0
+                inside[index] -> if (onLine) FillArea.ON_LINE else FillArea.INSIDE
+                !near -> 0
+                onLine -> FillArea.LINE_EDGE
+                else -> FillArea.UNDER
             }
         }
     }
@@ -333,6 +359,22 @@ object GapFill {
             abs(channel(a, 0, alphaA) - channel(b, 0, alphaB)) <= limit
     }
 
+    /**
+     * Whether two colors are within [limit] of each other on every channel, not premultiplied, whatever their alpha. An
+     * image keeps a see-through pixel premultiplied, rounded again each time something is drawn over it (measured:
+     * `0x4A18181F` where two strokes of the ink `0x1E1E24` cross, two levels off): read back, a channel may be off by
+     * two and a half levels of the premultiplied value, `2.5 × 255 / alpha`, plus one; each color adds that to [limit].
+     */
+    internal fun sameColor(a: Int, b: Int, limit: Int): Boolean {
+        val within = limit + rounding(a ushr 24) + rounding(b ushr 24)
+        return abs((a shr 16 and 0xFF) - (b shr 16 and 0xFF)) <= within &&
+            abs((a shr 8 and 0xFF) - (b shr 8 and 0xFF)) <= within &&
+            abs((a and 0xFF) - (b and 0xFF)) <= within
+    }
+
+    /** How far a channel of a pixel of [alpha] may be off once read back from an image (0 for a clear pixel). */
+    private fun rounding(alpha: Int): Int = if (alpha == 0) 0 else (READ_BACK_OFF + alpha - 1) / alpha + 1
+
     /** The channel at [shift] of [color], premultiplied by [alpha]. */
     private fun channel(color: Int, shift: Int, alpha: Int): Int = (color shr shift and 0xFF) * alpha / 255
 
@@ -418,8 +460,8 @@ object GapFill {
         }
     }
 
-    /** The runs of the pixels whose [kindOf] is not 0, row after row. */
-    private inline fun runsOf(width: Int, height: Int, kindOf: (Int) -> Int): FillArea {
+    /** The runs of the pixels whose [kindOf] is not 0, row after row; [tapped] and [limit] as [FillArea] keeps them. */
+    private inline fun runsOf(width: Int, height: Int, tapped: Int, limit: Int, kindOf: (Int) -> Int): FillArea {
         var runs = IntArray(RUNS_START)
         var count = 0
         var left = width
@@ -449,8 +491,11 @@ object GapFill {
                 x = end
             }
         }
-        return FillArea(width, runs.copyOf(count), left, top, right, bottom)
+        return FillArea(width, runs.copyOf(count), left, top, right, bottom, tapped, limit)
     }
 
     private const val RUNS_START = 3 * 1024
+
+    /** Two and a half levels of a premultiplied channel, times 255: how far a see-through pixel may be off. */
+    private const val READ_BACK_OFF = 638
 }

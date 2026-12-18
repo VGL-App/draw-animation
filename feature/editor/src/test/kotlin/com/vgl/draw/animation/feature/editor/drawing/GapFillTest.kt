@@ -124,14 +124,15 @@ class GapFillTest {
 
     @Test
     fun tolerance_takesNearColorsOnly() {
-        // The left half a little darker than the right, 20 % apart at most: one area at 20 %, two at 10 %.
+        // The left half a little darker than the right, 20 % apart at most: one area at 20 %, two at 10 %. Both solid:
+        // a tap on something drawn, its pixels recolored (T-063).
         val pixels = IntArray(SIZE * SIZE) { if (it % SIZE < SIZE / 2) 0xFF505050.toInt() else 0xFF808080.toInt() }
         val wide = checkNotNull(GapFill.area(pixels, SIZE, SIZE, 10, 10, medium.copy(closeGapsPx = 0)))
-        assertEquals(SIZE * SIZE, wide.count(FillArea.INSIDE))
+        assertEquals(SIZE * SIZE, wide.count(FillArea.ON_LINE))
         val narrow = checkNotNull(
             GapFill.area(pixels, SIZE, SIZE, 10, 10, medium.copy(closeGapsPx = 0, tolerancePercent = 10)),
         )
-        assertEquals(SIZE * SIZE / 2, narrow.count(FillArea.INSIDE))
+        assertEquals(SIZE * SIZE / 2, narrow.count(FillArea.ON_LINE))
     }
 
     @Test
@@ -353,10 +354,89 @@ class GapFillTest {
         val pixels = ring(0)
         val area = checkNotNull(GapFill.area(pixels, SIZE, SIZE, RING + 1, CENTER, medium))
         val outer = INNER + 2 * LINE
-        assertEquals("every pixel of the ring", outer * outer - INNER * INNER, area.count(FillArea.INSIDE))
+        assertEquals("every pixel of the ring", outer * outer - INNER * INNER, area.count(FillArea.ON_LINE))
         var off = 0
         area.forEachPixel { index, _ -> if (pixels[index] != INK) off++ }
         assertEquals("nothing but the line", 0, off)
+    }
+
+    @Test
+    fun tapOnLine_underLines_edgeAroundTheLine() {
+        // T-063: the ring with a smoothed edge, one pixel at half alpha beside its line on both sides. A tap on the line:
+        // the line is ON_LINE; every pixel near it that is not of it is LINE_EDGE, whatever its color, as the layer
+        // filled decides what it holds there (FillStep); the color tapped and the tolerance go with the area.
+        for (edgeColor in listOf(EDGE, OTHER_EDGE)) {
+            val pixels = smoothedRing(edgeColor)
+            val line = pixels.count { it == INK }
+            val spec = medium.copy(underLines = true)
+            val area = checkNotNull(GapFill.area(pixels, SIZE, SIZE, RING + 1, CENTER, spec))
+            val label = Integer.toHexString(edgeColor)
+            assertEquals("$label: the line", line, area.count(FillArea.ON_LINE))
+            val kinds = IntArray(pixels.size)
+            area.forEachPixel { index, kind -> kinds[index] = kind }
+            val edgeOut = pixels.indices.count { pixels[it] == edgeColor && kinds[it] != FillArea.LINE_EDGE }
+            assertEquals("$label: every pixel of the edge", 0, edgeOut)
+            assertEquals("$label: nothing inside", 0, area.count(FillArea.INSIDE))
+            assertEquals("$label: nothing under", 0, area.count(FillArea.UNDER))
+            assertEquals("$label: the color tapped", INK, area.tapped)
+            assertEquals("$label: the tolerance", 51, area.limit)
+            // Control: off, the line only.
+            val off = checkNotNull(GapFill.area(pixels, SIZE, SIZE, RING + 1, CENTER, medium))
+            assertEquals("$label, off: the line only", line, off.count(FillArea.ON_LINE))
+            assertEquals("$label, off: no edge", 0, off.count(FillArea.LINE_EDGE))
+        }
+        // Control: a tap on the paper keeps UNDER, never LINE_EDGE.
+        val paper = tapInside(smoothedRing(EDGE), medium.copy(underLines = true))
+        assertEquals(0, paper.count(FillArea.LINE_EDGE))
+        assertTrue(paper.count(FillArea.UNDER) > 0)
+    }
+
+    @Test
+    fun sameColor_readBackAtEveryAlpha_isTheSameColor() {
+        // T-063: a see-through pixel is kept premultiplied, rounded again where strokes cross (measured: two levels off,
+        // 0x4A18181F for the ink 0x1E1E24 at alpha 74). At 0 % it is still the same color as the solid one, at every
+        // alpha and up to two levels off; the ink is never the fill color at 20 % from alpha 16 on.
+        val colors = listOf(INK, 0xFFE5484D.toInt(), 0xFF3E63DD.toInt(), 0xFF30A46C.toInt(), -1, 0xFF808080.toInt())
+        for (color in colors) {
+            for (alpha in 1..254) {
+                for (off in -2..2) {
+                    val readBack = readBack(color, alpha, off)
+                    assertTrue(Integer.toHexString(readBack), GapFill.sameColor(readBack, color, 0))
+                }
+            }
+        }
+        assertTrue("measured", GapFill.sameColor(0x4A18181F, INK, 0))
+        for (alpha in 16..254) {
+            for (off in -2..2) {
+                assertTrue("alpha $alpha", !GapFill.sameColor(readBack(INK, alpha, off), 0xFF30A46C.toInt(), 51))
+            }
+        }
+    }
+
+    /**
+     * [color] at [alpha], premultiplied, [off] levels off (rounded again by what was drawn over it), and read back as an
+     * image does.
+     */
+    private fun readBack(color: Int, alpha: Int, off: Int): Int {
+        fun channel(shift: Int): Int {
+            val product = (color shr shift and 0xFF) * alpha + 128
+            val premultiplied = (((product + (product shr 8)) shr 8) + off).coerceIn(0, alpha)
+            return minOf(255, (premultiplied * 255 + alpha / 2) / alpha)
+        }
+        return (alpha shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    /** [ring] without a gap, with [edge] on the paper pixels beside its line (four neighbours), inside and outside. */
+    private fun smoothedRing(edge: Int): IntArray {
+        val pixels = ring(0)
+        for (y in 1 until SIZE - 1) {
+            for (x in 1 until SIZE - 1) {
+                val i = y * SIZE + x
+                val besideLine = pixels[i] == 0 && listOf(i - 1, i + 1, i - SIZE, i + SIZE).any { pixels[it] == INK }
+                if (besideLine) pixels[i] = edge
+            }
+        }
+        return pixels
     }
 
     @Test
@@ -718,6 +798,12 @@ class GapFillTest {
         const val INNER = 100
         const val CENTER = RING + LINE + INNER / 2
         const val INK = 0xFF1E1E24.toInt()
+
+        /** The ink at half alpha: a smoothed edge, farther from the ink than the tolerance. */
+        const val EDGE = 0x801E1E24.toInt()
+
+        /** Another color at half alpha: the smoothed edge of something else than the ink. */
+        const val OTHER_EDGE = 0x80E5484D.toInt()
         const val NEST = 120
         const val WEDGE_W = 200
     }
