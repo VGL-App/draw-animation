@@ -10,7 +10,9 @@ import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushSpec
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeSpec
+import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.TextSpec
 
 /** Every state of the drawing screen (spec editor, KB-1, KB-22). */
@@ -62,7 +64,12 @@ sealed interface EditorUiState {
         val shape: ShapeSettings = ShapeSettings(),
         val text: TextSettings = TextSettings(),
         val draft: TextDraft? = null,
+        val ruler: Ruler? = null,
+        val symmetry: Boolean = false,
     ) : EditorUiState {
+        /** Stub of step 3. */
+        fun guide(stroke: Stroke, width: Int): List<Stroke> = listOf(stroke)
+
         /** How a drag of the shape tool is drawn: the color chosen, as a fill (spec editor, KB-5, question 23). */
         fun shapeSpec(): ShapeSpec = ShapeSpec(shape.kind, shape.strokePx.toFloat(), fillColor(), shape.filled)
 

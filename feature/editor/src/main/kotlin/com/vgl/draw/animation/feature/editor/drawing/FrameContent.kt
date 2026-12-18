@@ -93,7 +93,7 @@ class FrameContent(
      * there, so the background and the layers below still show. With [eraseAll] the eraser clears every visible layer
      * that way, as [commitEraseAll] will.
      */
-    fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?, eraseAll: Boolean = false) {
+    fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?, eraseAll: Boolean = false, mirror: Stroke? = null) {
         val saved = canvas.save()
         try {
             // The background fills the whole clip, so the clip has to be the frame.

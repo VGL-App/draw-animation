@@ -22,6 +22,7 @@ import com.vgl.draw.animation.feature.editor.drawing.EraseAllStep
 import com.vgl.draw.animation.feature.editor.drawing.FillStep
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.PatchStep
+import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
@@ -879,6 +880,18 @@ class EditorViewModel @Inject constructor(
         state.update { if (it is EditorUiState.Ready) it.copy(eyedropper = true) else it }
         logger.info(LOG_TAG, "Eyedropper: on")
     }
+
+    /** Stub of step 3. */
+    fun onRulerToggle(on: Boolean) = Unit
+
+    /** Stub of step 3. */
+    fun onSymmetryToggle(on: Boolean) = Unit
+
+    /** Stub of step 3. */
+    fun onRulerChange(ruler: Ruler) = Unit
+
+    /** Stub of step 3. */
+    fun onMoreComingSoon() = Unit
 
     /** "Close gaps" of the "Fill" sheet (spec editor, KB-4). */
     fun onGapsChange(level: GapLevel) {

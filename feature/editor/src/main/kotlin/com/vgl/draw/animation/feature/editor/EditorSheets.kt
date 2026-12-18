@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
+import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.TextFont
@@ -179,6 +180,10 @@ class EditorSheetActions(
     val onTextColorChange: (Int) -> Unit = {},
     val onTextMove: (Float, Float) -> Unit = { _, _ -> },
     val onTextDone: () -> Unit = {},
+    val onRulerToggle: (Boolean) -> Unit = {},
+    val onSymmetryToggle: (Boolean) -> Unit = {},
+    val onRulerChange: (Ruler) -> Unit = {},
+    val onMoreComingSoon: () -> Unit = {},
 )
 
 @get:StringRes
@@ -938,7 +943,7 @@ private fun Swatch(
  * row "Eyedropper" only; the other rows come with T-026.
  */
 @Composable
-internal fun MoreMenu(actions: EditorSheetActions, modifier: Modifier = Modifier) {
+internal fun MoreMenu(state: EditorUiState.Ready, actions: EditorSheetActions, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .width(MenuWidth)

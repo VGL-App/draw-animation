@@ -131,6 +131,7 @@ internal fun EditorWorkspace(
             onFill = actions.onFill,
             onShape = actions.onShape,
             onTextMove = actions.onTextMove,
+            onRulerChange = actions.onRulerChange,
         )
         OptionsColumn(
             state = state,
@@ -171,7 +172,7 @@ internal fun EditorWorkspace(
                     }
                 },
             )
-            if (menuOpen) MoreMenu(actions, Modifier.padding(top = MenuGap))
+            if (menuOpen) MoreMenu(state, actions, Modifier.padding(top = MenuGap))
         }
     }
 }

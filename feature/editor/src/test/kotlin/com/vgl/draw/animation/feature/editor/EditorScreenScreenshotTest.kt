@@ -21,6 +21,7 @@ import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import kotlin.math.PI
@@ -287,6 +288,97 @@ class EditorScreenScreenshotTest {
         onRoot().captureRoboImage("src/test/screenshots/EditorScreen_tool-text_small.png")
     }
 
+    /** The menu of "more" of the design: six rows, both switches off (plan T-026). */
+    @Test
+    fun moreMenu_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_more-menu_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, sheet = EditorSheet.MORE)
+        }
+    }
+
+    @Test
+    fun moreMenu_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_more-menu_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar, sheet = EditorSheet.MORE)
+        }
+    }
+
+    /** The low frame: the menu is cut at the bottom of the toolbar and scrolls. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun moreMenu_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_more-menu_small.png") {
+            Screen(darkTheme = false, sheet = EditorSheet.MORE)
+        }
+    }
+
+    /** The ruler where it starts, with its chip under the canvas. */
+    @Test
+    fun ruler_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_ruler_light.png") {
+            Screen(
+                darkTheme = false,
+                statusBar = DesignStatusBar,
+                frame = remember {
+                    sampleFrameContent()
+                },
+                ruler = DesignRuler,
+            )
+        }
+    }
+
+    @Test
+    fun ruler_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_ruler_dark.png") {
+            Screen(
+                darkTheme = true,
+                statusBar = DesignStatusBar,
+                frame = remember {
+                    sampleFrameContent()
+                },
+                ruler = DesignRuler,
+            )
+        }
+    }
+
+    /** The dashed axis in the middle of the canvas, with its chip. */
+    @Test
+    fun symmetry_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_symmetry_light.png") {
+            Screen(
+                darkTheme = false,
+                statusBar = DesignStatusBar,
+                frame = remember {
+                    sampleFrameContent()
+                },
+                symmetry = true,
+            )
+        }
+    }
+
+    @Test
+    fun symmetry_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_symmetry_dark.png") {
+            Screen(
+                darkTheme = true,
+                statusBar = DesignStatusBar,
+                frame = remember {
+                    sampleFrameContent()
+                },
+                symmetry = true,
+            )
+        }
+    }
+
+    /** The low frame with both on: two chips over the timeline, nothing of it hidden. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun guides_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_guides_small.png") {
+            Screen(darkTheme = false, frame = remember { sampleFrameContent() }, ruler = DesignRuler, symmetry = true)
+        }
+    }
+
     @Composable
     private fun TextScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
         Screen(
@@ -312,6 +404,8 @@ class EditorScreenScreenshotTest {
         tool: EditorTool = EditorTool.BRUSH,
         proInvite: Boolean = false,
         draft: TextDraft? = null,
+        ruler: Ruler? = null,
+        symmetry: Boolean = false,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -326,6 +420,8 @@ class EditorScreenScreenshotTest {
                         brush = brush,
                         sheet = sheet,
                         draft = draft,
+                        ruler = ruler,
+                        symmetry = symmetry,
                     ).copy(proUnlocked = false, proInvite = proInvite),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
@@ -357,6 +453,9 @@ class EditorScreenScreenshotTest {
          * 288 x 512 dp canvas, (508, 375) pixels of the 1080 x 1920 canvas.
          */
         val DesignDraft = TextDraft("BOING!", 508f, 375f)
+
+        /** The ruler of design/context/EditorScreen_ruler_light.md: where it starts on the 1080 x 1920 canvas. */
+        val DesignRuler = Ruler.default(1080, 1920)
 
         /** When the image of the "Text" sheet is taken, the clock stopped. */
         const val TEXT_CLOCK_MILLIS = 1_000L

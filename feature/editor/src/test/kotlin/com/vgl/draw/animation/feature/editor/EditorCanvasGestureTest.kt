@@ -26,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
@@ -70,6 +71,9 @@ class EditorCanvasGestureTest {
     /** The drags of the shape tool, and the moves of the text being typed, in pixels of the canvas (plan T-025). */
     private val shapes = mutableListOf<Pair<FrameId, ShapeDrag>>()
     private val textMoves = mutableListOf<Pair<Float, Float>>()
+
+    /** The ruler after each drag that moved or turned it (plan T-026). */
+    private val rulerChanges = mutableListOf<Ruler>()
     private var surface = 0
 
     private fun show() {
@@ -91,6 +95,7 @@ class EditorCanvasGestureTest {
                             onFill = { frameId, x, y -> fills += frameId to StrokePoint(x, y, pressure = 1f) },
                             onShape = { frameId, drag -> shapes += frameId to drag },
                             onTextMove = { dx, dy -> textMoves += dx to dy },
+                            onRulerChange = { rulerChanges += it },
                         ),
                     )
                 }
@@ -622,6 +627,177 @@ class EditorCanvasGestureTest {
         val top = area().positionInWindow.y
         assertColor("canvas just inside the work area", WHITE, Offset(center.x, top + 3f))
         assertColor("top bar just outside", surface, Offset(center.x, top - 3f))
+    }
+
+    /** The ruler flat in the middle of the canvas (plan T-026): 1200 x 120 pixels, its edges at y = 900 and 1020. */
+    private val flatRuler = Ruler(540f, 960f, 0f)
+
+    /** Whether the window at [at] has some of the blue of the ruler over the white canvas. */
+    private fun rulerShows(at: Offset): Boolean {
+        val color = window().getPixel(at.x.toInt(), at.y.toInt())
+        return Color.blue(color) - Color.red(color) > 20 && color != WHITE
+    }
+
+    private fun withRuler(ruler: Ruler? = flatRuler, tool: EditorTool = EditorTool.BRUSH) {
+        uiState.value = uiState.value.copy(ruler = ruler, tool = tool)
+    }
+
+    @Test
+    fun ruler_dragMiddle_movesRuler_noStroke() {
+        withRuler()
+        show()
+        val middle = onScreen(540f, 960f)
+        down(0, middle)
+        move(0, middle + Offset(50f, 0f))
+        move(0, middle + Offset(100f, 0f))
+        up(0)
+        assertTrue("no stroke", strokes.isEmpty())
+        assertEquals(1, rulerChanges.size)
+        val moved = rulerChanges.single()
+        // 100 px of the window over the canvas's scale.
+        val expected = 540f + 100f * CANVAS_WIDTH / canvas().size.width
+        assertEquals(expected, moved.cx, 1f)
+        assertEquals(960f, moved.cy, 1f)
+        assertEquals(0f, moved.angleDegrees, 0.01f)
+    }
+
+    @Test
+    fun ruler_midDrag_drawnAtNewPlace() {
+        withRuler()
+        show()
+        // Under the band of the ruler where it is, inside it once moved 100 px of the window down.
+        val below = onScreen(540f, 1100f)
+        assertTrue("control: no ruler there before", !rulerShows(below))
+        val middle = onScreen(540f, 960f)
+        down(0, middle)
+        move(0, middle + Offset(0f, 50f))
+        move(0, middle + Offset(0f, 100f))
+        assertTrue("the ruler follows the finger", rulerShows(below))
+        assertTrue("nothing reported while the finger is down", rulerChanges.isEmpty())
+        up(0)
+        assertEquals(1, rulerChanges.size)
+    }
+
+    @Test
+    fun symmetry_midStroke_liveMirrorDrawn() {
+        uiState.value = uiState.value.copy(symmetry = true)
+        show()
+        val mirror = onScreen(880f, 500f)
+        assertColor("control: nothing there before", WHITE, mirror)
+        drag(onScreen(200f, 300f), onScreen(200f, 500f), onScreen(200f, 700f))
+        assertColor("the stroke", INK, onScreen(200f, 500f))
+        assertColor("its mirror under the finger", INK, mirror)
+        up(0)
+    }
+
+    @Test
+    fun ruler_turnedOnWhileShown_draggable() {
+        withRuler(ruler = null)
+        show()
+        // Turned on from the menu while the screen shows: the same composition.
+        withRuler()
+        composeRule.waitForIdle()
+        val middle = onScreen(540f, 960f)
+        down(0, middle)
+        move(0, middle + Offset(100f, 0f))
+        up(0)
+        assertEquals(1, rulerChanges.size)
+        assertTrue(strokes.isEmpty())
+    }
+
+    /** Only the brush and the eraser follow the ruler; with another tool a finger on it does that tool's work. */
+    @Test
+    fun ruler_otherTool_fingerOnRulerDoesToolWork() {
+        withRuler(tool = EditorTool.FILL)
+        show()
+        val middle = onScreen(540f, 960f)
+        down(0, middle)
+        up(0)
+        assertEquals("the fill tool fills there", 1, fills.size)
+        assertPoint("where the finger left", 540f, 960f, fills.single().second)
+        assertTrue("the ruler stays", rulerChanges.isEmpty())
+
+        // Control: with the brush, the same finger moves the ruler.
+        withRuler(tool = EditorTool.BRUSH)
+        composeRule.waitForIdle()
+        down(0, middle)
+        move(0, middle + Offset(100f, 0f))
+        up(0)
+        assertEquals(1, rulerChanges.size)
+        assertEquals("no fill with the brush", 1, fills.size)
+    }
+
+    /** The part of the ruler cut at the edge of the canvas does not take a finger: a stroke starts there. */
+    @Test
+    fun ruler_cutPartBesideCanvas_drawsStroke() {
+        withRuler()
+        show()
+        // Right of the canvas, inside the band of the ruler (it reaches x = 1140), left of the options column.
+        val beside = onScreen(1100f, 960f)
+        down(0, beside)
+        move(0, onScreen(1100f, 700f))
+        up(0)
+        assertTrue("the ruler stays", rulerChanges.isEmpty())
+        assertEquals("a stroke instead", 1, strokes.size)
+    }
+
+    @Test
+    fun ruler_dragEnd_rotates() {
+        withRuler()
+        show()
+        // 40 % of the length right of the middle: an end of the ruler.
+        val end = onScreen(1020f, 960f)
+        down(0, end)
+        move(0, onScreen(1020f, 880f))
+        move(0, onScreen(1020f, 800f))
+        up(0)
+        assertTrue("no stroke", strokes.isEmpty())
+        val turned = rulerChanges.single()
+        assertTrue("turned: ${turned.angleDegrees}", abs(turned.angleDegrees) > 1f)
+        assertEquals(540f, turned.cx, 0.01f)
+        assertEquals(960f, turned.cy, 0.01f)
+    }
+
+    @Test
+    fun ruler_strokeOutside_drawsStroke() {
+        withRuler()
+        show()
+        drag(onScreen(200f, 400f), onScreen(500f, 400f), onScreen(800f, 400f))
+        up(0)
+        assertEquals(1, strokes.size)
+        // The canvas reports where the finger went; the view model puts it on the ruler.
+        assertPoint("first point", 200f, 400f, strokes.single().second.points.first())
+        assertPoint("last point", 800f, 400f, strokes.single().second.points.last())
+        assertTrue(rulerChanges.isEmpty())
+
+        // Control: a finger landing on the ruler moves it and draws nothing.
+        val middle = onScreen(540f, 960f)
+        down(0, middle)
+        move(0, middle + Offset(100f, 0f))
+        up(0)
+        assertEquals(1, rulerChanges.size)
+        assertEquals(1, strokes.size)
+    }
+
+    @Test
+    fun ruler_secondFingerDuringDrag_transformsCanvas_rulerUnchanged() {
+        withRuler()
+        show()
+        val middle = onScreen(540f, 960f)
+        val widthBefore = onScreen(1080f, 960f).x - onScreen(0f, 960f).x
+        val below = onScreen(540f, 1100f)
+        down(0, middle)
+        move(0, middle + Offset(0f, 100f))
+        // Control: the drag of the ruler began, the ruler is drawn where the finger took it.
+        assertTrue("the drag of the ruler began", rulerShows(below))
+        down(1, middle + Offset(200f, 100f))
+        moveBoth(middle + Offset(-100f, 100f), middle + Offset(300f, 100f))
+        up(0)
+        up(1)
+        assertTrue("the ruler did not move", rulerChanges.isEmpty())
+        assertTrue("no stroke", strokes.isEmpty())
+        val widthAfter = onScreen(1080f, 960f).x - onScreen(0f, 960f).x
+        assertTrue("the canvas zoomed: $widthBefore to $widthAfter px", widthAfter > widthBefore * 1.5f)
     }
 
     private companion object {

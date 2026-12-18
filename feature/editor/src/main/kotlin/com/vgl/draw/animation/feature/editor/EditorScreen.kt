@@ -195,6 +195,10 @@ internal fun EditorRoute(
             onTextColorChange = viewModel::onTextColorChange,
             onTextMove = viewModel::onTextMove,
             onTextDone = { viewModel.onTextDone(textRasterizer) },
+            onRulerToggle = viewModel::onRulerToggle,
+            onSymmetryToggle = viewModel::onSymmetryToggle,
+            onRulerChange = viewModel::onRulerChange,
+            onMoreComingSoon = viewModel::onMoreComingSoon,
         ),
         proBrushUnlock = proBrushUnlock,
     )
@@ -468,6 +472,15 @@ object EditorTestTags {
     const val MORE_MENU = "editor_more_menu"
     const val EYEDROPPER = "editor_eyedropper"
     const val MORE_SCRIM = "editor_more_scrim"
+
+    /** The other rows of the menu of "more", and the chips under the canvas that turn the ruler and symmetry off. */
+    const val RULER = "editor_ruler"
+    const val SYMMETRY = "editor_symmetry"
+    const val IMPORT = "editor_import"
+    const val SOUND = "editor_sound"
+    const val REPLAY_TOUR = "editor_replay_tour"
+    const val RULER_CHIP = "editor_ruler_chip"
+    const val SYMMETRY_CHIP = "editor_symmetry_chip"
 
     /** `editor_swatch_0` to `editor_swatch_11`: the colors of the "Color" sheet, in their order. */
     fun swatch(index: Int): String = "editor_swatch_$index"

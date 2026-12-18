@@ -36,6 +36,7 @@ import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
 import com.vgl.draw.animation.feature.editor.drawing.CanvasViewport
+import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
@@ -63,6 +64,7 @@ internal fun EditorCanvas(
     onFill: (FrameId, Float, Float) -> Unit = { _, _, _ -> },
     onShape: (FrameId, ShapeDrag) -> Unit = { _, _ -> },
     onTextMove: (Float, Float) -> Unit = { _, _ -> },
+    onRulerChange: (Ruler) -> Unit = {},
 ) {
     var viewport by rememberSaveable(state.project.id.value, stateSaver = CanvasViewport.Saver) {
         mutableStateOf(CanvasViewport())
