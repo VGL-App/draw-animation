@@ -90,6 +90,18 @@ fun sampleProject(
 const val SAMPLE_FRAME_INDEX = 11
 
 /**
+ * The project of the design `layers` (plan T-027): [sampleProject] with four layers, bottom to top "Background",
+ * "Sketch" (hidden), "Shadow", "Ball", ids [sampleLayerId] 1 to 4. [extraLayers] adds visible layers "Layer 5" and on
+ * above them; [extraLayersUnlocked] is whether layers 6 to 10 are open.
+ */
+fun sampleLayersProject(frames: Int = 48, extraLayers: Int = 0, extraLayersUnlocked: Boolean = false): Project {
+    val names = listOf("Background", "Sketch", "Shadow", "Ball")
+    val layers = names.mapIndexed { i, name -> Layer(sampleLayerId(i + 1), name, visible = name != "Sketch") } +
+        (1..extraLayers).map { Layer(sampleLayerId(names.size + it), "Layer ${names.size + it}", visible = true) }
+    return sampleProject(frameCount = frames).copy(layers = layers, extraLayersUnlocked = extraLayersUnlocked)
+}
+
+/**
  * Frame [frameIndex] of [project] with nothing drawn: every cell empty, at the size of the project's canvas.
  * [copyImage] copies a cell for saving; a test gives one that answers null, as a device without memory does.
  * [copyArea] copies the part of a cell a stroke changes, for undo; a test gives one that throws [OutOfMemoryError].
@@ -391,6 +403,16 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         } finally {
             activeSaves--
         }
+    }
+
+    /** Every [saveLayers] call, in order; it ends with [saveLayersOutcome] (plan T-027). */
+    val savedLayers = mutableListOf<List<Layer>>()
+    var saveLayersOutcome = SaveOutcome.SAVED
+
+    override suspend fun saveLayers(id: ProjectId, layers: List<Layer>): SaveOutcome {
+        savedLayers += layers
+        calls += "layers"
+        return saveLayersOutcome
     }
 
     override suspend fun updateThumbnail(id: ProjectId) {

@@ -274,8 +274,8 @@ class EditorEraserColorSheetsTest {
         composeRule.onNodeWithTag(EditorTestTags.SIZE).performClick()
         composeRule.onNodeWithTag(EditorTestTags.LAYERS).performClick()
         composeRule.waitForIdle()
-        assertEquals(EditorSheet.ERASER, sheets.last())
-        assertEquals("layers: still Coming soon (T-027)", 1, comingSoonCalls)
+        assertEquals(listOf(EditorSheet.ERASER, EditorSheet.LAYERS), sheets.takeLast(2))
+        assertEquals("layers: opens the Layers sheet", 0, comingSoonCalls)
         // Control: no color chosen, the swatch is the theme's secondary, as before.
         assertColor("default swatch", secondary, drawWindow().at(rect(EditorTestTags.COLOR).center))
     }
