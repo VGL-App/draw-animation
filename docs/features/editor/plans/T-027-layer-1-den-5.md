@@ -1,7 +1,7 @@
 ---
 ticket: T-027
 title: Layer 1 đến 5
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -291,3 +291,15 @@ T-026 dừng hay chưa merge thì bỏ câu đối xứng của `hiddenActive_st
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ.
 Đường làm nhanh (ADR-0048): tiêu đề "Làm nhanh YYYY-MM-DD, phiên bản plan N", ghi trong lần đẩy cuối của PR, sau rà soát độc lập và trước CI; Kết quả ghi "merge bằng PR này", Kết quả CI ghi "CI của PR này", bỏ dòng Cần người xem sáng nay, ghi việc cần người kiểm. -->
+
+### RUN-20261212-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #109, commit merge cc44ef4, 2026-12-18 13:24 UTC)
+- **Nhánh, PR:** `claude/T-027-layer`, #109 (commit test `adfe853`, commit code `230c69e`, commit ảnh so sánh thiết kế `c69d248`, commit sửa theo rà soát `9ccfac0`)
+- **Đã làm:** bước 3 đến 5 do phiên con làm trong worktree `../task-T-027`. Bảng "Layers" (thêm, chọn, đổi thứ tự, ẩn hiện), hoàn tác thêm layer (`detached`, `applyProjectStep`), chặn vẽ, tô, hình, chữ và bước đối xứng của T-026 trên layer ẩn, hiện "4 / 5" (câu hỏi 1). Code lấy từng tệp của mục 3.2 từ commit T-027 của nhánh chồng `trial/stack-20261212` (8d908b3), như mục 6 cho phép; `git diff 8d908b3` trên code và tệp kịch bản rỗng. Phương án dự phòng 3.4 không cần. Ảnh chuẩn và ảnh so sánh tự ghi trên máy của phiên.
+- **Test viết trước:** 56 test mới của mục 4 (`EditorLayersTest` 31, `EditorLayersSheetTest` 13, `LayerStepTest` 6, `DefaultEditorRepositoryTest` 2, `EditorScreenTest` 1, 3 screenshot) và câu viết lại của mục 3.5. Trên khung rỗng của mục 4: 51 đỏ đúng lý do (48 của mục 4.1 cộng 3 test dùng `addedLayer()`), không lỗi biên dịch. 3 test qua ngay được viết chặt bằng bước đối chứng trước commit test (`move_sameIndex_nothing`, `activeLayer_missing_fallsBackToTop`, `cellsGone_noSaveLayers`), rồi đỏ đúng lý do: tổng 54; số test viết chặt: 3. Khung rỗng không nằm trong commit test (commit test chỉ có tệp test, không tự biên dịch được); rà soát xét không trái quy tắc. Test JVM mọi module trên khung rỗng: chỉ `:feature:editor` đỏ (580 test, 51 lỗi, đều là test mới).
+- **Rà soát độc lập:** 0 chặn, 1 nên sửa, 7 ghi chú. Nên sửa: ba test `layers_*` chèn giữa KDoc của `toolBrush_light` và test đó (`EditorScreenScreenshotTest.kt`); đã sửa ở `9ccfac0` (dời dòng KDoc, chỉ chú thích, ADR-0033/L12), `scripts/check.sh` qua, rà soát lại 0/0/0. Ghi chú: nét trên layer ẩn vẫn hiện tạm khi đang kéo rồi biến mất khi nhấc ngón (câu hỏi 5); tay kéo chưa có hành động TalkBack; hai khe của mục 8 đã chấp nhận; các ghi chú khác ở PR #109.
+- **Kết quả CI:** `scripts/check.sh` trên máy qua (4022 test JVM, 0 lỗi, 212 ảnh); `pr-check` xanh vòng đầu (lần chạy 50301083602).
+- **Lệch so với plan:** Không có lệch về nội dung. ADR-0033/L12: một dòng KDoc dời chỗ theo rà soát (sửa file test sau commit test, chỉ chú thích). Phần ngoài mục 3.2: không có (31 tệp). Câu khẳng định cũ viết lại theo câu viết sẵn ở mục 3.5: `EditorScreenTest.notBuiltControls_callComingSoon` (bỏ `LAYERS`, 6 thành 5 ở ba chỗ), `EditorEraserColorSheetsTest.optionsColumn_opensSheets_showsColor` (`takeLast(2) == [ERASER, LAYERS]`, "layers: opens the Layers sheet", 0); đối chứng đỏ trên khung rỗng, qua với code.
+- **Việc còn lại:** không có.
+- **Cần người xem:** 3 ảnh chuẩn mới (`EditorScreen_layers_light`, `_dark`, `_small`) và 2 ảnh so sánh thiết kế (layers 3,4% / 6,3%); kéo đổi thứ tự bằng ngón tay trên máy thật (mục 4); nét trên layer ẩn hiện tạm khi kéo. Nhánh `claude/T-027-layer` script merge không xóa được, người xóa tay.
