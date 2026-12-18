@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-4]
 owner: Nhật
-status: backlog
+status: approved
 risk: low
 size: S
 depends_on: [T-024]
 sprint:
-plan:
+plan: features/editor/plans/T-063-to-trung-net-giu-mep-min.md
 auto_run:
 created: 2026-12-11
 ---

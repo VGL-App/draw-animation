@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-5, KB-17]
 owner: Nhật
-status: backlog
-risk: low
-size: S
+status: approved
+risk: medium
+size: M
 depends_on: [T-019, T-060]
 sprint:
-plan:
+plan: features/editor/plans/T-026-menu-them-thuoc-doi-xung.md
 auto_run:
 created: 2026-11-22
 ---

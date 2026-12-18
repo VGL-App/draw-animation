@@ -3,14 +3,14 @@ id: T-062
 title: Chọn vùng và thanh thao tác
 feature: editor
 spec: features/editor/spec.md
-scenarios: [KB-5]
+scenarios: [KB-5, KB-11]
 owner: Nhật
-status: backlog
+status: approved
 risk: high
 size: M
 depends_on: [T-021, T-025]
 sprint:
-plan:
+plan: features/editor/plans/T-062-chon-vung-va-thanh-thao-tac.md
 auto_run:
 created: 2026-12-11
 ---
