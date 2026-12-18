@@ -66,6 +66,18 @@
     <!-- The menu of "more", on the design -->
     <string name="editor_eyedropper">Eyedropper</string>
     <string name="editor_eyedropper_hint">Pick a color from the canvas</string>
+    <string name="editor_ruler">Ruler</string>
+    <string name="editor_ruler_hint">Lines follow a straight edge</string>
+    <string name="editor_symmetry">Symmetry</string>
+    <string name="editor_symmetry_hint">Mirror strokes left to right</string>
+    <string name="editor_import">Import photo or video</string>
+    <string name="editor_import_hint">Trace over it, not exported</string>
+    <string name="editor_sound">Sound</string>
+    <string name="editor_sound_hint">Music, voice and effects</string>
+    <string name="editor_replay_tour">Replay tour</string>
+    <string name="editor_replay_tour_hint">Show the drawing tips again</string>
+    <string name="editor_ruler_chip">Ruler on · tap to turn off</string>
+    <string name="editor_symmetry_chip">Symmetry on · tap to turn off</string>
 
     <!-- The status line while strokes are not saved yet, and after a write that failed; not on the design -->
     <string name="editor_status_unsaved">Frame %1$d / %2$d</string>

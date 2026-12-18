@@ -1,6 +1,6 @@
 ticket: T-024
-criterion: Chạm lại công cụ tô đang chọn thì bảng "Fill" mở với "Close gaps" ở "Medium · 4 px", dòng giải thích, "Tolerance" 20% và công tắc "Fill under lines"; Back đóng bảng mà không rời màn vẽ; chạm canvas với công cụ tô thì màn vẽ vẫn mở, nút hoàn tác dùng được (một bước tô)
-timeout: 200
+criterion: Chạm lại công cụ tô đang chọn thì bảng "Fill" mở với "Close gaps" ở "Medium · 4 px", dòng giải thích, "Tolerance" 20% và công tắc "Fill under lines"; Back đóng bảng mà không rời màn vẽ; chạm canvas với công cụ tô thì màn vẽ vẫn mở, nút hoàn tác dùng được (một bước tô). T-026: menu "thêm" có sáu dòng; bật "Ruler" thì menu đóng, chip "Ruler on · tap to turn off" hiện, chạm chip thì tắt; bật "Symmetry" thì chip "Symmetry on · tap to turn off" hiện, chạm chip thì tắt
+timeout: 260
 # Same entry as T-011: through onboarding to a new project.
 fresh
 consent decline 30
@@ -42,3 +42,29 @@ wait id=editor_canvas 10
 expect_no id=editor_sheet
 expect id=editor_undo enabled=true
 shot filled
+# T-026: the menu of "more", then the ruler and symmetry turned on from it and off from their chips.
+tap id=editor_more
+wait id=editor_more_menu 10
+expect text="Eyedropper"
+expect text="Ruler"
+expect text="Symmetry"
+expect text="Import photo or video"
+# "Sound" and "Replay tour" may be scrolled out of the menu on a low emulator screen; JVM tests check them.
+shot menu
+tap id=editor_ruler
+wait id=editor_ruler_chip 10
+expect_no id=editor_more_menu
+expect text="Ruler on · tap to turn off"
+shot ruler
+tap id=editor_ruler_chip
+wait id=editor_canvas 10
+expect_no id=editor_ruler_chip
+tap id=editor_more
+wait id=editor_more_menu 10
+tap id=editor_symmetry
+wait id=editor_symmetry_chip 10
+expect text="Symmetry on · tap to turn off"
+shot symmetry
+tap id=editor_symmetry_chip
+wait id=editor_canvas 10
+expect_no id=editor_symmetry_chip

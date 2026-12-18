@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,13 +25,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -66,6 +72,13 @@ private val OptionIconSize = 22.dp
 
 /** The menu of "more" is this far right of the toolbar and below its top (design/context/EditorScreen_more-menu_*). */
 private val MenuGap = 6.dp
+
+// The chips under the canvas (design/context/EditorScreen_ruler_light.md): padding 6/12 dp, 6 dp between icon and
+// text, an icon of 18 dp.
+private val ChipHorizontalPadding = 12.dp
+private val ChipVerticalPadding = 6.dp
+private val ChipGap = 6.dp
+private val ChipIconSize = 18.dp
 
 /** Width the two bars and their gaps take beside the canvas: 288 dp are left for it on the design's 411 dp. */
 private val CanvasSideSpace = 123.dp
@@ -131,6 +144,7 @@ internal fun EditorWorkspace(
             onFill = actions.onFill,
             onShape = actions.onShape,
             onTextMove = actions.onTextMove,
+            onRulerChange = actions.onRulerChange,
         )
         OptionsColumn(
             state = state,
@@ -140,6 +154,11 @@ internal fun EditorWorkspace(
                 .align(BiasAlignment(1f, OPTIONS_VERTICAL_BIAS))
                 .padding(end = Spacing.xs),
         )
+        // Under the layer of the menu: while the menu is open, a tap on a chip only closes it. A sheet at the bottom
+        // lies where the chips are, so they wait for it to close.
+        if (state.sheet?.atBottom != true) {
+            GuideChips(state, actions, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.xs))
+        }
         val menuOpen = state.sheet == EditorSheet.MORE
         // The latest actions: the block of pointerInput(Unit) lives as long as the layer under the menu.
         val currentActions by rememberUpdatedState(actions)
@@ -152,6 +171,9 @@ internal fun EditorWorkspace(
                     .pointerInput(Unit) { detectTapGestures { currentActions.onDismiss() } },
             )
         }
+        // The menu ends where the toolbar ends: a higher row would move the toolbar, as the row is placed by its height.
+        val density = LocalDensity.current
+        var toolbarHeight by remember { mutableStateOf(0.dp) }
         Row(
             modifier = Modifier
                 .align(BiasAlignment(-1f, TOOLBAR_VERTICAL_BIAS))
@@ -159,6 +181,7 @@ internal fun EditorWorkspace(
             horizontalArrangement = Arrangement.spacedBy(MenuGap),
         ) {
             Toolbar(
+                modifier = Modifier.onSizeChanged { toolbarHeight = with(density) { it.height.toDp() } },
                 selected = state.tool,
                 moreSelected = menuOpen || state.eyedropper,
                 onToolClick = onToolClick,
@@ -171,8 +194,79 @@ internal fun EditorWorkspace(
                     }
                 },
             )
-            if (menuOpen) MoreMenu(actions, Modifier.padding(top = MenuGap))
+            if (menuOpen) {
+                MoreMenu(
+                    state = state,
+                    actions = actions,
+                    modifier = Modifier
+                        .padding(top = MenuGap)
+                        .heightIn(max = (toolbarHeight - MenuGap).coerceAtLeast(0.dp)),
+                )
+            }
         }
+    }
+}
+
+/**
+ * The chips under the canvas while the ruler or symmetry is on (design/context/EditorScreen_ruler_light.md,
+ * EditorScreen_symmetry_light.md), the ruler's above: a tap turns its own off.
+ */
+@Composable
+private fun GuideChips(state: EditorUiState.Ready, actions: EditorSheetActions, modifier: Modifier = Modifier) {
+    if (state.ruler == null && !state.symmetry) return
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (state.ruler != null) {
+            GuideChip(
+                icon = R.drawable.ic_editor_straighten,
+                text = stringResource(R.string.editor_ruler_chip),
+                tag = EditorTestTags.RULER_CHIP,
+                onClick = { actions.onRulerToggle(false) },
+            )
+        }
+        if (state.symmetry) {
+            GuideChip(
+                icon = R.drawable.ic_editor_flip,
+                text = stringResource(R.string.editor_symmetry_chip),
+                tag = EditorTestTags.SYMMETRY_CHIP,
+                onClick = { actions.onSymmetryToggle(false) },
+            )
+        }
+    }
+}
+
+/**
+ * One chip, 30 dp high as on the design. Not made 48 dp high: Compose already takes touches 48 dp around a small
+ * clickable, without moving it.
+ */
+@Composable
+private fun GuideChip(icon: Int, text: String, tag: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .testTag(tag)
+            .clip(RoundedCornerShape(Spacing.sm))
+            .background(colors.primaryContainer)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = ChipHorizontalPadding, vertical = ChipVerticalPadding),
+        horizontalArrangement = Arrangement.spacedBy(ChipGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(ChipIconSize),
+            tint = colors.onPrimaryContainer,
+        )
+        Text(
+            text = text,
+            color = colors.onPrimaryContainer,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+        )
     }
 }
 

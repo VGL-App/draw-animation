@@ -35,6 +35,7 @@ import com.vgl.draw.animation.feature.editor.drawing.FillAreaFinder
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.GapFill
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
+import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.TextSpec
 import java.io.ByteArrayOutputStream
@@ -132,7 +133,11 @@ fun readyState(
     shape: ShapeSettings = ShapeSettings(),
     text: TextSettings = TextSettings(),
     draft: TextDraft? = null,
+    ruler: Ruler? = null,
+    symmetry: Boolean = false,
 ): EditorUiState.Ready = EditorUiState.Ready(
+    ruler = ruler,
+    symmetry = symmetry,
     shape = shape,
     text = text,
     draft = draft,
@@ -253,6 +258,11 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     var packEditedCalls = 0
         private set
     var areaCopyFails = false
+
+    /** From this copy of a part of a cell on (counted from 1, every copy of every frame), the copies fail. */
+    var areaCopyFailsFrom: Int? = null
+    var areaCopies = 0
+        private set
     var fillAreaFails = false
     var patchPackFails = false
     var patchPacks = 0
@@ -275,7 +285,11 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
             frameIndex,
             copyImage = { if (copyFails) null else FrameContent.copyForSaving(it) },
             copyArea = { image, rect ->
+                areaCopies++
                 if (areaCopyFails) throw OutOfMemoryError("no memory in this test")
+                if (areaCopyFailsFrom.let { it != null && areaCopies >= it }) {
+                    throw OutOfMemoryError("no memory in this test")
+                }
                 CellPatch.copyForUndo(image, rect)
             },
             findFillArea = { pixels, width, height, x, y, spec ->
