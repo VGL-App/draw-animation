@@ -604,6 +604,30 @@ class EditorRouteTest {
         assertEquals(1, backCalls)
     }
 
+    /** The ruler and symmetry stay on after the activity is built again (plan T-026); a chip turns its own off. */
+    @Test
+    fun recreate_keepsRulerAndSymmetry() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.MORE).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.RULER).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.MORE).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.SYMMETRY).performClick()
+        composeRule.waitForIdle()
+        assertTrue("control: the ruler's chip", exists(EditorTestTags.RULER_CHIP))
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        composeRule.waitForIdle()
+
+        assertTrue("the ruler is still on", exists(EditorTestTags.RULER_CHIP))
+        assertTrue("symmetry is still on", exists(EditorTestTags.SYMMETRY_CHIP))
+        composeRule.onNodeWithTag(EditorTestTags.RULER_CHIP).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the chip turned the ruler off", !exists(EditorTestTags.RULER_CHIP))
+        assertTrue("symmetry stays on", exists(EditorTestTags.SYMMETRY_CHIP))
+    }
+
     @Test
     fun recreate_keepsBrushAndSheet() {
         show()

@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
+import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.TextFont
@@ -179,6 +180,10 @@ class EditorSheetActions(
     val onTextColorChange: (Int) -> Unit = {},
     val onTextMove: (Float, Float) -> Unit = { _, _ -> },
     val onTextDone: () -> Unit = {},
+    val onRulerToggle: (Boolean) -> Unit = {},
+    val onSymmetryToggle: (Boolean) -> Unit = {},
+    val onRulerChange: (Ruler) -> Unit = {},
+    val onMoreComingSoon: () -> Unit = {},
 )
 
 @get:StringRes
@@ -934,17 +939,19 @@ private fun Swatch(
 }
 
 /**
- * The menu of "more", beside the toolbar (design/context/EditorScreen_more-menu_light.md): a card 296 dp wide with the
- * row "Eyedropper" only; the other rows come with T-026.
+ * The menu of "more", beside the toolbar (design/context/EditorScreen_more-menu_light.md): a card 296 dp wide with
+ * six rows. "Ruler" and "Symmetry" have a switch; the three rows after them say "Coming soon" until their tickets
+ * (T-036, T-032, T-038). The card scrolls when it is higher than the room it is given.
  */
 @Composable
-internal fun MoreMenu(actions: EditorSheetActions, modifier: Modifier = Modifier) {
+internal fun MoreMenu(state: EditorUiState.Ready, actions: EditorSheetActions, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .width(MenuWidth)
             .testTag(EditorTestTags.MORE_MENU)
             .clip(RoundedCornerShape(MenuCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .verticalScroll(rememberScrollState())
             .padding(vertical = Spacing.sm),
     ) {
         MenuRow(
@@ -954,12 +961,60 @@ internal fun MoreMenu(actions: EditorSheetActions, modifier: Modifier = Modifier
             tag = EditorTestTags.EYEDROPPER,
             onClick = actions.onEyedropperClick,
         )
+        MenuRow(
+            icon = R.drawable.ic_editor_straighten,
+            title = stringResource(R.string.editor_ruler),
+            subtitle = stringResource(R.string.editor_ruler_hint),
+            tag = EditorTestTags.RULER,
+            checked = state.ruler != null,
+            onToggle = actions.onRulerToggle,
+        )
+        MenuRow(
+            icon = R.drawable.ic_editor_flip,
+            title = stringResource(R.string.editor_symmetry),
+            subtitle = stringResource(R.string.editor_symmetry_hint),
+            tag = EditorTestTags.SYMMETRY,
+            checked = state.symmetry,
+            onToggle = actions.onSymmetryToggle,
+        )
+        MenuRow(
+            icon = R.drawable.ic_editor_add_photo_alternate,
+            title = stringResource(R.string.editor_import),
+            subtitle = stringResource(R.string.editor_import_hint),
+            tag = EditorTestTags.IMPORT,
+            onClick = actions.onMoreComingSoon,
+        )
+        MenuRow(
+            icon = R.drawable.ic_editor_music_note,
+            title = stringResource(R.string.editor_sound),
+            subtitle = stringResource(R.string.editor_sound_hint),
+            tag = EditorTestTags.SOUND,
+            onClick = actions.onMoreComingSoon,
+        )
+        MenuRow(
+            icon = R.drawable.ic_editor_replay,
+            title = stringResource(R.string.editor_replay_tour),
+            subtitle = stringResource(R.string.editor_replay_tour_hint),
+            tag = EditorTestTags.REPLAY_TOUR,
+            onClick = actions.onMoreComingSoon,
+        )
     }
 }
 
-/** One row of the menu of "more": its icon, its name and a line about it. */
+/**
+ * One row of the menu of "more": its icon, its name and a line about it. With [checked] the row is a switch that
+ * reports to [onToggle]; without, a button that calls [onClick].
+ */
 @Composable
-private fun MenuRow(@DrawableRes icon: Int, title: String, subtitle: String, tag: String, onClick: () -> Unit) {
+private fun MenuRow(
+    @DrawableRes icon: Int,
+    title: String,
+    subtitle: String,
+    tag: String,
+    onClick: () -> Unit = {},
+    checked: Boolean? = null,
+    onToggle: (Boolean) -> Unit = {},
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
@@ -968,7 +1023,13 @@ private fun MenuRow(@DrawableRes icon: Int, title: String, subtitle: String, tag
             .testTag(tag)
             .clip(RoundedCornerShape(MenuRowCorner))
             .background(colors.surfaceContainer)
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(
+                if (checked != null) {
+                    Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onToggle)
+                } else {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                },
+            )
             .padding(horizontal = HeaderEndPadding, vertical = MenuRowVerticalPadding),
         horizontalArrangement = Arrangement.spacedBy(SwitchGap),
         verticalAlignment = Alignment.CenterVertically,
@@ -983,5 +1044,6 @@ private fun MenuRow(@DrawableRes icon: Int, title: String, subtitle: String, tag
             Text(text = title, color = colors.onSurface, style = MaterialTheme.typography.titleSmall)
             Text(text = subtitle, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
+        if (checked != null) Switch(checked = checked, onCheckedChange = null)
     }
 }

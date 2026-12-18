@@ -39,6 +39,18 @@
     <!-- The menu of "more" -->
     <string name="editor_eyedropper">Hút màu</string>
     <string name="editor_eyedropper_hint">Lấy màu từ tranh</string>
+    <string name="editor_ruler">Thước</string>
+    <string name="editor_ruler_hint">Nét bám theo cạnh thẳng</string>
+    <string name="editor_symmetry">Đối xứng</string>
+    <string name="editor_symmetry_hint">Lặp nét từ trái sang phải</string>
+    <string name="editor_import">Nhập ảnh hoặc video</string>
+    <string name="editor_import_hint">Vẽ theo, không có trong file xuất</string>
+    <string name="editor_sound">Âm thanh</string>
+    <string name="editor_sound_hint">Nhạc, giọng và hiệu ứng</string>
+    <string name="editor_replay_tour">Xem lại hướng dẫn</string>
+    <string name="editor_replay_tour_hint">Hiện lại các mẹo vẽ</string>
+    <string name="editor_ruler_chip">Đang bật thước · chạm để tắt</string>
+    <string name="editor_symmetry_chip">Đang vẽ đối xứng · chạm để tắt</string>
 
     <!-- The status line while strokes are not saved yet, and after a write that failed; not on the design -->
     <string name="editor_status_unsaved">Khung %1$d / %2$d</string>

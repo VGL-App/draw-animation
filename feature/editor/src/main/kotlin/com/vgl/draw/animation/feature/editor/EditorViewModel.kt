@@ -21,7 +21,9 @@ import com.vgl.draw.animation.feature.editor.drawing.EditorStep
 import com.vgl.draw.animation.feature.editor.drawing.EraseAllStep
 import com.vgl.draw.animation.feature.editor.drawing.FillStep
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.GroupStep
 import com.vgl.draw.animation.feature.editor.drawing.PatchStep
+import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
@@ -282,6 +284,8 @@ class EditorViewModel @Inject constructor(
                 text = savedText(),
                 // The text being typed comes back with its sheet, also after the system stopped the app.
                 draft = if (sheet == EditorSheet.TEXT) savedDraft(project) else null,
+                ruler = savedRuler(project),
+                symmetry = savedState.get<Boolean>(KEY_SYMMETRY_ON) == true,
             )
             logger.info(LOG_TAG, "State: Ready")
             showFrame(project, frameIndex)
@@ -351,21 +355,27 @@ class EditorViewModel @Inject constructor(
             else -> return
         }
         if (stroke.brush.erase != erasing) return
-        val committed: EditorStep? = if (erasing && current.eraser.allLayers) {
-            frame.commitEraseAll(stroke)
-        } else {
-            frame.commitStep(current.activeLayerId, stroke)
+        // On the ruler's edge, and with its mirror, as the canvas showed it under the finger (spec editor, KB-5).
+        val steps = current.guide(stroke, frame.width).mapNotNull { guided ->
+            if (erasing && current.eraser.allLayers) {
+                frame.commitEraseAll(guided)
+            } else {
+                frame.commitStep(current.activeLayerId, guided)
+            }
         }
-        val step = committed ?: return
+        val first = steps.firstOrNull() ?: return
+        // A stroke and its mirror are one step: one undo takes both back.
+        val step = if (steps.size == 1) first else GroupStep(frame.frameId, steps)
         pushStep(current, step)
         // For developers only: at the info level the strokes would push everything else out of a crash report.
         val points = stroke.points.size
+        val mirrored = if (step is GroupStep) " mirrored" else ""
         logger.debug(
             LOG_TAG,
             when {
-                step is EraseAllStep -> "Erase all: points=$points layers=${step.steps.size}"
-                erasing -> "Erase: points=$points"
-                else -> "Stroke: points=$points"
+                first is EraseAllStep -> "Erase all: points=$points layers=${first.steps.size}$mirrored"
+                erasing -> "Erase: points=$points$mirrored"
+                else -> "Stroke: points=$points$mirrored"
             },
         )
         if (!erasing) markFirstStrokeOnce()
@@ -878,6 +888,71 @@ class EditorViewModel @Inject constructor(
         setSheet(null)
         state.update { if (it is EditorUiState.Ready) it.copy(eyedropper = true) else it }
         logger.info(LOG_TAG, "Eyedropper: on")
+    }
+
+    /**
+     * "Ruler" of the menu of "more" (spec editor, KB-5, criterion 5): on, the ruler shows where the design puts it and
+     * strokes follow its edge; off, it goes. The menu closes either way, so the ruler is seen at once.
+     */
+    fun onRulerToggle(on: Boolean) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val ruler = if (on) defaultRuler(current) else null
+        keepRuler(ruler)
+        setSheet(null)
+        state.update { if (it is EditorUiState.Ready) it.copy(ruler = ruler) else it }
+        logger.info(LOG_TAG, "Ruler: ${if (on) "on" else "off"}")
+    }
+
+    /** "Symmetry" of the menu of "more" (spec editor, KB-5, criterion 6); the menu closes. */
+    fun onSymmetryToggle(on: Boolean) {
+        if (state.value !is EditorUiState.Ready) return
+        savedState[KEY_SYMMETRY_ON] = on
+        setSheet(null)
+        state.update { if (it is EditorUiState.Ready) it.copy(symmetry = on) else it }
+        logger.info(LOG_TAG, "Symmetry: ${if (on) "on" else "off"}")
+    }
+
+    /** The ruler after a finger moved or turned it; dropped while the ruler is off. Not logged, as the sliders. */
+    fun onRulerChange(ruler: Ruler) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.ruler == null) return
+        keepRuler(ruler)
+        state.update { if (it is EditorUiState.Ready && it.ruler != null) it.copy(ruler = ruler) else it }
+    }
+
+    /** "Import photo or video", "Sound" or "Replay tour" of the menu: the menu closes, "Coming soon" shows. */
+    fun onMoreComingSoon() {
+        if (state.value !is EditorUiState.Ready) return
+        setSheet(null)
+        effectChannel.trySend(EditorEffect.ComingSoon)
+    }
+
+    /** Where the ruler starts on the canvas of the open frame, or of the project while the frame is being read. */
+    private fun defaultRuler(current: EditorUiState.Ready): Ruler {
+        val frame = current.frame
+        if (frame != null) return Ruler.default(frame.width, frame.height)
+        val size = canvasSize(current.project.aspectRatio, current.project.resolution)
+        return Ruler.default(size.width, size.height)
+    }
+
+    private fun keepRuler(ruler: Ruler?) {
+        savedState[KEY_RULER_ON] = ruler != null
+        savedState[KEY_RULER_X] = ruler?.cx
+        savedState[KEY_RULER_Y] = ruler?.cy
+        savedState[KEY_RULER_ANGLE] = ruler?.angleDegrees
+    }
+
+    /** The ruler kept in the saved state: null when off; where it starts when a value is missing or not a number. */
+    private fun savedRuler(project: Project): Ruler? {
+        if (savedState.get<Boolean>(KEY_RULER_ON) != true) return null
+        val x = savedState.get<Float>(KEY_RULER_X)
+        val y = savedState.get<Float>(KEY_RULER_Y)
+        val angle = savedState.get<Float>(KEY_RULER_ANGLE)
+        if (x == null || y == null || angle == null || !x.isFinite() || !y.isFinite() || !angle.isFinite()) {
+            val size = canvasSize(project.aspectRatio, project.resolution)
+            return Ruler.default(size.width, size.height)
+        }
+        return Ruler(x, y, angle)
     }
 
     /** "Close gaps" of the "Fill" sheet (spec editor, KB-4). */
@@ -1401,6 +1476,11 @@ class EditorViewModel @Inject constructor(
         const val KEY_DRAFT_TEXT = "draftText"
         const val KEY_DRAFT_X = "draftX"
         const val KEY_DRAFT_Y = "draftY"
+        const val KEY_RULER_ON = "rulerOn"
+        const val KEY_RULER_X = "rulerX"
+        const val KEY_RULER_Y = "rulerY"
+        const val KEY_RULER_ANGLE = "rulerAngle"
+        const val KEY_SYMMETRY_ON = "symmetryOn"
 
         /** The names of the steps of a shape and of a text, for the logs. */
         const val LABEL_SHAPE = "shape"
@@ -1445,5 +1525,6 @@ private fun EditorStep.patchLost(): Boolean = when (this) {
     is EraseAllStep -> steps.any { it.before.lost }
     is FillStep -> before.lost
     is PatchStep -> before.lost || after.lost
+    is GroupStep -> steps.any { it.patchLost() }
     else -> false
 }

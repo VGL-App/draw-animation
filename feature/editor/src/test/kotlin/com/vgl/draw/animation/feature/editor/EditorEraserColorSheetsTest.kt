@@ -295,7 +295,7 @@ class EditorEraserColorSheetsTest {
         assertNear("row width", 296.dp, row.width)
         assertNear("row height", 58.dp, row.height)
         assertNear("card padding", 8.dp, row.top - menu.top)
-        assertNear("card height", 74.dp, menu.height)
+        assertNear("card height", 364.dp, menu.height)
         composeRule.onNodeWithTag(EditorTestTags.EYEDROPPER).assert(hasText("Eyedropper"))
             .assert(hasText("Pick a color from the canvas"))
         val window = drawWindow()
