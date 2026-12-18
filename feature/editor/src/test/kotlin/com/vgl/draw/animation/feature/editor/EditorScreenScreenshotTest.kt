@@ -114,7 +114,6 @@ class EditorScreenScreenshotTest {
         }
     }
 
-    /** The "Brush" sheet of the design: Ink chosen, 8 px, 100 %, 30 %, pressure on (plan T-022). */
     /** The "Layers" sheet of the design (plan T-027): four layers, Sketch hidden, Ball chosen, nothing drawn. */
     @Test
     fun layers_light() {
@@ -139,6 +138,7 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /** The "Brush" sheet of the design: Ink chosen, 8 px, 100 %, 30 %, pressure on (plan T-022). */
     @Test
     fun toolBrush_light() {
         captureRoboImage("src/test/screenshots/EditorScreen_tool-brush_light.png") {
