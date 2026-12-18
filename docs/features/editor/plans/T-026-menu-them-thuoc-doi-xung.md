@@ -1,16 +1,16 @@
 ---
 ticket: T-026
 title: Menu "thêm", thước, vẽ đối xứng
-status: draft                # draft | approved | stopped | done
+status: approved               # draft | approved | stopped | done
 version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
 token_estimate: 25.8M        # trung vị cỡ M của scripts/token-usage.py estimate (2026-12-12, 21 task cỡ M); 42 dòng ở mục 3.2, gần T-025 (37 dòng, 23.3M) và T-060 (34 dòng, 26.8M); code chép từ nhánh thử nên có thể thấp hơn
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
+reviewer: Nhật # người duyệt
 cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+approved_at: 2026-12-18
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -306,9 +306,9 @@ Phiên bản 2 (2026-12-12): ngân sách kịch bản emulator mà phiên bản 
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). Plan `lane: quick`: ghi "Duyệt trong phiên làm nhanh" kèm lời đồng ý. -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tên, nếu rủi ro cao>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** không cần (rủi ro trung bình)
+- **Ghi chú:** Duyệt cả đợt 20261212-01 ngày 2026-12-18, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261212-01: plan T-063, T-026, T-027, T-062 và danh sách RUN-20261212-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan, T-027 hiện "4 / 5", đổi ticket T-026 sang cỡ M, rủi ro medium; đóng PR #103 và #104. Tôi vừa duyệt vừa duyệt chéo T-027 và T-062 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất. Câu 7: ticket đổi sang cỡ M, rủi ro medium.
 
 ## 10. Nhật ký thực hiện
 
