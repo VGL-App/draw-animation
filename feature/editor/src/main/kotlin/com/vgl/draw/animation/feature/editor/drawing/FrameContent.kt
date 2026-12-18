@@ -125,9 +125,17 @@ class FrameContent(
      * clears that layer only: the layer is drawn into a layer of the canvas of its own, and the eraser clears it
      * there, so the background and the layers below still show. With [eraseAll] the eraser clears every visible layer
      * that way, as [commitEraseAll] will. [mirror], the mirror of [live] while symmetry is on, is drawn the same way
-     * right after it; it is only drawn with [live].
+     * right after it; it is only drawn with [live]. [activeOverlay] draws over the active layer in a layer of the
+     * canvas of its own, as the eraser: a selection being dragged puts back what is under it there (plan T-062).
      */
-    fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?, eraseAll: Boolean = false, mirror: Stroke? = null) {
+    fun draw(
+        canvas: Canvas,
+        activeLayer: LayerId,
+        live: Stroke?,
+        eraseAll: Boolean = false,
+        mirror: Stroke? = null,
+        activeOverlay: ((Canvas) -> Unit)? = null,
+    ) {
         val saved = canvas.save()
         try {
             // The background fills the whole clip, so the clip has to be the frame.
@@ -141,7 +149,15 @@ class FrameContent(
             val activeIndex = layers.indexOfFirst { it.layerId == activeLayer }
             val upTo = if (activeIndex < 0) layers.size else activeIndex + 1
             val liveShows = live != null && activeIndex >= 0 && layers[activeIndex].visible
-            if (live != null && liveShows && live.brush.erase) {
+            val overlayShows = activeOverlay != null && activeIndex >= 0 && layers[activeIndex].visible
+            if (activeOverlay != null && overlayShows) {
+                // The selection dragged (plan T-062): drawn into the active layer only, so it may replace its pixels.
+                compose(canvas, background, layers.subList(0, activeIndex))
+                val layer = canvas.saveLayer(RectF(0f, 0f, width.toFloat(), height.toFloat()), null)
+                compose(canvas, background = null, listOf(layers[activeIndex]))
+                activeOverlay(canvas)
+                canvas.restoreToCount(layer)
+            } else if (live != null && liveShows && live.brush.erase) {
                 compose(canvas, background, layers.subList(0, activeIndex))
                 drawErasing(canvas, layers[activeIndex], strokes)
             } else {

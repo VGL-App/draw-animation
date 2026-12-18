@@ -67,6 +67,12 @@
     <string name="editor_tool_shape">Hình</string>
     <string name="editor_tool_text">Chữ</string>
     <string name="editor_tool_camera">Camera</string>
+    <string name="editor_selection_move">Di chuyển</string>
+    <string name="editor_selection_resize">Đổi cỡ</string>
+    <string name="editor_selection_rotate">Xoay</string>
+    <string name="editor_selection_flip">Lật</string>
+    <string name="editor_selection_copy">Nhân bản</string>
+    <string name="editor_selection_delete">Xóa</string>
     <string name="editor_more_tools">Công cụ khác</string>
     <string name="editor_color">Màu</string>
     <string name="editor_brush_size">Cỡ cọ</string>
