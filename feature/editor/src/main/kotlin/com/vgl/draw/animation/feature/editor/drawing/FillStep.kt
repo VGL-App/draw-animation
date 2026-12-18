@@ -31,6 +31,8 @@ class FillStep(
     private val top = area.top
     private val right = area.right
     private val bottom = area.bottom
+    private val tapped = area.tapped
+    private val limit = area.limit
 
     /** How many runs the area has. */
     val runCount: Int = area.runs.size / FillArea.RUN_SIZE
@@ -55,7 +57,7 @@ class FillStep(
     override fun redo(frame: FrameContent?): Boolean {
         if (frame == null || frame.frameId != frameId) return false
         // Unpacked for this redo only: the step stays small.
-        val area = kept ?: FillArea(width, unpackRuns(checkNotNull(packed)), left, top, right, bottom)
+        val area = kept ?: FillArea(width, unpackRuns(checkNotNull(packed)), left, top, right, bottom, tapped, limit)
         return frame.paintFill(layerId, area, argb)
     }
 
@@ -120,8 +122,10 @@ class FillStep(
  * takes it back (spec editor, KB-4). The area is found on what the visible layers show, without the background
  * ([FrameContent.findFillArea], [GapFill]); its own pixels take the color, the pixels of "Fill under lines" get it under
  * what the cell holds there, and only where the cell holds something: the color never covers a line of another layer.
- * Null, and nothing changes, when the tap is outside the canvas, the frame has no such layer, or the fill changes no
- * pixel. Throws [OutOfMemoryError] when the area cannot be looked for; nothing has changed then.
+ * A line tapped takes the color at the alpha of each of its pixels in the cell, smoothed edge included (the
+ * see-through pixels around it of the color tapped, in the cell): it is not made thicker, and a line of another layer
+ * is not recolored. Null, and nothing changes, when the tap is outside the canvas, the frame has no such layer, or the
+ * fill changes no pixel. Throws [OutOfMemoryError] when the area cannot be looked for; nothing has changed then.
  */
 fun FrameContent.commitFill(layerId: LayerId, x: Int, y: Int, spec: FillSpec, argb: Int): FillStep? {
     val cell = layers.firstOrNull { it.layerId == layerId } ?: return null
@@ -172,8 +176,10 @@ private fun fillBox(box: IntArray, area: FillArea, argb: Int): Boolean {
     area.forEachPixel { index, kind ->
         val local = (index / area.width - area.top) * boxWidth + index % area.width - area.left
         val pixel = box[local]
-        val next = filled(pixel, kind, argb)
-        if (next != pixel) {
+        val next = filled(pixel, kind, argb, area)
+        // The image keeps its pixels premultiplied: a see-through pixel read back may differ from the color written
+        // and still be the same pixel.
+        if (premultiplied(next) != premultiplied(pixel)) {
             box[local] = next
             changed = true
         }
@@ -181,10 +187,27 @@ private fun fillBox(box: IntArray, area: FillArea, argb: Int): Boolean {
     return changed
 }
 
-/** A pixel of the cell once filled: the color itself inside the area, the color under it on the lines. */
-private fun filled(pixel: Int, kind: Int, argb: Int): Int {
+/** [argb] premultiplied by its alpha, rounded as the image does. */
+private fun premultiplied(argb: Int): Int {
+    val alpha = argb ushr 24
+    fun channel(shift: Int): Int {
+        val product = (argb shr shift and 0xFF) * alpha + 128
+        return (product + (product shr 8)) shr 8
+    }
+    return argb and OPAQUE or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+}
+
+/**
+ * A pixel of the cell once filled: the color itself inside the area, the color under it on the lines, the color at the
+ * pixel's own alpha on the line tapped and on its smoothed edge in the cell (nothing where the cell holds nothing: a
+ * line of another layer).
+ */
+private fun filled(pixel: Int, kind: Int, argb: Int, area: FillArea): Int {
     if (kind == FillArea.INSIDE) return argb
     val alpha = pixel ushr 24
+    // Its own edge: see-through, or solid and off by rounding where strokes cross, of the color tapped.
+    val ownEdge = kind == FillArea.LINE_EDGE && alpha > 0 && GapFill.sameColor(pixel, area.tapped, area.limit)
+    if (kind == FillArea.ON_LINE || ownEdge) return if (alpha == 0) pixel else argb and RGB or (alpha shl 24)
     // Under nothing: the color would cover a line of another layer.
     if (alpha == 0 || alpha == 255) return pixel
     val rest = 255 - alpha
@@ -211,3 +234,4 @@ private fun FrameContent.visiblePixels(): IntArray {
 }
 
 private const val OPAQUE = 0xFF000000.toInt()
+private const val RGB = 0x00FFFFFF
