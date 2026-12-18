@@ -535,4 +535,10 @@ object EditorTestTags {
 
     /** `editor_text_color_0` to `editor_text_color_4`: the five colors of the "Text" sheet. */
     fun textColor(index: Int): String = "editor_text_color_$index"
+
+    /** The bar of the selection, under the canvas while something is selected (plan T-062). */
+    const val SELECTION_BAR = "editor_selection_bar"
+
+    /** `editor_selection_move`, and so on: the six buttons of the selection bar. */
+    fun selectionAction(action: SelectionAction): String = "editor_selection_" + action.name.lowercase(Locale.ROOT)
 }

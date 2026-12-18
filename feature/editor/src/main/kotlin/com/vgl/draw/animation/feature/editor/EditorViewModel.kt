@@ -26,6 +26,8 @@ import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.GroupStep
 import com.vgl.draw.animation.feature.editor.drawing.PatchStep
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
+import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
+import com.vgl.draw.animation.feature.editor.drawing.SelectionMode
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
@@ -809,6 +811,24 @@ class EditorViewModel @Inject constructor(
         if (index !in TextPalette.colors.indices) return
         updateText { it.copy(colorIndex = index) }
     }
+
+    // Empty frame of plan T-062, step 3.
+    @Suppress("UNUSED_PARAMETER")
+    fun onLasso(frameId: FrameId, lasso: List<PointF>) {}
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onSelectionDrag(frameId: FrameId, grip: SelectionGrip, from: PointF, to: PointF) {}
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onSelectionModeChange(mode: SelectionMode) {}
+
+    fun onSelectionFlip() {}
+
+    fun onSelectionCopy() {}
+
+    fun onSelectionDelete() {}
+
+    fun onSelectionEnd() {}
 
     /**
      * Opens [sheet], in place of the one open: from the cells of the options column ("Color", size, opacity) and from

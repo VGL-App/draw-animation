@@ -275,6 +275,9 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     var areaCopyFailsFrom: Int? = null
     var areaCopies = 0
         private set
+
+    /** A copy of the images of every [pack], in order: the cells as a save took them. */
+    val packedImages = mutableListOf<Map<LayerId, Bitmap>>()
     var fillAreaFails = false
     var patchPackFails = false
     var patchPacks = 0
@@ -374,6 +377,8 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
 
     override suspend fun pack(images: Map<LayerId, Bitmap>): Map<LayerId, ByteArray> {
         val packed = images.mapValues { ByteArray(1) }
+        // What a save takes from the cells, kept for the tests that read it (plan T-062).
+        packedImages += images.mapValues { (_, image) -> image.copy(Bitmap.Config.ARGB_8888, false) }
         images.values.forEach { it.recycle() }
         packGate?.await()
         if (packFails) throw IOException("PNG not made")

@@ -44,6 +44,8 @@ sealed interface EditorUiState {
      * [proUnlocked] is whether the pack of pro brushes is open now (24 hours from the rewarded ad, KB-3);
      * [proInvite] is whether the "Brush" sheet shows the card that invites to watch the ad, after a tap on a locked
      * brush.
+     *
+     * [selection] is the part of the selected layer lifted with the selection tool, while it is (spec editor, KB-5).
      */
     data class Ready(
         val project: Project,
@@ -69,6 +71,7 @@ sealed interface EditorUiState {
         val ruler: Ruler? = null,
         val symmetry: Boolean = false,
         val activeLayerId: LayerId = project.layers.last().id,
+        val selection: SelectionUi? = null,
     ) : EditorUiState {
         /**
          * The strokes a stroke of the finger becomes on a canvas [width] pixels wide: put on the edge of the [ruler]

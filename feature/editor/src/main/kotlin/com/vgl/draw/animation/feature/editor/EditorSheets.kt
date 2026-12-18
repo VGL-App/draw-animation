@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.graphics.PointF
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -93,6 +94,8 @@ import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
+import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
+import com.vgl.draw.animation.feature.editor.drawing.SelectionMode
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.TextFont
@@ -218,6 +221,13 @@ class EditorSheetActions(
     val onLayerSelect: (LayerId) -> Unit = {},
     val onLayerMove: (LayerId, Int) -> Unit = { _, _ -> },
     val onLayerVisibilityToggle: (LayerId) -> Unit = {},
+    val onLasso: (FrameId, List<PointF>) -> Unit = { _, _ -> },
+    val onSelectionDrag: (FrameId, SelectionGrip, PointF, PointF) -> Unit = { _, _, _, _ -> },
+    val onSelectionModeChange: (SelectionMode) -> Unit = {},
+    val onSelectionFlip: () -> Unit = {},
+    val onSelectionCopy: () -> Unit = {},
+    val onSelectionDelete: () -> Unit = {},
+    val onSelectionEnd: () -> Unit = {},
 )
 
 @get:StringRes

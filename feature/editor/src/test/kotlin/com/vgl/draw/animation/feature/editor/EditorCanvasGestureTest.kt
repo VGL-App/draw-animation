@@ -3,6 +3,8 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PointF
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -27,13 +29,16 @@ import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
+import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
+import com.vgl.draw.animation.feature.editor.drawing.liftSelection
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -74,6 +79,11 @@ class EditorCanvasGestureTest {
 
     /** The ruler after each drag that moved or turned it (plan T-026). */
     private val rulerChanges = mutableListOf<Ruler>()
+
+    /** The lassos, the drags of a selection and its ends by a tap beside it, in pixels of the canvas (plan T-062). */
+    private val lassos = mutableListOf<Pair<FrameId, List<PointF>>>()
+    private val selectionDrags = mutableListOf<Triple<SelectionGrip, PointF, PointF>>()
+    private var selectionEnds = 0
     private var surface = 0
 
     private fun show() {
@@ -96,6 +106,9 @@ class EditorCanvasGestureTest {
                             onShape = { frameId, drag -> shapes += frameId to drag },
                             onTextMove = { dx, dy -> textMoves += dx to dy },
                             onRulerChange = { rulerChanges += it },
+                            onLasso = { frameId, points -> lassos += frameId to points },
+                            onSelectionDrag = { _, grip, from, to -> selectionDrags += Triple(grip, from, to) },
+                            onSelectionEnd = { selectionEnds++ },
                         ),
                     )
                 }
@@ -541,6 +554,79 @@ class EditorCanvasGestureTest {
         assertTrue("an eraser stroke", eraser.erase)
         assertEquals(24f, eraser.sizePx, 0f)
         assertColor("erased after the finger left", WHITE, middle)
+    }
+
+    /** The selection tool without a selection (plan T-062; spec editor, KB-5): one finger draws a lasso. */
+    @Test
+    fun select_dragReportsLassoOnLift_tapNothing_twoFingersNothing() {
+        uiState.value = uiState.value.copy(tool = EditorTool.SELECT)
+        show()
+        drag(onScreen(200f, 400f), onScreen(400f, 400f), onScreen(400f, 600f))
+        assertTrue("nothing reported while the finger is down", lassos.isEmpty())
+        up(0)
+        assertTrue("no stroke: $strokes", strokes.isEmpty())
+        val (frameId, points) = lassos.single()
+        assertEquals(sampleFrameId(1), frameId)
+        assertTrue("points of the lasso: ${points.size}", points.size >= 3)
+        assertPoint("from", 200f, 400f, StrokePoint(points.first().x, points.first().y, 1f))
+        assertPoint("to", 400f, 600f, StrokePoint(points.last().x, points.last().y, 1f))
+
+        down(0, onScreen(700f, 700f))
+        up(0)
+        twoFingers(areaCenter(), Offset(100f, 0f), Offset(150f, 0f))
+        assertEquals("a tap and two fingers lift nothing", 1, lassos.size)
+        assertEquals("nothing to end", 0, selectionEnds)
+    }
+
+    /**
+     * The selection tool with a selection lifted from 300..500 (plan T-062): a drag that starts inside the box or on a
+     * corner changes the selection, a tap beside it ends it, a drag beside it draws a new lasso.
+     */
+    @Test
+    fun select_dragInsideOrCorner_tapBesideEnds_dragBesideNewLasso() {
+        val frame = sampleFrameContent(project, 0)
+        val cell = frame.layers.last()
+        cell.bitmap = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888).also {
+            Canvas(it).drawRect(320f, 320f, 480f, 480f, Paint().apply { color = Color.RED })
+        }
+        val lasso = listOf(PointF(300f, 300f), PointF(500f, 300f), PointF(500f, 500f), PointF(300f, 500f))
+        val floating = frame.liftSelection(cell.layerId, lasso)
+        assertNotNull("lifted", floating)
+        floating!!
+        uiState.value = readyState(project, frameIndex = 0, tool = EditorTool.SELECT, frame = frame)
+            .copy(selection = SelectionUi(floating))
+        show()
+
+        drag(onScreen(400f, 400f), onScreen(450f, 420f), onScreen(500f, 450f))
+        assertColor("the lifted pixels follow the finger", Color.RED, onScreen(570f, 470f))
+        up(0)
+        val (grip, from, to) = selectionDrags.single()
+        assertEquals(SelectionGrip.INSIDE, grip)
+        assertPoint("from", 400f, 400f, StrokePoint(from.x, from.y, 1f))
+        assertPoint("to", 500f, 450f, StrokePoint(to.x, to.y, 1f))
+
+        // A second finger in the middle of a drag drops it, as it drops a stroke: the pixels go back, nothing reported.
+        drag(onScreen(400f, 400f), onScreen(450f, 420f), onScreen(500f, 450f))
+        down(1, onScreen(900f, 1500f))
+        assertColor("back where they are", WHITE, onScreen(570f, 470f))
+        up(0)
+        up(1)
+        assertEquals(1, selectionDrags.size)
+
+        drag(onScreen(300f, 300f), onScreen(280f, 280f), onScreen(250f, 250f))
+        up(0)
+        assertEquals("a corner resizes", SelectionGrip.CORNER, selectionDrags.last().first)
+
+        down(0, onScreen(800f, 1500f))
+        up(0)
+        assertEquals("a tap beside ends it", 1, selectionEnds)
+        assertTrue(lassos.isEmpty())
+
+        drag(onScreen(700f, 1200f), onScreen(900f, 1200f), onScreen(900f, 1400f))
+        up(0)
+        assertEquals("a drag beside draws a new lasso", 1, lassos.size)
+        assertEquals(2, selectionDrags.size)
+        assertTrue("no stroke: $strokes", strokes.isEmpty())
     }
 
     @Test

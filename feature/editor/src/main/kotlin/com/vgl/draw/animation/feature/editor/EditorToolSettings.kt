@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FillSpec
+import com.vgl.draw.animation.feature.editor.drawing.FloatingSelection
+import com.vgl.draw.animation.feature.editor.drawing.SelectionMode
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.TextFont
 
@@ -96,6 +98,13 @@ data class TextSettings(
  * pixels of the canvas.
  */
 data class TextDraft(val text: String, val x: Float, val y: Float)
+
+/**
+ * The selection lifted with the selection tool (spec editor, KB-5; plan T-062): [floating], drawn in its cell as the
+ * user sees it, and [mode], what a drag of it does. The selection lives in this state only, never in the history or
+ * the project: it ends without changing a pixel. Not a value: [floating] changes in place, as the frame does.
+ */
+data class SelectionUi(val floating: FloatingSelection, val mode: SelectionMode = SelectionMode.MOVE)
 
 /**
  * The five colors of the "Text" sheet, in the design's order (design/context/EditorScreen_tool-text_light.md): colors
