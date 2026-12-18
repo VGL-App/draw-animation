@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.editor.data
 
 import android.graphics.Bitmap
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
@@ -46,6 +47,12 @@ interface EditorRepository : PatchCodec {
      * [SaveOutcome.SAVED] the caller keeps its cells and calls again with all of them.
      */
     suspend fun saveCells(id: ProjectId, cells: Map<FrameId, Map<LayerId, ByteArray>>): SaveOutcome
+
+    /**
+     * Writes [layers] (order, switches, names) into `project.json` of project [id]; nothing else of it changes. Never
+     * throws. [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then.
+     */
+    suspend fun saveLayers(id: ProjectId, layers: List<Layer>): SaveOutcome
 
     /** Draws the thumbnail of project [id] again from its saved cells. Never throws. */
     suspend fun updateThumbnail(id: ProjectId)

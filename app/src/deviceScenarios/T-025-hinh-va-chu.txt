@@ -1,6 +1,6 @@
 ticket: T-025
-criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở
-timeout: 200
+criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí, thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`), Back đóng bảng mà không rời màn vẽ
+timeout: 240
 # Same entry as T-011: through onboarding to a new project.
 fresh
 consent decline 30
@@ -49,3 +49,19 @@ tap id=editor_text_done
 wait id=editor_canvas 10
 expect_no id=editor_sheet
 shot text-closed
+# T-027: the "Layers" sheet of a new project (one layer, "Layer 1"); row tags are built in code, so by prefix.
+tap id=editor_layers
+wait id=editor_sheet 10
+expect text="1 / 5"
+expect text="Layer 1"
+expect str=editor_layers_free
+tap id=editor_layer_add
+expect text="2 / 5"
+expect text="Layer 2"
+# Row 2 from the top is "Layer 1" now: the new layer went above it.
+tap idp=editor_layer_visibility_ index=2
+expect desc="Show layer"
+shot layers
+back
+wait id=editor_canvas 10
+expect_no id=editor_sheet

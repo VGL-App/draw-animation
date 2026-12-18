@@ -68,6 +68,7 @@ sealed interface EditorUiState {
         val draft: TextDraft? = null,
         val ruler: Ruler? = null,
         val symmetry: Boolean = false,
+        val activeLayerId: LayerId = project.layers.last().id,
     ) : EditorUiState {
         /**
          * The strokes a stroke of the finger becomes on a canvas [width] pixels wide: put on the edge of the [ruler]
@@ -78,6 +79,13 @@ sealed interface EditorUiState {
             val placed = ruler?.let { stroke.copy(points = it.snap(stroke.points, width)) } ?: stroke
             return if (symmetry) listOf(placed, placed.mirrored(width)) else listOf(placed)
         }
+
+        /** How many layers the project may have: 5, or 10 once layers 6 to 10 were opened for it (KB-6, KB-7). */
+        val layerLimit: Int
+            get() = if (project.extraLayersUnlocked) ToolLimits.EXTRA_LAYER_LIMIT else ToolLimits.FREE_LAYER_LIMIT
+
+        /** Whether the layer chosen shows: nothing is drawn into a hidden one (plan T-027, question 5). */
+        val activeLayerVisible: Boolean get() = project.layers.firstOrNull { it.id == activeLayerId }?.visible == true
 
         /** How a drag of the shape tool is drawn: the color chosen, as a fill (spec editor, KB-5, question 23). */
         fun shapeSpec(): ShapeSpec = ShapeSpec(shape.kind, shape.strokePx.toFloat(), fillColor(), shape.filled)
@@ -92,9 +100,6 @@ sealed interface EditorUiState {
             val pxPerPt = minOf(size.width, size.height) / ToolLimits.PT_PER_SHORT_SIDE
             return TextSpec(typed, text.font, text.sizePt * pxPerPt, TextPalette.colors[text.colorIndex])
         }
-
-        /** The layer strokes are drawn into: the top one, until layers can be chosen (T-027). */
-        val activeLayerId: LayerId get() = project.layers.last().id
 
         /** The color of a fill: the color chosen, the ink of T-019 until the user chooses one (spec editor, KB-4). */
         fun fillColor(): Int = brush.argb ?: EditorBrushDefaults.pencil(project.background).argb

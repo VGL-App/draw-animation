@@ -10,12 +10,14 @@ import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.drawing.AddLayerStep
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorStep
 import com.vgl.draw.animation.feature.editor.drawing.EraseAllStep
@@ -208,6 +210,9 @@ class EditorViewModel @Inject constructor(
     /** Cells were written since the thumbnail was last drawn. */
     private var thumbnailStale = false
 
+    /** The layers changed (added, moved, shown or hidden) since `project.json` last got them (plan T-027). */
+    private var layersStale = false
+
     /** Back failed to save: the next Back leaves without saving. */
     private var leaveUnsavedArmed = false
     private var leaving = false
@@ -269,7 +274,10 @@ class EditorViewModel @Inject constructor(
             }
             val sheet = EditorSheet.entries.firstOrNull { it.name == savedState.get<String>(KEY_SHEET) }
             val invite = savedState.get<Boolean>(KEY_PRO_INVITE) == true
+            val savedLayer = savedState.get<String>(KEY_LAYER)
+            val activeLayer = project.layers.firstOrNull { it.id.value == savedLayer } ?: project.layers.last()
             state.value = EditorUiState.Ready(
+                activeLayerId = activeLayer.id,
                 project = project,
                 frameIndex = frameIndex,
                 tool = tool,
@@ -355,9 +363,16 @@ class EditorViewModel @Inject constructor(
             else -> return
         }
         if (stroke.brush.erase != erasing) return
+        val eraseAll = erasing && current.eraser.allLayers
+        // Nothing is drawn into a hidden layer, nor its mirror: the check comes before the stroke is split in two.
+        // Erasing on all layers clears the visible ones only, as before.
+        if (!eraseAll && !current.activeLayerVisible) {
+            logger.debug(LOG_TAG, "${if (erasing) "Erase" else "Stroke"}: layer hidden")
+            return
+        }
         // On the ruler's edge, and with its mirror, as the canvas showed it under the finger (spec editor, KB-5).
         val steps = current.guide(stroke, frame.width).mapNotNull { guided ->
-            if (erasing && current.eraser.allLayers) {
+            if (eraseAll) {
                 frame.commitEraseAll(guided)
             } else {
                 frame.commitStep(current.activeLayerId, guided)
@@ -423,6 +438,10 @@ class EditorViewModel @Inject constructor(
         val current = state.value as? EditorUiState.Ready ?: return
         val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
         if (current.tool != EditorTool.FILL || current.eyedropper) return
+        if (!current.activeLayerVisible) {
+            logger.debug(LOG_TAG, "Fill: layer hidden")
+            return
+        }
         // floor, not toInt: -0.5 is outside the canvas, not on its first pixel.
         val step = try {
             frame.commitFill(
@@ -463,6 +482,10 @@ class EditorViewModel @Inject constructor(
      */
     private suspend fun applyStep(undo: Boolean, generation: Int) {
         val step = (if (undo) history.peekUndo() else history.peekRedo()) ?: return
+        if (step.frameId == null) {
+            applyProjectStep(step, undo)
+            return
+        }
         val frame = frameFor(step) ?: return
         if (undo && !step.prepare(repository)) {
             // The packed pixels cannot be read: the step can never be undone.
@@ -500,9 +523,36 @@ class EditorViewModel @Inject constructor(
         // For developers only, as strokes: 50 undos at the info level would push the rest out of a crash report.
         logger.debug(LOG_TAG, "$name: ${step.label}")
         // An undo back to a cell that never had an image leaves nothing to write (plan T-061).
-        if (frame.layers.any { it.edited }) markUnsaved() else updateSaveStatus()
+        if (frame.cells.any { it.edited }) markUnsaved() else updateSaveStatus()
         // Packed again what the step unpacked: the pixels a shape or a text put back on redo, too.
         packLater(step)
+    }
+
+    /**
+     * Undoes or redoes a step of the whole project (a layer added): it changes the project, whatever frame is open,
+     * even none (reading it failed) or one still being read, which gets the new layers when it comes ([showFrame]).
+     * Nothing is waited for, so the project was not opened again meanwhile ([applyStep]).
+     */
+    private fun applyProjectStep(step: EditorStep, undo: Boolean) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val applied = if (undo) step.undo(current.frame) else step.redo(current.frame)
+        if (!applied) {
+            if (undo) history.dropUndo() else history.dropRedo()
+            updateHistoryState(bumpRevision = false)
+            logger.warn(LOG_TAG, "${if (undo) "Undo" else "Redo"}: ${step.label} dropped")
+            return
+        }
+        if (undo) history.undone() else history.redone()
+        val project = step.projectAfter(current.project, undo)
+        val ids = project.layers.map { it.id }
+        val active = when {
+            step is AddLayerStep && !undo -> step.layer.id
+            current.activeLayerId in ids -> current.activeLayerId
+            step is AddLayerStep && step.previousActive in ids -> step.previousActive
+            else -> ids.last()
+        }
+        applyLayers(project.layers, active)
+        logger.debug(LOG_TAG, "${if (undo) "Undo" else "Redo"}: ${step.label}")
     }
 
     /**
@@ -638,6 +688,10 @@ class EditorViewModel @Inject constructor(
         val current = state.value as? EditorUiState.Ready ?: return
         val frame = current.frame?.takeIf { it.frameId == frameId } ?: return
         if (current.tool != EditorTool.SHAPE || current.eyedropper || drag.tooShort) return
+        if (!current.activeLayerVisible) {
+            logger.debug(LOG_TAG, "Shape: layer hidden")
+            return
+        }
         val spec = current.shapeSpec()
         val box = shapeBounds(spec, drag, frame.width, frame.height)
         val step = frame.commitPatch(current.activeLayerId, box, LABEL_SHAPE) { it.drawShape(spec, drag) } ?: return
@@ -666,6 +720,12 @@ class EditorViewModel @Inject constructor(
         }
         // The frame is still being read: nothing can be drawn yet; the sheet and the text stay for the next "Done".
         val frame = current.frame ?: return
+        if (!current.activeLayerVisible) {
+            // As a stroke: nothing goes into a hidden layer; the sheet closes as after any "Done" (question 5).
+            logger.debug(LOG_TAG, "Text: layer hidden")
+            setSheet(null)
+            return
+        }
         val center = PointF(draft.x, draft.y)
         val step = frame.commitPatch(current.activeLayerId, rasterizer.bounds(spec, center), LABEL_TEXT) {
             rasterizer.draw(it, spec, center)
@@ -763,6 +823,81 @@ class EditorViewModel @Inject constructor(
     /** The open sheet closes: its close button, Back, or another tool. */
     fun onSheetDismiss() {
         setSheet(null)
+    }
+
+    /** A row of the "Layers" sheet: its layer is the one drawn into from now on (spec editor, KB-6). */
+    fun onLayerSelect(id: LayerId) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val index = current.project.layers.indexOfFirst { it.id == id }
+        if (index < 0 || id == current.activeLayerId) return
+        savedState[KEY_LAYER] = id.value
+        state.update { if (it is EditorUiState.Ready) it.copy(activeLayerId = id) else it }
+        logger.info(LOG_TAG, "Layer: select index=$index")
+    }
+
+    /**
+     * "Add layer" of the "Layers" sheet (spec editor, KB-6): an empty, visible layer named [name] goes right above the
+     * layer chosen and is chosen, in one step of the history (KB-11). At the limit nothing is added and the screen says
+     * "Coming soon": the invite to open layers 6 to 10 is T-028. Waits for an undo or a redo still running, as a stroke.
+     */
+    fun onLayerAdd(name: String) {
+        afterHistory { addLayer(name) }
+    }
+
+    private fun addLayer(name: String) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val layers = current.project.layers
+        if (layers.size >= current.layerLimit) {
+            logger.info(LOG_TAG, "Layer add: limit")
+            effectChannel.trySend(EditorEffect.ComingSoon)
+            return
+        }
+        val layer = Layer(LayerId.random(), name, visible = true)
+        val index = layers.indexOfFirst { it.id == current.activeLayerId } + 1
+        history.push(AddLayerStep(layer, index, current.activeLayerId))
+        applyLayers(layers.take(index) + layer + layers.drop(index), layer.id)
+        logger.info(LOG_TAG, "Layer add: count=${layers.size + 1}")
+    }
+
+    /** A row dragged to [toIndex] of the project's layers, bottom to top (KB-6); not a step of the history. */
+    fun onLayerMove(id: LayerId, toIndex: Int) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val layers = current.project.layers
+        val from = layers.indexOfFirst { it.id == id }
+        if (from < 0 || toIndex !in layers.indices || toIndex == from) return
+        val moved = layers.toMutableList().apply { add(toIndex, removeAt(from)) }
+        applyLayers(moved, current.activeLayerId)
+        logger.info(LOG_TAG, "Layer move: from=$from to=$toIndex")
+    }
+
+    /** The eye of a row: its layer shows or hides, on the canvas and once saved everywhere (KB-6); not in the history. */
+    fun onLayerVisibilityToggle(id: LayerId) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val index = current.project.layers.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val layers = current.project.layers.toMutableList()
+        layers[index] = layers[index].let { it.copy(visible = !it.visible) }
+        applyLayers(layers, current.activeLayerId)
+        logger.info(LOG_TAG, "Layer visibility: index=$index visible=${layers[index].visible}")
+    }
+
+    /**
+     * The project's layers become [layers], [active] the one chosen: the open frame follows at once, the canvas draws
+     * again, and the next round writes them into `project.json` ([saveRound]).
+     */
+    private fun applyLayers(layers: List<Layer>, active: LayerId) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        current.frame?.arrange(layers)
+        savedState[KEY_LAYER] = active.value
+        state.value = current.copy(
+            project = current.project.copy(layers = layers),
+            activeLayerId = active,
+            revision = current.revision + 1,
+            canUndo = history.canUndo,
+            canRedo = history.canRedo,
+        )
+        layersStale = true
+        markUnsaved()
     }
 
     /**
@@ -1185,9 +1320,9 @@ class EditorViewModel @Inject constructor(
      * for it. Only opening the same frame again does.
      */
     private fun keepStrokes(frame: FrameContent?) {
-        if (frame == null || frame.layers.none { it.edited }) return
+        if (frame == null || frame.cells.none { it.edited }) return
         // Their PNG will wait in memory to be written: an undo back to empty has to write over it.
-        frame.layers.filter { it.edited }.forEach { it.stored = true }
+        frame.cells.filter { it.edited }.forEach { it.stored = true }
         // A PNG that cannot be made keeps the frame in memory: nothing of it is lost, the next round tries again.
         startPacking(
             frame.frameId,
@@ -1287,7 +1422,7 @@ class EditorViewModel @Inject constructor(
         current.frame?.let { frame ->
             val images = frame.takeEdited()
             // A cell that could not be copied (no memory) is still marked: the round failed, the timer tries again.
-            copyFailed = frame.layers.any { it.edited && it.bitmap != null }
+            copyFailed = frame.cells.any { it.edited && it.bitmap != null }
             if (images.isNotEmpty()) {
                 // A PNG that cannot be made leaves its cell marked again, so the next round tries it again.
                 val marked = images.keys
@@ -1295,7 +1430,7 @@ class EditorViewModel @Inject constructor(
                     frame.frameId,
                     onFailure = {
                         packFailed = true
-                        frame.layers.filter { it.layerId in marked }.forEach { it.edited = true }
+                        frame.cells.filter { it.layerId in marked }.forEach { it.edited = true }
                         // Left meanwhile, the frame had no mark then, so leaving it kept nothing: it is kept now.
                         if ((state.value as? EditorUiState.Ready)?.frame !== frame) keepUnpacked(frame)
                     },
@@ -1309,10 +1444,14 @@ class EditorViewModel @Inject constructor(
         val cells = editedCells.toMap()
         val outcome = if (cells.isEmpty()) null else repository.saveCells(current.project.id, cells)
         if (outcome != null) onSaveOutcome(outcome, cells, trigger)
+        // The layers go after the cells: each write of the cells rewrites `project.json` from the copy on the disk.
+        val cellsOk = outcome == null || outcome == SaveOutcome.SAVED
+        val layersOutcome = saveLayersOf(current.project.id, trigger, cellsFailed = !cellsOk)
+        val layersOk = layersOutcome == null || layersOutcome == SaveOutcome.SAVED
         // Strokes left out of the write are a failed save too, unless the write already failed (plan T-061).
-        if ((copyFailed || notPacked) && (outcome == null || outcome == SaveOutcome.SAVED)) {
+        if ((copyFailed || notPacked) && cellsOk && layersOk) {
             onFailed(SaveOutcome.FAILED, if (copyFailed) "NO_MEMORY" else "NOT_PACKED", trigger)
-        } else if (outcome == null) {
+        } else if (outcome == null && layersOk && !projectGone) {
             // Nothing was waiting to be written, and nothing failed: no failure is left (an undo may have taken back
             // the only strokes that could not be saved). Back and Export work again, the status says saved.
             lastSaveFailed = false
@@ -1324,6 +1463,38 @@ class EditorViewModel @Inject constructor(
             thumbnailStale = false
             repository.updateThumbnail(current.project.id)
         }
+    }
+
+    /**
+     * Writes the layers of the project when they changed since their latest write; null when nothing was written. A
+     * failure leaves them to write again, as a cell, and fails the round.
+     */
+    private suspend fun saveLayersOf(id: ProjectId, trigger: SaveTrigger, cellsFailed: Boolean): SaveOutcome? {
+        if (!layersStale || projectGone) return null
+        layersStale = false
+        val layers = (state.value as? EditorUiState.Ready)?.project?.layers ?: return null
+        val outcome = repository.saveLayers(id, layers)
+        when (outcome) {
+            SaveOutcome.SAVED -> {
+                thumbnailStale = true
+                logger.info(LOG_TAG, "Save: layers ok trigger=${trigger.name}")
+            }
+            SaveOutcome.NO_SPACE, SaveOutcome.FAILED -> {
+                layersStale = true
+                if (cellsFailed) {
+                    // The round failed already and said so: one message a round.
+                    logger.warn(LOG_TAG, "Save: LAYERS_${outcome.name} trigger=${trigger.name}")
+                } else {
+                    onFailed(outcome, "LAYERS_${outcome.name}", trigger)
+                }
+            }
+            SaveOutcome.GONE -> {
+                projectGone = true
+                logger.warn(LOG_TAG, "Save: GONE trigger=${trigger.name}")
+                effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
+            }
+        }
+        return outcome
     }
 
     private fun onSaveOutcome(
@@ -1371,7 +1542,7 @@ class EditorViewModel @Inject constructor(
     private fun updateSaveStatus() {
         val frame = (state.value as? EditorUiState.Ready)?.frame
         val inMemory = editedCells.isNotEmpty() || packJobs.isNotEmpty() || unpackedFrames.isNotEmpty()
-        val unsaved = inMemory || frame?.layers?.any { it.edited } == true
+        val unsaved = inMemory || layersStale || frame?.cells?.any { it.edited } == true
         val status = when {
             projectGone || lastSaveFailed -> SaveStatus.FAILED
             unsaved -> SaveStatus.UNSAVED
@@ -1419,8 +1590,11 @@ class EditorViewModel @Inject constructor(
                 unpackedFrames.remove(frame.frameId)
                 armTimer()
             }
-            state.update {
-                if (it is EditorUiState.Ready && it.frameIndex == index) it.copy(frame = frame) else it
+            val current = state.value as? EditorUiState.Ready
+            if (current != null && current.frameIndex == index) {
+                // The layers of now, not of when the read began: one may have been added, moved or hidden since.
+                frame.arrange(current.project.layers)
+                state.value = current.copy(frame = frame)
             }
         }
     }
@@ -1455,6 +1629,7 @@ class EditorViewModel @Inject constructor(
         const val KEY_OPENED = "opened"
         const val KEY_FRAME = "frame"
         const val KEY_TOOL = "tool"
+        const val KEY_LAYER = "layer"
         const val KEY_BRUSH = "brush"
         const val KEY_SIZE = "size"
         const val KEY_OPACITY = "opacity"

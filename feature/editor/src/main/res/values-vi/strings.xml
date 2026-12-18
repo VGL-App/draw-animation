@@ -106,4 +106,12 @@
     <string name="editor_text_field">Chữ</string>
     <string name="editor_text_done">Xong</string>
     <string name="editor_text_color">Màu chữ %1$d</string>
+
+    <!-- Layers sheet (plan T-027) -->
+    <string name="editor_layers_free">5 lớp miễn phí. Lớp 6 đến 10 mở cho dự án này bằng một quảng cáo.</string>
+    <string name="editor_layer_default_name">Lớp %1$d</string>
+    <string name="editor_layer_add">Thêm lớp</string>
+    <string name="editor_layer_hide">Ẩn lớp</string>
+    <string name="editor_layer_show">Hiện lớp</string>
+    <string name="editor_layer_drag">Kéo để đổi thứ tự</string>
 </resources>

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.RectF
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
 import com.vgl.draw.animation.core.project.render.FrameBackground
@@ -15,7 +16,11 @@ import com.vgl.draw.animation.core.project.render.FrameComposer
  * stroke. [edited] is true once a stroke was drawn on it since the frame was read, or since its image was last taken
  * for saving ([FrameContent.takeEdited]).
  */
-class LayerCell(val layerId: LayerId, val visible: Boolean, bitmap: Bitmap?) {
+class LayerCell(val layerId: LayerId, visible: Boolean, bitmap: Bitmap?) {
+    /** Follows the layer's switch in the project ([FrameContent.arrange]): a hidden cell is not drawn. */
+    var visible: Boolean = visible
+        internal set
+
     var bitmap: Bitmap? = bitmap
         internal set
     var edited: Boolean = false
@@ -48,11 +53,39 @@ class FrameContent(
     val width: Int,
     val height: Int,
     val background: FrameBackground,
-    val layers: List<LayerCell>,
+    layers: List<LayerCell>,
     private val copyImage: (Bitmap) -> Bitmap? = copyForSaving,
     internal val copyArea: (Bitmap, Rect) -> Bitmap = CellPatch.copyForUndo,
     internal val findFillArea: FillAreaFinder = GapFill::area,
 ) {
+    /** The cells drawn, bottom to top, in the order and with the switches of the project's layers ([arrange]). */
+    var layers: List<LayerCell> = layers
+        private set
+
+    /**
+     * Cells of layers the project no longer has (an add of a layer undone, plan T-027): not drawn, but still saved
+     * ([takeEdited], [cells]), and put back as they are when the layer comes back. Every one is kept as long as this
+     * frame, also once written: a write may still fail and mark it again, and its image is what the disk has.
+     */
+    private var detached: List<LayerCell> = emptyList()
+
+    /** Every cell in memory: [layers], then the detached ones. Saving and its marks go over all of them. */
+    val cells: List<LayerCell> get() = layers + detached
+
+    /**
+     * Puts the cells in the order of [projectLayers], bottom to top, with their switches. A cell kept is the same
+     * object with the same image; a layer without a cell here gets its detached cell back, or an empty one (no image
+     * is made); a cell whose layer is not in [projectLayers] is detached. On the main thread, as [commit].
+     */
+    fun arrange(projectLayers: List<Layer>) {
+        val known = cells.associateBy { it.layerId }
+        layers = projectLayers.map { layer ->
+            (known[layer.id] ?: LayerCell(layer.id, layer.visible, bitmap = null)).also { it.visible = layer.visible }
+        }
+        val ids = projectLayers.mapTo(HashSet()) { it.id }
+        detached = known.values.filter { it.layerId !in ids }
+    }
+
     /**
      * Draws [stroke] into the cell of [layerId]. False, and nothing changes, when the stroke is wholly beside the
      * canvas or the frame has no such layer.
@@ -76,7 +109,7 @@ class FrameContent(
      */
     fun takeEdited(copy: (Bitmap) -> Bitmap? = copyImage): Map<LayerId, Bitmap> {
         val taken = mutableMapOf<LayerId, Bitmap>()
-        for (cell in layers) {
+        for (cell in cells) {
             val image = cell.bitmap
             if (!cell.edited || image == null) continue
             taken[cell.layerId] = copy(image) ?: continue
