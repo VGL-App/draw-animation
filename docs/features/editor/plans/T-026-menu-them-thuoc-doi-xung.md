@@ -1,7 +1,7 @@
 ---
 ticket: T-026
 title: Menu "thêm", thước, vẽ đối xứng
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
@@ -314,3 +314,15 @@ Phiên bản 2 (2026-12-12): ngân sách kịch bản emulator mà phiên bản 
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ.
 Đường làm nhanh (ADR-0048): tiêu đề "Làm nhanh YYYY-MM-DD, phiên bản plan N", ghi trong lần đẩy cuối của PR, sau rà soát độc lập và trước CI; Kết quả ghi "merge bằng PR này", Kết quả CI ghi "CI của PR này", bỏ dòng Cần người xem sáng nay, ghi việc cần người kiểm. -->
+
+### RUN-20261212-01, phiên bản plan 2
+
+- **Kết quả:** đã merge (PR #108, commit merge 7aad5ce, 2026-12-18 12:31 UTC)
+- **Nhánh, PR:** `claude/T-026-menu-them`, #108 (commit test `6d768dc`, commit code `5ba4962`, commit ảnh so sánh thiết kế `411d005`)
+- **Đã làm:** bước 3 đến 5 do phiên con làm trong worktree `../task-T-026`. Menu "thêm" sáu dòng, thước, vẽ đối xứng (`GroupStep`), chip trên canvas; code giống nhánh thử `trial/T-026-menu-them` (0fe9026), trừ bốn tệp của T-063 giữ bản của nhánh chính. Ảnh chuẩn và ảnh so sánh tự ghi trên máy của phiên.
+- **Test viết trước:** 60 test mới (42 trong bốn lớp mới, 18 thêm vào lớp có sẵn) và 1 câu viết lại của mục 3.5. Trên khung rỗng 49 đỏ đúng lý do (giá trị sai, thiếu tag, chip, chữ; không lỗi biên dịch); 3 test giữ hành vi qua ngay như mục 4 nêu (`RulerTest.size_followsCanvasWidth`, `EditorGuidesTest.rulerOn_shapeNotSnapped`, `EditorMoreMenuTest.moreMenu_toolbarDoesNotMove`); 8 screenshot test chờ ảnh chuẩn. `ruler_secondFingerDuringDrag_transformsCanvas_rulerUnchanged` mục 4 ghi qua ngay nhưng đỏ trên khung rỗng vì câu đối chứng thêm ở phiên bản 2 ("the drag of the ruler began") cần code thật; câu khẳng định không đổi. Test viết chặt thêm đối chứng: 0. Test JVM mọi module trên khung rỗng: chỉ `:feature:editor` đỏ (524 test, 49 lỗi, đều là test mới).
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 6 ghi chú (mô tả PR #108): danh sách ngoại lệ của mục 4 cũ với test thước hai ngón; `ruler_dragEnd_rotates` dùng `abs(angle) > 1f` với góc trong `[0, 360)`; công tắc Material 3 khác núm của thiết kế (mục 8, đã duyệt); chip, thước, menu khớp thiết kế; chip đè đáy canvas ở khung thấp (câu hỏi 9, đã duyệt); `GroupStep.prepare` dừng ở bước đầu trả `false`.
+- **Kết quả CI:** `scripts/check.sh` trên máy qua (3966 test JVM, 0 lỗi, 209 ảnh); `pr-check` xanh vòng đầu (lần chạy 50293379604).
+- **Lệch so với plan:** Không có lệch cần mã L. Phần ngoài mục 3.2: không có (42 tệp). Câu khẳng định cũ viết lại theo câu viết sẵn ở mục 3.5: `EditorEraserColorSheetsTest.moreMenu_hasEyedropper_matchesDesign`, chiều cao thẻ 74 dp thành 364 dp; đối chứng đỏ trên code cũ, qua với code mới.
+- **Việc còn lại:** không có.
+- **Cần người xem:** 8 ảnh chuẩn mới (`EditorScreen_more-menu_light`, `_dark`, `_small`, `EditorScreen_ruler_light`, `_dark`, `EditorScreen_symmetry_light`, `_dark`, `EditorScreen_guides_small`) và 6 ảnh so sánh thiết kế trong `docs/features/editor/design/review/` (more-menu 6,5% / 16,7%, ruler 4,7% / 10,4%, symmetry 4,3% / 10,0%). Câu viết lại (ADR-0031) ở trên. Nhánh `claude/T-026-menu-them` script merge không xóa được, người xóa tay.
