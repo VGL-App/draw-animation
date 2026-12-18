@@ -1,7 +1,7 @@
 ---
 ticket: T-062
 title: Chọn vùng và thanh thao tác
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -281,3 +281,15 @@ Phần chia commit của bước 3: test, `Fakes.packedImages`, các danh sách 
 - **Ghi chú:** Duyệt cả đợt 20261212-01 ngày 2026-12-18, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261212-01: plan T-063, T-026, T-027, T-062 và danh sách RUN-20261212-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan, T-027 hiện "4 / 5", đổi ticket T-026 sang cỡ M, rủi ro medium; đóng PR #103 và #104. Tôi vừa duyệt vừa duyệt chéo T-027 và T-062 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261212-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #110, commit merge 0aa72f4, 2026-12-18 14:04 UTC)
+- **Nhánh, PR:** `claude/T-062-chon-vung`, #110 (commit test `ddd545f`, commit code `81b08fb`, commit ảnh so sánh thiết kế `7a2c962`)
+- **Đã làm:** bước 3 đến 5 do phiên con làm trong worktree `../task-T-062`. Chọn vùng (khoanh, khung nét đứt, bốn tay nắm), thanh thao tác sáu nút, mỗi thao tác một `PatchStep`; nối với T-027 (đổi, thêm, dời, ẩn layer kết thúc vùng chọn; layer ẩn không khoanh được) và T-026 (thanh vẽ sau chip; dùng lại `ic_editor_flip.xml`). Code lấy từng tệp của mục 3.2 từ commit T-062 của nhánh chồng `trial/stack-20261212` (2d5ab5d; cha 8d908b3 trùng nhánh chính ở các tệp code); `EditorScreenScreenshotTest.kt` giữ KDoc "Brush" như nhánh chính. Ảnh chuẩn và ảnh so sánh tự ghi trên máy của phiên.
+- **Test viết trước:** 32 test mới (`SelectionTest` 15, `EditorSelectionTest` 10, `EditorSelectionBarTest` 4, `EditorCanvasGestureTest` 2, `EditorRouteTest` 1) và 3 screenshot; trên khung rỗng cả 32 đỏ đúng lý do (31 `AssertionError` ở câu kiểm, `select_dragReportsLassoOnLift_tapNothing_twoFingersNothing` đỏ ở `lassos.single()` như mục 4 nói). Test viết chặt thêm đối chứng: 0. Test JVM mọi module trên khung rỗng: chỉ `:feature:editor` đỏ (615 test, 32 lỗi, đều là test mới).
+- **Rà soát độc lập:** 0 chặn, 1 nên sửa (không sửa, mâu thuẫn với plan), 7 ghi chú. Nên sửa: `EditorCanvas.kt:445` nền tay nắm viết cứng `android.graphics.Color.WHITE`, thiết kế dùng token `canvas` (#FAFAF7 ở giao diện tối); plan mục 3.1 ghi "nền trắng" và mục 4 có `box_handlesWhiteWithSecondaryLine`, nên để người quyết (phương án trong PR #110). Ghi chú: `EditorSelectionTest.kt:322` câu `canUndo` không phân biệt có thêm bước; đối chứng ADR-0031 chưa phá ý định của câu mới; hàng nút chế độ thiếu `selectableGroup()`; ba test `toolSelect_*` chen giữa nhóm Shape; các ghi chú khác ở PR #110.
+- **Kết quả CI:** `scripts/check.sh` trên máy qua (4057 test JVM, 0 lỗi, 215 ảnh); `pr-check` xanh vòng đầu (lần chạy 50308120462).
+- **Lệch so với plan:** Không có. Phần ngoài mục 3.2: không có. Câu khẳng định cũ viết lại theo câu viết sẵn ở mục 3.5: `EditorToolsTest.toolAgain_opensBrushSheet_otherToolsComingSoon` (`SELECT` thành `CAMERA`), `EditorShapeTextTest.toolAgain_shape_opensShapeSheet_selectStillComingSoon` viết lại dưới tên mới `toolAgain_shape_opensShapeSheet_cameraStillComingSoon`, `EditorRouteTest.toolAgain_notBuiltTool_showsComingSoon` (chạm `CAMERA`); câu `ComingSoon` giữ nguyên. Đối chứng: `EditorSelectionTest.selectionEnds_withoutChangingPixels` đỏ trên khung rỗng, qua với code.
+- **Việc còn lại:** quyết điểm nên sửa về màu nền tay nắm (giữ trắng theo plan, hay dùng `canvas` theo thiết kế bằng một PR nhỏ).
+- **Cần người xem:** 3 ảnh chuẩn mới (`EditorScreen_tool-select_light`, `_dark`, `_small`) và 2 ảnh so sánh (4,7% / 8,3%); độ mượt khi kéo vùng lớn trên máy thật và thanh vùng chọn đè chip thước, đối xứng (mục 4, câu hỏi 6). Nhánh `claude/T-062-chon-vung` script merge không xóa được, người xóa tay.
