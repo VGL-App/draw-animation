@@ -22,22 +22,22 @@
 | EditorScreen_layers_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_lesson-step_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_lesson-step_light | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_more-menu_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_more-menu_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_more-menu_dark | 16.7% | `EditorScreen_more-menu_dark_compare.png` |
+| EditorScreen_more-menu_light | 6.5% | `EditorScreen_more-menu_light_compare.png` |
 | EditorScreen_onion-settings_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_onion-settings_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_playing_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_playing_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_reference_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_reference_light | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_ruler_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_ruler_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_ruler_dark | 10.4% | `EditorScreen_ruler_dark_compare.png` |
+| EditorScreen_ruler_light | 4.7% | `EditorScreen_ruler_light_compare.png` |
 | EditorScreen_sound-locked_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_sound-locked_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_sound_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_sound_light | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_symmetry_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_symmetry_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_symmetry_dark | 10.0% | `EditorScreen_symmetry_dark_compare.png` |
+| EditorScreen_symmetry_light | 4.3% | `EditorScreen_symmetry_light_compare.png` |
 | EditorScreen_timeline-multiselect_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_timeline-multiselect_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_tool-brush_dark | 15.6% | `EditorScreen_tool-brush_dark_compare.png` |
