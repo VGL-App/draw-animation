@@ -37,12 +37,18 @@ import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
 import com.vgl.draw.animation.feature.editor.drawing.CanvasViewport
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
+import com.vgl.draw.animation.feature.editor.drawing.RulerHit
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.detectCanvasGestures
+import com.vgl.draw.animation.feature.editor.drawing.drawRuler
 import com.vgl.draw.animation.feature.editor.drawing.drawShape
+import com.vgl.draw.animation.feature.editor.drawing.drawSymmetryAxis
+import com.vgl.draw.animation.feature.editor.drawing.hit
+import com.vgl.draw.animation.feature.editor.drawing.moved
+import com.vgl.draw.animation.feature.editor.drawing.rotated
 
 /**
  * The canvas in the middle of the work area, [canvasSize] large before the user zooms. The gestures belong to the whole
@@ -91,6 +97,14 @@ internal fun EditorCanvas(
     val draft by rememberUpdatedState(state.draft)
     // The brush or eraser of the tool chosen; null for a tool that does not draw with one finger.
     val brush by rememberUpdatedState(state.strokeSpec())
+    // The ruler as a finger moves or turns it, drawn there until the finger leaves; read, not a key of the block, so a
+    // new place of the ruler does not drop a stroke under way.
+    var dragRuler by remember { mutableStateOf<Ruler?>(null) }
+    val ruler by rememberUpdatedState(state.ruler)
+    val currentOnRulerChange by rememberUpdatedState(onRulerChange)
+    // Only the brush and the eraser follow the ruler, so only they move or turn it; with another tool a finger on the
+    // ruler does that tool's work. Both draw with one finger: the block already takes the finger.
+    val guided = !picking && (state.tool == EditorTool.BRUSH || state.tool == EditorTool.ERASER)
     Box(
         modifier
             .clipToBounds()
@@ -99,21 +113,74 @@ internal fun EditorCanvas(
             .pointerInput(frame, state.tool, picking, canvasSize) {
                 val box = canvasSize.toSize()
                 val listener = object : CanvasGestureListener {
-                    private fun add(position: Offset, pressure: Float) {
-                        if (frame == null) return
+                    // The drag of the ruler under way: what the finger landed on, where, and the ruler then.
+                    private var rulerHit = RulerHit.NONE
+                    private var dragStart: StrokePoint? = null
+                    private var rulerAtStart: Ruler? = null
+
+                    private fun onCanvas(position: Offset, pressure: Float): StrokePoint? {
+                        if (frame == null) return null
                         val place = viewport.toBox(position, size.toSize(), box)
-                        livePoints = livePoints + StrokePoint(
+                        return StrokePoint(
                             x = place.x * frame.width / box.width,
                             y = place.y * frame.height / box.height,
                             pressure = pressure,
                         )
                     }
 
-                    override fun onStrokeStart(position: Offset, pressure: Float) = add(position, pressure)
+                    private fun add(position: Offset, pressure: Float) {
+                        val point = onCanvas(position, pressure) ?: return
+                        livePoints = livePoints + point
+                    }
 
-                    override fun onStrokeMove(position: Offset, pressure: Float) = add(position, pressure)
+                    private fun endRulerDrag() {
+                        rulerHit = RulerHit.NONE
+                        dragStart = null
+                        rulerAtStart = null
+                        dragRuler = null
+                    }
+
+                    override fun onStrokeStart(position: Offset, pressure: Float) {
+                        val point = onCanvas(position, pressure) ?: return
+                        val current = ruler
+                        val hit = if (current != null && guided && frame != null) {
+                            current.hit(point.x, point.y, frame.width, frame.height)
+                        } else {
+                            RulerHit.NONE
+                        }
+                        if (hit == RulerHit.NONE) {
+                            livePoints = livePoints + point
+                            return
+                        }
+                        // On the ruler: this finger moves or turns it, and draws nothing.
+                        rulerHit = hit
+                        dragStart = point
+                        rulerAtStart = current
+                        dragRuler = current
+                    }
+
+                    override fun onStrokeMove(position: Offset, pressure: Float) {
+                        val start = dragStart
+                        val from = rulerAtStart
+                        if (start == null || from == null) {
+                            add(position, pressure)
+                            return
+                        }
+                        val point = onCanvas(position, pressure) ?: return
+                        dragRuler = if (rulerHit == RulerHit.ROTATE) {
+                            from.rotated(start.x, start.y, point.x, point.y)
+                        } else {
+                            val canvas = checkNotNull(frame)
+                            from.moved(point.x - start.x, point.y - start.y, canvas.width, canvas.height)
+                        }
+                    }
 
                     override fun onStrokeEnd() {
+                        if (dragStart != null) {
+                            dragRuler?.let(currentOnRulerChange)
+                            endRulerDrag()
+                            return
+                        }
                         val spec = brush
                         val last = livePoints.lastOrNull()
                         if (frame != null && picking && last != null) {
@@ -134,6 +201,8 @@ internal fun EditorCanvas(
 
                     override fun onStrokeCancel() {
                         livePoints = emptyList()
+                        // A second finger, or the touch taken away: the ruler stays where it was.
+                        endRulerDrag()
                     }
 
                     override fun onTransform(centroid: Offset, pan: Offset, zoom: Float, rotation: Float) {
@@ -182,6 +251,7 @@ internal fun EditorCanvas(
                         textDrag = drag.takeIf { texting },
                         rasterizer = rasterizer,
                         boxColor = boxColor,
+                        ruler = dragRuler ?: state.ruler,
                     )
                 },
         )
@@ -190,7 +260,9 @@ internal fun EditorCanvas(
 
 /**
  * The frame, then over it the shape under the finger ([liveShape]) and the text being typed, moved by [textDrag]
- * while it is dragged, in its dashed box of [boxColor].
+ * while it is dragged, in its dashed box of [boxColor]. The stroke under the finger goes on the ruler's edge and gets
+ * its mirror as the view model will draw it ([EditorUiState.Ready.guide]). Over everything, in [boxColor] too, the
+ * [ruler] and the axis of symmetry: they are never drawn into a layer, so they are not in the exported file.
  */
 private fun DrawScope.drawFrame(
     state: EditorUiState.Ready,
@@ -199,6 +271,7 @@ private fun DrawScope.drawFrame(
     textDrag: ShapeDrag?,
     rasterizer: TextRasterizer,
     boxColor: Color,
+    ruler: Ruler?,
 ) {
     val frame = state.frame ?: return
     drawIntoCanvas {
@@ -207,7 +280,8 @@ private fun DrawScope.drawFrame(
         val scale = size.width / frame.width
         canvas.scale(scale, size.height / frame.height)
         val eraseAll = state.tool == EditorTool.ERASER && state.eraser.allLayers
-        frame.draw(canvas, state.activeLayerId, live, eraseAll)
+        val guided = live?.let { stroke -> state.guide(stroke, frame.width) }
+        frame.draw(canvas, state.activeLayerId, guided?.first(), eraseAll, mirror = guided?.getOrNull(1))
         if (liveShape != null && !liveShape.tooShort) canvas.drawShape(state.shapeSpec(), liveShape)
         val draft = state.draft
         if (draft != null) {
@@ -233,6 +307,27 @@ private fun DrawScope.drawFrame(
                 },
             )
         }
+        // The ruler is longer than the canvas is wide: cut at its edge, as on the design.
+        canvas.clipRect(0, 0, frame.width, frame.height)
+        if (ruler != null) {
+            canvas.drawRuler(
+                ruler = ruler,
+                width = frame.width,
+                fillArgb = boxColor.copy(alpha = RULER_FILL_ALPHA).toArgb(),
+                lineArgb = boxColor.toArgb(),
+                lineWidthPx = GuideLine.toPx() / scale,
+            )
+        }
+        if (state.symmetry) {
+            canvas.drawSymmetryAxis(
+                width = frame.width,
+                height = frame.height,
+                argb = boxColor.toArgb(),
+                lineWidthPx = GuideLine.toPx() / scale,
+                dashPx = AxisDash.toPx() / scale,
+                gapPx = AxisGap.toPx() / scale,
+            )
+        }
         canvas.restoreToCount(saved)
     }
 }
@@ -249,3 +344,11 @@ private fun emptyBox(center: PointF, side: Float): Rect = Rect(
 private val TextBoxLine = 1.5.dp
 private val TextBoxDash = 4.dp
 private val TextBoxEmpty = 48.dp
+
+// The ruler and the axis of symmetry (design/context/EditorScreen_ruler_light.md, EditorScreen_symmetry_light.md):
+// 1.5 dp lines, the ruler filled at 18 %; the color of the design (#3D63DE, outside the system) is `secondary`. The
+// dashes of the axis are measured on the design image (8 dp, gaps of 5 dp): the context does not give them.
+private val GuideLine = 1.5.dp
+private val AxisDash = 8.dp
+private val AxisGap = 5.dp
+private const val RULER_FILL_ALPHA = 0.18f

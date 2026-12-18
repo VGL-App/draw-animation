@@ -91,16 +91,18 @@ class FrameContent(
      * stroke under the finger, right above the layer [activeLayer] it will be drawn into. An eraser under the finger
      * clears that layer only: the layer is drawn into a layer of the canvas of its own, and the eraser clears it
      * there, so the background and the layers below still show. With [eraseAll] the eraser clears every visible layer
-     * that way, as [commitEraseAll] will.
+     * that way, as [commitEraseAll] will. [mirror], the mirror of [live] while symmetry is on, is drawn the same way
+     * right after it; it is only drawn with [live].
      */
     fun draw(canvas: Canvas, activeLayer: LayerId, live: Stroke?, eraseAll: Boolean = false, mirror: Stroke? = null) {
         val saved = canvas.save()
         try {
             // The background fills the whole clip, so the clip has to be the frame.
             canvas.clipRect(0, 0, width, height)
+            val strokes = if (live == null) emptyList() else listOfNotNull(live, mirror)
             if (live != null && live.brush.erase && eraseAll) {
                 compose(canvas, background, emptyList())
-                layers.filter { it.visible && it.bitmap != null }.forEach { drawErasing(canvas, it, live) }
+                layers.filter { it.visible && it.bitmap != null }.forEach { drawErasing(canvas, it, strokes) }
                 return
             }
             val activeIndex = layers.indexOfFirst { it.layerId == activeLayer }
@@ -108,10 +110,10 @@ class FrameContent(
             val liveShows = live != null && activeIndex >= 0 && layers[activeIndex].visible
             if (live != null && liveShows && live.brush.erase) {
                 compose(canvas, background, layers.subList(0, activeIndex))
-                drawErasing(canvas, layers[activeIndex], live)
+                drawErasing(canvas, layers[activeIndex], strokes)
             } else {
                 compose(canvas, background, layers.subList(0, upTo))
-                if (live != null && liveShows) StrokeRasterizer.draw(canvas, live)
+                if (liveShows) strokes.forEach { StrokeRasterizer.draw(canvas, it) }
             }
             compose(canvas, background = null, layers.subList(upTo, layers.size))
         } finally {
@@ -135,11 +137,11 @@ class FrameContent(
         return color or OPAQUE
     }
 
-    /** [cell] with the eraser [live] over it, in a layer of the canvas of its own as large as the frame. */
-    private fun drawErasing(canvas: Canvas, cell: LayerCell, live: Stroke) {
+    /** [cell] with the erasers [live] over it, in a layer of the canvas of its own as large as the frame. */
+    private fun drawErasing(canvas: Canvas, cell: LayerCell, live: List<Stroke>) {
         val layer = canvas.saveLayer(RectF(0f, 0f, width.toFloat(), height.toFloat()), null)
         compose(canvas, background = null, listOf(cell))
-        StrokeRasterizer.draw(canvas, live)
+        live.forEach { StrokeRasterizer.draw(canvas, it) }
         canvas.restoreToCount(layer)
     }
 

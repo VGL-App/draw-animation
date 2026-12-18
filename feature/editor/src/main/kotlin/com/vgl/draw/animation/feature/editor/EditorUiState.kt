@@ -14,6 +14,8 @@ import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeSpec
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.TextSpec
+import com.vgl.draw.animation.feature.editor.drawing.mirrored
+import com.vgl.draw.animation.feature.editor.drawing.snap
 
 /** Every state of the drawing screen (spec editor, KB-1, KB-22). */
 sealed interface EditorUiState {
@@ -67,8 +69,15 @@ sealed interface EditorUiState {
         val ruler: Ruler? = null,
         val symmetry: Boolean = false,
     ) : EditorUiState {
-        /** Stub of step 3. */
-        fun guide(stroke: Stroke, width: Int): List<Stroke> = listOf(stroke)
+        /**
+         * The strokes a stroke of the finger becomes on a canvas [width] pixels wide: put on the edge of the [ruler]
+         * when it is on, then with its mirror when [symmetry] is on (spec editor, KB-5, criteria 5 and 6). The canvas
+         * draws the stroke under the finger this way and the view model draws the stroke done this way, so both agree.
+         */
+        fun guide(stroke: Stroke, width: Int): List<Stroke> {
+            val placed = ruler?.let { stroke.copy(points = it.snap(stroke.points, width)) } ?: stroke
+            return if (symmetry) listOf(placed, placed.mirrored(width)) else listOf(placed)
+        }
 
         /** How a drag of the shape tool is drawn: the color chosen, as a fill (spec editor, KB-5, question 23). */
         fun shapeSpec(): ShapeSpec = ShapeSpec(shape.kind, shape.strokePx.toFloat(), fillColor(), shape.filled)
