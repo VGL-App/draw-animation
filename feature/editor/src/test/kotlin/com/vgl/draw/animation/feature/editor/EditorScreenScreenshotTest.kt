@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
@@ -110,6 +111,30 @@ class EditorScreenScreenshotTest {
     fun drawingNothingToUndo_light() {
         captureRoboImage("src/test/screenshots/EditorScreen_drawing-nothing-to-undo_light.png") {
             Screen(darkTheme = false, statusBar = DesignStatusBar, canUndo = false, canRedo = false)
+        }
+    }
+
+    /** The "Layers" sheet of the design (plan T-027): four layers, Sketch hidden, Ball chosen, nothing drawn. */
+    @Test
+    fun layers_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_layers_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, sheet = EditorSheet.LAYERS, project = DesignLayers)
+        }
+    }
+
+    @Test
+    fun layers_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_layers_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar, sheet = EditorSheet.LAYERS, project = DesignLayers)
+        }
+    }
+
+    /** The low frame with five layers, the most the sheet holds for free. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun layers_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_layers_small.png") {
+            Screen(darkTheme = false, sheet = EditorSheet.LAYERS, project = sampleLayersProject(extraLayers = 1))
         }
     }
 
@@ -406,12 +431,14 @@ class EditorScreenScreenshotTest {
         draft: TextDraft? = null,
         ruler: Ruler? = null,
         symmetry: Boolean = false,
+        project: Project = sampleProject(),
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 Spacer(Modifier.height(statusBar))
                 EditorScreen(
                     uiState = readyState(
+                        project = project,
                         tool = tool,
                         frame = frame,
                         canUndo = canUndo,
@@ -441,6 +468,9 @@ class EditorScreenScreenshotTest {
     private companion object {
         /** Height of the status bar on the design images. */
         val DesignStatusBar = 28.dp
+
+        /** The layers of design/context/EditorScreen_layers_light.md. */
+        val DesignLayers = sampleLayersProject()
 
         /** The brush of design/context/EditorScreen_tool-brush_light.md. */
         val DesignBrush = BrushSettings(kind = BrushKind.INK)

@@ -15,6 +15,7 @@ import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
@@ -139,7 +140,7 @@ internal class DefaultEditorRepository(
 
     override suspend fun packEdited(frame: FrameContent): Map<LayerId, ByteArray> = withContext(Dispatchers.Default) {
         buildMap {
-            frame.layers.forEach { cell ->
+            frame.cells.forEach { cell ->
                 val image = cell.bitmap
                 if (cell.edited && image != null) put(cell.layerId, encode(image))
             }
@@ -167,6 +168,25 @@ internal class DefaultEditorRepository(
             // The repository answers with a failure; this is for a layer below that throws all the same. The exception
             // is not logged: its message may hold a path with the id of the project.
             logger.warn(TAG, "Cells not saved: ${e.javaClass.simpleName}")
+            return SaveOutcome.FAILED
+        }
+        return when (result) {
+            is ProjectResult.Success -> SaveOutcome.SAVED
+            is ProjectResult.Failure -> when (result.reason) {
+                ProjectFailure.NO_SPACE -> SaveOutcome.NO_SPACE
+                ProjectFailure.WRITE_FAILED -> SaveOutcome.FAILED
+                ProjectFailure.NOT_FOUND, ProjectFailure.UNREADABLE -> SaveOutcome.GONE
+            }
+        }
+    }
+
+    override suspend fun saveLayers(id: ProjectId, layers: List<Layer>): SaveOutcome {
+        val result = try {
+            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+            projects.save(stored.copy(layers = layers))
+        } catch (e: IOException) {
+            // Not the message: it may hold a path with the id of the project.
+            logger.warn(TAG, "Layers not saved: ${e.javaClass.simpleName}")
             return SaveOutcome.FAILED
         }
         return when (result) {

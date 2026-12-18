@@ -362,6 +362,38 @@ class DefaultEditorRepositoryTest {
     }
 
     @Test
+    fun saveLayers_writesOnlyLayers() = runTest {
+        val project = sampleProject(layerCount = 3)
+        store.result = ProjectReadResult.Ok(project)
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+        val (bottom, middle, top) = project.layers
+        val layers = listOf(top, bottom.copy(visible = false), middle)
+
+        assertEquals(SaveOutcome.SAVED, repository.saveLayers(SAMPLE_PROJECT_ID, layers))
+
+        // Written, then read back as the next opening would: the new layers, everything else as it was.
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        assertEquals(layers, reread.layers)
+        assertEquals(project.copy(layers = layers), reread)
+        assertEquals(1, projects.savedProjects.size)
+    }
+
+    @Test
+    fun saveLayers_missingProject_gone_failuresMapped() = runTest {
+        store.result = ProjectReadResult.NotFound
+        assertEquals(SaveOutcome.GONE, repository.saveLayers(SAMPLE_PROJECT_ID, sampleProject().layers))
+        assertTrue(projects.savedProjects.isEmpty())
+
+        store.result = ProjectReadResult.Ok(sampleProject())
+        projects.failure = ProjectFailure.NO_SPACE
+        assertEquals(SaveOutcome.NO_SPACE, repository.saveLayers(SAMPLE_PROJECT_ID, sampleProject().layers))
+        projects.failure = null
+        projects.throws = true
+        assertEquals(SaveOutcome.FAILED, repository.saveLayers(SAMPLE_PROJECT_ID, sampleProject().layers))
+        assertEquals(listOf("Layers not saved: IOException"), warnings())
+    }
+
+    @Test
     fun updateThumbnail_drawsIt() = runTest {
         assertTrue(thumbnails.updated.isEmpty())
         repository.updateThumbnail(SAMPLE_PROJECT_ID)
@@ -558,7 +590,17 @@ class DefaultEditorRepositoryTest {
         override suspend fun create(request: NewProject): ProjectResult<Project> =
             error("not used by the drawing screen")
 
-        override suspend fun save(project: Project): ProjectResult<Project> = error("not used by the drawing screen")
+        /** Every project [save] was given (plan T-027: the layers); [onSave] gets the ones written. */
+        val savedProjects = mutableListOf<Project>()
+        var onSave: (Project) -> Unit = {}
+
+        override suspend fun save(project: Project): ProjectResult<Project> {
+            savedProjects += project
+            if (throws) throw IOException("write failed below the repository")
+            failure?.let { return ProjectResult.Failure(it) }
+            onSave(project)
+            return ProjectResult.Success(project)
+        }
 
         override suspend fun rename(id: ProjectId, name: String): ProjectResult<Project> =
             error("not used by the drawing screen")

@@ -105,7 +105,7 @@ object TextPalette {
     val colors: List<Int> = listOf(0xFF1A1C22, 0xFF2F6FE0, 0xFFFF5A5F, 0xFF3D6A00, 0xFFFFFFFF).map { it.toInt() }
 }
 
-/** The sheets of the drawing screen: six open from the bottom, the menu of "more" beside the toolbar. */
+/** The sheets of the drawing screen: seven open from the bottom, the menu of "more" beside the toolbar. */
 enum class EditorSheet {
     BRUSH,
     ERASER,
@@ -113,6 +113,7 @@ enum class EditorSheet {
     FILL,
     SHAPE,
     TEXT,
+    LAYERS,
     MORE,
     ;
 
@@ -161,4 +162,8 @@ object ToolLimits {
 
     /** The canvas's short side counts this many pt: the design's canvas is 288 dp wide and draws 44 pt as 44 dp. */
     const val PT_PER_SHORT_SIDE = 288f
+
+    /** Layers of a project for free, and once layers 6 to 10 were opened for it (spec editor, KB-6, KB-7). */
+    const val FREE_LAYER_LIMIT = 5
+    const val EXTRA_LAYER_LIMIT = 10
 }

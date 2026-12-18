@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.editor.drawing
 
 import android.graphics.Bitmap
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.Project
 
 /**
  * One thing the user did on the drawing screen that can be undone and redone (spec editor, KB-11). Every tool that
@@ -35,6 +36,12 @@ interface EditorStep {
 
     /** Packs what the step keeps in memory, off the main thread; again after each [prepare]. */
     suspend fun pack(codec: PatchCodec) {}
+
+    /**
+     * The project once the step was undone ([undo] true) or redone on [project]: the same project for a step that
+     * only changes pixels. A step of the whole project ([frameId] null) changes it here.
+     */
+    fun projectAfter(project: Project, undo: Boolean): Project = project
 }
 
 /** Packs the pixels a step keeps, so many steps fit in memory. Nothing of it is ever written into a project. */
