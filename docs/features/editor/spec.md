@@ -1,13 +1,13 @@
 ---
 feature: editor
-status: changed
+status: confirmed
 owner: Nhật
 product_owner: Nhật
 requests:
   - requests/2026-11-21-ban-dau.md
 design: design/README.md
 created: 2026-11-21
-confirmed: 2026-11-22
+confirmed: 2026-12-19
 ---
 
 # SPEC: MÀN VẼ
@@ -410,7 +410,7 @@ Tham số Remote Config của màn vẽ (không phải cờ): `time_reload_edito
 3. **Lời mời mở layer 6 đến 10: thẻ nhỏ hay hộp thoại?** Bản đề xuất mục 4 ghi "mời rewarded bằng thẻ nhỏ trên màn vẽ" (học từ ZenByte: không chặn, không làm tối nền). Thiết kế `layer-locked` là hộp thoại giữa màn có nút "Not now" và "Watch ad". Hai trạng thái cọ và âm thanh dùng thẻ trong bảng công cụ.
    - Đề xuất của AI: giữ hộp thoại như thiết kế đã duyệt vì nó chỉ hiện sau khi người dùng bấm thêm layer, không phải màn toàn màn hình; hoặc đổi thành thẻ mời trong bảng "Layers" cho đồng bộ với cọ và âm thanh. Anh Nhật chọn.
    - Trả lời: Giữ hộp thoại như thiết kế.
-   - Ghi chú 2026-12-19: đổi theo plan T-028 (câu hỏi 1 của plan), chờ người xác nhận spec ngày 2026-12-19. Vẫn là hộp thoại giữa màn, nhưng là hộp thoại rewarded của `:core:ads` (thẻ chung, `docs/ops/ads-guide.md` mục 4): tiêu đề và câu mời theo thiết kế, nút "Watch ad" và "No, thanks" xếp dọc theo thẻ chung, không có biểu tượng layers và không có nút "Not now". Không thêm thẻ mời trong bảng "Layers" như cọ và âm thanh (`design/README.md` mục 5): bấm thêm layer thứ 6 hỏi một lần.
+   - Ghi chú 2026-12-19: đổi theo plan T-028 (câu hỏi 1 của plan), anh Nhật xác nhận ngày 2026-12-19 trong lời duyệt đợt 20261219-01. Vẫn là hộp thoại giữa màn, nhưng là hộp thoại rewarded của `:core:ads` (thẻ chung, `docs/ops/ads-guide.md` mục 4): tiêu đề và câu mời theo thiết kế, nút "Watch ad" và "No, thanks" xếp dọc theo thẻ chung, không có biểu tượng layers và không có nút "Not now". Không thêm thẻ mời trong bảng "Layers" như cọ và âm thanh (`design/README.md` mục 5): bấm thêm layer thứ 6 hỏi một lần.
 4. **Chính sách khi không có quảng cáo có thưởng để hiện** (`editor_rw_layer`, `editor_rw_brushes`, `editor_rw_sounds`): mặc định của `:core:ads` là chặn, người dùng thử lại được (MC-05).
    - Đề xuất của AI: `allow_after_2`: sau 2 lần thử liên tiếp không có quảng cáo thì cho mở luôn, để người dùng không kẹt vì lỗi mạng quảng cáo. Áp chung một chính sách cho cả bốn vị trí rewarded của app, gồm cả `export_rw_extra` của màn Xuất (spec export câu 14 trỏ về đây), để anh chọn một lần.
    - Trả lời: `allow_after_2`, áp cho cả bốn vị trí rewarded.
@@ -490,3 +490,4 @@ Tham số Remote Config của màn vẽ (không phải cờ): `time_reload_edito
 | 2026-11-22 | AI | Bỏ luật quảng cáo trước nét vẽ đầu tiên: bỏ tiêu chí ở KB-20, sửa mục 5, mục đích của mốc ở mục 6, ghi chú dưới câu hỏi 17, thêm câu hỏi 24; chuyển `changed`. Theo lời anh Nhật trong phiên: bỏ luật trước nét vẽ đầu tiên, giữ mốc làm dữ liệu dự phòng; chờ xác nhận lại |
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
 | 2026-12-19 | AI | Đề xuất theo plan T-028 (câu hỏi 1 và 10 của plan): KB-7 tiêu chí 1 và 2 theo hộp thoại rewarded thẻ chung của `:core:ads` (nút "No, thanks" thay "Not now"), KB-6 tiêu chí 1 dòng "5 layers are free..." theo cổng quảng cáo và ẩn khi đã mở, ghi chú dưới câu hỏi 3; chuyển `changed`. Chờ người xác nhận spec trong cùng lời duyệt đợt; không xác nhận thì trả lại bản cũ và plan T-028 đổi theo phương án người chọn |
+| 2026-12-19 | Nhật | Xác nhận phần đổi theo plan T-028 (KB-6 tiêu chí 1, KB-7 tiêu chí 1 và 2, ghi chú dưới câu hỏi 3), AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261219-01: ticket T-064, plan T-064, T-028, T-029 và danh sách RUN-20261219-01, bắt đầu phiên khi merge; xác nhận phần spec editor đổi theo plan T-028; đồng ý mọi đề xuất ở mục 8 của các plan; đổi ticket T-028 sang cỡ M, ticket T-029 sang cỡ M, rủi ro high; đóng PR #112 và #113. Tôi vừa duyệt vừa duyệt chéo T-028 và T-029 vì nhóm chỉ có một dev." |
