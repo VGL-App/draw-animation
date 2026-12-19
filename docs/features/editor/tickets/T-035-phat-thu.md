@@ -3,12 +3,12 @@ id: T-035
 title: Phát thử
 feature: editor
 spec: features/editor/spec.md
-scenarios: [KB-10]
+scenarios: [KB-10, KB-8]
 owner: Nhật
 status: backlog
 risk: low
 size: M
-depends_on: [T-031, T-032]
+depends_on: [T-031, T-032, T-029]
 sprint:
 plan:
 auto_run:
@@ -24,6 +24,7 @@ Phát lặp theo tốc độ khung và giữ khung, âm thanh khớp khung; mư�
 ## Phạm vi
 
 - Trạng thái `playing`.
+- KB-8, tiêu chí "Khi đang phát thì onion skin không hiện": thêm điều kiện "không đang phát" vào `EditorUiState.Ready.onionShown` (điểm duy nhất quyết bóng có vẽ không, T-029) và test của tiêu chí này.
 
 **Không bao gồm:**
 

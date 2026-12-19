@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-7]
 owner: Nhật
-status: backlog
+status: approved
 risk: high
-size: S
+size: M
 depends_on: [T-007, T-027]
 sprint:
-plan:
+plan: features/editor/plans/T-028-mo-layer-quang-cao.md
 auto_run:
 created: 2026-11-22
 ---

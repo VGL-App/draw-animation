@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-8]
 owner: Nhật
-status: backlog
-risk: low
-size: S
+status: approved
+risk: high
+size: M
 depends_on: [T-019]
 sprint:
-plan:
+plan: features/editor/plans/T-029-onion-skin.md
 auto_run:
 created: 2026-11-22
 ---
