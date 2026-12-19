@@ -12,6 +12,7 @@ import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
+import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.canvasSize
@@ -46,6 +47,7 @@ import com.vgl.draw.animation.feature.editor.drawing.dragTransform
 import com.vgl.draw.animation.feature.editor.drawing.drawShape
 import com.vgl.draw.animation.feature.editor.drawing.liftSelection
 import com.vgl.draw.animation.feature.editor.drawing.moveSelection
+import com.vgl.draw.animation.feature.editor.drawing.onionFrames
 import com.vgl.draw.animation.feature.editor.drawing.pro
 import com.vgl.draw.animation.feature.editor.drawing.shapeBounds
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -75,6 +77,8 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The drawing screen (spec editor, KB-1, KB-2, KB-11, KB-22). It shows a frame, remembers the frame and the tool
@@ -179,6 +183,12 @@ class EditorViewModel @Inject constructor(
     private var openJob: Job? = null
     private var frameJob: Job? = null
 
+    /** Draws the onion skin of the open frame ([loadOnion]); a new one cancels the one before. */
+    private var onionJob: Job? = null
+
+    /** Held while the repository draws an onion skin: at most one drawing in memory at a time (plan T-029). */
+    private val onionLock = Mutex()
+
     /**
      * Packing and writing strokes not saved yet: on the main thread like [viewModelScope], but never cancelled, so
      * strokes being packed or written when the screen goes still reach the project.
@@ -222,6 +232,9 @@ class EditorViewModel @Inject constructor(
     /** The layers changed (added, moved, shown or hidden) since `project.json` last got them (plan T-027). */
     private var layersStale = false
 
+    /** The onion skin settings changed since `project.json` last got them (plan T-029). */
+    private var onionStale = false
+
     /** Back failed to save: the next Back leaves without saving. */
     private var leaveUnsavedArmed = false
     private var leaving = false
@@ -247,6 +260,7 @@ class EditorViewModel @Inject constructor(
     fun open() {
         openJob?.cancel()
         frameJob?.cancel()
+        onionJob?.cancel()
         // No undo, redo or stroke still waiting applies to the history of the new opening.
         historyGeneration++
         historyJob?.cancel()
@@ -306,6 +320,7 @@ class EditorViewModel @Inject constructor(
             )
             logger.info(LOG_TAG, "State: Ready")
             showFrame(project, frameIndex)
+            loadOnion()
         }
     }
 
@@ -355,8 +370,10 @@ class EditorViewModel @Inject constructor(
         // The selection belongs to the frame left: it ends there, drawn where it is (plan T-062).
         if (current.selection != null) logger.info(LOG_TAG, "Select: ended")
         keepStrokes(current.frame)
-        state.value = current.copy(frameIndex = index, frame = null, selection = null)
+        // The onion skin of the frame left does not show under the new one while that one's is drawn.
+        state.value = current.copy(frameIndex = index, frame = null, selection = null, onion = null)
         showFrame(current.project, index)
+        loadOnion()
     }
 
     /**
@@ -967,6 +984,36 @@ class EditorViewModel @Inject constructor(
         setSheet(sheet)
     }
 
+    /**
+     * The "Onion skin" sheet changed a setting (spec editor, KB-8): the numbers brought into the ranges of the sheet,
+     * kept in the project and written by the next round; not a step of the history (plan T-029, question 6). The
+     * onion skin is drawn again when what it shows changes; the opacity and the colors only change how it is drawn.
+     */
+    fun onOnionChange(settings: OnionSkinSettings) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val before = current.project.onionSkin
+        val limited = settings.copy(
+            framesBefore = settings.framesBefore.coerceIn(ToolLimits.onionFrameCounts),
+            framesAfter = settings.framesAfter.coerceIn(ToolLimits.onionFrameCounts),
+            opacityPercent = settings.opacityPercent.coerceIn(ToolLimits.onionOpacities),
+        )
+        if (limited == before) return
+        state.value = current.copy(project = current.project.copy(onionSkin = limited))
+        onionStale = true
+        markUnsaved()
+        logger.info(
+            LOG_TAG,
+            "Onion: enabled=${limited.enabled} before=${limited.framesBefore} after=${limited.framesAfter} " +
+                "opacity=${limited.opacityPercent} loop=${limited.loop}",
+        )
+        // What it shows, without the opacity and the colors, which only change how it is drawn.
+        val shape = { it: OnionSkinSettings ->
+            it.copy(opacityPercent = 0, beforeColorArgb = null, afterColorArgb = null)
+        }
+        val drawnAgain = shape(limited) != shape(before)
+        if (drawnAgain) loadOnion()
+    }
+
     /** The open sheet closes: its close button, Back, or another tool. */
     fun onSheetDismiss() {
         setSheet(null)
@@ -1081,6 +1128,58 @@ class EditorViewModel @Inject constructor(
         )
         layersStale = true
         markUnsaved()
+        // The onion skin shows the visible layers of the frames around: drawn again when they are others (plan
+        // T-029). Their order does not change it: only where something is drawn shows.
+        if (shownLayers(layers) != shownLayers(current.project.layers)) loadOnion()
+    }
+
+    private fun shownLayers(layers: List<Layer>): Set<LayerId> = layers.filter { it.visible }.mapTo(HashSet()) { it.id }
+
+    /**
+     * Draws the onion skin of the open frame again (spec editor, KB-8), after the one being drawn is cancelled. Off,
+     * or with no frame around, there is none. The strokes of a frame left behind reach [editedCells] only once packed
+     * on [workScope]: every packing of the frames shown is waited for first, also one started meanwhile. What the
+     * repository reads is taken here on the main thread. An onion skin that cannot be drawn (unreadable files, no
+     * memory) is just not shown: the drawing goes on (plan T-029, section 3.1). One drawing at a time ([onionLock]): a
+     * cancelled one still ends the cell it decodes, so a new one waits for it rather than doubling the memory.
+     */
+    private fun loadOnion() {
+        onionJob?.cancel()
+        onionJob = null
+        val current = state.value as? EditorUiState.Ready ?: return
+        val project = current.project
+        val index = current.frameIndex
+        val frames = onionFrames(project.onionSkin, index, project.frames.size)
+        if (frames.isEmpty) {
+            state.update { if (it is EditorUiState.Ready) it.copy(onion = null) else it }
+            return
+        }
+        val ids = (frames.before + frames.after).map { project.frames[it].id }
+        onionJob = viewModelScope.launch {
+            val images = try {
+                onionLock.withLock {
+                    while (true) {
+                        val packing = ids.mapNotNull { packJobs[it] }
+                        if (packing.isEmpty()) break
+                        packing.joinAll()
+                    }
+                    val edited = ids.mapNotNull { id -> editedCells[id]?.let { id to it } }.toMap()
+                    val inMemory = ids.mapNotNull { id -> unpackedFrames[id]?.let { id to it } }.toMap()
+                    repository.loadOnionSkin(project, frames, edited, inMemory)
+                }
+            } catch (e: IOException) {
+                ensureActive()
+                logger.warn(LOG_TAG, "Onion: not drawn ${e.javaClass.simpleName}")
+                return@launch
+            } catch (e: OutOfMemoryError) {
+                ensureActive()
+                logger.warn(LOG_TAG, "Onion: not drawn ${e.javaClass.simpleName}")
+                return@launch
+            }
+            // A read that could not be stopped may still come back after another frame or setting.
+            ensureActive()
+            state.update { if (it is EditorUiState.Ready && it.frameIndex == index) it.copy(onion = images) else it }
+        }
     }
 
     /**
@@ -1630,7 +1729,10 @@ class EditorViewModel @Inject constructor(
         // The layers go after the cells: each write of the cells rewrites `project.json` from the copy on the disk.
         val cellsOk = outcome == null || outcome == SaveOutcome.SAVED
         val layersOutcome = saveLayersOf(current.project.id, trigger, cellsFailed = !cellsOk)
-        val layersOk = layersOutcome == null || layersOutcome == SaveOutcome.SAVED
+        val layersWritten = layersOutcome == null || layersOutcome == SaveOutcome.SAVED
+        // The onion skin settings last (plan T-029), the same way as the layers.
+        val onionOutcome = saveOnionOf(current.project.id, trigger, roundFailed = !cellsOk || !layersWritten)
+        val layersOk = layersWritten && (onionOutcome == null || onionOutcome == SaveOutcome.SAVED)
         // Strokes left out of the write are a failed save too, unless the write already failed (plan T-061).
         if ((copyFailed || notPacked) && cellsOk && layersOk) {
             onFailed(SaveOutcome.FAILED, if (copyFailed) "NO_MEMORY" else "NOT_PACKED", trigger)
@@ -1669,6 +1771,34 @@ class EditorViewModel @Inject constructor(
                     logger.warn(LOG_TAG, "Save: LAYERS_${outcome.name} trigger=${trigger.name}")
                 } else {
                     onFailed(outcome, "LAYERS_${outcome.name}", trigger)
+                }
+            }
+            SaveOutcome.GONE -> {
+                projectGone = true
+                logger.warn(LOG_TAG, "Save: GONE trigger=${trigger.name}")
+                effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
+            }
+        }
+        return outcome
+    }
+
+    /**
+     * Writes the onion skin settings when they changed since their latest write; null when nothing was written. A
+     * failure leaves them to write again and fails the round, said once when [roundFailed] already was (plan T-029).
+     */
+    private suspend fun saveOnionOf(id: ProjectId, trigger: SaveTrigger, roundFailed: Boolean): SaveOutcome? {
+        if (!onionStale || projectGone) return null
+        onionStale = false
+        val settings = (state.value as? EditorUiState.Ready)?.project?.onionSkin ?: return null
+        val outcome = repository.saveOnionSkin(id, settings)
+        when (outcome) {
+            SaveOutcome.SAVED -> logger.info(LOG_TAG, "Save: onion ok trigger=${trigger.name}")
+            SaveOutcome.NO_SPACE, SaveOutcome.FAILED -> {
+                onionStale = true
+                if (roundFailed) {
+                    logger.warn(LOG_TAG, "Save: ONION_${outcome.name} trigger=${trigger.name}")
+                } else {
+                    onFailed(outcome, "ONION_${outcome.name}", trigger)
                 }
             }
             SaveOutcome.GONE -> {
@@ -1725,7 +1855,7 @@ class EditorViewModel @Inject constructor(
     private fun updateSaveStatus() {
         val frame = (state.value as? EditorUiState.Ready)?.frame
         val inMemory = editedCells.isNotEmpty() || packJobs.isNotEmpty() || unpackedFrames.isNotEmpty()
-        val unsaved = inMemory || layersStale || frame?.cells?.any { it.edited } == true
+        val unsaved = inMemory || layersStale || onionStale || frame?.cells?.any { it.edited } == true
         val status = when {
             projectGone || lastSaveFailed -> SaveStatus.FAILED
             unsaved -> SaveStatus.UNSAVED

@@ -155,4 +155,13 @@
     <string name="editor_layer_unlock_body">Watch one short ad to use up to 10 layers in this project.</string>
     <!-- The line under the layers while "Add layer" would not ask for an ad (plan T-028, question 10) -->
     <string name="editor_layers_free_short">5 layers are free.</string>
+
+    <!-- The "Onion skin" sheet (plan T-029); its "Opacity" is editor_slider_opacity, 100% the strongest -->
+    <string name="editor_sheet_onion">Onion skin</string>
+    <string name="editor_onion_show">Show onion skin</string>
+    <string name="editor_onion_before_frames">Frames before</string>
+    <string name="editor_onion_after_frames">Frames after</string>
+    <string name="editor_onion_before_color">Before</string>
+    <string name="editor_onion_after_color">After</string>
+    <string name="editor_onion_loop">Loop at the ends</string>
 </resources>

@@ -74,7 +74,8 @@ private const val FRAMES_BEFORE_CURRENT = 3
 
 /**
  * The timeline: the row of buttons (onion chip and frame counter, play, frame rate chip and duplicate) over the row
- * of frames. With [oneRow] both share one row, frames first. Only choosing a frame works in this version.
+ * of frames. With [oneRow] both share one row, frames first. Choosing a frame and the onion chip ([onOnionClick])
+ * work in this version.
  */
 @Composable
 internal fun EditorTimeline(
@@ -83,6 +84,7 @@ internal fun EditorTimeline(
     onFrameClick: (Int) -> Unit,
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
+    onOnionClick: () -> Unit = {},
 ) {
     val background = modifier
         .fillMaxWidth()
@@ -91,14 +93,14 @@ internal fun EditorTimeline(
     if (oneRow) {
         Row(background.height(OneRowHeight), verticalAlignment = Alignment.CenterVertically) {
             TimelineFrames(state, onFrameClick, onComingSoon, Modifier.weight(1f))
-            TimelineControls(state, onComingSoon, Modifier.width(OneRowControlsWidth))
+            TimelineControls(state, onComingSoon, onOnionClick, Modifier.width(OneRowControlsWidth))
         }
     } else {
         Column(
             modifier = background.padding(top = Spacing.xs, bottom = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
-            TimelineControls(state, onComingSoon, Modifier.fillMaxWidth())
+            TimelineControls(state, onComingSoon, onOnionClick, Modifier.fillMaxWidth())
             TimelineFrames(state, onFrameClick, onComingSoon, Modifier.fillMaxWidth())
         }
     }
@@ -109,7 +111,12 @@ internal fun EditorTimeline(
  * window), so every button stays reachable.
  */
 @Composable
-private fun TimelineControls(state: EditorUiState.Ready, onComingSoon: () -> Unit, modifier: Modifier = Modifier) {
+private fun TimelineControls(
+    state: EditorUiState.Ready,
+    onComingSoon: () -> Unit,
+    onOnionClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     val project = state.project
     BoxWithConstraints(modifier.height(ControlsHeight)) {
@@ -134,7 +141,8 @@ private fun TimelineControls(state: EditorUiState.Ready, onComingSoon: () -> Uni
                     icon = R.drawable.ic_editor_animation,
                     container = if (onion.enabled) colors.primaryContainer else colors.surfaceContainerHigh,
                     content = if (onion.enabled) colors.onPrimaryContainer else colors.onSurface,
-                    onClick = onComingSoon,
+                    // Opens the "Onion skin" sheet (plan T-029).
+                    onClick = onOnionClick,
                 )
                 Text(
                     text = stringResource(R.string.editor_frame_counter, state.frameIndex + 1, project.frames.size),
