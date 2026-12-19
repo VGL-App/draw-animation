@@ -272,3 +272,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** tìm task Gradle hay plugin gọi `repo.gradle.org`. Đưa máy chủ này vào init script của `scripts/cloud-setup.sh` (mirror), hoặc vào chính sách mạng, hoặc ghi vào `docs/ops/failure-playbook.md` một dòng "bỏ qua khi build qua".
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-026. Kịch bản emulator giả định một vị trí quảng cáo tắt trên staging, nhưng staging bật mọi vị trí
+
+- **Trạng thái:** proposed. **Loại:** plan. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261219-01, T-028 (PR #117), FB-20261219-01.
+- **Chuyện gì:** plan T-028 thêm vào `T-025-hinh-va-chu.txt` các bước mong dòng ngắn "5 layers are free." và mong layer thứ 6 mở ngay, không hộp thoại. Plan giả định `is_show_editor_rw_layer` tắt trên staging vì "vị trí mặc định tắt và Firebase staging không đặt gì". Nhưng `StagingRemoteValuesModule.everyAdPlacementEnabled()` của `app/src/staging` bật mọi vị trí trên staging (ADR-0045). `device-session` cuối phiên lỗi ở bước đầu của đoạn T-028. Tệp dừng ở đó, nên các bước emulator của T-028, T-062 và T-029 không được kiểm. Lần chạy thử trước khi duyệt chỉ chạy `device-scenario.py check`, tức chỉ kiểm cú pháp.
+- **Bằng chứng:** `summary.md` của TS-20261219-01 (`device-session` lần chạy 50476400266), bước 49 `expect str=editor_layers_free_short FAIL`; `fail.xml` có dòng đầy đủ `editor_layers_free`.
+- **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan, ý về bước bật tắt cờ trên Firebase staging: thêm việc đối chiếu `StagingRemoteValuesModule` (mọi vị trí quảng cáo bật trên staging) cho bước kiểm tay hay kịch bản emulator có giả định về quảng cáo. `docs/ops/test-sessions.md`, mục 5: nhắc rằng tệp kịch bản dừng ở bước lỗi đầu tiên, nên đoạn của một ticket mới đặt giữa tệp chung che các đoạn sau nó.
+- **Áp dụng:**
+- **Kiểm chứng:**
