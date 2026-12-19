@@ -55,6 +55,9 @@ class EditorLayerUnlockSheetTest {
         readyState(project = project, sheet = EditorSheet.LAYERS).copy(activeLayerId = project.layers.last().id)
 
     private val uiState = mutableStateOf(layersState(sampleLayersProject()))
+
+    /** The gate of the fake: asks for an ad unless a test says otherwise. */
+    private val adRequired = mutableStateOf<Boolean?>(true)
     private var shown = false
 
     /** Shows the sheet for [project]; a second call changes the state of the screen already shown. */
@@ -84,7 +87,7 @@ class EditorLayerUnlockSheetTest {
                         layerUnlock = { unlocked, onGranted ->
                             unlockedSeen += unlocked
                             grant = onGranted
-                            LayerUnlock { starts++ }
+                            LayerUnlock(adRequired.value) { starts++ }
                         },
                     )
                 }
@@ -171,6 +174,31 @@ class EditorLayerUnlockSheetTest {
             composeRule.onAllNodesWithText("5 layers are free. Layers 6 to 10 unlock for this project with one ad.")
                 .fetchSemanticsNodes().isNotEmpty(),
         )
+    }
+
+    private fun freeTexts(): List<String> = composeRule.onAllNodesWithTag(EditorTestTags.LAYERS_FREE)
+        .fetchSemanticsNodes().flatMap { node -> node.config[SemanticsProperties.Text].map { it.text } }
+
+    /** The line promises an ad only while "Add layer" would ask for one (R-08, as the locks of T-023). */
+    @Test
+    fun freeLine_followsAdGate() {
+        val full = "5 layers are free. Layers 6 to 10 unlock for this project with one ad."
+        val short = "5 layers are free."
+        show(sampleLayersProject(extraLayers = 1))
+        assertEquals(listOf(full), freeTexts())
+
+        adRequired.value = false
+        composeRule.waitForIdle()
+        assertEquals(listOf(short), freeTexts())
+
+        adRequired.value = null
+        composeRule.waitForIdle()
+        assertEquals(listOf(short), freeTexts())
+
+        // Control: the gate asks again, the full line comes back.
+        adRequired.value = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(full), freeTexts())
     }
 
     private fun showCard() {

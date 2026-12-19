@@ -555,6 +555,8 @@ class EditorScreenScreenshotTest {
                     onExport = {},
                     // The gate asks for an ad, as once the placement is on: the pro brushes carry their locks.
                     proBrushUnlock = { _, _ -> ProBrushUnlock(adRequired = true, start = {}) },
+                    // So does the one of layers 6 to 10: the "Layers" sheet shows the whole line of the design.
+                    layerUnlock = { _, _ -> LayerUnlock(adRequired = true, start = {}) },
                 )
             }
         }

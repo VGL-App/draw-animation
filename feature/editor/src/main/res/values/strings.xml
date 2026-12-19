@@ -153,4 +153,6 @@
     <!-- Rewarded dialog of layers 6 to 10 (plan T-028) -->
     <string name="editor_layer_unlock_title">Unlock layers 6 to 10</string>
     <string name="editor_layer_unlock_body">Watch one short ad to use up to 10 layers in this project.</string>
+    <!-- The line under the layers while "Add layer" would not ask for an ad (plan T-028, question 10) -->
+    <string name="editor_layers_free_short">5 layers are free.</string>
 </resources>

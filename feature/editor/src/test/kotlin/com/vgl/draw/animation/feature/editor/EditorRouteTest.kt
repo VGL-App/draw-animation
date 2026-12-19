@@ -925,7 +925,7 @@ class EditorRouteTest {
 
     /** The dialog would open: "Add layer" at the free limit is counted, and the test grants the reward itself. */
     private fun useLayerFake() {
-        layerFake = LayerUnlock { layerStarts++ }
+        layerFake = LayerUnlock(adRequired = true) { layerStarts++ }
     }
 
     /** A project of five layers, not opened yet, then the "Layers" sheet and "Add layer". */
