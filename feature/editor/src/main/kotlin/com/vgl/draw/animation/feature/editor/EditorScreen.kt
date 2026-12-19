@@ -207,6 +207,7 @@ internal fun EditorRoute(
             onLayerSelect = viewModel::onLayerSelect,
             onLayerMove = viewModel::onLayerMove,
             onLayerVisibilityToggle = viewModel::onLayerVisibilityToggle,
+            onExtraLayersGranted = viewModel::onExtraLayersGranted,
             onLasso = viewModel::onLasso,
             onSelectionDrag = viewModel::onSelectionDrag,
             onSelectionModeChange = viewModel::onSelectionModeChange,
@@ -249,7 +250,8 @@ private fun ResizeForKeyboardWhileShown() {
  * drawn on; [onExport] by "Export". [onUndo] and [onRedo] are called by the two buttons of the top bar, which are
  * dimmed and take no tap while there is nothing to undo or redo (spec editor, KB-11). [onToolAgain] is called by a
  * tap on the tool already chosen; the open sheet ([EditorUiState.Ready.sheet]) reports through [sheetActions].
- * [proBrushUnlock] gives the rewarded ad of the pro brushes, called once while a project is open (spec editor, KB-3).
+ * [proBrushUnlock] gives the rewarded ad of the pro brushes, called once while a project is open (spec editor, KB-3);
+ * [layerUnlock] the one of layers 6 to 10, the same way (KB-7).
  *
  * The open sheet covers the timeline and the bottom of the work area, never the top bar. Messages show at the bottom
  * of the work area, or above the top of the area under the top bar while a sheet is open, so the sheet does not hide
@@ -275,8 +277,6 @@ internal fun EditorScreen(
     sheetActions: EditorSheetActions = EditorSheetActions(),
     proBrushUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> ProBrushUnlock =
         { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
-    // Empty frame of step 3 (plan T-028).
-    @Suppress("UNUSED_PARAMETER")
     layerUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> LayerUnlock =
         { unlocked, onGranted -> rememberLayerUnlock(unlocked, onGranted) },
 ) {
@@ -284,6 +284,15 @@ internal fun EditorScreen(
     // reaches the view model.
     val ready = uiState as? EditorUiState.Ready
     val proUnlock = if (ready != null) proBrushUnlock(ready.proUnlocked, sheetActions.onProBrushesGranted) else null
+    // The same for layers 6 to 10: the reward adds the layer "Add layer" was tapped for (plan T-028).
+    val layerUnlocker = if (ready != null) {
+        val nextName = stringResource(R.string.editor_layer_default_name, ready.project.layers.size + 1)
+        layerUnlock(ready.project.extraLayersUnlocked) { watched ->
+            sheetActions.onExtraLayersGranted(nextName, watched)
+        }
+    } else {
+        null
+    }
     // A sheet at the bottom would hide the messages; the menu of "more" does not.
     val sheetOpen = (uiState as? EditorUiState.Ready)?.sheet?.atBottom == true
     Surface(
@@ -317,7 +326,13 @@ internal fun EditorScreen(
                         }
                     }
                     if (uiState is EditorUiState.Ready && proUnlock != null) {
-                        EditorSheetHost(uiState, sheetActions, proUnlock, Modifier.align(Alignment.BottomCenter))
+                        EditorSheetHost(
+                            state = uiState,
+                            actions = sheetActions,
+                            unlock = proUnlock,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            layerUnlock = layerUnlocker ?: LayerUnlock {},
+                        )
                     }
                     if (sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter))
                 }
