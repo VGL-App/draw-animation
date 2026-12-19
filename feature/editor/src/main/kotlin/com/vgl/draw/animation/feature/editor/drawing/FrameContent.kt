@@ -127,6 +127,8 @@ class FrameContent(
      * that way, as [commitEraseAll] will. [mirror], the mirror of [live] while symmetry is on, is drawn the same way
      * right after it; it is only drawn with [live]. [activeOverlay] draws over the active layer in a layer of the
      * canvas of its own, as the eraser: a selection being dragged puts back what is under it there (plan T-062).
+     * [underlay], the onion skin (plan T-029), draws right over the background, under every layer; it never goes into
+     * a cell, so neither saving nor [colorAt] sees it.
      */
     fun draw(
         canvas: Canvas,
@@ -135,15 +137,17 @@ class FrameContent(
         eraseAll: Boolean = false,
         mirror: Stroke? = null,
         activeOverlay: ((Canvas) -> Unit)? = null,
-        @Suppress("UNUSED_PARAMETER") underlay: ((Canvas) -> Unit)? = null,
+        underlay: ((Canvas) -> Unit)? = null,
     ) {
         val saved = canvas.save()
         try {
             // The background fills the whole clip, so the clip has to be the frame.
             canvas.clipRect(0, 0, width, height)
             val strokes = if (live == null) emptyList() else listOfNotNull(live, mirror)
+            // The background, then the onion skin (plan T-029) under every layer, whichever way they are drawn.
+            compose(canvas, background, emptyList())
+            underlay?.invoke(canvas)
             if (live != null && live.brush.erase && eraseAll) {
-                compose(canvas, background, emptyList())
                 layers.filter { it.visible && it.bitmap != null }.forEach { drawErasing(canvas, it, strokes) }
                 return
             }
@@ -153,16 +157,16 @@ class FrameContent(
             val overlayShows = activeOverlay != null && activeIndex >= 0 && layers[activeIndex].visible
             if (activeOverlay != null && overlayShows) {
                 // The selection dragged (plan T-062): drawn into the active layer only, so it may replace its pixels.
-                compose(canvas, background, layers.subList(0, activeIndex))
+                compose(canvas, background = null, layers.subList(0, activeIndex))
                 val layer = canvas.saveLayer(RectF(0f, 0f, width.toFloat(), height.toFloat()), null)
                 compose(canvas, background = null, listOf(layers[activeIndex]))
                 activeOverlay(canvas)
                 canvas.restoreToCount(layer)
             } else if (live != null && liveShows && live.brush.erase) {
-                compose(canvas, background, layers.subList(0, activeIndex))
+                compose(canvas, background = null, layers.subList(0, activeIndex))
                 drawErasing(canvas, layers[activeIndex], strokes)
             } else {
-                compose(canvas, background, layers.subList(0, upTo))
+                compose(canvas, background = null, layers.subList(0, upTo))
                 if (liveShows) strokes.forEach { StrokeRasterizer.draw(canvas, it) }
             }
             compose(canvas, background = null, layers.subList(upTo, layers.size))

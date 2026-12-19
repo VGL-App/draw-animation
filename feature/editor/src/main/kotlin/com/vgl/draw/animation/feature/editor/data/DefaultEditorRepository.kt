@@ -43,7 +43,9 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -205,15 +207,88 @@ internal class DefaultEditorRepository(
         }
     }
 
-    // Skeleton of plan T-029, step 3: nothing drawn nor written yet.
     override suspend fun loadOnionSkin(
         project: Project,
         frames: OnionFrames,
         edited: Map<FrameId, Map<LayerId, ByteArray>>,
         inMemory: Map<FrameId, FrameContent>,
-    ): OnionImages = OnionImages(before = null, after = null)
+    ): OnionImages = withContext(Dispatchers.Default) {
+        val size = canvasSize(project.aspectRatio, project.resolution)
+        val shown = project.layers.filter { it.visible }.map { it.id }
+        val before = shadow(project, frames.before, shown, size.width, size.height, edited, inMemory)
+        val after = try {
+            shadow(project, frames.after, shown, size.width, size.height, edited, inMemory)
+        } catch (e: Throwable) {
+            // Cancelled, unreadable or out of memory: the image before is nobody's.
+            before?.recycle()
+            throw e
+        }
+        OnionImages(before, after)
+    }
 
-    override suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome = SaveOutcome.SAVED
+    /**
+     * The layers [shown] of the frames at [indexes] drawn into one image of [width] x [height], null when there is no
+     * frame. The image keeps the alpha only (`ALPHA_8`, a quarter of a cell): the color comes when it is drawn. Each
+     * cell is decoded, drawn and recycled before the next, so at most one cell is in memory besides the image; the job
+     * is checked before each cell. The image is recycled when anything stops it.
+     */
+    private suspend fun shadow(
+        project: Project,
+        indexes: List<Int>,
+        shown: List<LayerId>,
+        width: Int,
+        height: Int,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+        inMemory: Map<FrameId, FrameContent>,
+    ): Bitmap? {
+        if (indexes.isEmpty()) return null
+        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8)
+        try {
+            val canvas = Canvas(image)
+            for (index in indexes) {
+                val frame = project.frames.getOrNull(index) ?: continue
+                val kept = inMemory[frame.id]
+                for (layerId in shown) {
+                    currentCoroutineContext().ensureActive()
+                    if (kept != null) {
+                        // Strokes not packed (plan T-061): the frame left behind is drawn as it is in memory.
+                        val cell = kept.cells.firstOrNull { it.layerId == layerId }?.bitmap
+                        if (cell != null) canvas.drawBitmap(cell, 0f, 0f, null)
+                        continue
+                    }
+                    val bytes = edited[frame.id]?.get(layerId)
+                        ?: store.readFile(project.id, ProjectFile.Cell(frame.id, layerId))
+                        ?: continue
+                    val cell = decodeCell(bytes, width, height) ?: continue
+                    canvas.drawBitmap(cell, 0f, 0f, null)
+                    cell.recycle()
+                }
+            }
+        } catch (e: Throwable) {
+            image.recycle()
+            throw e
+        }
+        return image
+    }
+
+    override suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome {
+        val result = try {
+            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+            projects.save(stored.copy(onionSkin = settings))
+        } catch (e: IOException) {
+            // Not the message: it may hold a path with the id of the project.
+            logger.warn(TAG, "Onion skin not saved: ${e.javaClass.simpleName}")
+            return SaveOutcome.FAILED
+        }
+        return when (result) {
+            is ProjectResult.Success -> SaveOutcome.SAVED
+            is ProjectResult.Failure -> when (result.reason) {
+                ProjectFailure.NO_SPACE -> SaveOutcome.NO_SPACE
+                ProjectFailure.WRITE_FAILED -> SaveOutcome.FAILED
+                ProjectFailure.NOT_FOUND, ProjectFailure.UNREADABLE -> SaveOutcome.GONE
+            }
+        }
+    }
 
     override suspend fun updateThumbnail(id: ProjectId) {
         thumbnails.update(id)
