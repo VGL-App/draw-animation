@@ -39,7 +39,8 @@ import org.robolectric.annotation.GraphicsMode
  * The selection bar and the box of the selection on the stateless [EditorScreen] (plan T-062, section 4; spec editor,
  * KB-5, criterion 1). Numbers are the design's (design/context/EditorScreen_tool-select_light.md) on its 411 x 891
  * frame: the bar is 296 x 48 dp, its middle on the middle of the screen, 16 dp above the timeline; six buttons of
- * 48 dp; the corners of the box carry 10 dp white handles with a 2 dp `secondary` line.
+ * 48 dp; the corners of the box carry 10 dp handles filled with the `canvas` token (white in the light theme,
+ * #FAFAF7 in the dark one, design/context/EditorScreen_tool-select_dark.md) with a 2 dp `secondary` line (plan T-064).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -54,6 +55,7 @@ class EditorSelectionBarTest {
     private var copies = 0
     private var deletes = 0
     private var secondary = 0
+    private var paper = 0
 
     /** Frame 1 with a ball of the design's, lifted inside the design's box (382..697, 686..1001 px). */
     private fun selected(): EditorUiState.Ready {
@@ -81,11 +83,12 @@ class EditorSelectionBarTest {
 
     private val uiState = mutableStateOf(readyState(project, frameIndex = 0, tool = EditorTool.SELECT))
 
-    private fun show(state: EditorUiState.Ready) {
+    private fun show(state: EditorUiState.Ready, darkTheme: Boolean = false) {
         uiState.value = state
         composeRule.setContent {
-            AppTheme(darkTheme = false) {
+            AppTheme(darkTheme = darkTheme) {
                 secondary = MaterialTheme.colorScheme.secondary.toArgb()
+                paper = AppTheme.colors.canvas.toArgb()
                 EditorScreen(
                     uiState = uiState.value,
                     snackbarHostState = remember { SnackbarHostState() },
@@ -187,8 +190,15 @@ class EditorSelectionBarTest {
     }
 
     @Test
-    fun box_handlesWhiteWithSecondaryLine() {
-        show(selected())
+    fun box_handlesCanvasWithSecondaryLine_light() = assertHandles(darkTheme = false, designFill = 0xFFFFFFFF.toInt())
+
+    @Test
+    fun box_handlesCanvasWithSecondaryLine_dark() = assertHandles(darkTheme = true, designFill = 0xFFFAFAF7.toInt())
+
+    /** The handle at the top left corner of the box: [designFill], the theme's `canvas`, and a `secondary` line. */
+    private fun assertHandles(darkTheme: Boolean, designFill: Int) {
+        show(selected(), darkTheme)
+        assertEquals("canvas token", designFill, paper)
         val canvas = node(EditorTestTags.CANVAS)
         val scale = canvas.size.width / CANVAS_WIDTH
         // The top left corner of the box, in the window.
@@ -197,7 +207,11 @@ class EditorSelectionBarTest {
         val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(image))
         val density = composeRule.density.density
-        assertEquals("handle middle", Color.WHITE, image.getPixel(corner.x.toInt(), corner.y.toInt()) or OPAQUE)
+        assertEquals(
+            "handle middle",
+            Integer.toHexString(designFill),
+            Integer.toHexString(image.getPixel(corner.x.toInt(), corner.y.toInt()) or OPAQUE),
+        )
         val line = image.getPixel((corner.x - 4.5f * density).toInt(), corner.y.toInt())
         assertTrue(
             "handle line #${Integer.toHexString(line)} is secondary #${Integer.toHexString(secondary)}",
