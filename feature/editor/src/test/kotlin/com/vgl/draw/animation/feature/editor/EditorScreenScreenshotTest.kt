@@ -572,7 +572,7 @@ class EditorScreenScreenshotTest {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = DesignDim)),
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = DESIGN_DIM)),
                     contentAlignment = Alignment.Center,
                 ) {
                     RewardedAdDialogCard(
@@ -587,7 +587,7 @@ class EditorScreenScreenshotTest {
 
     private companion object {
         /** The dim under the dialog of design/context/EditorScreen_layer-locked_light.md. */
-        const val DesignDim = 0.55f
+        const val DESIGN_DIM = 0.55f
 
         /** Height of the status bar on the design images. */
         val DesignStatusBar = 28.dp
