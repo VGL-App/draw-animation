@@ -225,8 +225,9 @@ internal class DefaultEditorRepository(
 
     /**
      * The layers [shown] of the frames at [indexes] drawn into one image of [width] x [height], null when there is no
-     * frame. Each cell is decoded, drawn and recycled before the next, so at most one cell is in memory besides the
-     * image; the job is checked before each cell. The image is recycled when anything stops it.
+     * frame. The image keeps the alpha only (`ALPHA_8`, a quarter of a cell): the color comes when it is drawn. Each
+     * cell is decoded, drawn and recycled before the next, so at most one cell is in memory besides the image; the job
+     * is checked before each cell. The image is recycled when anything stops it.
      */
     private suspend fun shadow(
         project: Project,
@@ -238,7 +239,7 @@ internal class DefaultEditorRepository(
         inMemory: Map<FrameId, FrameContent>,
     ): Bitmap? {
         if (indexes.isEmpty()) return null
-        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8)
         try {
             val canvas = Canvas(image)
             for (index in indexes) {

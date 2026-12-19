@@ -3,8 +3,6 @@ package com.vgl.draw.animation.feature.editor.drawing
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 
 /** The frames whose drawing shows under the open one (spec editor, KB-8): indexes from 0, nearest first. */
@@ -42,30 +40,33 @@ fun onionFrames(settings: OnionSkinSettings, index: Int, count: Int): OnionFrame
 
 /**
  * The drawings of the frames before and after, each one image as large as the canvas (null for a side without
- * frames): only their alpha is read, the color comes when drawn. Two images whatever the number of frames, so memory
- * does not grow with it (8 MB each at 1080p). Not recycled when replaced: Compose may still draw them once more.
+ * frames), [Bitmap.Config.ALPHA_8]: only where something is drawn is kept, the color comes when drawn. Two images
+ * whatever the number of frames, so memory does not grow with it (2 MB each at 1080p). Not recycled when replaced:
+ * Compose may still draw them once more.
  */
 class OnionImages(val before: Bitmap?, val after: Bitmap?) {
+    // Kept, not made at each frame drawn: only their color and alpha change.
+    private val beforePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val afterPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
     /**
      * Draws both over [canvas] at the size of the canvas, the frames before in [beforeArgb] and the frames after in
-     * [afterArgb], each at [opacityPercent] (100 is opaque).
+     * [afterArgb], each at [opacityPercent] (100 is opaque). An alpha only image is drawn in the color of its paint.
      */
     fun draw(canvas: Canvas, beforeArgb: Int, afterArgb: Int, opacityPercent: Int) {
         val alpha = opacityPercent.coerceIn(0, MAX_PERCENT) * OPAQUE_ALPHA / MAX_PERCENT
-        before?.let { canvas.drawBitmap(it, 0f, 0f, tint(beforeArgb, alpha)) }
-        after?.let { canvas.drawBitmap(it, 0f, 0f, tint(afterArgb, alpha)) }
+        before?.let { canvas.drawBitmap(it, 0f, 0f, beforePaint.tinted(beforeArgb, alpha)) }
+        after?.let { canvas.drawBitmap(it, 0f, 0f, afterPaint.tinted(afterArgb, alpha)) }
     }
 
-    private fun tint(argb: Int, alpha: Int) = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-        // Every pixel drawn takes the color, keeping its own alpha; the paint's alpha is the opacity chosen.
-        colorFilter = PorterDuffColorFilter(argb or OPAQUE, PorterDuff.Mode.SRC_IN)
+    private fun Paint.tinted(argb: Int, alpha: Int): Paint = apply {
+        color = argb
         this.alpha = alpha
     }
 
     private companion object {
         const val MAX_PERCENT = 100
         const val OPAQUE_ALPHA = 255
-        const val OPAQUE = 0xFF000000.toInt()
     }
 }
 

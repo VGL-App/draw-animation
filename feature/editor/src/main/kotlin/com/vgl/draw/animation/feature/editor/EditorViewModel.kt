@@ -77,6 +77,8 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The drawing screen (spec editor, KB-1, KB-2, KB-11, KB-22). It shows a frame, remembers the frame and the tool
@@ -183,6 +185,9 @@ class EditorViewModel @Inject constructor(
 
     /** Draws the onion skin of the open frame ([loadOnion]); a new one cancels the one before. */
     private var onionJob: Job? = null
+
+    /** Held while the repository draws an onion skin: at most one drawing in memory at a time (plan T-029). */
+    private val onionLock = Mutex()
 
     /**
      * Packing and writing strokes not saved yet: on the main thread like [viewModelScope], but never cancelled, so
@@ -1104,7 +1109,8 @@ class EditorViewModel @Inject constructor(
      * or with no frame around, there is none. The strokes of a frame left behind reach [editedCells] only once packed
      * on [workScope]: every packing of the frames shown is waited for first, also one started meanwhile. What the
      * repository reads is taken here on the main thread. An onion skin that cannot be drawn (unreadable files, no
-     * memory) is just not shown: the drawing goes on (plan T-029, section 3.1).
+     * memory) is just not shown: the drawing goes on (plan T-029, section 3.1). One drawing at a time ([onionLock]): a
+     * cancelled one still ends the cell it decodes, so a new one waits for it rather than doubling the memory.
      */
     private fun loadOnion() {
         onionJob?.cancel()
@@ -1119,15 +1125,17 @@ class EditorViewModel @Inject constructor(
         }
         val ids = (frames.before + frames.after).map { project.frames[it].id }
         onionJob = viewModelScope.launch {
-            while (true) {
-                val packing = ids.mapNotNull { packJobs[it] }
-                if (packing.isEmpty()) break
-                packing.joinAll()
-            }
-            val edited = ids.mapNotNull { id -> editedCells[id]?.let { id to it } }.toMap()
-            val inMemory = ids.mapNotNull { id -> unpackedFrames[id]?.let { id to it } }.toMap()
             val images = try {
-                repository.loadOnionSkin(project, frames, edited, inMemory)
+                onionLock.withLock {
+                    while (true) {
+                        val packing = ids.mapNotNull { packJobs[it] }
+                        if (packing.isEmpty()) break
+                        packing.joinAll()
+                    }
+                    val edited = ids.mapNotNull { id -> editedCells[id]?.let { id to it } }.toMap()
+                    val inMemory = ids.mapNotNull { id -> unpackedFrames[id]?.let { id to it } }.toMap()
+                    repository.loadOnionSkin(project, frames, edited, inMemory)
+                }
             } catch (e: IOException) {
                 ensureActive()
                 logger.warn(LOG_TAG, "Onion: not drawn ${e.javaClass.simpleName}")

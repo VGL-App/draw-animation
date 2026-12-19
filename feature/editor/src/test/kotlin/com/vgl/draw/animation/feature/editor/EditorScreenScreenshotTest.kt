@@ -181,28 +181,36 @@ class EditorScreenScreenshotTest {
         }
         val onion = remember(frame) {
             OnionImages(
-                before = ball(frame, DesignBall.x, DESIGN_ONION_BEFORE_Y),
-                after = ball(frame, DesignBall.x, DESIGN_ONION_AFTER_Y),
+                before = ball(frame, DesignBall.x, DESIGN_ONION_BEFORE_Y, config = Bitmap.Config.ALPHA_8),
+                after = ball(frame, DesignBall.x, DESIGN_ONION_AFTER_Y, config = Bitmap.Config.ALPHA_8),
             )
         }
         Screen(darkTheme = darkTheme, statusBar = statusBar, frame = frame, sheet = EditorSheet.ONION, onion = onion)
     }
 
-    /** The ball of the design at ([x], [y]) of the canvas of [frame], and the ground when [ground]. */
-    private fun ball(frame: FrameContent, x: Float, y: Float, ground: Boolean = false): Bitmap =
-        Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888).also {
-            if (ground) Canvas(it).drawRect(DesignGround, Paint().apply { color = DESIGN_INK })
-            Canvas(it).drawCircle(
-                x,
-                y,
-                DESIGN_BALL_RADIUS,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = DESIGN_BALL_LINE
-                    color = DESIGN_INK
-                },
-            )
-        }
+    /**
+     * The ball of the design at ([x], [y]) of the canvas of [frame], and the ground when [ground]; alpha only
+     * ([config] `ALPHA_8`) for the onion skin, as the repository makes it.
+     */
+    private fun ball(
+        frame: FrameContent,
+        x: Float,
+        y: Float,
+        ground: Boolean = false,
+        config: Bitmap.Config = Bitmap.Config.ARGB_8888,
+    ): Bitmap = Bitmap.createBitmap(frame.width, frame.height, config).also {
+        if (ground) Canvas(it).drawRect(DesignGround, Paint().apply { color = DESIGN_INK })
+        Canvas(it).drawCircle(
+            x,
+            y,
+            DESIGN_BALL_RADIUS,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = DESIGN_BALL_LINE
+                color = DESIGN_INK
+            },
+        )
+    }
 
     /** The "Brush" sheet of the design: Ink chosen, 8 px, 100 %, 30 %, pressure on (plan T-022). */
     @Test

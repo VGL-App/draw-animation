@@ -225,8 +225,8 @@ class EditorOnionSheetTest {
     @Test
     fun canvas_drawsOnionUnderFrame() {
         val frame = sampleFrameContent()
-        // The left half of the canvas drawn on the frames before.
-        val left = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888).apply {
+        // The left half of the canvas drawn on the frames before; alpha only, as the repository makes it.
+        val left = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ALPHA_8).apply {
             Canvas(this).drawRect(
                 0f,
                 0f,
