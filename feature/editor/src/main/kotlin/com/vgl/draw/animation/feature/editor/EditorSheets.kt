@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -92,6 +93,7 @@ import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
+import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
@@ -99,6 +101,8 @@ import com.vgl.draw.animation.feature.editor.drawing.SelectionMode
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.TextFont
+import com.vgl.draw.animation.feature.editor.drawing.afterColor
+import com.vgl.draw.animation.feature.editor.drawing.beforeColor
 import com.vgl.draw.animation.feature.editor.drawing.pro
 import kotlin.math.roundToInt
 
@@ -169,6 +173,9 @@ private val DragIconSize = 20.dp
 private val VisibilityIconSize = 22.dp
 private const val HIDDEN_LAYER_ALPHA = 0.4f
 
+// Numbers of design/context/EditorScreen_onion-settings_*.md that have no Spacing token.
+private val OnionColorGap = 12.dp
+
 /** Half of what the 48 dp touch target of a swatch adds to its 36 dp. */
 private val SwatchInset = 6.dp
 private val MenuWidth = 296.dp
@@ -229,6 +236,7 @@ class EditorSheetActions(
     val onSelectionCopy: () -> Unit = {},
     val onSelectionDelete: () -> Unit = {},
     val onSelectionEnd: () -> Unit = {},
+    val onOnionChange: (OnionSkinSettings) -> Unit = {},
 )
 
 @get:StringRes
@@ -335,7 +343,91 @@ internal fun EditorSheetHost(
         ) {
             LayersSheetBody(state, actions, layerUnlock)
         }
+        EditorSheet.ONION -> SheetFrame(stringResource(R.string.editor_sheet_onion), actions.onDismiss, modifier) {
+            OnionSheetBody(state.project.onionSkin, actions)
+        }
         EditorSheet.MORE, null -> Unit
+    }
+}
+
+/**
+ * "Show onion skin", "Frames before", "Frames after", "Opacity", the two colors and "Loop at the ends"
+ * (design/context/EditorScreen_onion-settings_light.md; spec editor, KB-8). Each control reports the settings with
+ * its own value changed. The colors only show: they cannot be changed in this version (plan T-029, question 2).
+ */
+@Composable
+private fun OnionSheetBody(onion: OnionSkinSettings, actions: EditorSheetActions) {
+    val colors = MaterialTheme.colorScheme
+    SwitchRow(
+        text = stringResource(R.string.editor_onion_show),
+        checked = onion.enabled,
+        onChange = { actions.onOnionChange(onion.copy(enabled = it)) },
+        tag = EditorTestTags.ONION_SHOW,
+    )
+    EditorSlider(
+        label = stringResource(R.string.editor_onion_before_frames),
+        valueText = onion.framesBefore.toString(),
+        value = onion.framesBefore.coerceIn(ToolLimits.onionFrameCounts),
+        range = ToolLimits.onionFrameCounts,
+        onChange = { actions.onOnionChange(onion.copy(framesBefore = it)) },
+        tag = EditorTestTags.ONION_BEFORE,
+    )
+    EditorSlider(
+        label = stringResource(R.string.editor_onion_after_frames),
+        valueText = onion.framesAfter.toString(),
+        value = onion.framesAfter.coerceIn(ToolLimits.onionFrameCounts),
+        range = ToolLimits.onionFrameCounts,
+        onChange = { actions.onOnionChange(onion.copy(framesAfter = it)) },
+        tag = EditorTestTags.ONION_AFTER,
+    )
+    EditorSlider(
+        label = stringResource(R.string.editor_slider_opacity),
+        valueText = stringResource(R.string.editor_percent, onion.opacityPercent),
+        value = onion.opacityPercent.coerceIn(ToolLimits.onionOpacities),
+        range = ToolLimits.onionOpacities,
+        onChange = { actions.onOnionChange(onion.copy(opacityPercent = it)) },
+        tag = EditorTestTags.ONION_OPACITY,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(OnionColorGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.editor_onion_before_color),
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OnionSwatch(onion.beforeColor(AppTheme.colors.onionPrevious.toArgb()), EditorTestTags.ONION_BEFORE_COLOR)
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = stringResource(R.string.editor_onion_after_color),
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OnionSwatch(onion.afterColor(AppTheme.colors.onionNext.toArgb()), EditorTestTags.ONION_AFTER_COLOR)
+    }
+    SwitchRow(
+        text = stringResource(R.string.editor_onion_loop),
+        checked = onion.loop,
+        onChange = { actions.onOnionChange(onion.copy(loop = it)) },
+        tag = EditorTestTags.ONION_LOOP,
+    )
+}
+
+/** A color of the onion skin as the design draws it: a 28 dp disc in a 36 dp ring. It only shows; the text says it. */
+@Composable
+private fun OnionSwatch(argb: Int, tag: String) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(SwatchSize).testTag(tag), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(SwatchSize).border(SwatchRingWidth, colors.onSurface, CircleShape))
+        Box(
+            Modifier
+                .size(SwatchChosenDisc)
+                .clip(CircleShape)
+                .background(Color(argb))
+                .border(SwatchOutlineWidth, colors.outlineVariant, CircleShape),
+        )
     }
 }
 

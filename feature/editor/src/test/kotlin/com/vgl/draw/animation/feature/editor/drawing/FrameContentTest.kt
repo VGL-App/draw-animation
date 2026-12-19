@@ -204,6 +204,36 @@ class FrameContentTest {
         assertTrue(frame.takeEdited().isEmpty())
     }
 
+    /**
+     * The onion skin (plan T-029) goes over the background and under every layer, on every way the frame is drawn:
+     * plain, with an eraser under the finger, erasing every layer, and with a selection dragged.
+     */
+    @Test
+    fun draw_underlay_betweenBackgroundAndLayers() {
+        val green = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).apply {
+            Canvas(this).drawRect(0f, 0f, 10f, 10f, android.graphics.Paint().apply { color = Color.GREEN })
+        }
+        val frame = frame(bottomBitmap = green)
+        val redUnder: (Canvas) -> Unit = { it.drawColor(Color.RED) }
+        val eraser = Stroke(EditorBrushDefaults.eraser(8f), listOf(point(150f, 350f), point(160f, 350f)))
+        val ways = listOf<Pair<String, (Canvas) -> Unit>>(
+            "plain" to { frame.draw(it, top, live = null, underlay = redUnder) },
+            "eraser" to { frame.draw(it, top, live = eraser, underlay = redUnder) },
+            "erase all" to { frame.draw(it, top, live = eraser, eraseAll = true, underlay = redUnder) },
+            "selection" to { frame.draw(it, bottom, live = null, activeOverlay = {}, underlay = redUnder) },
+        )
+        for ((name, draw) in ways) {
+            val image = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+            draw(Canvas(image))
+            assertPixel("$name: the layer over the onion skin", Color.GREEN, image, 5, 5)
+            assertPixel("$name: the onion skin over the background", Color.RED, image, 100, 200)
+            // Under the eraser too: an eraser clears the layers, never the onion skin.
+            assertPixel("$name: the onion skin under the eraser", Color.RED, image, 155, 350)
+        }
+        // Control: no onion skin, the background shows there.
+        assertPixel("without", Color.WHITE, drawn(frame, top, live = null), 100, 200)
+    }
+
     @Test
     fun takeEdited_copyFails_keepsMark() {
         val frame = frame()

@@ -1,5 +1,5 @@
 ticket: T-025
-criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí (T-028: chỉ "5 layers are free." khi khóa quảng cáo của layer tắt), thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`); (T-028) thêm tới "5 / 5" rồi thêm lần nữa khi khóa `is_show_editor_rw_layer` tắt thì mở ngay "6 / 10" có "Layer 6", không hộp thoại, dòng 5 layer miễn phí ẩn (ảnh `layers-unlocked`), Back đóng bảng mà không rời màn vẽ; (T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`)
+criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí (T-028: chỉ "5 layers are free." khi khóa quảng cáo của layer tắt), thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`); (T-028) thêm tới "5 / 5" rồi thêm lần nữa khi khóa `is_show_editor_rw_layer` tắt thì mở ngay "6 / 10" có "Layer 6", không hộp thoại, dòng 5 layer miễn phí ẩn (ảnh `layers-unlocked`), Back đóng bảng mà không rời màn vẽ; (T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`); (T-029) chạm chip onion skin thì bảng "Onion skin" mở với "Show onion skin", "Frames before", "Frames after", "45%" và "Loop at the ends", không có "Coming soon" (ảnh `onion`), Back đóng bảng mà không rời màn vẽ
 timeout: 270
 # Same entry as T-011: through onboarding to a new project.
 fresh
@@ -87,3 +87,18 @@ expect_no text="Coming soon"
 expect_no id=editor_selection_bar
 expect id=editor_canvas
 shot select
+# T-029: the onion chip opens the "Onion skin" sheet; a new project has it off, 2 before, 1 after, 45 %. The texts
+# by their names, so the steps hold on a device in Vietnamese too.
+tap id=editor_onion
+wait id=editor_sheet 10
+expect str=editor_sheet_onion
+expect str=editor_onion_show
+expect str=editor_onion_before_frames
+expect str=editor_onion_after_frames
+expect text="45%"
+expect str=editor_onion_loop
+expect_no text="Coming soon"
+shot onion
+back
+wait id=editor_canvas 10
+expect_no id=editor_sheet
