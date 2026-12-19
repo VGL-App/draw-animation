@@ -1,6 +1,6 @@
 ---
 feature: editor
-status: confirmed
+status: changed
 owner: Nhật
 product_owner: Nhật
 requests:
@@ -126,7 +126,7 @@ Tiêu chí chấp nhận:
 
 Tiêu chí chấp nhận:
 
-- [ ] Khi chạm biểu tượng layer ở cột phải thì bảng "Layers" mở, hiện số layer đang dùng trên giới hạn ("3 / 5"), danh sách layer có tay kéo, tên, nút ẩn hiện, và dòng "5 layers are free. Layers 6 to 10 unlock for this project with one ad.".
+- [ ] Khi chạm biểu tượng layer ở cột phải thì bảng "Layers" mở, hiện số layer đang dùng trên giới hạn ("3 / 5"), danh sách layer có tay kéo, tên, nút ẩn hiện, và dòng "5 layers are free. Layers 6 to 10 unlock for this project with one ad." khi bấm thêm ở 5 layer sẽ hỏi quảng cáo; khi bấm thêm sẽ mở ngay (vị trí `editor_rw_layer` tắt, chưa có đồng ý) hay chưa biết thì dòng chỉ là "5 layers are free.", và dự án đã mở layer 6 đến 10 thì không có dòng này (plan T-028, câu hỏi 10).
 - [ ] Khi bấm thêm layer và dự án có dưới 5 layer (hay dưới 10 khi đã mở) thì layer mới được thêm và chọn.
 - [ ] Khi kéo tay kéo thì thứ tự layer đổi và canvas vẽ theo thứ tự mới; khi bấm ẩn thì layer không hiện trên canvas và lúc phát.
 - [ ] Khi dự án có 200 khung và 5 layer thì người dùng không gặp màn khóa hay lời mời nào.
@@ -135,8 +135,8 @@ Tiêu chí chấp nhận:
 
 Tiêu chí chấp nhận:
 
-- [ ] Khi bấm thêm layer thứ 6 thì hiện lời mời "Unlock layers 6 to 10", "Watch one short ad to use up to 10 layers in this project.", nút "Not now" và "Watch ad" trong hộp thoại như thiết kế (câu hỏi 3).
-- [ ] Khi bấm "Not now" thì lời mời đóng, dự án giữ 5 layer.
+- [ ] Khi bấm thêm layer thứ 6 thì hiện lời mời "Unlock layers 6 to 10", "Watch one short ad to use up to 10 layers in this project." trong hộp thoại rewarded của `:core:ads` (thẻ chung: nút "Watch ad" và nút từ chối "No, thanks" của thẻ chung, bố cục theo thẻ chung, không theo bố cục hai nút của ảnh `layer-locked`; câu hỏi 3).
+- [ ] Khi bấm "No, thanks" thì lời mời đóng, dự án giữ 5 layer.
 - [ ] Khi bấm "Watch ad" và xem hết quảng cáo thì layer thứ 6 được thêm và dự án dùng được tới 10 layer mãi mãi; bảng "Layers" hiện "6 / 10".
 - [ ] Khi mở layer 6 đến 10 trong một dự án thì cần đúng 1 lượt xem; khi thêm layer thứ 6 ở một dự án khác thì lời mời hiện lại, cần mở riêng.
 - [ ] Khi đóng quảng cáo trước khi được thưởng thì không có layer nào được thêm.
@@ -410,6 +410,7 @@ Tham số Remote Config của màn vẽ (không phải cờ): `time_reload_edito
 3. **Lời mời mở layer 6 đến 10: thẻ nhỏ hay hộp thoại?** Bản đề xuất mục 4 ghi "mời rewarded bằng thẻ nhỏ trên màn vẽ" (học từ ZenByte: không chặn, không làm tối nền). Thiết kế `layer-locked` là hộp thoại giữa màn có nút "Not now" và "Watch ad". Hai trạng thái cọ và âm thanh dùng thẻ trong bảng công cụ.
    - Đề xuất của AI: giữ hộp thoại như thiết kế đã duyệt vì nó chỉ hiện sau khi người dùng bấm thêm layer, không phải màn toàn màn hình; hoặc đổi thành thẻ mời trong bảng "Layers" cho đồng bộ với cọ và âm thanh. Anh Nhật chọn.
    - Trả lời: Giữ hộp thoại như thiết kế.
+   - Ghi chú 2026-12-19: đổi theo plan T-028 (câu hỏi 1 của plan), chờ người xác nhận spec ngày 2026-12-19. Vẫn là hộp thoại giữa màn, nhưng là hộp thoại rewarded của `:core:ads` (thẻ chung, `docs/ops/ads-guide.md` mục 4): tiêu đề và câu mời theo thiết kế, nút "Watch ad" và "No, thanks" xếp dọc theo thẻ chung, không có biểu tượng layers và không có nút "Not now". Không thêm thẻ mời trong bảng "Layers" như cọ và âm thanh (`design/README.md` mục 5): bấm thêm layer thứ 6 hỏi một lần.
 4. **Chính sách khi không có quảng cáo có thưởng để hiện** (`editor_rw_layer`, `editor_rw_brushes`, `editor_rw_sounds`): mặc định của `:core:ads` là chặn, người dùng thử lại được (MC-05).
    - Đề xuất của AI: `allow_after_2`: sau 2 lần thử liên tiếp không có quảng cáo thì cho mở luôn, để người dùng không kẹt vì lỗi mạng quảng cáo. Áp chung một chính sách cho cả bốn vị trí rewarded của app, gồm cả `export_rw_extra` của màn Xuất (spec export câu 14 trỏ về đây), để anh chọn một lần.
    - Trả lời: `allow_after_2`, áp cho cả bốn vị trí rewarded.
@@ -488,3 +489,4 @@ Tham số Remote Config của màn vẽ (không phải cờ): `time_reload_edito
 | 2026-11-21 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "xác nhận 6 spec" |
 | 2026-11-22 | AI | Bỏ luật quảng cáo trước nét vẽ đầu tiên: bỏ tiêu chí ở KB-20, sửa mục 5, mục đích của mốc ở mục 6, ghi chú dưới câu hỏi 17, thêm câu hỏi 24; chuyển `changed`. Theo lời anh Nhật trong phiên: bỏ luật trước nét vẽ đầu tiên, giữ mốc làm dữ liệu dự phòng; chờ xác nhận lại |
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
+| 2026-12-19 | AI | Đề xuất theo plan T-028 (câu hỏi 1 và 10 của plan): KB-7 tiêu chí 1 và 2 theo hộp thoại rewarded thẻ chung của `:core:ads` (nút "No, thanks" thay "Not now"), KB-6 tiêu chí 1 dòng "5 layers are free..." theo cổng quảng cáo và ẩn khi đã mở, ghi chú dưới câu hỏi 3; chuyển `changed`. Chờ người xác nhận spec trong cùng lời duyệt đợt; không xác nhận thì trả lại bản cũ và plan T-028 đổi theo phương án người chọn |
