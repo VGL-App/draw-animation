@@ -307,7 +307,13 @@ internal fun EditorScreen(
                             if (!sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
                         }
                         if (uiState is EditorUiState.Ready) {
-                            EditorTimeline(uiState, oneRowTimeline, onFrameClick, onComingSoon)
+                            EditorTimeline(
+                                state = uiState,
+                                oneRow = oneRowTimeline,
+                                onFrameClick = onFrameClick,
+                                onComingSoon = onComingSoon,
+                                onOnionClick = { sheetActions.onSheetOpen(EditorSheet.ONION) },
+                            )
                         }
                     }
                     if (uiState is EditorUiState.Ready && proUnlock != null) {

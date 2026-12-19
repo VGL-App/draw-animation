@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
@@ -46,6 +47,8 @@ import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
+import com.vgl.draw.animation.feature.editor.drawing.afterColor
+import com.vgl.draw.animation.feature.editor.drawing.beforeColor
 import com.vgl.draw.animation.feature.editor.drawing.detectCanvasGestures
 import com.vgl.draw.animation.feature.editor.drawing.dragTransform
 import com.vgl.draw.animation.feature.editor.drawing.drawRuler
@@ -99,6 +102,8 @@ internal fun EditorCanvas(
     // Draws the text being typed, with the fonts the "Done" of the sheet draws it with.
     val rasterizer = remember(context) { AndroidTextRasterizer(context) }
     val boxColor = MaterialTheme.colorScheme.secondary
+    // The colors of the onion skin unless the project sets its own (plan T-029).
+    val onionColors = OnionColors(AppTheme.colors.onionPrevious.toArgb(), AppTheme.colors.onionNext.toArgb())
     val frame = state.frame
     val picking = state.eyedropper
     // The fill tool fills where one finger leaves the canvas; it draws no stroke (spec editor, KB-4).
@@ -283,6 +288,7 @@ internal fun EditorCanvas(
                         ruler = dragRuler ?: state.ruler,
                         selectionDrag = livePoints.takeIf { selecting }.orEmpty(),
                         zoom = viewport.scale,
+                        onionColors = onionColors,
                     )
                 },
         )
@@ -305,8 +311,24 @@ private fun DrawScope.drawFrame(
     ruler: Ruler?,
     selectionDrag: List<StrokePoint> = emptyList(),
     zoom: Float = 1f,
+    onionColors: OnionColors? = null,
 ) {
     val frame = state.frame ?: return
+    // Under the layers, never into them (plan T-029); only where EditorUiState.Ready.onionShown says so.
+    val onion = state.onion?.takeIf { state.onionShown }
+    val settings = state.project.onionSkin
+    val underlay: ((android.graphics.Canvas) -> Unit)? = if (onion != null && onionColors != null) {
+        { canvas ->
+            onion.draw(
+                canvas,
+                beforeArgb = settings.beforeColor(onionColors.before),
+                afterArgb = settings.afterColor(onionColors.after),
+                opacityPercent = settings.opacityPercent,
+            )
+        }
+    } else {
+        null
+    }
     drawIntoCanvas {
         val canvas = it.nativeCanvas
         val saved = canvas.save()
@@ -339,9 +361,16 @@ private fun DrawScope.drawFrame(
             // Into the selection's own layer, whichever layer is chosen now (T-027).
             frame.draw(canvas, floating.layerId, live, eraseAll, activeOverlay = { c ->
                 floating.drawPreview(c, shown)
-            })
+            }, underlay = underlay)
         } else {
-            frame.draw(canvas, state.activeLayerId, guided?.first(), eraseAll, mirror = guided?.getOrNull(1))
+            frame.draw(
+                canvas,
+                state.activeLayerId,
+                guided?.first(),
+                eraseAll,
+                mirror = guided?.getOrNull(1),
+                underlay = underlay,
+            )
         }
         if (floating != null && shown != null) drawSelectionBox(canvas, floating.corners(shown), scale, boxColor)
         if (grip == null && selectionDrag.size > 1) drawLasso(canvas, selectionDrag, scale, boxColor)
@@ -504,3 +533,6 @@ private val GuideLine = 1.5.dp
 private val AxisDash = 8.dp
 private val AxisGap = 5.dp
 private const val RULER_FILL_ALPHA = 0.18f
+
+/** The theme's colors of the frames before and after (`onionPrevious`, `onionNext`), as ARGB. */
+private class OnionColors(val before: Int, val after: Int)
