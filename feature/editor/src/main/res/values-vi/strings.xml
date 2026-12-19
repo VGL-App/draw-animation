@@ -125,4 +125,13 @@
     <string name="editor_layer_unlock_title">Mở lớp 6 đến 10</string>
     <string name="editor_layer_unlock_body">Xem một quảng cáo ngắn để dùng tới 10 lớp trong dự án này.</string>
     <string name="editor_layers_free_short">5 lớp miễn phí.</string>
+
+    <!-- The "Onion skin" sheet (plan T-029) -->
+    <string name="editor_sheet_onion">Onion skin</string>
+    <string name="editor_onion_show">Hiện onion skin</string>
+    <string name="editor_onion_before_frames">Số khung trước</string>
+    <string name="editor_onion_after_frames">Số khung sau</string>
+    <string name="editor_onion_before_color">Trước</string>
+    <string name="editor_onion_after_color">Sau</string>
+    <string name="editor_onion_loop">Lặp ở hai đầu</string>
 </resources>

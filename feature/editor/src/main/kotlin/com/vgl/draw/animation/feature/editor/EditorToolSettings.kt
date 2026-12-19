@@ -114,7 +114,7 @@ object TextPalette {
     val colors: List<Int> = listOf(0xFF1A1C22, 0xFF2F6FE0, 0xFFFF5A5F, 0xFF3D6A00, 0xFFFFFFFF).map { it.toInt() }
 }
 
-/** The sheets of the drawing screen: seven open from the bottom, the menu of "more" beside the toolbar. */
+/** The sheets of the drawing screen: eight open from the bottom, the menu of "more" beside the toolbar. */
 enum class EditorSheet {
     BRUSH,
     ERASER,
@@ -123,6 +123,7 @@ enum class EditorSheet {
     SHAPE,
     TEXT,
     LAYERS,
+    ONION,
     MORE,
     ;
 
@@ -175,4 +176,11 @@ object ToolLimits {
     /** Layers of a project for free, and once layers 6 to 10 were opened for it (spec editor, KB-6, KB-7). */
     const val FREE_LAYER_LIMIT = 5
     const val EXTRA_LAYER_LIMIT = 10
+
+    /** "Frames before" and "Frames after" of the "Onion skin" sheet (plan T-029, question 5). */
+    const val ONION_MAX_FRAMES = 5
+    val onionFrameCounts = 0..ONION_MAX_FRAMES
+
+    /** "Opacity" of the "Onion skin" sheet: 100 % is the strongest, 10 % the faintest that still shows. */
+    val onionOpacities = 10..MAX_PERCENT
 }

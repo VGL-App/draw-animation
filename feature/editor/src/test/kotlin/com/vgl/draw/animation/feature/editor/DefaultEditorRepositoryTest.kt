@@ -14,6 +14,7 @@ import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.logging.LogLevel
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.render.FrameBackground
@@ -33,6 +34,7 @@ import com.vgl.draw.animation.feature.editor.data.DefaultEditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
+import com.vgl.draw.animation.feature.editor.drawing.OnionFrames
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import com.vgl.draw.animation.feature.editor.drawing.commitStep
@@ -51,6 +53,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -505,6 +508,149 @@ class DefaultEditorRepositoryTest {
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
+    /** A cell of the 1080 x 1920 canvas, transparent but for one opaque pixel at ([x], [y]). */
+    private fun dotImage(x: Int, y: Int): Bitmap =
+        Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888).apply { setPixel(x, y, Color.BLACK) }
+
+    private fun dotPng(x: Int, y: Int): ByteArray =
+        ByteArrayOutputStream().also { dotImage(x, y).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+
+    private fun alphaAt(image: Bitmap?, x: Int, y: Int): Int = Color.alpha(checkNotNull(image).getPixel(x, y))
+
+    /** Three frames, layers A (bottom) and B; B hidden unless [bVisible]. */
+    private fun onionProject(bVisible: Boolean = false): Project {
+        val project = sampleProject(frameCount = 3, layerCount = 2)
+        val (a, b) = project.layers
+        return project.copy(layers = listOf(a, b.copy(visible = bVisible)))
+    }
+
+    @Test
+    fun loadOnionSkin_drawsVisibleLayersOfFrames() = runTest {
+        val project = onionProject()
+        val (a, b) = project.layers.map { it.id }
+        store.files[ProjectFile.Cell(project.frames[0].id, a)] = dotPng(1, 1)
+        store.files[ProjectFile.Cell(project.frames[2].id, b)] = dotPng(3, 3)
+        val frames = OnionFrames(before = listOf(0), after = listOf(2))
+
+        val images = repository.loadOnionSkin(project, frames, edited = emptyMap(), inMemory = emptyMap())
+        assertEquals(255, alphaAt(images.before, 1, 1))
+        assertEquals(1080, images.before?.width)
+        assertEquals(1920, images.before?.height)
+        // Only the alpha is kept: a quarter of the memory of a cell (2 MB at 1080p).
+        assertEquals(Bitmap.Config.ALPHA_8, images.before?.config)
+        assertEquals(Bitmap.Config.ALPHA_8, images.after?.config)
+        assertEquals(1080 * 1920, images.before?.byteCount)
+        // Layer B is hidden: its drawing is no onion skin.
+        assertEquals(0, alphaAt(images.after, 3, 3))
+        assertFalse(ProjectFile.Cell(project.frames[2].id, b) in store.fileReads)
+
+        // Control: B shown.
+        val shown = repository.loadOnionSkin(onionProject(bVisible = true), frames, emptyMap(), emptyMap())
+        assertEquals(255, alphaAt(shown.after, 3, 3))
+        assertEquals(0, alphaAt(shown.before, 3, 3))
+    }
+
+    @Test
+    fun loadOnionSkin_prefersEditedAndInMemory() = runTest {
+        val project = onionProject()
+        val a = project.layers.first().id
+        // The saved cells hold nothing at (2, 2) nor (4, 4).
+        store.files[ProjectFile.Cell(project.frames[0].id, a)] = dotPng(9, 9)
+        store.files[ProjectFile.Cell(project.frames[2].id, a)] = dotPng(9, 9)
+        val kept = sampleFrameContent(project, frameIndex = 2).apply { layers.first().bitmap = dotImage(4, 4) }
+
+        val images = repository.loadOnionSkin(
+            project,
+            OnionFrames(before = listOf(0), after = listOf(2)),
+            edited = mapOf(project.frames[0].id to mapOf(a to dotPng(2, 2))),
+            inMemory = mapOf(project.frames[2].id to kept),
+        )
+        // The strokes not saved yet, packed: not the saved cell, which is not even read.
+        assertEquals(255, alphaAt(images.before, 2, 2))
+        assertEquals(0, alphaAt(images.before, 9, 9))
+        // The frame kept in memory, its strokes not packed (plan T-061).
+        assertEquals(255, alphaAt(images.after, 4, 4))
+        assertEquals(0, alphaAt(images.after, 9, 9))
+        assertTrue("was ${store.fileReads}", store.fileReads.isEmpty())
+        // The image of the frame kept in memory is still its own.
+        assertFalse(checkNotNull(kept.layers.first().bitmap).isRecycled)
+    }
+
+    @Test
+    fun loadOnionSkin_emptyLists_nullImages() = runTest {
+        val project = onionProject()
+        store.files[ProjectFile.Cell(project.frames[0].id, project.layers.first().id)] = dotPng(1, 1)
+        val none = repository.loadOnionSkin(project, OnionFrames.NONE, emptyMap(), emptyMap())
+        assertNull(none.before)
+        assertNull(none.after)
+        assertTrue(store.fileReads.isEmpty())
+
+        // Control: one frame before gives its image.
+        val one = repository.loadOnionSkin(project, OnionFrames(listOf(0), emptyList()), emptyMap(), emptyMap())
+        assertNotNull(one.before)
+        assertNull(one.after)
+    }
+
+    @Test
+    fun loadOnionSkin_storeFails_throwsIOException() = runTest {
+        val project = onionProject()
+        store.failFileReads = true
+        val error = runCatching {
+            repository.loadOnionSkin(project, OnionFrames(listOf(0), listOf(2)), emptyMap(), emptyMap())
+        }.exceptionOrNull()
+        assertTrue("was $error", error is IOException)
+    }
+
+    @Test
+    fun loadOnionSkin_cancelled_stopsDecoding() = runTest {
+        val project = onionProject(bVisible = true)
+        val frames = OnionFrames(before = listOf(0, 1, 2), after = emptyList())
+        lateinit var job: kotlinx.coroutines.Job
+        // The first read cancels the job; the store itself never suspends, so only the job's own checks stop it.
+        store.onFileRead = { if (store.fileReads.size == 1) job.cancel() }
+        job = launch { repository.loadOnionSkin(project, frames, emptyMap(), emptyMap()) }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals(1, store.fileReads.size)
+
+        // Control: not cancelled, every cell of the three frames is read.
+        store.onFileRead = {}
+        store.fileReads.clear()
+        repository.loadOnionSkin(project, frames, emptyMap(), emptyMap())
+        assertEquals(6, store.fileReads.size)
+    }
+
+    @Test
+    fun saveOnionSkin_writesOnlyOnionSkin() = runTest {
+        val project = sampleProject(layerCount = 3)
+        store.result = ProjectReadResult.Ok(project)
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+        val settings = OnionSkinSettings(enabled = true, framesBefore = 3, framesAfter = 0, opacityPercent = 60)
+
+        assertEquals(SaveOutcome.SAVED, repository.saveOnionSkin(SAMPLE_PROJECT_ID, settings))
+
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        assertEquals(settings, reread.onionSkin)
+        assertEquals(project.copy(onionSkin = settings), reread)
+        assertEquals(1, projects.savedProjects.size)
+    }
+
+    @Test
+    fun saveOnionSkin_missingProject_gone_failuresMapped() = runTest {
+        val settings = OnionSkinSettings(enabled = true)
+        store.result = ProjectReadResult.NotFound
+        assertEquals(SaveOutcome.GONE, repository.saveOnionSkin(SAMPLE_PROJECT_ID, settings))
+        assertTrue(projects.savedProjects.isEmpty())
+
+        store.result = ProjectReadResult.Ok(sampleProject())
+        projects.failure = ProjectFailure.NO_SPACE
+        assertEquals(SaveOutcome.NO_SPACE, repository.saveOnionSkin(SAMPLE_PROJECT_ID, settings))
+        projects.failure = null
+        projects.throws = true
+        assertEquals(SaveOutcome.FAILED, repository.saveOnionSkin(SAMPLE_PROJECT_ID, settings))
+        assertEquals(listOf("Onion skin not saved: IOException"), warnings())
+    }
+
     @Test
     fun brushPressure_readsBackInNewRepository() = runTest {
         // Control: nothing kept yet, no brush in the map.
@@ -676,6 +822,9 @@ class DefaultEditorRepositoryTest {
         val fileReads = mutableListOf<ProjectFile>()
         var failFileReads = false
 
+        /** Called at each [readFile], once it is listed in [fileReads] (plan T-029). */
+        var onFileRead: (ProjectFile) -> Unit = {}
+
         override suspend fun read(id: ProjectId): ProjectReadResult {
             reads += id
             return result
@@ -689,6 +838,7 @@ class DefaultEditorRepositoryTest {
 
         override suspend fun readFile(id: ProjectId, file: ProjectFile): ByteArray? {
             fileReads += file
+            onFileRead(file)
             if (failFileReads) throw IOException("unreadable project folder")
             return files[file]
         }
