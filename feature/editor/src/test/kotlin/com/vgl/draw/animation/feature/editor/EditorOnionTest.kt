@@ -295,6 +295,22 @@ class EditorOnionTest {
     }
 
     @Test
+    fun extraLayersGranted_reloads() = runTest {
+        // The five free layers (plan T-028): the sixth comes with the rewarded ad, through the add of a layer.
+        repository.project = sampleLayersProject(extraLayers = 1)
+        val (viewModel, _) = newViewModel()
+        val loads = repository.onionLoads.size
+
+        viewModel.onExtraLayersGranted("Layer 6", adWatched = true)
+
+        assertEquals(6, viewModel.ready().project.layers.size)
+        assertEquals(loads + 1, repository.onionLoads.size)
+        // Control: a second grant adds no layer, so the onion skin is not drawn again.
+        viewModel.onExtraLayersGranted("Layer 7", adWatched = true)
+        assertEquals(loads + 1, repository.onionLoads.size)
+    }
+
+    @Test
     fun off_clearsImages() = runTest {
         val (viewModel, _) = newViewModel()
         assertNotNull(viewModel.ready().onion)
