@@ -96,6 +96,8 @@ internal fun EditorRoute(
     viewModel: EditorViewModel = hiltViewModel(),
     proBrushUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> ProBrushUnlock =
         { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
+    layerUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> LayerUnlock =
+        { unlocked, onGranted -> rememberLayerUnlock(unlocked, onGranted) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -214,6 +216,7 @@ internal fun EditorRoute(
             onSelectionEnd = viewModel::onSelectionEnd,
         ),
         proBrushUnlock = proBrushUnlock,
+        layerUnlock = layerUnlock,
     )
 }
 
@@ -272,6 +275,10 @@ internal fun EditorScreen(
     sheetActions: EditorSheetActions = EditorSheetActions(),
     proBrushUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> ProBrushUnlock =
         { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
+    // Empty frame of step 3 (plan T-028).
+    @Suppress("UNUSED_PARAMETER")
+    layerUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> LayerUnlock =
+        { unlocked, onGranted -> rememberLayerUnlock(unlocked, onGranted) },
 ) {
     // In the tree as long as the project is open, sheet or not, so a reward that comes after its dialog closed still
     // reaches the view model.

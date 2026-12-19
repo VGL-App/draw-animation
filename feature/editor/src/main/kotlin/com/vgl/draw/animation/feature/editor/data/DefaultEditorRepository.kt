@@ -180,7 +180,7 @@ internal class DefaultEditorRepository(
         }
     }
 
-    override suspend fun saveLayers(id: ProjectId, layers: List<Layer>): SaveOutcome {
+    override suspend fun saveLayers(id: ProjectId, layers: List<Layer>, extraLayersUnlocked: Boolean): SaveOutcome {
         val result = try {
             val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
             projects.save(stored.copy(layers = layers))

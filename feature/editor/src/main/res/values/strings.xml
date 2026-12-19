@@ -149,4 +149,8 @@
     <string name="editor_layer_hide">Hide layer</string>
     <string name="editor_layer_show">Show layer</string>
     <string name="editor_layer_drag">Drag to reorder</string>
+
+    <!-- Rewarded dialog of layers 6 to 10 (plan T-028) -->
+    <string name="editor_layer_unlock_title">Unlock layers 6 to 10</string>
+    <string name="editor_layer_unlock_body">Watch one short ad to use up to 10 layers in this project.</string>
 </resources>

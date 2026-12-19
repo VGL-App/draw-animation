@@ -993,6 +993,10 @@ class EditorViewModel @Inject constructor(
         afterHistory { addLayer(name) }
     }
 
+    // Empty frame of step 3 (plan T-028).
+    @Suppress("UNUSED_PARAMETER")
+    fun onExtraLayersGranted(name: String, adWatched: Boolean) = Unit
+
     private fun addLayer(name: String) {
         val current = state.value as? EditorUiState.Ready ?: return
         val layers = current.project.layers
@@ -1835,6 +1839,9 @@ class EditorViewModel @Inject constructor(
 
         /** Written when an ad was watched and opened the pro brushes (spec editor, section 6). */
         const val EVENT_BRUSH_PACK_UNLOCK_REWARDED = "brush_pack_unlock_rewarded"
+
+        /** Written when an ad was watched and opened layers 6 to 10 of a project (spec editor, section 6). */
+        const val EVENT_LAYER_UNLOCK_REWARDED = "layer_unlock_rewarded"
         const val KEY_PRO_PENDING = "proPending"
         const val KEY_PRO_INVITE = "proInvite"
 

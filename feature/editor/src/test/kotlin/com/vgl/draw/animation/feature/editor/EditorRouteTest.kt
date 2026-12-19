@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -87,6 +88,11 @@ class EditorRouteTest {
     private var proStarts = 0
     private var proGrant: ((Boolean) -> Unit)? = null
 
+    /** The [LayerUnlock] of the test, when it has one; the real one otherwise (plan T-028). */
+    private var layerFake: LayerUnlock? = null
+    private var layerStarts = 0
+    private var layerGrant: ((Boolean) -> Unit)? = null
+
     @Composable
     private fun Content() {
         AppTheme(darkTheme = false) {
@@ -114,6 +120,10 @@ class EditorRouteTest {
                         proBrushUnlock = { unlocked, onGranted ->
                             proGrant = onGranted
                             proFake ?: rememberProBrushUnlock(unlocked, onGranted)
+                        },
+                        layerUnlock = { unlocked, onGranted ->
+                            layerGrant = onGranted
+                            layerFake ?: rememberLayerUnlock(unlocked, onGranted)
                         },
                     )
                 }
@@ -913,7 +923,84 @@ class EditorRouteTest {
         assertTrue(repository.unlockWrites.isEmpty())
     }
 
+    /** The dialog would open: "Add layer" at the free limit is counted, and the test grants the reward itself. */
+    private fun useLayerFake() {
+        layerFake = LayerUnlock { layerStarts++ }
+    }
+
+    /** A project of five layers, not opened yet, then the "Layers" sheet and "Add layer". */
+    private fun addAtFive() {
+        repository.project = sampleLayersProject(extraLayers = 1)
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.LAYERS).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.LAYER_ADD).performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun layerCount(): String = composeRule.onNodeWithTag(EditorTestTags.LAYERS_COUNT, useUnmergedTree = true)
+        .fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+
+    private fun layerUnlockEvents(): Int = analytics.events.count { it.name == "layer_unlock_rewarded" }
+
+    @Test
+    fun addSixth_noAdsController_unlocksSixOfTen() {
+        addAtFive()
+        assertEquals("6 / 10", layerCount())
+        composeRule.waitUntil(WAIT_MILLIS) { repository.savedExtraUnlocked.isNotEmpty() }
+        assertTrue(repository.savedExtraUnlocked.last())
+        // No ad: the placement was not asked, so nothing is counted.
+        assertEquals(0, layerUnlockEvents())
+    }
+
+    @Test
+    fun layerGrant_afterRecreate_unlocks() {
+        useLayerFake()
+        addAtFive()
+        assertEquals(1, layerStarts)
+        assertEquals("5 / 5", layerCount())
+        composeRule.activityRule.scenario.recreate()
+        composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { checkNotNull(layerGrant)(true) }
+        composeRule.waitForIdle()
+        assertEquals("6 / 10", layerCount())
+        assertEquals(1, layerUnlockEvents())
+        composeRule.waitUntil(WAIT_MILLIS) { repository.savedExtraUnlocked.isNotEmpty() }
+        assertTrue(repository.savedExtraUnlocked.last())
+    }
+
+    @Test
+    fun layerWatch_background_noGrant_keepsFive() {
+        useLayerFake()
+        addAtFive()
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+        assertEquals("5 / 5", layerCount())
+        assertTrue(repository.savedExtraUnlocked.none { it })
+    }
+
+    @Test
+    fun layerGrant_afterBackground_unlocksOnce() {
+        useLayerFake()
+        addAtFive()
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { checkNotNull(layerGrant)(true) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { checkNotNull(layerGrant)(true) }
+        composeRule.waitForIdle()
+        assertEquals("6 / 10", layerCount())
+        // Two rewards, one opening: one event, one layer.
+        assertEquals(1, layerUnlockEvents())
+        composeRule.waitUntil(WAIT_MILLIS) { repository.savedExtraUnlocked.any { it } }
+        assertEquals(6, repository.savedLayers.last().size)
+    }
+
     private companion object {
+        const val WAIT_MILLIS = 5_000L
         const val RED = 0xFFE5484D.toInt()
         const val SNACKBAR_WAIT_MILLIS = 500L
         const val WHITE = ProjectBackgroundColors.WHITE

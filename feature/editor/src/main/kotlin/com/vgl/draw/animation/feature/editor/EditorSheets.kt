@@ -221,6 +221,7 @@ class EditorSheetActions(
     val onLayerSelect: (LayerId) -> Unit = {},
     val onLayerMove: (LayerId, Int) -> Unit = { _, _ -> },
     val onLayerVisibilityToggle: (LayerId) -> Unit = {},
+    val onExtraLayersGranted: (String, Boolean) -> Unit = { _, _ -> },
     val onLasso: (FrameId, List<PointF>) -> Unit = { _, _ -> },
     val onSelectionDrag: (FrameId, SelectionGrip, PointF, PointF) -> Unit = { _, _, _, _ -> },
     val onSelectionModeChange: (SelectionMode) -> Unit = {},
@@ -295,6 +296,7 @@ internal fun EditorSheetHost(
     actions: EditorSheetActions,
     unlock: ProBrushUnlock,
     modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") layerUnlock: LayerUnlock = LayerUnlock {},
 ) {
     when (state.sheet) {
         EditorSheet.BRUSH -> SheetFrame(stringResource(R.string.editor_sheet_brush), actions.onDismiss, modifier) {

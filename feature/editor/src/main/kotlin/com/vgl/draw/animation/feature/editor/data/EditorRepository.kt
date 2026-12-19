@@ -49,10 +49,11 @@ interface EditorRepository : PatchCodec {
     suspend fun saveCells(id: ProjectId, cells: Map<FrameId, Map<LayerId, ByteArray>>): SaveOutcome
 
     /**
-     * Writes [layers] (order, switches, names) into `project.json` of project [id]; nothing else of it changes. Never
-     * throws. [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then.
+     * Writes [layers] (order, switches, names) into `project.json` of project [id], and opens layers 6 to 10 of it when
+     * [extraLayersUnlocked] (plan T-028); a project already open stays open, nothing else of it changes. Never throws.
+     * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then.
      */
-    suspend fun saveLayers(id: ProjectId, layers: List<Layer>): SaveOutcome
+    suspend fun saveLayers(id: ProjectId, layers: List<Layer>, extraLayersUnlocked: Boolean = false): SaveOutcome
 
     /** Draws the thumbnail of project [id] again from its saved cells. Never throws. */
     suspend fun updateThumbnail(id: ProjectId)
