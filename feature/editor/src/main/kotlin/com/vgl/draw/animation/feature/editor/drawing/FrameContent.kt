@@ -135,6 +135,7 @@ class FrameContent(
         eraseAll: Boolean = false,
         mirror: Stroke? = null,
         activeOverlay: ((Canvas) -> Unit)? = null,
+        @Suppress("UNUSED_PARAMETER") underlay: ((Canvas) -> Unit)? = null,
     ) {
         val saved = canvas.save()
         try {

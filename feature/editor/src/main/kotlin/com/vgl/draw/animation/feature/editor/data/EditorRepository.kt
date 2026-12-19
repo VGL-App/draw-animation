@@ -4,10 +4,13 @@ import android.graphics.Bitmap
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
+import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.OnionFrames
+import com.vgl.draw.animation.feature.editor.drawing.OnionImages
 import com.vgl.draw.animation.feature.editor.drawing.PatchCodec
 import kotlinx.coroutines.flow.Flow
 
@@ -54,6 +57,27 @@ interface EditorRepository : PatchCodec {
      * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then.
      */
     suspend fun saveLayers(id: ProjectId, layers: List<Layer>, extraLayersUnlocked: Boolean = false): SaveOutcome
+
+    /**
+     * The onion skin of [frames] of [project] (spec editor, KB-8): the visible layers of the frames before drawn into
+     * one image, those of the frames after into another, at the size of the canvas, without the background; null for
+     * a side without frames. A frame of [inMemory] is drawn from there, its strokes not packed (plan T-061); a cell
+     * of [edited] from its PNG; any other cell from the project. A cell that is no image is left out. Stops at the
+     * next cell once cancelled. Throws [java.io.IOException] when the project files cannot be read, and
+     * [OutOfMemoryError] when an image cannot be made.
+     */
+    suspend fun loadOnionSkin(
+        project: Project,
+        frames: OnionFrames,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+        inMemory: Map<FrameId, FrameContent>,
+    ): OnionImages
+
+    /**
+     * Writes [settings] into `project.json` of project [id]; nothing else of it changes. Never throws.
+     * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then.
+     */
+    suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome
 
     /** Draws the thumbnail of project [id] again from its saved cells. Never throws. */
     suspend fun updateThumbnail(id: ProjectId)

@@ -12,6 +12,7 @@ import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
+import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.canvasSize
@@ -966,6 +967,10 @@ class EditorViewModel @Inject constructor(
         onEyedropperCancel()
         setSheet(sheet)
     }
+
+    /** Skeleton of plan T-029, step 3: the "Onion skin" sheet changed a setting; nothing changes yet. */
+    @Suppress("UNUSED_PARAMETER")
+    fun onOnionChange(settings: OnionSkinSettings) = Unit
 
     /** The open sheet closes: its close button, Back, or another tool. */
     fun onSheetDismiss() {
