@@ -138,6 +138,8 @@ Kịch bản emulator: không thêm và không nối bước (màu lệch 5, 5, 
 - Đề xuất thứ tự chạy: đầu đợt (T-064, T-028, T-029), vì nhỏ và nhánh thử dựng trên nhánh chính; T-029 viết trên `drawFrame` đã có tham số `handleColor`.
 - Task này dừng: T-028, T-029 không phụ thuộc tính năng; chạy tiếp trên nhánh chính. Nếu T-029 đã soạn theo `drawFrame` có `handleColor`, phiên của T-029 bỏ phần đó (tham số chỉ là truyền màu, không có lời gọi nào khác cần nó).
 
+**Chạy thử chồng (2026-12-19, `trial/stack-20261219`):** không xung đột với T-028; với T-029, khối màu trong `EditorCanvas.kt` giữ cả `handleColor` và `onionColors` của T-029. Phiên chạy `scripts/design-compare.sh editor` và commit `EditorScreen_tool-select_dark_compare.png` cùng dòng `tool-select` dark của `summary.md` (nhánh thử chưa ghi lại).
+
 ## 7. Điều kiện dừng riêng
 
 - Test có sẵn nào khác của `:feature:editor` đỏ sau khi sửa ngoài câu của mục 3.5: dừng (plan không đổi hành vi nào khác).

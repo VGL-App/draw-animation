@@ -215,6 +215,15 @@ Ticket chấm sơ bộ `low`, cỡ S. Plan ra Cao vì phần dựng bóng, lưu 
 - Task sau: T-030 (dòng thời gian, thêm, xóa khung) sửa `EditorTimeline.kt`, `EditorViewModel.kt` và cùng câu `notBuiltControls_callComingSoon` (bỏ `ADD_FRAME`, `DUPLICATE`); T-030 phải gọi `loadOnion()` khi số khung hay thứ tự khung đổi. T-035 (phát) thêm "không đang phát" vào `onionShown` và test của KB-8, tiêu chí 4. T-059 (hình trong khung nhỏ) có thể dùng lại cách đọc ô của `loadOnionSkin`.
 - Ngân sách kịch bản emulator: tổng `timeout:` của 8 tệp là 1630 giây, đã qua trần 1600 (ADR-0032/L1); plan không thêm tệp và không tăng `timeout`, chỉ thêm khoảng 10 giây chạy thật vào `T-025-hinh-va-chu.txt` (lần chạy gần nhất cả 8 tệp 743 giây).
 
+**Chạy thử chồng ba task của đợt (2026-12-19, nhánh tham khảo `trial/stack-20261219`, T-064 → T-028 → T-029 gộp trên main, `check.sh` qua 4136 test).** Khi chạy sau T-064 và T-028:
+
+- Trên code đã có T-028: layer 6 thêm qua `onExtraLayersGranted` đi qua `addLayer` → `applyLayers`, nên bóng tự dựng lại; phiên thêm test `extraLayersGranted_reloads` trong `EditorOnionTest` (thưởng ở 5 layer thì `onionLoads` tăng 1, thưởng lần hai không tăng). T-028 dừng thì bỏ test này.
+- `EditorCanvas.kt`: khối khai báo màu giữ cả `handleColor` (T-064) và `onionColors`; `drawFrame` có cả `handleColor`, `onionColors`, `underlay`.
+- `EditorSheets.kt`: `OnionSheetBody` và `OnionSwatch` đặt ngay trước KDoc của `LayersHeaderEnd`; giữ KDoc bản T-028 (nhắc `[layerUnlock]`). `strings.xml` (cả hai): khối T-029 sau khối T-028, cách một dòng trống.
+- `app/src/deviceScenarios/T-025-hinh-va-chu.txt`: `criterion:` là câu của T-028 nối thêm câu "(T-029) …"; `timeout:` giữ 270 của T-028; đoạn T-029 sau `shot select`.
+- Phiên chạy `scripts/design-compare.sh editor` và commit hai dòng `onion-settings` của `summary.md` cùng hai ảnh `_compare.png` (nhánh thử chưa có).
+- Bản gộp đúng của các tệp xung đột: `git fetch origin trial/stack-20261219` rồi `git show FETCH_HEAD:<tệp>` để đối chiếu.
+
 ## 7. Điều kiện dừng riêng
 
 - Cần đổi `OnionSkinSettings` hay `ProjectFormat` của `:core:project` (định dạng `project.json`) thì dừng.
