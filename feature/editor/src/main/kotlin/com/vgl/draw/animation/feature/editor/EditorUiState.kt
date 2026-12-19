@@ -10,6 +10,7 @@ import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushSpec
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.OnionImages
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeSpec
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
@@ -46,6 +47,9 @@ sealed interface EditorUiState {
      * brush.
      *
      * [selection] is the part of the selected layer lifted with the selection tool, while it is (spec editor, KB-5).
+     *
+     * [onion] is the onion skin of [frame] once drawn, null while it is being drawn, when it is off, and when it could
+     * not be drawn (spec editor, KB-8).
      */
     data class Ready(
         val project: Project,
@@ -72,7 +76,14 @@ sealed interface EditorUiState {
         val symmetry: Boolean = false,
         val activeLayerId: LayerId = project.layers.last().id,
         val selection: SelectionUi? = null,
+        val onion: OnionImages? = null,
     ) : EditorUiState {
+        /**
+         * Whether the canvas draws [onion] under the frame: the only place that decides it (spec editor, KB-8). T-035
+         * adds "not while playing" here.
+         */
+        val onionShown: Boolean get() = project.onionSkin.enabled && onion != null
+
         /**
          * The strokes a stroke of the finger becomes on a canvas [width] pixels wide: put on the edge of the [ruler]
          * when it is on, then with its mirror when [symmetry] is on (spec editor, KB-5, criteria 5 and 6). The canvas

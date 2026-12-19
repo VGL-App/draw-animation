@@ -27,6 +27,7 @@ import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.OnionImages
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
@@ -143,6 +144,65 @@ class EditorScreenScreenshotTest {
             Screen(darkTheme = false, sheet = EditorSheet.LAYERS, project = sampleLayersProject(extraLayers = 1))
         }
     }
+
+    /**
+     * The "Onion skin" sheet of the design (plan T-029): on, 2 before, 1 after, 45 %; the ball of frame 12 with the
+     * ball of the frames before and of the frame after under it.
+     */
+    @Test
+    fun onionSettings_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_onion-settings_light.png") {
+            OnionScreen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun onionSettings_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_onion-settings_dark.png") {
+            OnionScreen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame: the sheet under the top bar, its body scrolling to "Loop at the ends". */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun onionSettings_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_onion-settings_small.png") {
+            OnionScreen(darkTheme = false)
+        }
+    }
+
+    @Composable
+    private fun OnionScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        val frame = remember {
+            sampleFrameContent().also { frame ->
+                frame.layers.last().bitmap = ball(frame, DesignBall.x, DesignBall.y, ground = true)
+            }
+        }
+        val onion = remember(frame) {
+            OnionImages(
+                before = ball(frame, DesignBall.x, DESIGN_ONION_BEFORE_Y),
+                after = ball(frame, DesignBall.x, DESIGN_ONION_AFTER_Y),
+            )
+        }
+        Screen(darkTheme = darkTheme, statusBar = statusBar, frame = frame, sheet = EditorSheet.ONION, onion = onion)
+    }
+
+    /** The ball of the design at ([x], [y]) of the canvas of [frame], and the ground when [ground]. */
+    private fun ball(frame: FrameContent, x: Float, y: Float, ground: Boolean = false): Bitmap =
+        Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888).also {
+            if (ground) Canvas(it).drawRect(DesignGround, Paint().apply { color = DESIGN_INK })
+            Canvas(it).drawCircle(
+                x,
+                y,
+                DESIGN_BALL_RADIUS,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = DESIGN_BALL_LINE
+                    color = DESIGN_INK
+                },
+            )
+        }
 
     /** The "Brush" sheet of the design: Ink chosen, 8 px, 100 %, 30 %, pressure on (plan T-022). */
     @Test
@@ -496,6 +556,7 @@ class EditorScreenScreenshotTest {
         symmetry: Boolean = false,
         project: Project = sampleProject(),
         selection: SelectionUi? = null,
+        onion: OnionImages? = null,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -513,7 +574,7 @@ class EditorScreenScreenshotTest {
                         draft = draft,
                         ruler = ruler,
                         symmetry = symmetry,
-                    ).copy(proUnlocked = false, proInvite = proInvite, selection = selection),
+                    ).copy(proUnlocked = false, proInvite = proInvite, selection = selection, onion = onion),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
                     onRetry = {},
@@ -560,6 +621,13 @@ class EditorScreenScreenshotTest {
         const val DESIGN_BALL_RADIUS = 105f
         const val DESIGN_BALL_LINE = 15f
         const val DESIGN_INK = 0xFF1A1C22.toInt()
+
+        /**
+         * "Onion previous" and "Onion next" of design/context/EditorScreen_onion-settings_light.md: the same ball, its
+         * middle at (144, 276) and (144, 173) dp of the canvas.
+         */
+        const val DESIGN_ONION_BEFORE_Y = 1035f
+        const val DESIGN_ONION_AFTER_Y = 648.75f
 
         /** "Ground stroke" of the same context: 242 x 3 dp from (23, 420) dp of the canvas. */
         val DesignGround = RectF(86.25f, 1575f, 993.75f, 1586.25f)

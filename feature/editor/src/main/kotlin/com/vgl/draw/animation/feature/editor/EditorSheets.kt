@@ -92,6 +92,7 @@ import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
+import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
@@ -228,6 +229,7 @@ class EditorSheetActions(
     val onSelectionCopy: () -> Unit = {},
     val onSelectionDelete: () -> Unit = {},
     val onSelectionEnd: () -> Unit = {},
+    val onOnionChange: (OnionSkinSettings) -> Unit = {},
 )
 
 @get:StringRes
@@ -333,7 +335,7 @@ internal fun EditorSheetHost(
         ) {
             LayersSheetBody(state, actions)
         }
-        EditorSheet.MORE, null -> Unit
+        EditorSheet.ONION, EditorSheet.MORE, null -> Unit
     }
 }
 

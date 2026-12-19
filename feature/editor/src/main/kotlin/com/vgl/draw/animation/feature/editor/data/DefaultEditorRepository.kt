@@ -17,6 +17,7 @@ import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
+import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.canvasSize
@@ -33,6 +34,8 @@ import com.vgl.draw.animation.core.project.storage.ProjectStore
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
+import com.vgl.draw.animation.feature.editor.drawing.OnionFrames
+import com.vgl.draw.animation.feature.editor.drawing.OnionImages
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -198,6 +201,15 @@ internal class DefaultEditorRepository(
             }
         }
     }
+
+    override suspend fun loadOnionSkin(
+        project: Project,
+        frames: OnionFrames,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+        inMemory: Map<FrameId, FrameContent>,
+    ): OnionImages = OnionImages(null, null)
+
+    override suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome = SaveOutcome.SAVED
 
     override suspend fun updateThumbnail(id: ProjectId) {
         thumbnails.update(id)

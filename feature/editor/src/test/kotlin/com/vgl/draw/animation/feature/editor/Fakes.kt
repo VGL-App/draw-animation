@@ -35,6 +35,8 @@ import com.vgl.draw.animation.feature.editor.drawing.FillAreaFinder
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.GapFill
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
+import com.vgl.draw.animation.feature.editor.drawing.OnionFrames
+import com.vgl.draw.animation.feature.editor.drawing.OnionImages
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.TextSpec
@@ -418,6 +420,66 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         savedLayers += layers
         calls += "layers"
         return saveLayersOutcome
+    }
+
+    /**
+     * One [loadOnionSkin] call (plan T-029): the frames asked for, the `edited` given (frame to the layers in it), and
+     * the frames given in memory.
+     */
+    data class OnionLoad(
+        val frames: OnionFrames,
+        val edited: Map<FrameId, Set<LayerId>>,
+        val inMemory: Set<FrameId>,
+    )
+
+    /**
+     * Every [loadOnionSkin] call, in order, as soon as it is made; not in [rendered] nor [calls]. Each call answers a
+     * new [OnionImages] made by [onionImages], kept in [onionAnswers] in the order of the calls; while [onionFails] is
+     * set it throws that instead. After [holdOnion] each call waits for [releaseOnion] of its own number (from 0, in
+     * [onionLoads]), even when its caller was cancelled meanwhile, as a read that cannot be stopped.
+     */
+    val onionLoads = mutableListOf<OnionLoad>()
+    val onionAnswers = mutableListOf<OnionImages>()
+    var onionImages: () -> OnionImages = { OnionImages(before = null, after = null) }
+    var onionFails: Throwable? = null
+    private var holdingOnion = false
+    private val onionGates = mutableMapOf<Int, CompletableDeferred<Unit>>()
+
+    fun holdOnion() {
+        holdingOnion = true
+    }
+
+    fun releaseOnion(call: Int) {
+        onionGates.getOrPut(call) { CompletableDeferred() }.complete(Unit)
+    }
+
+    override suspend fun loadOnionSkin(
+        project: Project,
+        frames: OnionFrames,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+        inMemory: Map<FrameId, FrameContent>,
+    ): OnionImages {
+        val call = onionLoads.size
+        onionLoads += OnionLoad(frames, edited.mapValues { it.value.keys }, inMemory.keys)
+        if (holdingOnion) {
+            val gate = onionGates.getOrPut(call) { CompletableDeferred() }
+            withContext(NonCancellable) { gate.await() }
+        }
+        onionFails?.let { throw it }
+        return onionImages().also { onionAnswers += it }
+    }
+
+    /**
+     * Every [saveOnionSkin] call, in order; not in [calls]. It ends with [saveOnionOutcome]; one that ends
+     * [SaveOutcome.SAVED] keeps the settings in [project], as the next opening reads them.
+     */
+    val onionSaves = mutableListOf<OnionSkinSettings>()
+    var saveOnionOutcome = SaveOutcome.SAVED
+
+    override suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome {
+        onionSaves += settings
+        if (saveOnionOutcome == SaveOutcome.SAVED) project = project?.copy(onionSkin = settings)
+        return saveOnionOutcome
     }
 
     override suspend fun updateThumbnail(id: ProjectId) {

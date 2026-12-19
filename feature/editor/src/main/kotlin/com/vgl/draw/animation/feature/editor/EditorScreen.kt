@@ -212,6 +212,7 @@ internal fun EditorRoute(
             onSelectionCopy = viewModel::onSelectionCopy,
             onSelectionDelete = viewModel::onSelectionDelete,
             onSelectionEnd = viewModel::onSelectionEnd,
+            onOnionChange = viewModel::onOnionChange,
         ),
         proBrushUnlock = proBrushUnlock,
     )
@@ -544,6 +545,15 @@ object EditorTestTags {
 
     /** `editor_text_color_0` to `editor_text_color_4`: the five colors of the "Text" sheet. */
     fun textColor(index: Int): String = "editor_text_color_$index"
+
+    /** The rows of the "Onion skin" sheet, and its two colors (plan T-029). */
+    const val ONION_SHOW = "editor_onion_show"
+    const val ONION_BEFORE = "editor_onion_before"
+    const val ONION_AFTER = "editor_onion_after"
+    const val ONION_OPACITY = "editor_onion_opacity"
+    const val ONION_BEFORE_COLOR = "editor_onion_before_color"
+    const val ONION_AFTER_COLOR = "editor_onion_after_color"
+    const val ONION_LOOP = "editor_onion_loop"
 
     /** The bar of the selection, under the canvas while something is selected (plan T-062). */
     const val SELECTION_BAR = "editor_selection_bar"
