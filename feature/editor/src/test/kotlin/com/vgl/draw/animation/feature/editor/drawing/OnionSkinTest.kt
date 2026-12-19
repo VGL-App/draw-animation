@@ -82,9 +82,12 @@ class OnionSkinTest {
         assertEquals(Color.WHITE, after.getPixel(8, 8))
     }
 
-    /** 10 x 10, transparent but for an opaque black pixel at (2, 2). */
-    private fun mask(): Bitmap = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888).also {
-        it.setPixel(2, 2, Color.BLACK)
+    /**
+     * 10 x 10 alpha only, as the repository makes them (review of plan T-029, "nên sửa" 1): transparent but for an
+     * opaque pixel at (2, 2).
+     */
+    private fun mask(): Bitmap = Bitmap.createBitmap(10, 10, Bitmap.Config.ALPHA_8).also {
+        Canvas(it).drawRect(2f, 2f, 3f, 3f, android.graphics.Paint().apply { color = Color.BLACK })
     }
 
     private fun white(): Bitmap = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888).also {

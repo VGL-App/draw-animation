@@ -188,15 +188,44 @@ class EditorOnionTest {
         assertFalse(viewModel.ready().onionShown)
         viewModel.onFrameClick(5)
         assertEquals(OnionFrames(listOf(2, 1), listOf(4)), repository.onionLoads[first].frames)
+        // One drawing at a time (review of plan T-029, "nên sửa" 2): frame 6's waits for frame 4's, cancelled, to end.
+        assertEquals(first + 1, repository.onionLoads.size)
+
+        // The onion skin of frame 4 comes back late: it does not go under frame 6.
+        repository.releaseOnion(first)
+        assertNull(viewModel.ready().onion)
+        assertEquals(first + 2, repository.onionLoads.size)
         assertEquals(OnionFrames(listOf(4, 3), listOf(6)), repository.onionLoads[first + 1].frames)
 
         repository.releaseOnion(first + 1)
+        assertSame(repository.onionAnswers.last(), viewModel.ready().onion)
+        assertEquals(5, viewModel.ready().frameIndex)
+    }
+
+    @Test
+    fun settingsChange_lateResultIgnored() = runTest {
+        val (viewModel, _) = newViewModel()
         val shown = viewModel.ready().onion
-        assertSame(repository.onionAnswers.last(), shown)
-        // The onion skin of frame 4 comes back late: it does not go under frame 6.
+        repository.holdOnion()
+        val first = repository.onionLoads.size
+
+        viewModel.change { it.copy(framesAfter = 2) }
+        viewModel.change { it.copy(framesAfter = 3) }
+        assertEquals(first + 1, repository.onionLoads.size)
+        // The drawing for 2 after comes back once 3 after was asked for: it is not shown, the one before stays.
         repository.releaseOnion(first)
         assertSame(shown, viewModel.ready().onion)
-        assertEquals(5, viewModel.ready().frameIndex)
+        assertEquals(OnionFrames(emptyList(), listOf(1, 2, 3)), repository.onionLoads[first + 1].frames)
+        repository.releaseOnion(first + 1)
+        assertSame(repository.onionAnswers.last(), viewModel.ready().onion)
+
+        // Control: turned off while a drawing is held, the onion skin stays off when it comes back.
+        viewModel.change { it.copy(framesBefore = 1) }
+        viewModel.change { it.copy(enabled = false) }
+        assertNull(viewModel.ready().onion)
+        repository.releaseOnion(first + 2)
+        assertNull(viewModel.ready().onion)
+        assertFalse(viewModel.ready().onionShown)
     }
 
     @Test

@@ -227,6 +227,8 @@ class FrameContentTest {
             draw(Canvas(image))
             assertPixel("$name: the layer over the onion skin", Color.GREEN, image, 5, 5)
             assertPixel("$name: the onion skin over the background", Color.RED, image, 100, 200)
+            // Under the eraser too: an eraser clears the layers, never the onion skin.
+            assertPixel("$name: the onion skin under the eraser", Color.RED, image, 155, 350)
         }
         // Control: no onion skin, the background shows there.
         assertPixel("without", Color.WHITE, drawn(frame, top, live = null), 100, 200)

@@ -506,6 +506,10 @@ class DefaultEditorRepositoryTest {
         assertEquals(255, alphaAt(images.before, 1, 1))
         assertEquals(1080, images.before?.width)
         assertEquals(1920, images.before?.height)
+        // Only the alpha is kept: a quarter of the memory of a cell (2 MB at 1080p).
+        assertEquals(Bitmap.Config.ALPHA_8, images.before?.config)
+        assertEquals(Bitmap.Config.ALPHA_8, images.after?.config)
+        assertEquals(1080 * 1920, images.before?.byteCount)
         // Layer B is hidden: its drawing is no onion skin.
         assertEquals(0, alphaAt(images.after, 3, 3))
         assertFalse(ProjectFile.Cell(project.frames[2].id, b) in store.fileReads)
