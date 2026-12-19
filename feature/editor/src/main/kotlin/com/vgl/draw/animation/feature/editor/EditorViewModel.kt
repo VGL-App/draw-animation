@@ -987,10 +987,41 @@ class EditorViewModel @Inject constructor(
     /**
      * "Add layer" of the "Layers" sheet (spec editor, KB-6): an empty, visible layer named [name] goes right above the
      * layer chosen and is chosen, in one step of the history (KB-11). At the limit nothing is added and the screen says
-     * "Coming soon": the invite to open layers 6 to 10 is T-028. Waits for an undo or a redo still running, as a stroke.
+     * "Coming soon"; at the five free layers the screen asks for the ad instead ([onExtraLayersGranted]). Waits for an
+     * undo or a redo still running, as a stroke.
      */
     fun onLayerAdd(name: String) {
         afterHistory { addLayer(name) }
+    }
+
+    /**
+     * The rewarded ad of layers 6 to 10 granted (spec editor, KB-7); [adWatched] when an ad was watched for it, the
+     * only case counted. The project may have 10 layers from now on, for good: the mark is part of the project, not of
+     * the history, so an undo does not lock it again. A layer named [name] is added as by "Add layer", and the project
+     * is written at once, so the ad watched is not lost when the app is closed before the autosave. A grant while the
+     * project is open already counts nothing and adds nothing: one opening, one ad. Waits for an undo or a redo still
+     * running, as a stroke.
+     */
+    fun onExtraLayersGranted(name: String, adWatched: Boolean) {
+        afterHistory { grantExtraLayers(name, adWatched) }
+    }
+
+    private fun grantExtraLayers(name: String, adWatched: Boolean) {
+        val current = state.value as? EditorUiState.Ready
+        if (current == null) {
+            logger.info(LOG_TAG, "Layers unlock: not ready")
+            return
+        }
+        if (current.project.extraLayersUnlocked) {
+            logger.info(LOG_TAG, "Layers already unlocked")
+            return
+        }
+        state.value = current.copy(project = current.project.copy(extraLayersUnlocked = true))
+        if (adWatched) analytics.log(AnalyticsEvent(EVENT_LAYER_UNLOCK_REWARDED))
+        logger.info(LOG_TAG, "Layers unlocked, ad watched: $adWatched")
+        layersStale = true
+        addLayer(name)
+        requestSave(SaveTrigger.TIMER)
     }
 
     private fun addLayer(name: String) {
@@ -1624,8 +1655,8 @@ class EditorViewModel @Inject constructor(
     private suspend fun saveLayersOf(id: ProjectId, trigger: SaveTrigger, cellsFailed: Boolean): SaveOutcome? {
         if (!layersStale || projectGone) return null
         layersStale = false
-        val layers = (state.value as? EditorUiState.Ready)?.project?.layers ?: return null
-        val outcome = repository.saveLayers(id, layers)
+        val project = (state.value as? EditorUiState.Ready)?.project ?: return null
+        val outcome = repository.saveLayers(id, project.layers, project.extraLayersUnlocked)
         when (outcome) {
             SaveOutcome.SAVED -> {
                 thumbnailStale = true
@@ -1835,6 +1866,9 @@ class EditorViewModel @Inject constructor(
 
         /** Written when an ad was watched and opened the pro brushes (spec editor, section 6). */
         const val EVENT_BRUSH_PACK_UNLOCK_REWARDED = "brush_pack_unlock_rewarded"
+
+        /** Written when an ad was watched and opened layers 6 to 10 of a project (spec editor, section 6). */
+        const val EVENT_LAYER_UNLOCK_REWARDED = "layer_unlock_rewarded"
         const val KEY_PRO_PENDING = "proPending"
         const val KEY_PRO_INVITE = "proInvite"
 

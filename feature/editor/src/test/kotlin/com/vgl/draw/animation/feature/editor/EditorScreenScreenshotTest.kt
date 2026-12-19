@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runComposeUiTest
@@ -22,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.vgl.draw.animation.core.ads.RewardedAdDialogCard
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
@@ -204,6 +208,33 @@ class EditorScreenScreenshotTest {
     fun brushLocked_small() {
         captureRoboImage("src/test/screenshots/EditorScreen_brush-locked_small.png") {
             Screen(darkTheme = false, sheet = EditorSheet.BRUSH, brush = DesignBrush, proInvite = true)
+        }
+    }
+
+    /**
+     * The rewarded dialog of layers 6 to 10 over the drawing screen (plan T-028): the card of :core:ads with the title
+     * and the invite of the design, over the dim of the design.
+     */
+    @Test
+    fun layerLocked_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_layer-locked_light.png") {
+            LayerLocked(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun layerLocked_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_layer-locked_dark.png") {
+            LayerLocked(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame: the whole card, both buttons in sight. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun layerLocked_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_layer-locked_small.png") {
+            LayerLocked(darkTheme = false)
         }
     }
 
@@ -524,12 +555,42 @@ class EditorScreenScreenshotTest {
                     onExport = {},
                     // The gate asks for an ad, as once the placement is on: the pro brushes carry their locks.
                     proBrushUnlock = { _, _ -> ProBrushUnlock(adRequired = true, start = {}) },
+                    // So does the one of layers 6 to 10: the "Layers" sheet shows the whole line of the design.
+                    layerUnlock = { _, _ -> LayerUnlock(adRequired = true, start = {}) },
                 )
             }
         }
     }
 
+    /**
+     * The drawing screen under the card of the rewarded dialog of layers 6 to 10. The dim is the design's (#000000,
+     * 55 %); on a device the system dialog dims with its own (plan T-028, question 1).
+     */
+    @Composable
+    private fun LayerLocked(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        Box(Modifier.fillMaxSize()) {
+            Screen(darkTheme = darkTheme, statusBar = statusBar)
+            AppTheme(darkTheme = darkTheme) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = DESIGN_DIM)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RewardedAdDialogCard(
+                        title = stringResource(R.string.editor_layer_unlock_title),
+                        onWatch = {},
+                        onNoThanks = {},
+                    ) { LayerUnlockBody() }
+                }
+            }
+        }
+    }
+
     private companion object {
+        /** The dim under the dialog of design/context/EditorScreen_layer-locked_light.md. */
+        const val DESIGN_DIM = 0.55f
+
         /** Height of the status bar on the design images. */
         val DesignStatusBar = 28.dp
 

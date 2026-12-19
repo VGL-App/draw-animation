@@ -414,8 +414,12 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     val savedLayers = mutableListOf<List<Layer>>()
     var saveLayersOutcome = SaveOutcome.SAVED
 
-    override suspend fun saveLayers(id: ProjectId, layers: List<Layer>): SaveOutcome {
+    /** [saveLayers]'s `extraLayersUnlocked` of every call, in order (plan T-028). */
+    val savedExtraUnlocked = mutableListOf<Boolean>()
+
+    override suspend fun saveLayers(id: ProjectId, layers: List<Layer>, extraLayersUnlocked: Boolean): SaveOutcome {
         savedLayers += layers
+        savedExtraUnlocked += extraLayersUnlocked
         calls += "layers"
         return saveLayersOutcome
     }

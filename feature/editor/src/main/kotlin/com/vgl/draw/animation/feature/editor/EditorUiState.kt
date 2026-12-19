@@ -87,6 +87,10 @@ sealed interface EditorUiState {
         val layerLimit: Int
             get() = if (project.extraLayersUnlocked) ToolLimits.EXTRA_LAYER_LIMIT else ToolLimits.FREE_LAYER_LIMIT
 
+        /** Whether "Add layer" asks for the rewarded ad of layers 6 to 10: five free layers used, not opened (KB-7). */
+        val layerUnlockNeeded: Boolean
+            get() = !project.extraLayersUnlocked && project.layers.size >= ToolLimits.FREE_LAYER_LIMIT
+
         /** Whether the layer chosen shows: nothing is drawn into a hidden one (plan T-027, question 5). */
         val activeLayerVisible: Boolean get() = project.layers.firstOrNull { it.id == activeLayerId }?.visible == true
 
