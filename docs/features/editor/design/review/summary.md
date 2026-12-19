@@ -16,8 +16,8 @@
 | EditorScreen_frame-rate_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_hold-frame_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_hold-frame_light | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_layer-locked_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_layer-locked_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_layer-locked_dark | 18.2% | `EditorScreen_layer-locked_dark_compare.png` |
+| EditorScreen_layer-locked_light | 13.7% | `EditorScreen_layer-locked_light_compare.png` |
 | EditorScreen_layers_dark | 6.3% | `EditorScreen_layers_dark_compare.png` |
 | EditorScreen_layers_light | 3.4% | `EditorScreen_layers_light_compare.png` |
 | EditorScreen_lesson-step_dark | thiếu ảnh chuẩn screenshot | |

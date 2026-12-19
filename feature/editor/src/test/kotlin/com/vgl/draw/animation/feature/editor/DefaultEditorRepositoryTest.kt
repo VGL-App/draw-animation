@@ -394,6 +394,36 @@ class DefaultEditorRepositoryTest {
     }
 
     @Test
+    fun saveLayers_writesExtraUnlocked() = runTest {
+        val project = sampleProject(layerCount = 3)
+        assertFalse(project.extraLayersUnlocked)
+        store.result = ProjectReadResult.Ok(project)
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+
+        val outcome = repository.saveLayers(SAMPLE_PROJECT_ID, project.layers, extraLayersUnlocked = true)
+        assertEquals(SaveOutcome.SAVED, outcome)
+
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        assertTrue(reread.extraLayersUnlocked)
+        assertEquals(project.copy(extraLayersUnlocked = true), reread)
+    }
+
+    @Test
+    fun saveLayers_neverLocksAgain() = runTest {
+        val open = sampleProject(layerCount = 3).copy(extraLayersUnlocked = true)
+        store.result = ProjectReadResult.Ok(open)
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+
+        assertEquals(SaveOutcome.SAVED, repository.saveLayers(SAMPLE_PROJECT_ID, open.layers))
+        assertTrue(checkNotNull(repository.open(SAMPLE_PROJECT_ID)).extraLayersUnlocked)
+
+        // Control: the same call on a project not opened leaves it closed.
+        store.result = ProjectReadResult.Ok(open.copy(extraLayersUnlocked = false))
+        assertEquals(SaveOutcome.SAVED, repository.saveLayers(SAMPLE_PROJECT_ID, open.layers))
+        assertFalse(checkNotNull(repository.open(SAMPLE_PROJECT_ID)).extraLayersUnlocked)
+    }
+
+    @Test
     fun updateThumbnail_drawsIt() = runTest {
         assertTrue(thumbnails.updated.isEmpty())
         repository.updateThumbnail(SAMPLE_PROJECT_ID)
