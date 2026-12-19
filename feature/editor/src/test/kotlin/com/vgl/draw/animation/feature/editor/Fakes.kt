@@ -426,11 +426,7 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
      * One [loadOnionSkin] call (plan T-029): the frames asked for, the `edited` given (frame to the layers in it), and
      * the frames given in memory.
      */
-    data class OnionLoad(
-        val frames: OnionFrames,
-        val edited: Map<FrameId, Set<LayerId>>,
-        val inMemory: Set<FrameId>,
-    )
+    data class OnionLoad(val frames: OnionFrames, val edited: Map<FrameId, Set<LayerId>>, val inMemory: Set<FrameId>)
 
     /**
      * Every [loadOnionSkin] call, in order, as soon as it is made; not in [rendered] nor [calls]. Each call answers a

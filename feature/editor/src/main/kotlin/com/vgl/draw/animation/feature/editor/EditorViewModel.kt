@@ -1001,8 +1001,11 @@ class EditorViewModel @Inject constructor(
             "Onion: enabled=${limited.enabled} before=${limited.framesBefore} after=${limited.framesAfter} " +
                 "opacity=${limited.opacityPercent} loop=${limited.loop}",
         )
-        val drawnAgain = limited.enabled != before.enabled || limited.framesBefore != before.framesBefore ||
-            limited.framesAfter != before.framesAfter || limited.loop != before.loop
+        // What it shows, without the opacity and the colors, which only change how it is drawn.
+        val shape = { it: OnionSkinSettings ->
+            it.copy(opacityPercent = 0, beforeColorArgb = null, afterColorArgb = null)
+        }
+        val drawnAgain = shape(limited) != shape(before)
         if (drawnAgain) loadOnion()
     }
 
