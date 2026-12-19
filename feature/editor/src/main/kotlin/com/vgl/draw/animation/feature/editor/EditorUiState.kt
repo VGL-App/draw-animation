@@ -87,6 +87,9 @@ sealed interface EditorUiState {
         val layerLimit: Int
             get() = if (project.extraLayersUnlocked) ToolLimits.EXTRA_LAYER_LIMIT else ToolLimits.FREE_LAYER_LIMIT
 
+        // Empty frame of step 3 (plan T-028).
+        val layerUnlockNeeded: Boolean get() = false
+
         /** Whether the layer chosen shows: nothing is drawn into a hidden one (plan T-027, question 5). */
         val activeLayerVisible: Boolean get() = project.layers.firstOrNull { it.id == activeLayerId }?.visible == true
 

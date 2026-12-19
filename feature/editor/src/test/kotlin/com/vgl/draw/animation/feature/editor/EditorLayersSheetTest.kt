@@ -91,6 +91,8 @@ class EditorLayersSheetTest {
                             onLayerMove = { id, to -> moves += id to to },
                             onLayerVisibilityToggle = { toggles += it },
                         ),
+                        // The gate asks for an ad, as on the design: the line under the rows is the whole one (T-028).
+                        layerUnlock = { _, _ -> LayerUnlock(adRequired = true) {} },
                     )
                 }
             }
