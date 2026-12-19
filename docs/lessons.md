@@ -262,3 +262,23 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: với plan rủi ro Cao hay cỡ L, khuyến nghị chạy thử cả plan trên một nhánh `trial/*` và ghi các commit vào mục 3.1, kèm hai quy tắc đã dùng ở đây: không chép ảnh chuẩn vẽ trên máy khác hệ điều hành, và tệp nhị phân lấy bằng `git show` từ nhánh thử rồi so mã băm.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-025. Proxy của phiên cloud từ chối `repo.gradle.org` trong mọi lần `check.sh`, build vẫn qua
+
+- **Trạng thái:** proposed. **Loại:** môi trường. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261219-01, T-064, T-028, T-029.
+- **Chuyện gì:** mọi lần `scripts/check.sh` trong phiên (đầu phiên và ba task) đều có một kết nối tới `repo.gradle.org:443` bị proxy của môi trường từ chối (`connect_rejected`, HTTP 403), nhưng build và test vẫn qua, "Cổng chất lượng: QUA". Tài liệu chỉ nói về `repo.maven.apache.org` và `repo1.maven.org` (auto-run.md, bước 5), nên phiên có thể đọc nhầm dòng này là lỗi tải (PB-09).
+- **Bằng chứng:** dòng `[agent-proxy]` sau mỗi lần `check.sh` của phiên, 2026-12-19 08:28, 08:41, khoảng 09:15, khoảng 09:55 UTC; cả bốn lần đều qua.
+- **Đề xuất:** tìm task Gradle hay plugin gọi `repo.gradle.org`. Đưa máy chủ này vào init script của `scripts/cloud-setup.sh` (mirror), hoặc vào chính sách mạng, hoặc ghi vào `docs/ops/failure-playbook.md` một dòng "bỏ qua khi build qua".
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-026. Kịch bản emulator giả định một vị trí quảng cáo tắt trên staging, nhưng staging bật mọi vị trí
+
+- **Trạng thái:** proposed. **Loại:** plan. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261219-01, T-028 (PR #117), FB-20261219-01.
+- **Chuyện gì:** plan T-028 thêm vào `T-025-hinh-va-chu.txt` các bước mong dòng ngắn "5 layers are free." và mong layer thứ 6 mở ngay, không hộp thoại. Plan giả định `is_show_editor_rw_layer` tắt trên staging vì "vị trí mặc định tắt và Firebase staging không đặt gì". Nhưng `StagingRemoteValuesModule.everyAdPlacementEnabled()` của `app/src/staging` bật mọi vị trí trên staging (ADR-0045). `device-session` cuối phiên lỗi ở bước đầu của đoạn T-028. Tệp dừng ở đó, nên các bước emulator của T-028, T-062 và T-029 không được kiểm. Lần chạy thử trước khi duyệt chỉ chạy `device-scenario.py check`, tức chỉ kiểm cú pháp.
+- **Bằng chứng:** `summary.md` của TS-20261219-01 (`device-session` lần chạy 50476400266), bước 49 `expect str=editor_layers_free_short FAIL`; `fail.xml` có dòng đầy đủ `editor_layers_free`.
+- **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan, ý về bước bật tắt cờ trên Firebase staging: thêm việc đối chiếu `StagingRemoteValuesModule` (mọi vị trí quảng cáo bật trên staging) cho bước kiểm tay hay kịch bản emulator có giả định về quảng cáo. `docs/ops/test-sessions.md`, mục 5: nhắc rằng tệp kịch bản dừng ở bước lỗi đầu tiên, nên đoạn của một ticket mới đặt giữa tệp chung che các đoạn sau nó.
+- **Áp dụng:**
+- **Kiểm chứng:**

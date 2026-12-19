@@ -1,7 +1,7 @@
 ---
 ticket: T-064
 title: Nền tay nắm vùng chọn theo token canvas
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 3                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: low              # low | medium | high
@@ -160,3 +160,31 @@ Kịch bản emulator: không thêm và không nối bước (màu lệch 5, 5, 
 - **Ghi chú:** Duyệt cả đợt 20261219-01 ngày 2026-12-19, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261219-01: ticket T-064, plan T-064, T-028, T-029 và danh sách RUN-20261219-01, bắt đầu phiên khi merge; xác nhận phần spec editor đổi theo plan T-028; đồng ý mọi đề xuất ở mục 8 của các plan; đổi ticket T-028 sang cỡ M, ticket T-029 sang cỡ M, rủi ro high; đóng PR #112 và #113. Tôi vừa duyệt vừa duyệt chéo T-028 và T-029 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261219-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #116, commit merge `672081e`, 2026-12-19 09:00 UTC).
+- **Nhánh, PR:** `claude/T-064-nen-tay-nam`, PR #116. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:**
+  - Phiên chính tự làm bước 3 tới 5 trong worktree `../task-T-064`, không giao phiên con vì task nhỏ.
+  - Code và test lấy từng tệp từ nhánh thử (`git show FETCH_HEAD:<tệp>`). Trước khi chép, `git diff origin/main FETCH_HEAD` của hai tệp chỉ có phần của mục 3.1.
+  - Commit test `d5de991`, commit code và ảnh `83d5a7d`.
+  - Ảnh chuẩn `EditorScreen_tool-select_dark.png` do phiên tự ghi trên Linux: chỉ ảnh này đổi, không ảnh nào phải trả. Đã mở xem: bốn tay nắm nền ngà nhạt, viền xanh.
+  - Ảnh tự ghi trùng từng byte với ảnh của nhánh thử (SHA-256 `4393cd01…60e5`), hợp lý vì ảnh không có bóng mờ.
+  - `scripts/design-compare.sh editor` chỉ đổi `EditorScreen_tool-select_dark_compare.png`. Phần trăm khác trong `summary.md` không đổi.
+- **Test viết trước:** 5 test của lớp. Trên khung chưa có code, chỉ `box_handlesCanvasWithSecondaryLine_dark` đỏ, đúng lý do: "handle middle expected:<fff[afaf7]> but was:<fff[fffff]>". `_light` qua ngay, đúng ngoại lệ ở mục 4. Test JVM của mọi module (`testDebugUnitTest testStagingDebugUnitTest --continue`) không có test đỏ nào khác. Không test nào phải viết chặt thêm.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 3 ghi chú:
+  1. Ảnh tự ghi trùng byte với ảnh của nhánh thử.
+  2. Các lệch còn lại trong ảnh so sánh thiết kế đã có từ T-062 hoặc thuộc ticket khác.
+  3. Màu #FAFAF7 khó thấy trên giấy trắng, đã chấp nhận ở câu hỏi 1, mục 8.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên máy: "Test JVM: 4058 test, 0 lỗi. Ảnh screenshot: 215", "Cổng chất lượng: QUA".
+  - `pr-check` xanh: lần chạy 50466914413.
+  - `main-guard` của commit merge xanh, cả job `guard` và `ui-test`: lần chạy 50468258226.
+- **Lệch so với plan:** Không có lệch về tệp hay câu test.
+  - Test cũ viết lại theo ADR-0031 đúng như mục 3.5: `box_handlesWhiteWithSecondaryLine` thành `box_handlesCanvasWithSecondaryLine_light` và `_dark`.
+  - Câu cũ: điểm giữa tay nắm là `Color.WHITE`.
+  - Câu mới: `paper` bằng `designFill`, điểm giữa tay nắm bằng `designFill`.
+  - Lần chạy đối chứng: `_dark` đỏ trên code của nhánh chính.
+- **Việc còn lại:** Không có.
+- **Cần người xem:** ảnh chuẩn `EditorScreen_tool-select_dark.png` mới, đặt cạnh ảnh thiết kế (dòng kiểm thủ công "người" của mục 4).

@@ -1,7 +1,7 @@
 ---
 ticket: T-028
 title: Mở layer 6 đến 10 bằng quảng cáo có thưởng
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -274,3 +274,37 @@ Agent ngữ cảnh mới, chỉ đọc: 0 chặn, 3 nên sửa, 6 ghi chú; mọ
 ## 10. Nhật ký thực hiện
 
 <!-- Phiên tự chạy điền. -->
+
+### RUN-20261219-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #117, commit merge `fea0d79`, 2026-12-19 09:37 UTC).
+- **Nhánh, PR:** `claude/T-028-mo-layer`, PR #117. Script merge không xóa được nhánh, người xóa tay.
+- **Đã làm:**
+  - Phiên con làm bước 3 tới 5 trong worktree `../task-T-028`.
+  - Phiên con lấy từng tệp từ `trial/T-028-mo-layer` bằng `git show`, không chép đè ba tệp của T-064.
+  - Commit test là `a05b204`. Commit này dùng khung rỗng của nhánh thử, cộng `adRequired` và chuỗi `editor_layers_free_short` để test biên dịch được.
+  - Commit code, ảnh và kịch bản là `29800a9`.
+  - Sau commit code, code giống hệt bản đã chạy thử.
+  - Phiên tự ghi ba ảnh chuẩn `EditorScreen_layer-locked_{light,dark,small}` trên Linux, không phải trả ảnh nào. Phiên con đã mở xem cả ba ảnh.
+  - `design-compare.sh editor`: sáng 13,7 %, tối 18,2 %. Chỉ hai dòng `layer-locked` đổi.
+  - `device-scenario.py check T-025-hinh-va-chu.txt`: qua.
+- **Test viết trước:**
+  - 24 test đỏ, đúng lý do: 12 của `EditorLayerUnlockTest`, 8 của `EditorLayerUnlockSheetTest`, 3 của `EditorRouteTest`, và `DefaultEditorRepositoryTest.saveLayers_writesExtraUnlocked`.
+  - 4 test qua ngay, đúng như mục 4: `saveLayers_neverLocksAgain`, `addBelowFive_addsWithoutAsking`, `addAtFive_unlocked_addsWithoutAsking`, `layerWatch_background_noGrant_keepsFive`.
+  - Test JVM của mọi module không có test đỏ nào khác. Không test nào phải viết chặt thêm.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 6 ghi chú (báo cáo phiên, mục Cần người kiểm tra):
+  1. Ba chỗ nối của `rememberLayerUnlock` thật không có test tự động, như plan đã nêu.
+  2. Khóa tắt hay chưa có đồng ý chỉ được kiểm qua trường hợp không có `AdsController`.
+  3. Các lệch so với thiết kế đều nằm trong sáu điểm đã chấp nhận, cộng màn nền.
+  4. Dự án đã có 10 layer khi chưa mở: thưởng bật cờ, rồi app báo "Coming soon" (câu hỏi 9).
+  5. Tên layer đúng khi hoàn tác trước lúc nhận thưởng.
+  6. Kịch bản emulator giả định khóa `is_show_editor_rw_layer` tắt trên staging.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên máy: "Test JVM: 4089 test, 0 lỗi. Ảnh screenshot: 218", "Cổng chất lượng: QUA".
+  - `pr-check` 50469951683: xanh, một vòng.
+  - `main-guard` 50471713167 của commit merge: xanh (guard, ui-test).
+- **Lệch so với plan:** Không có. Không có phần ngoài mục 3.2, không có test cũ nào viết lại, không có thay đổi ở tệp test sau commit test.
+- **Việc còn lại:** sửa thiết kế: `design/README.md` mục 5 và nút "Not now" của ảnh `layer-locked` (ghi ở danh sách chạy).
+- **Cần người xem:**
+  - ba ảnh chuẩn `layer-locked` mới;
+  - bước kiểm tay đường quảng cáo thật trên máy thật khi bật khóa `is_show_editor_rw_layer` (mục 4 của plan).

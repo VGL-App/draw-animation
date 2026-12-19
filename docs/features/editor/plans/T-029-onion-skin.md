@@ -1,7 +1,7 @@
 ---
 ticket: T-029
 title: Onion skin
-status: approved               # draft | approved | stopped | done
+status: done                   # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -266,3 +266,43 @@ Các mục dưới là của lần đầu.
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ. -->
+
+### RUN-20261219-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #118, commit merge `0b07477`, 2026-12-19 10:23 UTC).
+- **Nhánh, PR:** `claude/T-029-onion-skin`, PR #118. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:**
+  - Phiên con làm bước 3 tới 5 trong worktree `../task-T-029`.
+  - Từng tệp lấy từ nhánh thử chồng `trial/stack-20261219` (c672425). Trước khi chép, phiên con xem diff của từng tệp: chỉ có phần T-029 thêm vào, không đảo phần của T-064 hay T-028.
+  - Commit test kèm khung rỗng `57b14d3`; commit code, ảnh và kịch bản `efba639`. Sau commit code, mọi tệp Kotlin, chuỗi và kịch bản giống hệt nhánh chồng.
+  - Ba ảnh chuẩn `EditorScreen_onion-settings_{light,dark,small}` do phiên tự ghi trên Linux. Không ảnh có sẵn nào đổi, không phải trả ảnh nào.
+  - `design-compare.sh editor`: sáng 7,1 %, tối 12,3 %; chỉ đổi hai dòng `onion-settings`.
+  - `device-scenario.py check` trên `T-025-hinh-va-chu.txt` qua; `timeout: 270` giữ nguyên.
+  - Không phải chuyển sang phương án dự phòng (mục 3.4): bóng `ALPHA_8` ra đúng màu trên Robolectric `NATIVE` của Linux.
+- **Test viết trước:** 99 test của 6 lớp, 45 đỏ đúng lý do:
+  - `OnionSkinTest` 8, `EditorOnionTest` 20 (gồm `extraLayersGranted_reloads`), `EditorOnionSheetTest` 8;
+  - `DefaultEditorRepositoryTest` 7 test mới;
+  - `FrameContentTest.draw_underlay_betweenBackgroundAndLayers`;
+  - `EditorScreenTest.notBuiltControls_callComingSoon` (viết lại theo mục 3.5).
+
+  Không test nào qua ngay, nên 0 test phải viết chặt thêm. Test JVM mọi module trên khung rỗng: chỉ 45 test này đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 6 ghi chú:
+  1. KB-8 tiêu chí 4 ("đang phát thì không hiện") để cho T-035, theo câu hỏi 1.
+  2. Bóng cũ hiện thêm khoảng 40 tới 140 ms khi đổi cài đặt; đây là hành vi có chủ đích.
+  3. `loadOnion` chỉ bắt `IOException` và `OutOfMemoryError`. Rà soát không dựng được trường hợp lỗi khác.
+  4. Tên biến `layersOk` nay gồm cả kết quả lưu onion skin.
+  5. `OnionColorGap = 12.dp` viết cứng vì `Spacing` không có mức 12.
+  6. Các lệch thiết kế đều nằm trong danh sách đã chấp nhận trước, hoặc thuộc `SwitchRow` dùng chung.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên máy: "Test JVM: 4136 test, 0 lỗi. Ảnh screenshot: 221", "Cổng chất lượng: QUA".
+  - `pr-check` 50474263333 xanh, một vòng.
+  - `main-guard` 50475864028 xanh (guard, ui-test).
+- **Lệch so với plan:**
+  - Không có phần ngoài mục 3.2, không có thay đổi ở tệp test sau commit test.
+  - Test cũ viết lại theo ADR-0031 đúng câu viết sẵn ở mục 3.5: `EditorScreenTest.notBuiltControls_callComingSoon`.
+    - Câu cũ: onion skin gọi "Coming soon".
+    - Câu mới: `notBuilt` gồm `PLAY`, `FPS`, `DUPLICATE`, `ADD_FRAME`; chạm `ONION` không tăng `comingSoonCalls`, vẫn là 4.
+- **Việc còn lại:** KB-8 tiêu chí 4 ở T-035.
+- **Cần người xem:**
+  - Ba ảnh chuẩn `onion-settings` mới.
+  - Bước tay ở mục 4: xem bóng trên nét vẽ thật và tốc độ dựng bóng trên máy thật.
