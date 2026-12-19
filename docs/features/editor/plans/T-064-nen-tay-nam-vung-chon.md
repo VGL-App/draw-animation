@@ -55,6 +55,7 @@ Nhánh thử có đúng bản code và test này (mục 4.1): phiên lấy từn
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorCanvas.kt` | `handleColor = AppTheme.colors.canvas`; tham số mới của `drawFrame`, `drawSelectionBox`; bỏ `android.graphics.Color.WHITE` (mục 3.1) |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorSelectionBarTest.kt` | `show(state, darkTheme = false)`, biến `paper` đọc `AppTheme.colors.canvas`; `box_handlesWhiteWithSecondaryLine` viết lại thành `box_handlesCanvasWithSecondaryLine_light`, `_dark` qua hàm `assertHandles` (mục 3.5, 4); KDoc lớp đổi "white handles" thành token `canvas` |
 | Sửa | `feature/editor/src/test/screenshots/EditorScreen_tool-select_dark.png` | Ghi lại: bốn tay nắm nền #FAFAF7 |
+| Sửa | `docs/features/editor/design/review/EditorScreen_tool-select_dark_compare.png` | `scripts/design-compare.sh editor` sinh lại vì ảnh chuẩn tối đổi; ảnh `_compare.png` khác đổi vì nhiễu thì trả bằng `git checkout --` |
 
 Không ghi lại `EditorScreen_tool-select_light.png`, `EditorScreen_tool-select_small.png` (giao diện sáng, `canvas` là #FFFFFF: ảnh không đổi; đã thấy trên nhánh thử). Không tệp nào khác đọc ảnh này ngoài `EditorScreenScreenshotTest` và `scripts/design-compare.sh` (đọc mọi ảnh trùng tên thiết kế, không cần sửa).
 
@@ -138,7 +139,7 @@ Kịch bản emulator: không thêm và không nối bước (màu lệch 5, 5, 
 - Đề xuất thứ tự chạy: đầu đợt (T-064, T-028, T-029), vì nhỏ và nhánh thử dựng trên nhánh chính; T-029 viết trên `drawFrame` đã có tham số `handleColor`.
 - Task này dừng: T-028, T-029 không phụ thuộc tính năng; chạy tiếp trên nhánh chính. Nếu T-029 đã soạn theo `drawFrame` có `handleColor`, phiên của T-029 bỏ phần đó (tham số chỉ là truyền màu, không có lời gọi nào khác cần nó).
 
-**Chạy thử chồng (2026-12-19, `trial/stack-20261219`):** không xung đột với T-028; với T-029, khối màu trong `EditorCanvas.kt` giữ cả `handleColor` và `onionColors` của T-029. Phiên chạy `scripts/design-compare.sh editor` và commit `EditorScreen_tool-select_dark_compare.png` cùng dòng `tool-select` dark của `summary.md` (nhánh thử chưa ghi lại).
+**Chạy thử chồng (2026-12-19, `trial/stack-20261219`):** không xung đột với T-028; với T-029, khối màu trong `EditorCanvas.kt` giữ cả `handleColor` và `onionColors` của T-029. Phiên chạy `scripts/design-compare.sh editor` và commit `EditorScreen_tool-select_dark_compare.png` (nhánh thử chưa ghi lại); dòng `tool-select` dark của `summary.md` chỉ commit khi phần trăm đổi (trên nhánh chồng nó giữ 8,3%).
 
 ## 7. Điều kiện dừng riêng
 

@@ -135,7 +135,7 @@ Tiêu chí chấp nhận:
 
 Tiêu chí chấp nhận:
 
-- [ ] Khi bấm thêm layer thứ 6 thì hiện lời mời "Unlock layers 6 to 10", "Watch one short ad to use up to 10 layers in this project." trong hộp thoại rewarded của `:core:ads` (thẻ chung: nút "Watch ad" và nút từ chối "No, thanks" của thẻ chung, bố cục theo thẻ chung, không theo bố cục hai nút của ảnh `layer-locked`; câu hỏi 3).
+- [ ] Khi bấm thêm layer thứ 6 mà vị trí `editor_rw_layer` bật và đã có đồng ý quảng cáo thì hiện lời mời "Unlock layers 6 to 10", "Watch one short ad to use up to 10 layers in this project." trong hộp thoại rewarded của `:core:ads` (thẻ chung: nút "Watch ad" và nút từ chối "No, thanks" của thẻ chung, bố cục theo thẻ chung, không theo bố cục hai nút của ảnh `layer-locked`; câu hỏi 3). Vị trí tắt hay chưa có đồng ý thì layer thứ 6 mở ngay, không hộp thoại (MC-05).
 - [ ] Khi bấm "No, thanks" thì lời mời đóng, dự án giữ 5 layer.
 - [ ] Khi bấm "Watch ad" và xem hết quảng cáo thì layer thứ 6 được thêm và dự án dùng được tới 10 layer mãi mãi; bảng "Layers" hiện "6 / 10".
 - [ ] Khi mở layer 6 đến 10 trong một dự án thì cần đúng 1 lượt xem; khi thêm layer thứ 6 ở một dự án khác thì lời mời hiện lại, cần mở riêng.

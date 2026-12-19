@@ -3,12 +3,12 @@ id: T-035
 title: Phát thử
 feature: editor
 spec: features/editor/spec.md
-scenarios: [KB-10]
+scenarios: [KB-10, KB-8]
 owner: Nhật
 status: backlog
 risk: low
 size: M
-depends_on: [T-031, T-032]
+depends_on: [T-031, T-032, T-029]
 sprint:
 plan:
 auto_run:
