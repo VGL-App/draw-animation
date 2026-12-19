@@ -333,7 +333,7 @@ internal fun EditorSheetHost(
             modifier = modifier,
             trailing = { LayersHeaderEnd(state, actions, layerUnlock) },
         ) {
-            LayersSheetBody(state, actions)
+            LayersSheetBody(state, actions, layerUnlock)
         }
         EditorSheet.MORE, null -> Unit
     }
@@ -374,7 +374,7 @@ private fun LayersHeaderEnd(state: EditorUiState.Ready, actions: EditorSheetActi
  * follows the finger and, once let go, reports where it lands; a drag the system cancels puts it back.
  */
 @Composable
-private fun LayersSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
+private fun LayersSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions, layerUnlock: LayerUnlock) {
     val layers = state.project.layers
     val pitchPx = with(LocalDensity.current) { (LayerRowHeight + Spacing.xs).toPx() }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -392,10 +392,13 @@ private fun LayersSheetBody(state: EditorUiState.Ready, actions: EditorSheetActi
                 )
             }
         }
-        // Once layers 6 to 10 are open, the line inviting to open them would be wrong (plan T-028, question 10).
+        // Once layers 6 to 10 are open, the line inviting to open them would be wrong; it promises an ad only while
+        // "Add layer" would ask for one, never guessed (R-08, as the locks of the pro brushes; plan T-028, question 10).
         if (!state.project.extraLayersUnlocked) {
+            val adAsked = layerUnlock.adRequired == true
+            val line = if (adAsked) R.string.editor_layers_free else R.string.editor_layers_free_short
             Text(
-                text = stringResource(R.string.editor_layers_free),
+                text = stringResource(line),
                 modifier = Modifier.testTag(EditorTestTags.LAYERS_FREE),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,

@@ -1,5 +1,5 @@
 ticket: T-025
-criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí, thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`); (T-028) thêm tới "5 / 5" rồi thêm lần nữa khi khóa `is_show_editor_rw_layer` tắt thì mở ngay "6 / 10" có "Layer 6", không hộp thoại, dòng 5 layer miễn phí ẩn (ảnh `layers-unlocked`), Back đóng bảng mà không rời màn vẽ; (T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`)
+criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí (T-028: chỉ "5 layers are free." khi khóa quảng cáo của layer tắt), thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`); (T-028) thêm tới "5 / 5" rồi thêm lần nữa khi khóa `is_show_editor_rw_layer` tắt thì mở ngay "6 / 10" có "Layer 6", không hộp thoại, dòng 5 layer miễn phí ẩn (ảnh `layers-unlocked`), Back đóng bảng mà không rời màn vẽ; (T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`)
 timeout: 270
 # Same entry as T-011: through onboarding to a new project.
 fresh
@@ -54,7 +54,9 @@ tap id=editor_layers
 wait id=editor_sheet 10
 expect text="1 / 5"
 expect text="Layer 1"
-expect str=editor_layers_free
+# T-028: the placement of layers 6 to 10 is off on staging, so the line promises no ad (R-08).
+expect str=editor_layers_free_short
+expect_no str=editor_layers_free
 tap id=editor_layer_add
 expect text="2 / 5"
 expect text="Layer 2"
@@ -71,7 +73,7 @@ expect text="5 / 5"
 tap id=editor_layer_add
 wait text="6 / 10" 10
 expect text="Layer 6"
-expect_no str=editor_layers_free
+expect_no str=editor_layers_free_short
 expect_no id=rewarded_dialog_card
 shot layers-unlocked
 back

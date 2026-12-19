@@ -9,6 +9,7 @@ import com.vgl.draw.animation.core.ads.AdPlacement
 import com.vgl.draw.animation.core.ads.LocalAdsController
 import com.vgl.draw.animation.core.ads.RewardedAdDialog
 import com.vgl.draw.animation.core.ads.rememberRewardedAction
+import com.vgl.draw.animation.core.ads.rememberRewardedAdRequired
 
 /**
  * The rewarded ad that opens layers 6 to 10 of the open project (spec editor, KB-7). [start] is called by "Add layer"
@@ -37,7 +38,8 @@ internal fun rememberLayerUnlock(unlocked: Boolean, onGranted: (adWatched: Boole
     ProBrushDialogGate(unlocked, onUnlocked = action::dismiss) {
         RewardedAdDialog(action, stringResource(R.string.editor_layer_unlock_title)) { LayerUnlockBody() }
     }
-    return remember(action) { LayerUnlock(start = action::start) }
+    val adRequired = rememberRewardedAdRequired(AdPlacement.EDITOR_RW_LAYER)
+    return remember(action, adRequired) { LayerUnlock(adRequired, action::start) }
 }
 
 /** The invite inside the dialog, also drawn by the screenshot tests over the card of :core:ads. */
