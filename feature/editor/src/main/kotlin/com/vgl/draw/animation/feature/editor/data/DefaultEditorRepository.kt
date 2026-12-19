@@ -180,10 +180,13 @@ internal class DefaultEditorRepository(
         }
     }
 
-    override suspend fun saveLayers(id: ProjectId, layers: List<Layer>): SaveOutcome {
+    override suspend fun saveLayers(id: ProjectId, layers: List<Layer>, extraLayersUnlocked: Boolean): SaveOutcome {
         val result = try {
             val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
-            projects.save(stored.copy(layers = layers))
+            // The mark only opens: a round with an older copy never locks a project opened already.
+            projects.save(
+                stored.copy(layers = layers, extraLayersUnlocked = stored.extraLayersUnlocked || extraLayersUnlocked),
+            )
         } catch (e: IOException) {
             // Not the message: it may hold a path with the id of the project.
             logger.warn(TAG, "Layers not saved: ${e.javaClass.simpleName}")

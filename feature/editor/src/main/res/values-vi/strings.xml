@@ -120,4 +120,9 @@
     <string name="editor_layer_hide">Ẩn lớp</string>
     <string name="editor_layer_show">Hiện lớp</string>
     <string name="editor_layer_drag">Kéo để đổi thứ tự</string>
+
+    <!-- Rewarded dialog of layers 6 to 10 (plan T-028) -->
+    <string name="editor_layer_unlock_title">Mở lớp 6 đến 10</string>
+    <string name="editor_layer_unlock_body">Xem một quảng cáo ngắn để dùng tới 10 lớp trong dự án này.</string>
+    <string name="editor_layers_free_short">5 lớp miễn phí.</string>
 </resources>

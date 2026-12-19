@@ -221,6 +221,7 @@ class EditorSheetActions(
     val onLayerSelect: (LayerId) -> Unit = {},
     val onLayerMove: (LayerId, Int) -> Unit = { _, _ -> },
     val onLayerVisibilityToggle: (LayerId) -> Unit = {},
+    val onExtraLayersGranted: (String, Boolean) -> Unit = { _, _ -> },
     val onLasso: (FrameId, List<PointF>) -> Unit = { _, _ -> },
     val onSelectionDrag: (FrameId, SelectionGrip, PointF, PointF) -> Unit = { _, _, _, _ -> },
     val onSelectionModeChange: (SelectionMode) -> Unit = {},
@@ -295,6 +296,7 @@ internal fun EditorSheetHost(
     actions: EditorSheetActions,
     unlock: ProBrushUnlock,
     modifier: Modifier = Modifier,
+    layerUnlock: LayerUnlock = LayerUnlock {},
 ) {
     when (state.sheet) {
         EditorSheet.BRUSH -> SheetFrame(stringResource(R.string.editor_sheet_brush), actions.onDismiss, modifier) {
@@ -329,17 +331,20 @@ internal fun EditorSheetHost(
             title = stringResource(R.string.editor_layers),
             onDismiss = actions.onDismiss,
             modifier = modifier,
-            trailing = { LayersHeaderEnd(state, actions) },
+            trailing = { LayersHeaderEnd(state, actions, layerUnlock) },
         ) {
-            LayersSheetBody(state, actions)
+            LayersSheetBody(state, actions, layerUnlock)
         }
         EditorSheet.MORE, null -> Unit
     }
 }
 
-/** The count of layers over the limit, then "Add layer"; the name of the layer it adds comes from the strings. */
+/**
+ * The count of layers over the limit, then "Add layer"; the name of the layer it adds comes from the strings. At the
+ * five free layers of a project not opened yet, "Add layer" asks for the ad of layers 6 to 10 ([layerUnlock], KB-7).
+ */
 @Composable
-private fun LayersHeaderEnd(state: EditorUiState.Ready, actions: EditorSheetActions) {
+private fun LayersHeaderEnd(state: EditorUiState.Ready, actions: EditorSheetActions, layerUnlock: LayerUnlock) {
     val colors = MaterialTheme.colorScheme
     val count = state.project.layers.size
     val nextName = stringResource(R.string.editor_layer_default_name, count + 1)
@@ -352,7 +357,7 @@ private fun LayersHeaderEnd(state: EditorUiState.Ready, actions: EditorSheetActi
             maxLines = 1,
         )
         IconButton(
-            onClick = { actions.onLayerAdd(nextName) },
+            onClick = { if (state.layerUnlockNeeded) layerUnlock.start() else actions.onLayerAdd(nextName) },
             modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.LAYER_ADD),
         ) {
             Icon(
@@ -369,7 +374,7 @@ private fun LayersHeaderEnd(state: EditorUiState.Ready, actions: EditorSheetActi
  * follows the finger and, once let go, reports where it lands; a drag the system cancels puts it back.
  */
 @Composable
-private fun LayersSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
+private fun LayersSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions, layerUnlock: LayerUnlock) {
     val layers = state.project.layers
     val pitchPx = with(LocalDensity.current) { (LayerRowHeight + Spacing.xs).toPx() }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -387,12 +392,18 @@ private fun LayersSheetBody(state: EditorUiState.Ready, actions: EditorSheetActi
                 )
             }
         }
-        Text(
-            text = stringResource(R.string.editor_layers_free),
-            modifier = Modifier.testTag(EditorTestTags.LAYERS_FREE),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        // Once layers 6 to 10 are open, the line inviting to open them would be wrong; it promises an ad only while
+        // "Add layer" would ask for one, never guessed (R-08, as the locks of the pro brushes; plan T-028, question 10).
+        if (!state.project.extraLayersUnlocked) {
+            val adAsked = layerUnlock.adRequired == true
+            val line = if (adAsked) R.string.editor_layers_free else R.string.editor_layers_free_short
+            Text(
+                text = stringResource(line),
+                modifier = Modifier.testTag(EditorTestTags.LAYERS_FREE),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 
