@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-9]
 owner: Nhật
-status: backlog
+status: planned
 risk: low
 size: M
 depends_on: [T-021]
 sprint:
-plan:
+plan: features/editor/plans/T-030-dong-thoi-gian-chon-nhieu.md
 auto_run:
 created: 2026-11-22
 ---
