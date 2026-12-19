@@ -262,3 +262,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: với plan rủi ro Cao hay cỡ L, khuyến nghị chạy thử cả plan trên một nhánh `trial/*` và ghi các commit vào mục 3.1, kèm hai quy tắc đã dùng ở đây: không chép ảnh chuẩn vẽ trên máy khác hệ điều hành, và tệp nhị phân lấy bằng `git show` từ nhánh thử rồi so mã băm.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-025. Proxy của phiên cloud từ chối `repo.gradle.org` trong mọi lần `check.sh`, build vẫn qua
+
+- **Trạng thái:** proposed. **Loại:** môi trường. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261219-01, T-064, T-028, T-029.
+- **Chuyện gì:** mọi lần `scripts/check.sh` trong phiên (đầu phiên và ba task) đều có một kết nối tới `repo.gradle.org:443` bị proxy của môi trường từ chối (`connect_rejected`, HTTP 403), nhưng build và test vẫn qua, "Cổng chất lượng: QUA". Tài liệu chỉ nói về `repo.maven.apache.org` và `repo1.maven.org` (auto-run.md, bước 5), nên phiên có thể đọc nhầm dòng này là lỗi tải (PB-09).
+- **Bằng chứng:** dòng `[agent-proxy]` sau mỗi lần `check.sh` của phiên, 2026-12-19 08:28, 08:41, khoảng 09:15, khoảng 09:55 UTC; cả bốn lần đều qua.
+- **Đề xuất:** tìm task Gradle hay plugin gọi `repo.gradle.org`. Đưa máy chủ này vào init script của `scripts/cloud-setup.sh` (mirror), hoặc vào chính sách mạng, hoặc ghi vào `docs/ops/failure-playbook.md` một dòng "bỏ qua khi build qua".
+- **Áp dụng:**
+- **Kiểm chứng:**
