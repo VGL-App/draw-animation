@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
@@ -99,6 +100,8 @@ internal fun EditorCanvas(
     // Draws the text being typed, with the fonts the "Done" of the sheet draws it with.
     val rasterizer = remember(context) { AndroidTextRasterizer(context) }
     val boxColor = MaterialTheme.colorScheme.secondary
+    // The fill of the selection's handles: the design's `canvas`, which stays light in the dark theme.
+    val handleColor = AppTheme.colors.canvas
     val frame = state.frame
     val picking = state.eyedropper
     // The fill tool fills where one finger leaves the canvas; it draws no stroke (spec editor, KB-4).
@@ -280,6 +283,7 @@ internal fun EditorCanvas(
                         textDrag = drag.takeIf { texting },
                         rasterizer = rasterizer,
                         boxColor = boxColor,
+                        handleColor = handleColor,
                         ruler = dragRuler ?: state.ruler,
                         selectionDrag = livePoints.takeIf { selecting }.orEmpty(),
                         zoom = viewport.scale,
@@ -293,7 +297,8 @@ internal fun EditorCanvas(
  * The frame, then over it the shape under the finger ([liveShape]) and the text being typed, moved by [textDrag]
  * while it is dragged, in its dashed box of [boxColor]. The stroke under the finger goes on the ruler's edge and gets
  * its mirror as the view model will draw it ([EditorUiState.Ready.guide]). Over everything, in [boxColor] too, the
- * [ruler] and the axis of symmetry: they are never drawn into a layer, so they are not in the exported file.
+ * [ruler] and the axis of symmetry: they are never drawn into a layer, so they are not in the exported file. The
+ * handles of a selection are filled with [handleColor].
  */
 private fun DrawScope.drawFrame(
     state: EditorUiState.Ready,
@@ -302,6 +307,7 @@ private fun DrawScope.drawFrame(
     textDrag: ShapeDrag?,
     rasterizer: TextRasterizer,
     boxColor: Color,
+    handleColor: Color,
     ruler: Ruler?,
     selectionDrag: List<StrokePoint> = emptyList(),
     zoom: Float = 1f,
@@ -343,7 +349,9 @@ private fun DrawScope.drawFrame(
         } else {
             frame.draw(canvas, state.activeLayerId, guided?.first(), eraseAll, mirror = guided?.getOrNull(1))
         }
-        if (floating != null && shown != null) drawSelectionBox(canvas, floating.corners(shown), scale, boxColor)
+        if (floating != null && shown != null) {
+            drawSelectionBox(canvas, floating.corners(shown), scale, boxColor, handleColor)
+        }
         if (grip == null && selectionDrag.size > 1) drawLasso(canvas, selectionDrag, scale, boxColor)
         if (liveShape != null && !liveShape.tooShort) canvas.drawShape(state.shapeSpec(), liveShape)
         val draft = state.draft
@@ -428,12 +436,16 @@ internal fun endSelecting(
     }
 }
 
-/** The dashed box of a selection through its four [corners], and a handle on each (design: tool-select). */
+/**
+ * The dashed box of a selection through its four [corners], and a handle on each, filled with [fillColor] and lined
+ * with [color] (design: tool-select).
+ */
 private fun DrawScope.drawSelectionBox(
     canvas: android.graphics.Canvas,
     corners: FloatArray,
     scale: Float,
     color: Color,
+    fillColor: Color,
 ) {
     val path = Path().apply {
         moveTo(corners[0], corners[1])
@@ -442,7 +454,7 @@ private fun DrawScope.drawSelectionBox(
     }
     canvas.drawPath(path, dashed(color, scale))
     val half = SelectionHandle.toPx() / scale / 2f
-    val fill = Paint().apply { this.color = android.graphics.Color.WHITE }
+    val fill = Paint().apply { this.color = fillColor.toArgb() }
     val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = SelectionHandleLine.toPx() / scale
