@@ -1,6 +1,6 @@
 ticket: T-025
-criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí, thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`), Back đóng bảng mà không rời màn vẽ; (T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`)
-timeout: 250
+criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí, thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`); (T-028) thêm tới "5 / 5" rồi thêm lần nữa khi khóa quảng cáo tắt và chưa đồng ý quảng cáo thì mở ngay "6 / 10" có "Layer 6", không hộp thoại, dòng 5 layer miễn phí ẩn (ảnh `layers-unlocked`), Back đóng bảng mà không rời màn vẽ; (T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`)
+timeout: 270
 # Same entry as T-011: through onboarding to a new project.
 fresh
 consent decline 30
@@ -62,6 +62,18 @@ expect text="Layer 2"
 tap idp=editor_layer_visibility_ index=2
 expect desc="Show layer"
 shot layers
+# T-028: three more layers reach the five free ones; the sixth opens layers 6 to 10 at once, with no dialog, because
+# consent was declined above (the gate of :core:ads is closed) and is_show_editor_rw_layer is off on staging.
+tap id=editor_layer_add
+tap id=editor_layer_add
+tap id=editor_layer_add
+expect text="5 / 5"
+tap id=editor_layer_add
+wait text="6 / 10" 10
+expect text="Layer 6"
+expect_no str=editor_layers_free
+expect_no id=rewarded_dialog_card
+shot layers-unlocked
 back
 wait id=editor_canvas 10
 expect_no id=editor_sheet

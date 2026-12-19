@@ -1,15 +1,49 @@
 package com.vgl.draw.animation.feature.editor
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
+import com.vgl.draw.animation.core.ads.AdPlacement
+import com.vgl.draw.animation.core.ads.LocalAdsController
+import com.vgl.draw.animation.core.ads.RewardedAdDialog
+import com.vgl.draw.animation.core.ads.rememberRewardedAction
 
-/** The rewarded ad that opens layers 6 to 10 of the open project (spec editor, KB-7). */
+/**
+ * The rewarded ad that opens layers 6 to 10 of the open project (spec editor, KB-7). [start] is called by "Add layer"
+ * while the project has its five free layers and is not opened yet: with the placement off (or the consent gate
+ * closed) the layers open at once, else the dialog of :core:ads asks to watch an ad.
+ */
 internal class LayerUnlock(val start: () -> Unit)
 
-// Empty frame of step 3 (plan T-028): replaced by the real one at step 4.
+/**
+ * The real [LayerUnlock], over `editor_rw_layer` of :core:ads, with its dialog. [unlocked]: layers 6 to 10 of the
+ * project are open already. [onGranted] gets whether an ad was watched for the grant: :core:ads grants also without an
+ * ad (the placement off, or no ad twice in a row), and only a watched ad is counted (as the pro brushes of T-023).
+ */
 @Composable
-@Suppress("UNUSED_PARAMETER")
-internal fun rememberLayerUnlock(unlocked: Boolean, onGranted: (adWatched: Boolean) -> Unit): LayerUnlock =
-    LayerUnlock {}
+internal fun rememberLayerUnlock(unlocked: Boolean, onGranted: (adWatched: Boolean) -> Unit): LayerUnlock {
+    val ads = LocalAdsController.current
+    val action = rememberRewardedAction(
+        AdPlacement.EDITOR_RW_LAYER,
+        // The reward comes while the ad still covers the screen; a grant without an ad does not.
+        onGranted = { onGranted(ads?.fullScreenAdShowing?.value == true) },
+    )
+    // A dialog opened again while the ad was on its way must not ask for a second ad: once the layers open, the dialog
+    // goes back to hidden and is not drawn any more (the gate of T-023).
+    ProBrushDialogGate(unlocked, onUnlocked = action::dismiss) {
+        RewardedAdDialog(action, stringResource(R.string.editor_layer_unlock_title)) { LayerUnlockBody() }
+    }
+    return remember(action) { LayerUnlock(action::start) }
+}
 
+/** The invite inside the dialog, also drawn by the screenshot tests over the card of :core:ads. */
 @Composable
-internal fun LayerUnlockBody() = Unit
+internal fun LayerUnlockBody() {
+    Text(
+        text = stringResource(R.string.editor_layer_unlock_body),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}

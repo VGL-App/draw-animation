@@ -296,7 +296,7 @@ internal fun EditorSheetHost(
     actions: EditorSheetActions,
     unlock: ProBrushUnlock,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") layerUnlock: LayerUnlock = LayerUnlock {},
+    layerUnlock: LayerUnlock = LayerUnlock {},
 ) {
     when (state.sheet) {
         EditorSheet.BRUSH -> SheetFrame(stringResource(R.string.editor_sheet_brush), actions.onDismiss, modifier) {
@@ -331,7 +331,7 @@ internal fun EditorSheetHost(
             title = stringResource(R.string.editor_layers),
             onDismiss = actions.onDismiss,
             modifier = modifier,
-            trailing = { LayersHeaderEnd(state, actions) },
+            trailing = { LayersHeaderEnd(state, actions, layerUnlock) },
         ) {
             LayersSheetBody(state, actions)
         }
@@ -339,9 +339,12 @@ internal fun EditorSheetHost(
     }
 }
 
-/** The count of layers over the limit, then "Add layer"; the name of the layer it adds comes from the strings. */
+/**
+ * The count of layers over the limit, then "Add layer"; the name of the layer it adds comes from the strings. At the
+ * five free layers of a project not opened yet, "Add layer" asks for the ad of layers 6 to 10 ([layerUnlock], KB-7).
+ */
 @Composable
-private fun LayersHeaderEnd(state: EditorUiState.Ready, actions: EditorSheetActions) {
+private fun LayersHeaderEnd(state: EditorUiState.Ready, actions: EditorSheetActions, layerUnlock: LayerUnlock) {
     val colors = MaterialTheme.colorScheme
     val count = state.project.layers.size
     val nextName = stringResource(R.string.editor_layer_default_name, count + 1)
@@ -354,7 +357,7 @@ private fun LayersHeaderEnd(state: EditorUiState.Ready, actions: EditorSheetActi
             maxLines = 1,
         )
         IconButton(
-            onClick = { actions.onLayerAdd(nextName) },
+            onClick = { if (state.layerUnlockNeeded) layerUnlock.start() else actions.onLayerAdd(nextName) },
             modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.LAYER_ADD),
         ) {
             Icon(
@@ -389,12 +392,15 @@ private fun LayersSheetBody(state: EditorUiState.Ready, actions: EditorSheetActi
                 )
             }
         }
-        Text(
-            text = stringResource(R.string.editor_layers_free),
-            modifier = Modifier.testTag(EditorTestTags.LAYERS_FREE),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        // Once layers 6 to 10 are open, the line inviting to open them would be wrong (plan T-028, question 10).
+        if (!state.project.extraLayersUnlocked) {
+            Text(
+                text = stringResource(R.string.editor_layers_free),
+                modifier = Modifier.testTag(EditorTestTags.LAYERS_FREE),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 
