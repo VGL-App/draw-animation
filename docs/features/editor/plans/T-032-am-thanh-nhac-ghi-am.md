@@ -86,6 +86,58 @@ Xóa khung mà giọng đặt ở đó: `ProjectFormat` từ chối dự án có
 
 Mẫu làm theo: bảng `LAYERS` và `FRAME_RATE` (`EditorSheets.kt`), bộ chọn `FilePickers.kt` của `:feature:projects`, effect một lần `EditorEffect.ComingSoon`.
 
+**Nội dung tệp kịch bản** `app/src/deviceScenarios/T-032-am-thanh.txt` (soạn cùng plan; `device-scenario.py check` không báo lỗi; phiên tạo tệp với đúng nội dung này):
+
+```text
+ticket: T-032
+criterion: Menu "thêm" có "Sound" mở bảng "Sound" với "Music", "Record", "Effects" (ảnh `sound-empty`); quyền ghi âm đã được cấp (lệnh `fresh` cấp quyền runtime) thì "Record" ghi được giọng, nút thành "Stop" và đồng hồ chạy; "Stop" thêm dòng "Voice 1" với "Recorded · frame 1" hoặc "Recorded · frames 1 to N" (ảnh `sound-voice`); Back đóng bảng mà không rời màn vẽ
+timeout: 240
+# Same entry as T-025: through onboarding to a new project.
+fresh
+consent decline 30
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" | id=loading_retry 60
+tap_if id=loading_retry
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" 60
+tap_if text="Continue to app" | desc="Continue to app"
+wait id=onboarding_screen 30
+tap id=onboarding_button
+wait text="2 / 4" 10
+tap id=onboarding_button
+wait text="3 / 4" 10
+tap id=onboarding_button
+wait text="4 / 4" 10
+tap id=onboarding_button
+wait id=projects_screen 30
+tap id=projects_new
+wait id=new_project_screen 15
+wait id=new_project_create enabled=true 15
+tap id=new_project_create
+wait id=editor_canvas 30
+# The "Sound" row of the menu opens the sheet instead of "Coming soon".
+tap id=editor_more
+wait id=editor_more_menu 10
+tap id=editor_sound
+wait id=editor_sheet 10
+expect_no text="Coming soon"
+expect text="Sound"
+expect text="Music"
+expect text="Record"
+expect text="Effects"
+shot sound-empty
+# The permission is granted by fresh, so no system dialog shows; the emulator has a virtual microphone.
+tap text="Record"
+wait text="Stop" 10
+# The clock of the recording reaches two seconds: a voice of about two seconds, no sleep needed.
+wait text="0:02" 15
+tap text="Stop"
+wait text="Voice 1" 15
+expect text="Record"
+shot sound-voice
+back
+wait id=editor_canvas 10
+expect_no id=editor_sheet
+```
+
 ### 3.2. Danh sách file
 
 | Thao tác | Đường dẫn | Nội dung thay đổi |
