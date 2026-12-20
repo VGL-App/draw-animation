@@ -282,3 +282,26 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan, ý về bước bật tắt cờ trên Firebase staging: thêm việc đối chiếu `StagingRemoteValuesModule` (mọi vị trí quảng cáo bật trên staging) cho bước kiểm tay hay kịch bản emulator có giả định về quảng cáo. `docs/ops/test-sessions.md`, mục 5: nhắc rằng tệp kịch bản dừng ở bước lỗi đầu tiên, nên đoạn của một ticket mới đặt giữa tệp chung che các đoạn sau nó.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-027. Shell của phiên cloud để locale POSIX, một test script so chữ tiếng Việt đỏ
+
+- **Trạng thái:** proposed. **Loại:** môi trường. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261220-01, T-065 (PR #123).
+- **Chuyện gì:** shell của phiên chính có `LC_CTYPE=POSIX` (`LANG` rỗng). `scripts/tests/run.sh` chạy ở tiền cảnh trên nhánh T-065 đỏ một test: "main-guard-verified: pr-check.yml has the job and the step it reads", `expected 'yes', got 'no'`. Test này đọc tên bước tiếng Việt "Cổng chất lượng (scripts/check.sh)" của `pr-check.yml`. Chạy lại với `LC_ALL=C.UTF-8` thì qua hết. `scripts/check.sh` đầu phiên chạy nền trong cùng phiên vẫn qua; chưa rõ vì sao hai lần khác nhau.
+- **Bằng chứng:** log `scripts/tests/run.sh` của phiên, 2026-12-20 khoảng 08:05 UTC: 1624 `ok`, dòng `FAIL - main-guard-verified: pr-check.yml has the job and the step it reads: expected 'yes', got 'no'`; lần chạy lại với `LC_ALL=C.UTF-8`: "All script tests passed".
+- **Đề xuất:**
+  - `scripts/cloud-setup.sh` đặt `LANG=C.UTF-8` cho môi trường cloud, hoặc `scripts/tests/run.sh` tự đặt `LC_ALL=C.UTF-8` ở đầu.
+  - Thêm một dòng vào bảng tra lỗi (`docs/ops/failure-playbook.md`), để phiên sau không sửa test.
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-028. Phiên con commit test và code cùng lúc, lịch sử không cho thấy lần chạy đỏ
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261220-01, T-030 (PR #124).
+- **Chuyện gì:** phiên con của T-030 chạy test trên khung rỗng, chép code, chạy `check.sh`, rồi mới tạo commit test (08:36:02) và commit code (08:36:58), cách nhau 56 giây. Lịch sử git không cho thấy test đã đỏ trước khi có code, nên rà soát độc lập ghi đây là điểm không kiểm được. Phiên chính phải chạy lại các lớp test mới trên commit test (66/72 đỏ đúng lý do).
+- **Bằng chứng:** commit `a5cada7` và `f7c4d4e`; ghi chú 3 của rà soát T-030. Với T-031, lời giao thêm câu "commit test và khung rỗng chỉ sau lần chạy đỏ": commit test `49d29af` lúc 09:20, commit code `a3fbf65` lúc 09:33.
+- **Đề xuất:** `docs/auto-run.md`, mục Giao bước 3 đến 5 cho phiên con, phần giao việc chung: thêm "commit test và khung rỗng ngay sau lần chạy đỏ, trước khi viết hay chép code của bước 4".
+- **Áp dụng:**
+- **Kiểm chứng:**
+
