@@ -38,8 +38,8 @@
 | EditorScreen_sound_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_symmetry_dark | 10.0% | `EditorScreen_symmetry_dark_compare.png` |
 | EditorScreen_symmetry_light | 4.3% | `EditorScreen_symmetry_light_compare.png` |
-| EditorScreen_timeline-multiselect_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_timeline-multiselect_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_timeline-multiselect_dark | 9.3% | `EditorScreen_timeline-multiselect_dark_compare.png` |
+| EditorScreen_timeline-multiselect_light | 3.6% | `EditorScreen_timeline-multiselect_light_compare.png` |
 | EditorScreen_tool-brush_dark | 15.6% | `EditorScreen_tool-brush_dark_compare.png` |
 | EditorScreen_tool-brush_light | 9.1% | `EditorScreen_tool-brush_light_compare.png` |
 | EditorScreen_tool-eraser_dark | 8.1% | `EditorScreen_tool-eraser_dark_compare.png` |
