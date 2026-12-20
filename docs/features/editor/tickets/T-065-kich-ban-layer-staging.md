@@ -5,7 +5,7 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-6, KB-7]
 owner: Nhật
-status: planned
+status: approved
 risk: low
 size: S
 depends_on: [T-028]

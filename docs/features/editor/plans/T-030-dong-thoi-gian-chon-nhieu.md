@@ -1,16 +1,16 @@
 ---
 ticket: T-030
 title: Dòng thời gian: khung, chọn nhiều, chép và dán dải
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 25M          # script gợi ý 17.6M (cỡ M, 26 task); nâng theo khối lượng thật, câu hỏi 9
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật # người duyệt
+cross_reviewer: Nhật # bắt buộc khi risk_level là high
+approved_at: 2026-12-20
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -268,9 +268,9 @@ Ticket chấm sơ bộ `low`. Plan ra Cao vì A, B, D, E đều 2: cần dev cò
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). Plan `lane: quick`: ghi "Duyệt trong phiên làm nhanh" kèm lời đồng ý. -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tên, nếu rủi ro cao>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt cả đợt 20261220-01 ngày 2026-12-20, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261220-01: ticket T-065, plan T-065, T-030, T-031 và danh sách RUN-20261220-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan; đổi ticket T-030 sang rủi ro high, ticket T-031 sang cỡ M, rủi ro medium; đóng PR #120. Tôi vừa duyệt vừa duyệt chéo T-030 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất, gồm nút "Paste frames" ở câu 1. Ticket đổi sang rủi ro high.
 
 ## 10. Nhật ký thực hiện
 

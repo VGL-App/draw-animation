@@ -5,9 +5,9 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-9]
 owner: Nhật
-status: planned
-risk: low
-size: S
+status: approved
+risk: medium
+size: M
 depends_on: [T-030]
 sprint:
 plan: features/editor/plans/T-031-giu-khung-toc-do-khung.md

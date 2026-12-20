@@ -1,16 +1,16 @@
 ---
 ticket: T-065
 title: Kịch bản emulator của layer theo cấu hình staging
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 3                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: low              # low | medium | high
 token_estimate: 6.6M         # trung vị cỡ S của scripts/token-usage.py estimate (9 task); việc nhỏ hơn trung vị, giữ số gợi ý
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
+reviewer: Nhật # người duyệt
 cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+approved_at: 2026-12-20
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -192,8 +192,8 @@ Không có: plan không sửa code Kotlin; chỉ đổi một tệp kịch bản
 
 ## 9. Quyết định duyệt
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật
+- **Ghi chú:** Duyệt cả đợt 20261220-01 ngày 2026-12-20, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261220-01: ticket T-065, plan T-065, T-030, T-031 và danh sách RUN-20261220-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan; đổi ticket T-030 sang rủi ro high, ticket T-031 sang cỡ M, rủi ro medium; đóng PR #120. Tôi vừa duyệt vừa duyệt chéo T-030 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất. Ticket T-065 mới, duyệt cùng đợt.
 
 ## 10. Nhật ký thực hiện
