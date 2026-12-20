@@ -1,7 +1,7 @@
 ---
 ticket: T-030
 title: Dòng thời gian: khung, chọn nhiều, chép và dán dải
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -275,3 +275,35 @@ Ticket chấm sơ bộ `low`. Plan ra Cao vì A, B, D, E đều 2: cần dev cò
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ. -->
+
+### RUN-20261220-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #124, commit merge `d90cbfd`, 2026-12-20 09:15 UTC).
+- **Nhánh, PR:** `claude/T-030-dong-thoi-gian`, PR #124. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:**
+  - Phiên con làm bước 3 tới 5 trong worktree `../task-T-030`.
+  - Không tệp nào của mục 3.2 bị task trước (T-065) sửa, nên mọi tệp chép nguyên bằng `git show <rev>:<tệp>`: test ở `87010f1`, khung rỗng của tệp main ở `e554048`, code ở `87010f1`.
+  - Commit test kèm khung rỗng `a5cada7`; commit code, kịch bản và ba ảnh chuẩn `f7c4d4e`; ảnh so sánh và `summary.md` `ae28c27`. `git diff 87010f1 HEAD` trên mọi tệp không phải ảnh: rỗng.
+  - Ba ảnh chuẩn `EditorScreen_timeline-multiselect_{light,dark,small}` do phiên tự ghi trên Linux; không ảnh có sẵn nào đổi.
+  - `design-compare.sh editor`: sáng 3,6 %, tối 9,3 %; `summary.md` chỉ đổi hai dòng multiselect.
+  - `device-scenario.py check` trên `T-024-to-mau.txt` qua; `timeout:` 260 thành 290.
+  - Không phải chuyển sang phương án dự phòng (mục 3.4).
+- **Test viết trước:** 79 test mới (`TimelineEditsTest` 13, `FramesStepTest` 2, `EditorFramesTest` 37, `EditorTimelineSelectionTest` 20, `DefaultEditorRepositoryTest` 5, `EditorRouteTest` 2) và 3 screenshot test.
+  - Test JVM mọi module trên khung rỗng: 4218 test, 73 đỏ, cả 73 là test mới của `:feature:editor`, đều đỏ ở câu khẳng định.
+  - Qua ngay: `TimelineEditsTest.indexAfterRemove_firstRemoved_takesFirst`, `FramesStepTest.wholeProjectStep_appliesWithoutFrame`, `EditorFramesTest.noFrameChange_doesNotSaveFrames`, `EditorTimelineSelectionTest.swipe_scrollsStrip_withoutSelecting`, `tap_isFrameClick_notSelection`, `partlyShownCurrent_stripStays` (đối chứng hay khóa hành vi cũ, như mục 4.1). 0 test phải viết chặt thêm.
+  - Commit test và commit code cách nhau 56 giây (phiên con chạy test rồi mới commit cả hai). Phiên chính chạy lại 4 lớp mới trên `a5cada7`: 72 test, 66 đỏ ở câu khẳng định, không lỗi biên dịch; 6 qua ngay đúng danh sách trên.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 5 ghi chú:
+  1. Khung nhỏ không có hành động ngữ nghĩa nhấn giữ, nên người dùng TalkBack không vào được chế độ chọn nhiều. Spec không đòi; đề xuất ticket sau.
+  2. Màu giấy của ảnh tối khác thiết kế; có sẵn ở mọi ảnh tối của editor.
+  3. Lịch sử git không cho thấy lần chạy đỏ (hai commit cách 56 giây); đã chạy lại như trên.
+  4. Thêm khung rất nhanh có thể dồn nhiều lần cuộn dải; chỉ ảnh hưởng độ mượt, kiểm trên máy thật.
+  5. Kịch bản emulator chạy ở `device-session` cuối phiên.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên máy: "Test JVM: 4218 test, 0 lỗi. Ảnh screenshot: 224", "Cổng chất lượng: QUA".
+  - `pr-check` 50604318649 xanh, một vòng.
+  - `main-guard` 50606379752 xanh (guard, ui-test).
+- **Lệch so với plan:**
+  - Không có phần ngoài mục 3.2 (30 tệp), không có thay đổi ở tệp test sau commit test.
+  - Test cũ viết lại theo ADR-0031 đúng câu viết sẵn ở mục 3.5: `EditorScreenTest.notBuiltControls_callComingSoon`. Câu cũ: `notBuilt = [PLAY, FPS, DUPLICATE, ADD_FRAME]`, 4. Câu mới: `notBuilt = [PLAY, FPS]`, 2; sau các nút đã làm và sau công cụ cọ vẫn 2. Phần thêm khung, nhân bản chuyển sang `addAndDuplicate_callTheirCallbacks_notComingSoon`.
+- **Việc còn lại:** nút giữ khung (T-031); hành động TalkBack cho chọn nhiều (ghi chú 1).
+- **Cần người xem:** ba ảnh chuẩn mới; bước máy thật của mục 4 (nhấn giữ, kéo, tự cuộn, chép, dán, xóa); kết quả `T-024-to-mau.txt` ở `device-session`.
