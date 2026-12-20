@@ -364,6 +364,26 @@ class EditorViewModel @Inject constructor(
         enqueueHistory(undo = false)
     }
 
+    fun onAddFrame() {}
+
+    fun onDuplicateFrame() {}
+
+    fun onFrameLongPress(index: Int) {}
+
+    fun onFrameRangeSelect(anchor: Int, index: Int) {}
+
+    fun onFrameToggle(index: Int) {}
+
+    fun onFrameSelectionClose() {}
+
+    fun onFramesDuplicate() {}
+
+    fun onFramesCopy() {}
+
+    fun onFramesPaste() {}
+
+    fun onFramesDelete() {}
+
     /** Leaves the open frame, its strokes kept, and opens frame [index]: from the timeline, and from an undo. */
     private fun goToFrame(current: EditorUiState.Ready, index: Int) {
         savedState[KEY_FRAME] = current.project.frames[index].id.value

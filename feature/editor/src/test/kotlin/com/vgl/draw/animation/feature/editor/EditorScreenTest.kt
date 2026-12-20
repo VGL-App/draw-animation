@@ -508,13 +508,10 @@ class EditorScreenTest {
     @Test
     fun notBuiltControls_callComingSoon() {
         show()
-        val notBuilt = listOf(
-            EditorTestTags.PLAY,
-            EditorTestTags.FPS,
-            EditorTestTags.DUPLICATE,
-            EditorTestTags.ADD_FRAME,
-        )
-        assertEquals(4, notBuilt.size)
+        // "Add frame" and "Duplicate frame" work now (plan T-030):
+        // EditorTimelineSelectionTest.addAndDuplicate_callTheirCallbacks_notComingSoon.
+        val notBuilt = listOf(EditorTestTags.PLAY, EditorTestTags.FPS)
+        assertEquals(2, notBuilt.size)
         notBuilt.forEachIndexed { index, tag ->
             composeRule.onNodeWithTag(tag).performClick()
             composeRule.waitForIdle()
@@ -532,13 +529,13 @@ class EditorScreenTest {
         ).forEach { tag ->
             composeRule.onNodeWithTag(tag).performClick()
             composeRule.waitForIdle()
-            assertEquals("calls after $tag", 4, comingSoonCalls)
+            assertEquals("calls after $tag", 2, comingSoonCalls)
         }
         // The tool already chosen is no longer this screen's to answer: it asks the view model, which says "Coming
         // soon" for a tool without sheet (EditorToolsTest, EditorRouteTest.toolAgain_notBuiltTool_showsComingSoon).
         composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.BRUSH)).performClick()
         composeRule.waitForIdle()
-        assertEquals(4, comingSoonCalls)
+        assertEquals(2, comingSoonCalls)
         assertEquals(listOf(EditorTool.BRUSH), toolAgain)
         assertTrue(tools.isEmpty())
         assertTrue(frames.isEmpty())

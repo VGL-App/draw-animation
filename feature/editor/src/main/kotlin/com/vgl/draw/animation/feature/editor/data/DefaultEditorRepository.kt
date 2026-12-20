@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
@@ -206,6 +207,14 @@ internal class DefaultEditorRepository(
             }
         }
     }
+
+    override suspend fun saveFrames(id: ProjectId, frames: List<Frame>): SaveOutcome = SaveOutcome.FAILED
+
+    override suspend fun readCells(
+        project: Project,
+        frameIds: List<FrameId>,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+    ): Map<FrameId, Map<LayerId, ByteArray>> = emptyMap()
 
     override suspend fun loadOnionSkin(
         project: Project,

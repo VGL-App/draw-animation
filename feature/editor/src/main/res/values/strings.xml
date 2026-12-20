@@ -110,6 +110,19 @@
     <string name="editor_duplicate_frame">Duplicate frame</string>
     <string name="editor_add_frame">Add frame</string>
     <string name="editor_frame">Frame %1$d</string>
+    <string name="editor_paste_frames">Paste frames</string>
+    <plurals name="editor_frames_selected">
+        <item quantity="one">%1$d frame selected</item>
+        <item quantity="other">%1$d frames selected</item>
+    </plurals>
+    <string name="editor_frames_range_selected">Frames %1$d to %2$d selected</string>
+    <string name="editor_frames_close">Close selection</string>
+    <string name="editor_frames_copy">Copy frames</string>
+    <string name="editor_frames_duplicate">Duplicate frames</string>
+    <string name="editor_frames_hold">Hold frame</string>
+    <string name="editor_frames_delete">Delete frames</string>
+    <string name="editor_frame_selected">Selected</string>
+    <string name="editor_frames_copy_failed">Couldn\'t copy the frames.</string>
     <string name="editor_sheet_close">Close</string>
 
     <!-- Messages -->

@@ -115,6 +115,7 @@ internal fun EditorRoute(
     val saveLeaveAgain by rememberUpdatedState(stringResource(R.string.editor_save_leave_again))
     val saveGone by rememberUpdatedState(stringResource(R.string.editor_save_gone))
     val settingNotSaved by rememberUpdatedState(stringResource(R.string.editor_setting_not_saved))
+    val framesCopyFailed by rememberUpdatedState(stringResource(R.string.editor_frames_copy_failed))
     val currentOnDisabled by rememberUpdatedState(onDisabled)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnExport by rememberUpdatedState(onExport)
@@ -152,6 +153,7 @@ internal fun EditorRoute(
                 is EditorEffect.Export -> currentOnExport(effect.projectId)
                 EditorEffect.ComingSoon -> show(comingSoon)
                 EditorEffect.SettingNotSaved -> show(settingNotSaved)
+                EditorEffect.FramesCopyFailed -> show(framesCopyFailed)
             }
         }
     }
@@ -280,6 +282,7 @@ internal fun EditorScreen(
         { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
     layerUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> LayerUnlock =
         { unlocked, onGranted -> rememberLayerUnlock(unlocked, onGranted) },
+    timelineActions: EditorTimelineActions = EditorTimelineActions(),
 ) {
     // In the tree as long as the project is open, sheet or not, so a reward that comes after its dialog closed still
     // reaches the view model.
@@ -492,6 +495,21 @@ object EditorTestTags {
     const val FRAMES = "editor_frames"
     const val ADD_FRAME = "editor_add_frame"
     const val RETRY = "editor_retry"
+
+    /** "Paste frames" of the row of buttons, once frames were copied (plan T-030). */
+    const val PASTE_FRAMES = "editor_paste_frames"
+
+    /** The bar that replaces the row of buttons while frames are selected, and its buttons (plan T-030). */
+    const val FRAME_SELECTION_BAR = "editor_frames_bar"
+    const val FRAMES_CLOSE = "editor_frames_close"
+    const val FRAMES_COUNT = "editor_frames_count"
+    const val FRAMES_COPY = "editor_frames_copy"
+    const val FRAMES_DUPLICATE = "editor_frames_duplicate"
+    const val FRAMES_HOLD = "editor_frames_hold"
+    const val FRAMES_DELETE = "editor_frames_delete"
+
+    /** The check of a selected frame; [index] from 0. Not `editor_frame_`, which counts the frames. */
+    fun frameCheck(index: Int): String = "editor_frames_check_$index"
 
     /** The sheet open at the bottom, and its close button. */
     const val SHEET = "editor_sheet"

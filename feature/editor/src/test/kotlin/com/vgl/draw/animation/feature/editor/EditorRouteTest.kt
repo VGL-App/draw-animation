@@ -48,6 +48,7 @@ import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import kotlin.math.abs
 import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -597,6 +598,64 @@ class EditorRouteTest {
         assertEquals("no pixel changed", Color.RED, checkNotNull(cell.bitmap).getPixel(500, 900))
         pressBack()
         assertEquals(1, backCalls)
+    }
+
+    /** A long press on a thumbnail of the timeline, in the strip's own coordinates (plan T-030). */
+    private fun longPressFrame(index: Int) {
+        val strip = composeRule.onNodeWithTag(EditorTestTags.FRAMES)
+        val origin = strip.fetchSemanticsNode().boundsInRoot.topLeft
+        val center = composeRule.onNodeWithTag(EditorTestTags.frame(index)).fetchSemanticsNode().boundsInRoot.center
+        strip.performTouchInput {
+            down(center - origin)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            up()
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** Back while frames are selected closes the selection first; the next Back leaves (plan T-030). */
+    @Test
+    fun back_closesFrameSelectionFirst() {
+        repository.project = sampleProject(frameCount = 10)
+        show()
+        longPressFrame(0)
+        assertTrue("the bar shows", exists(EditorTestTags.FRAME_SELECTION_BAR))
+        pressBack()
+        assertFalse("Back closed the selection", exists(EditorTestTags.FRAME_SELECTION_BAR))
+        assertEquals(0, backCalls)
+        pressBack()
+        assertEquals(1, backCalls)
+    }
+
+    /**
+     * Ten frames duplicated in three steps on the real screen (spec editor, KB-9): a long press on frame 1, a drag
+     * to frame 10 with the strip scrolling by itself, "Duplicate frames". The clock is the test's while the finger is
+     * down, as the strip scrolls every frame then.
+     */
+    @Test
+    fun longPressDrag_duplicate_doublesFrames() {
+        repository.project = sampleProject(frameCount = 10)
+        show()
+        val strip = composeRule.onNodeWithTag(EditorTestTags.FRAMES)
+        val bounds = strip.fetchSemanticsNode().boundsInRoot
+        val start = composeRule.onNodeWithTag(EditorTestTags.frame(0)).fetchSemanticsNode().boundsInRoot.center -
+            bounds.topLeft
+        composeRule.mainClock.autoAdvance = false
+        strip.performTouchInput { down(start) }
+        composeRule.mainClock.advanceTimeBy(600)
+        strip.performTouchInput { moveTo(Offset(bounds.width - 10f, start.y)) }
+        repeat(40) {
+            composeRule.mainClock.advanceTimeBy(16)
+            strip.performTouchInput { moveBy(Offset(if (it % 2 == 0) 1f else -1f, 0f)) }
+        }
+        strip.performTouchInput { up() }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertTrue(hasText("Frames 1 to 10 selected"))
+        composeRule.onNodeWithTag(EditorTestTags.FRAMES_DUPLICATE).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the first copy is open", hasText("11 / 20"))
+        assertFalse(exists(EditorTestTags.FRAME_SELECTION_BAR))
     }
 
     @Test

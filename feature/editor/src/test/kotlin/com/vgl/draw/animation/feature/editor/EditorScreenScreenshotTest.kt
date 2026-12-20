@@ -140,6 +140,45 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /**
+     * Frames 3 to 6 selected on the timeline of the design (plan T-030): 8 frames, frame 3 open. The thumbnails show
+     * the paper only: the drawing in them is T-059's.
+     */
+    @Test
+    fun timelineMultiselect_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_timeline-multiselect_light.png") {
+            MultiselectScreen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun timelineMultiselect_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_timeline-multiselect_dark.png") {
+            MultiselectScreen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame: the bar keeps its five buttons whole. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun timelineMultiselect_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_timeline-multiselect_small.png") {
+            MultiselectScreen(darkTheme = false)
+        }
+    }
+
+    @Composable
+    private fun MultiselectScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        val project = sampleProject(frameCount = 8)
+        Screen(
+            darkTheme = darkTheme,
+            statusBar = statusBar,
+            project = project,
+            frameIndex = 2,
+            frameSelection = FrameSelection((2..5).map { project.frames[it].id }.toSet(), project.frames[2].id),
+        )
+    }
+
     /** The low frame with five layers, the most the sheet holds for free. */
     @Test
     @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
@@ -596,6 +635,8 @@ class EditorScreenScreenshotTest {
         project: Project = sampleProject(),
         selection: SelectionUi? = null,
         onion: OnionImages? = null,
+        frameIndex: Int = SAMPLE_FRAME_INDEX,
+        frameSelection: FrameSelection? = null,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -603,6 +644,7 @@ class EditorScreenScreenshotTest {
                 EditorScreen(
                     uiState = readyState(
                         project = project,
+                        frameIndex = frameIndex,
                         tool = tool,
                         frame = frame,
                         canUndo = canUndo,
@@ -613,7 +655,13 @@ class EditorScreenScreenshotTest {
                         draft = draft,
                         ruler = ruler,
                         symmetry = symmetry,
-                    ).copy(proUnlocked = false, proInvite = proInvite, selection = selection, onion = onion),
+                    ).copy(
+                        proUnlocked = false,
+                        proInvite = proInvite,
+                        selection = selection,
+                        onion = onion,
+                        frameSelection = frameSelection,
+                    ),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
                     onRetry = {},
