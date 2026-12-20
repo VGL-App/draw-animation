@@ -175,7 +175,7 @@ Không có: plan không sửa code Kotlin; chỉ đổi một tệp kịch bản
 ## 6. Ảnh hưởng chéo
 
 - File hoặc thành phần dùng chung bị chạm: `app/src/deviceScenarios/T-025-hinh-va-chu.txt` (tệp kịch bản chạy cuối theo tên ở `device-session`). Không sửa code nào.
-- Task khác cùng đợt (thứ tự dự kiến T-065, T-030, T-031, cùng `:feature:editor`): theo bản plan T-030 đang có trên `origin/claude/plan-T-030-dong-thoi-gian`, T-030 tạo tệp kịch bản riêng `app/src/deviceScenarios/T-030-dong-thoi-gian.txt` và chép phần mở đầu của `T-025-hinh-va-chu.txt` (từ `fresh` tới `wait id=editor_canvas 30`); phần đó plan này không đổi. Nếu T-030 hay T-031 nối bước vào `T-025-hinh-va-chu.txt`, chúng nối sau bước cuối và cộng số giây của mình vào `timeout:` 270, giữ các bước của plan này; người điều phối chạy thử chồng sau và bổ sung. Tệp kịch bản mới của T-030 làm tổng `timeout:` tăng thêm: ngân sách ghi ở plan đó.
+- Task khác cùng đợt (thứ tự T-065, T-030, T-031, cùng `:feature:editor`): T-030 nối bước vào `app/src/deviceScenarios/T-024-to-mau.txt`, T-031 vào `T-022-bang-co.txt`; không task nào khác sửa `T-025-hinh-va-chu.txt` (chạy thử chồng `trial/stack-20261220`).
 - Đề xuất thứ tự chạy: đầu đợt, vì nhỏ, không có code, và để `device-session` cuối phiên kiểm luôn các bước T-028, T-062, T-029 đang bị che.
 - Task này dừng: T-030, T-031 không phụ thuộc; chạy tiếp trên nhánh chính. `device-session` cuối phiên khi đó lỗi lại ở bước 49 như FB-20261219-01: báo cáo phiên ghi rõ là lỗi đã biết của kịch bản, không ghi phản hồi mới.
 
