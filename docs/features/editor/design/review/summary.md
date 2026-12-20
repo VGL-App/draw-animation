@@ -12,10 +12,10 @@
 | EditorScreen_drawing_dark_unfolded | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_drawing_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_drawing_light_unfolded | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_frame-rate_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_frame-rate_light | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_hold-frame_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_hold-frame_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_frame-rate_dark | 10.1% | `EditorScreen_frame-rate_dark_compare.png` |
+| EditorScreen_frame-rate_light | 4.4% | `EditorScreen_frame-rate_light_compare.png` |
+| EditorScreen_hold-frame_dark | 7.8% | `EditorScreen_hold-frame_dark_compare.png` |
+| EditorScreen_hold-frame_light | 4.4% | `EditorScreen_hold-frame_light_compare.png` |
 | EditorScreen_layer-locked_dark | 18.2% | `EditorScreen_layer-locked_dark_compare.png` |
 | EditorScreen_layer-locked_light | 13.7% | `EditorScreen_layer-locked_light_compare.png` |
 | EditorScreen_layers_dark | 6.3% | `EditorScreen_layers_dark_compare.png` |

@@ -99,7 +99,10 @@ interface EditorRepository : PatchCodec {
      */
     suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome
 
-    /** Writes [frameRate] into `project.json` of project [id]; nothing else of it changes. Never throws (plan T-031). */
+    /**
+     * Writes [frameRate] into `project.json` of project [id]; nothing else of it changes. Never throws.
+     * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then (plan T-031).
+     */
     suspend fun saveFrameRate(id: ProjectId, frameRate: FrameRate): SaveOutcome
 
     /** Draws the thumbnail of project [id] again from its saved cells. Never throws. */

@@ -60,7 +60,8 @@ private val AutoScrollStep = 12.dp
 
 /**
  * What the timeline reports besides choosing a frame (spec editor, KB-9): add, duplicate and paste of the row of
- * buttons, and the selection of many frames with its bar. Indexes from 0.
+ * buttons, and the selection of many frames with its bar. Indexes from 0. [onFpsClick] (the frame rate chip) and
+ * [onHoldClick] (the hold button of the bar) open their sheet (plan T-031).
  */
 data class EditorTimelineActions(
     val onFpsClick: () -> Unit = {},
@@ -91,7 +92,7 @@ internal fun frameSelectionTitle(state: EditorUiState.Ready): String? {
 
 /**
  * The bar that takes the place of the row of buttons while frames are selected (design `timeline-multiselect`): close,
- * the count, then copy, duplicate, hold frame and delete. "Hold frame" is T-031's: it says "Coming soon". Delete is
+ * the count, then copy, duplicate, hold frame (opens the "Hold frame" sheet, plan T-031) and delete. Delete is
  * dimmed while every frame is selected: a project keeps one frame at least. The row scrolls sideways when it does not
  * fit (a large font).
  */
@@ -99,7 +100,6 @@ internal fun frameSelectionTitle(state: EditorUiState.Ready): String? {
 internal fun TimelineSelectionBar(
     state: EditorUiState.Ready,
     actions: EditorTimelineActions,
-    onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val selection = state.frameSelection ?: return
@@ -156,7 +156,7 @@ internal fun TimelineSelectionBar(
                     EditorTestTags.FRAMES_HOLD,
                     R.drawable.ic_editor_timer,
                     R.string.editor_frames_hold,
-                    onComingSoon,
+                    actions.onHoldClick,
                 )
                 BarButton(
                     EditorTestTags.FRAMES_DELETE,

@@ -223,6 +223,7 @@ internal fun EditorRoute(
             onSelectionDelete = viewModel::onSelectionDelete,
             onSelectionEnd = viewModel::onSelectionEnd,
             onOnionChange = viewModel::onOnionChange,
+            onFrameRateChange = viewModel::onFrameRateChange,
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
@@ -349,7 +350,11 @@ internal fun EditorScreen(
                                 onFrameClick = onFrameClick,
                                 onComingSoon = onComingSoon,
                                 onOnionClick = { sheetActions.onSheetOpen(EditorSheet.ONION) },
-                                actions = timelineActions,
+                                // The frame rate chip and the hold button open their sheet (plan T-031).
+                                actions = timelineActions.copy(
+                                    onFpsClick = { sheetActions.onSheetOpen(EditorSheet.FRAME_RATE) },
+                                    onHoldClick = { sheetActions.onSheetOpen(EditorSheet.HOLD) },
+                                ),
                             )
                         }
                     }

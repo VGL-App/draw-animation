@@ -4,16 +4,18 @@ import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.FrameRate
 
-// Empty skeleton of plan T-031, step 3: the tests compile and fail at their assertions.
-
 /** The holds of the "Hold frame" sheet: 1× to 4×, as `project.json` allows (plan T-031). */
 val HoldRange: IntRange = 1..4
 
-/** How long [frames] play at [rate], in seconds (plan T-031). */
-fun playSeconds(frames: List<Frame>, rate: FrameRate): Double = 0.0
+/** How long [frames] play at [rate], in seconds: a frame held 3× takes three beats (plan T-031). */
+fun playSeconds(frames: List<Frame>, rate: FrameRate): Double = frames.sumOf { it.hold } / rate.fps.toDouble()
 
 /** The hold shared by every frame of [ids], null when they differ or none is given (plan T-031). */
-fun commonHold(frames: List<Frame>, ids: Set<FrameId>): Int? = null
+fun commonHold(frames: List<Frame>, ids: Set<FrameId>): Int? =
+    frames.filter { it.id in ids }.map { it.hold }.distinct().singleOrNull()
 
-/** [frames] with the frames of [ids] held [hold] times (plan T-031). */
-fun withHold(frames: List<Frame>, ids: Set<FrameId>, hold: Int): List<Frame> = frames
+/** [frames] with the frames of [ids] held [hold] times, brought into [HoldRange] (plan T-031). */
+fun withHold(frames: List<Frame>, ids: Set<FrameId>, hold: Int): List<Frame> {
+    val limited = hold.coerceIn(HoldRange)
+    return frames.map { if (it.id in ids && it.hold != limited) it.copy(hold = limited) else it }
+}

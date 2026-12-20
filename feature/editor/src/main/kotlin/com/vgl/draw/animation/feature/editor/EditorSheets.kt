@@ -76,6 +76,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -95,7 +96,9 @@ import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
+import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
+import com.vgl.draw.animation.feature.editor.drawing.HoldRange
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
 import com.vgl.draw.animation.feature.editor.drawing.SelectionMode
@@ -104,6 +107,8 @@ import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.TextFont
 import com.vgl.draw.animation.feature.editor.drawing.afterColor
 import com.vgl.draw.animation.feature.editor.drawing.beforeColor
+import com.vgl.draw.animation.feature.editor.drawing.commonHold
+import com.vgl.draw.animation.feature.editor.drawing.playSeconds
 import com.vgl.draw.animation.feature.editor.drawing.pro
 import kotlin.math.roundToInt
 
@@ -349,10 +354,83 @@ internal fun EditorSheetHost(
         EditorSheet.ONION -> SheetFrame(stringResource(R.string.editor_sheet_onion), actions.onDismiss, modifier) {
             OnionSheetBody(state.project.onionSkin, actions)
         }
-        // Empty skeleton of plan T-031, step 3: the two sheets draw nothing yet.
-        EditorSheet.FRAME_RATE, EditorSheet.HOLD -> Unit
+        EditorSheet.FRAME_RATE -> SheetFrame(
+            stringResource(R.string.editor_sheet_frame_rate),
+            actions.onDismiss,
+            modifier,
+        ) {
+            FrameRateSheetBody(state.project, actions)
+        }
+        // Only while frames are selected: the holds are theirs (plan T-031).
+        EditorSheet.HOLD -> state.frameSelection?.let { selection ->
+            SheetFrame(stringResource(R.string.editor_sheet_hold), actions.onDismiss, modifier) {
+                HoldSheetBody(state.project, selection, actions)
+            }
+        }
         EditorSheet.MORE, null -> Unit
     }
+}
+
+/**
+ * How many frames are selected, the four holds and the hint (design/context/EditorScreen_hold-frame_light.md; spec
+ * editor, KB-9). The hold the selected frames share is chosen; none is when they differ (plan T-031, question 3).
+ */
+@Composable
+private fun HoldSheetBody(project: Project, selection: FrameSelection, actions: EditorSheetActions) {
+    val colors = MaterialTheme.colorScheme
+    val count = selection.ids.size
+    val shared = commonHold(project.frames, selection.ids)
+    Text(
+        text = pluralStringResource(R.plurals.editor_hold_selected, count, count),
+        modifier = Modifier.testTag(EditorTestTags.HOLD_SELECTED),
+        color = colors.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        HoldRange.forEach { hold ->
+            ChoiceChip(
+                text = stringResource(R.string.editor_hold_value, hold),
+                selected = hold == shared,
+                onClick = { actions.onHoldChange(hold) },
+                tag = EditorTestTags.hold(hold),
+            )
+        }
+    }
+    Text(
+        text = stringResource(R.string.editor_hold_hint),
+        color = colors.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/**
+ * The six rates, then how long the frames play at the rate chosen (design/context/EditorScreen_frame-rate_light.md;
+ * spec editor, KB-9). A rate chosen is reported at once; the sheet stays open (plan T-031).
+ */
+@Composable
+private fun FrameRateSheetBody(project: Project, actions: EditorSheetActions) {
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        FrameRate.entries.forEach { rate ->
+            ChoiceChip(
+                text = rate.fps.toString(),
+                selected = rate == project.frameRate,
+                onClick = { actions.onFrameRateChange(rate) },
+                tag = EditorTestTags.frameRate(rate),
+            )
+        }
+    }
+    Text(
+        text = pluralStringResource(
+            R.plurals.editor_frame_rate_duration,
+            project.frames.size,
+            project.frameRate.fps,
+            project.frames.size,
+            playSeconds(project.frames, project.frameRate),
+        ),
+        modifier = Modifier.testTag(EditorTestTags.FRAME_RATE_DURATION),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 /**

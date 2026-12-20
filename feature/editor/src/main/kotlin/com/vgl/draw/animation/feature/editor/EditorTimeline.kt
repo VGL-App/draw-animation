@@ -95,7 +95,7 @@ internal fun EditorTimeline(
         .testTag(EditorTestTags.TIMELINE)
     val controls: @Composable (Modifier) -> Unit = { controlsModifier ->
         if (state.frameSelection != null) {
-            TimelineSelectionBar(state, actions, onComingSoon, controlsModifier)
+            TimelineSelectionBar(state, actions, controlsModifier)
         } else {
             TimelineControls(state, onComingSoon, onOnionClick, actions, controlsModifier)
         }
@@ -187,7 +187,8 @@ private fun TimelineControls(
                     icon = null,
                     container = colors.surfaceContainerHigh,
                     content = colors.onSurface,
-                    onClick = onComingSoon,
+                    // Opens the "Frame rate" sheet (plan T-031).
+                    onClick = actions.onFpsClick,
                 )
                 if (state.copiedFrames > 0) {
                     IconButton(
