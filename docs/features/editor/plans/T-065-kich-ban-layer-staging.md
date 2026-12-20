@@ -1,7 +1,7 @@
 ---
 ticket: T-065
 title: Kịch bản emulator của layer theo cấu hình staging
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 3                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: low              # low | medium | high
@@ -197,3 +197,26 @@ Không có: plan không sửa code Kotlin; chỉ đổi một tệp kịch bản
 - **Ghi chú:** Duyệt cả đợt 20261220-01 ngày 2026-12-20, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261220-01: ticket T-065, plan T-065, T-030, T-031 và danh sách RUN-20261220-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan; đổi ticket T-030 sang rủi ro high, ticket T-031 sang cỡ M, rủi ro medium; đóng PR #120. Tôi vừa duyệt vừa duyệt chéo T-030 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất. Ticket T-065 mới, duyệt cùng đợt.
 
 ## 10. Nhật ký thực hiện
+
+<!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ. -->
+
+### RUN-20261220-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #123, commit merge `d841440`, 2026-12-20 08:27 UTC).
+- **Nhánh, PR:** `claude/T-065-kich-ban-layer`, PR #123. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:**
+  - Phiên chính tự làm (một tệp, không giao phiên con).
+  - `git diff b7f483d origin/main -- app/src/deviceScenarios/T-025-hinh-va-chu.txt` rỗng, nên tệp chép nguyên từ `trial/T-065-kich-ban-layer` (`e7c4621`) bằng `git show FETCH_HEAD:<tệp>`. Diff khớp đúng các thay đổi 1 tới 4 của mục 3.1; `timeout:` giữ 270.
+  - Commit `405a599`.
+- **Test viết trước:** ngoại lệ của mục 4 (tệp kịch bản chạy ở `device-session` cuối phiên). `python3 scripts/device-scenario.py check app/src/deviceScenarios/T-025-hinh-va-chu.txt` trả 0.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 4 ghi chú:
+  1. Kịch bản giờ giả định Firebase của bản đang chạy không tắt `is_show_editor_rw_layer`; CI dùng file Firebase giả nên đúng. Bản build từ dự án Firebase staging thật mà nhóm tắt vị trí này sẽ lỗi ở bước chờ câu đầy đủ.
+  2. Một dòng chú thích dài hơn 120 ký tự (được phép).
+  3. Phần mở đầu chung có thể lỗi khi quảng cáo app open hiện muộn (có sẵn, câu hỏi 3).
+  4. Người rà soát không chạy được emulator; kết quả thật ở `device-session` cuối phiên.
+- **Kết quả CI:**
+  - Trên máy: `scripts/tests/run.sh` "All script tests passed" trên nhánh task (gồm `device-scenario.py check` mọi tệp); `scripts/check.sh` đầu phiên trên nhánh chính `aa0f079` QUA (4136 test JVM, 221 ảnh). Không chạy lại `check.sh` trên nhánh task: phần Gradle không đọc tệp kịch bản (như mục 4.1).
+  - `pr-check` 50600241289 xanh, một vòng.
+  - `main-guard` 50601869481 xanh (guard, ui-test).
+- **Lệch so với plan:** Không có. Không có phần ngoài mục 3.2.
+- **Việc còn lại:** kết quả của tệp ở `device-session` cuối phiên (mục Kiểm thử trên máy ảo của báo cáo phiên); KB-7 tiêu chí 3 tới 5 kiểm tay trên máy thật.
