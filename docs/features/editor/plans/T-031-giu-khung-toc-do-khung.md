@@ -1,7 +1,7 @@
 ---
 ticket: T-031
 title: Giữ khung và tốc độ khung
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
@@ -268,3 +268,34 @@ Ticket chấm sơ bộ `low`, cỡ S. Plan ra Trung bình vì A, B, D đều 2: 
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ. -->
+
+### RUN-20261220-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #125, commit merge `27f093d`, 2026-12-20 10:00 UTC).
+- **Nhánh, PR:** `claude/T-031-giu-khung`, PR #125. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:**
+  - Phiên con làm bước 3 tới 5 trong worktree `../task-T-031`.
+  - `git diff 0246cd2 origin/main -- feature/ app/` rỗng (nhánh chính sau T-065, T-030 giống bản chồng), nên mọi tệp của mục 3.2 chép từ `trial/stack-20261220` (`a83e91d`) bằng `git show a83e91d:<tệp>`; phiên con kiểm lại từng tệp trước khi chép.
+  - Commit test kèm khung rỗng `49d29af` (khung rỗng phiên con tự viết theo mục 4.1); commit code, chuỗi, kịch bản, sáu ảnh chuẩn, bốn ảnh so sánh và `summary.md` `a3fbf65`. `git diff a83e91d HEAD` chỉ khác ở ảnh.
+  - Sáu ảnh chuẩn `EditorScreen_frame-rate_{light,dark,small}`, `EditorScreen_hold-frame_{light,dark,small}` do phiên tự ghi trên Linux; không ảnh có sẵn nào đổi, không phải trả ảnh nào.
+  - `design-compare.sh editor`: `frame-rate` sáng 4,4 %, tối 10,1 %; `hold-frame` sáng 4,4 %, tối 7,8 %; `summary.md` chỉ đổi bốn dòng đó.
+  - `device-scenario.py check` trên `T-022-bang-co.txt` qua; `timeout:` 220 thành 240.
+- **Test viết trước:** 46 test mới (`FrameTimingTest` 5, `EditorFrameRateTest` 7, `EditorFrameRateSheetTest` 7, `DefaultEditorRepositoryTest` 2, `EditorHoldTest` 10, `EditorHoldSheetTest` 8, `EditorRouteTest` 1, `EditorScreenScreenshotTest` 6) và 2 test viết lại.
+  - Test JVM mọi module trên khung rỗng: 4264 test, 39 đỏ (37 test mới, 2 test viết lại), đều ở câu khẳng định; module khác không đỏ.
+  - Qua ngay: ba test đối chứng plan nêu trước (`EditorFrameRateTest.sameRate_changesNothing`, `EditorHoldTest.noSelection_ignored`, `sameHold_noStep_noWrite`) và sáu screenshot test (chưa có ảnh chuẩn). 0 test phải viết chặt thêm.
+  - Người rà soát chạy lại trên `49d29af`: 42 test, 39 đỏ đúng lý do.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 5 ghi chú:
+  1. Đường `onFramesCopy` của `closeHoldSheet()` chưa có test riêng (plan chỉ nêu hai đường kia); hành vi hiện đúng.
+  2. Test khung thấp chỉ chạy tiếng Anh; chuỗi tiếng Việt dài hơn nhưng xuống dòng, không bị cắt.
+  3. Bản dịch đúng nghĩa đi cùng số; câu "hiện trên màn trong" đọc hơi cụt ("hiện trên màn hình trong" tự nhiên hơn), đổi thì cần plan mới vì `sheet_vietnamese` kiểm nguyên câu.
+  4. Thiết kế: phần bảng khớp; lệch đã chấp nhận (mục 2, câu hỏi 8) và lệch có sẵn như `onion-settings`; khoảng cách các chip lệch vài px.
+  5. Vòng tự lưu, hoàn tác giữ khung, đóng bảng cùng chế độ chọn, thứ tự Back, ADR: đạt.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên máy: "Test JVM: 4264 test, 0 lỗi. Ảnh screenshot: 230", "Cổng chất lượng: QUA".
+  - `pr-check` 50608662791 xanh, một vòng.
+  - `main-guard` 50610669581 xanh (guard, ui-test).
+- **Lệch so với plan:**
+  - Không có phần ngoài mục 3.2 (34 tệp), không có thay đổi ở tệp test sau commit test.
+  - Test cũ viết lại theo ADR-0031 đúng câu viết sẵn ở mục 3.5: `EditorScreenTest.notBuiltControls_callComingSoon` (`notBuilt = [PLAY, FPS]`, 2, thành `[PLAY]`, 1) và `EditorTimelineSelectionTest.selectionBar_buttonsCallTheirCallbacks` (nút giữ khung gọi `onComingSoon` một lần, thành mở `sheet HOLD`, `comingSoon` 0).
+- **Việc còn lại:** test cho đường `onFramesCopy` của `closeHoldSheet()` và câu tiếng Việt (ghi chú 1, 3), nếu nhóm muốn.
+- **Cần người xem:** sáu ảnh chuẩn mới và bốn ảnh so sánh; kết quả `T-022-bang-co.txt` ở `device-session`.
