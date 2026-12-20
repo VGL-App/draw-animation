@@ -128,8 +128,9 @@ Mẫu làm theo: bảng `LAYERS` và `FRAME_RATE` (`EditorSheets.kt`), bộ ch�
 | Tạo | `docs/features/editor/design/review/EditorScreen_sound_light_compare.png` | Ảnh so sánh của `scripts/design-compare.sh editor` |
 | Tạo | `docs/features/editor/design/review/EditorScreen_sound_dark_compare.png` | Ảnh so sánh của `scripts/design-compare.sh editor` |
 | Tạo | `app/src/deviceScenarios/T-032-am-thanh.txt` | Kịch bản emulator (mục 4) |
+| Sửa | `app/src/test/kotlin/com/vgl/draw/animation/MergedManifestTest.kt` | `mergedManifest_permissionsAreExactlyTheAllowedSet`: thêm `"android.permission.RECORD_AUDIO"` vào danh sách, đúng chỗ theo thứ tự chữ cái; test vẫn so đúng cả tập (ADR-0029, dữ liệu của phần plan thêm) |
 
-Các file test khác của module dựng `EditorViewModel` qua một hàm chung trong `Fakes.kt` (nếu có): phiên sửa phần dựng theo ADR-0033/L11, không đổi câu khẳng định. Không file nào ngoài `:feature:editor` và kịch bản của `:app` bị chạm; `:app` không đổi code vì `EditorRoute` có giá trị mặc định cho `soundLaunchers`.
+Các file test khác của module dựng `EditorViewModel` qua một hàm chung trong `Fakes.kt` (nếu có): phiên sửa phần dựng theo ADR-0033/L11, không đổi câu khẳng định. Ngoài `:feature:editor` chỉ có kịch bản và `MergedManifestTest` của `:app`; `:app` không đổi code vì `EditorRoute` có giá trị mặc định cho `soundLaunchers`. Manifest mới của `:feature:editor` được đọc bởi `MergedManifestTest` (đã tìm bằng lần chạy thử, mục 4.1); `grep -rn "uses-permission\|RECORD_AUDIO" scripts/ .github/` chỉ thấy dữ liệu test của `scripts/tests/run.sh` (một quyền giả) và danh sách tên quyền của `scripts/plan-check.py` (đọc plan, không đọc manifest): không file nào khác phải đổi.
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
@@ -157,6 +158,7 @@ Các file test khác của module dựng `EditorViewModel` qua một hàm chung 
 | Menu có sáu dòng theo thứ tự thiết kế, có dòng "Sound" | Không đổi | `EditorMoreMenuTest.moreMenu_sixRows_inDesignOrder_withText` | Giữ |
 | `onMoreComingSoon` đóng menu, gửi `ComingSoon` | Không đổi; chỉ KDoc bỏ "Sound" | `EditorGuidesTest.moreComingSoon_closesMenu_emitsEffect` | Giữ |
 | `saveFrames` ghi `frames`, các phần khác của dự án không đổi | `saveFrames` dời `startFrameId` của âm thanh đặt ở khung bị xóa | `DefaultEditorRepositoryTest.saveFrames_writesFrames_keepsLayersAndName`, `saveFrames_removedThenRestored_loadFrameReadsOldCells`, `saveFrames_projectGone_isGone_failuresMapped` | Giữ: dự án mẫu của các test đó không có âm thanh, `sounds` vẫn rỗng; thêm test mới ở mục 4 |
+| Manifest gộp có đúng 11 quyền | Thêm `RECORD_AUDIO`, 12 quyền | `MergedManifestTest.mergedManifest_permissionsAreExactlyTheAllowedSet` (đã thất bại đúng lý do này ở lần chạy thử, mục 4.1) | Câu mới: danh sách mong đợi có thêm `"android.permission.RECORD_AUDIO"`, vẫn `assertEquals` cả tập đã sắp |
 | `EditorSheet` có 11 phần tử | Thêm `SOUND`, `atBottom` đúng | Test khôi phục bảng từ `SavedStateHandle` (`EditorGuidesTest.savedState_*`, `EditorRouteTest.recreate_*`) | Giữ; test nào liệt kê đủ các bảng thì thêm `SOUND` vào dữ liệu (ADR-0029) |
 
 ## 4. Kiểm thử
@@ -210,9 +212,9 @@ Dữ liệu chung: `sampleProject(frames = 48, fps = 12)` của `Fakes.kt`, khun
 
 ### 4.1. Chạy thử
 
-- **Đã chạy thử:** Chưa chạy thử code. Kỹ thuật lần đầu dùng trong dự án: quyền runtime (`RequestPermission`, `shouldShowRequestPermissionRationale`), `MediaRecorder`, `MediaMetadataRetriever`, manifest riêng của `:feature:editor` gộp vào `:app`. Đã chạy: `python3 scripts/device-scenario.py check` cho tệp kịch bản (nội dung giữ ở phiên viết plan, phiên tự chạy tạo tệp theo mục 4), không báo lỗi; `python3 scripts/existing-tests.py` cho mục 3.5.
-- **Lệnh:** `scripts/check.sh`, `./gradlew :app:processStagingDebugMainManifest` (so `uses-permission` của manifest gộp trước và sau, chỉ được thêm `RECORD_AUDIO`).
-- **Kết quả:** Chạy thử: chưa chạy xong (phiên viết plan cuối phiên tự chạy có giới hạn 35 phút, không đủ cho một nhánh thử có code quyền, `MediaRecorder` và `check.sh` khoảng 30 phút). Cần chạy trước khi duyệt (câu hỏi 6): trên nhánh thử từ `origin/main`, thêm manifest, `AndroidVoiceRecorder` và một test Robolectric tạm gọi `RequestPermission` qua `FakeSoundLaunchers` và `ShadowMediaRecorder`, rồi `timeout 40m scripts/check.sh` và so manifest gộp. Không thêm thư viện hay module, nên không cần `assembleStagingRelease`; phiên vẫn chạy nó nếu thấy cần luật R8 (không dự kiến, chỉ dùng API nền tảng).
+- **Đã chạy thử:** 2026-12-20, nhánh thử `trial/T-032-am-thanh` từ `origin/main` bb88ac6, commit 539d6ea (chỉ trên máy của phiên viết plan, chưa đẩy). Nhánh có `feature/editor/src/main/AndroidManifest.xml` với `RECORD_AUDIO` và một file tạm `data/TrialAudioApis.kt` gọi mọi API mà plan dùng: `ContextCompat.checkSelfPermission`, `ActivityCompat.shouldShowRequestPermissionRationale`, `ActivityResultContracts.RequestPermission`, `OpenDocument`, `MediaRecorder(Context)` (API 31) và hàm dựng cũ, `setMaxDuration`, `MediaMetadataRetriever`, `OpenableColumns`, `MimeTypeMap`. Kỹ thuật lần đầu dùng trong dự án: quyền runtime, `MediaRecorder`, `MediaMetadataRetriever`, manifest riêng của `:feature:editor`. Cũng đã chạy `python3 scripts/device-scenario.py check` cho nội dung tệp kịch bản của mục 4 (không lỗi) và `python3 scripts/existing-tests.py` cho mục 3.5.
+- **Lệnh:** `./gradlew --max-workers=2 :feature:editor:compileDebugKotlin :app:processStagingDebugMainManifest`; rồi cùng lệnh manifest khi bỏ tạm manifest của `:feature:editor`, so danh sách `uses-permission` của `app/build/intermediates/merged_manifest/stagingDebug/processStagingDebugMainManifest/AndroidManifest.xml`; `timeout 40m scripts/check.sh` trên nhánh thử.
+- **Kết quả:** Biên dịch qua: mọi lớp trên có trên classpath biên dịch của `:feature:editor` (`androidx.core` và `androidx-activity-compose` đã có), không thư viện mới. Manifest gộp trước và sau chỉ khác một dòng: thêm `android.permission.RECORD_AUDIO`; không quyền nào khác bị kéo vào. `timeout 40m scripts/check.sh` (2026-12-20, 3 phút 37 giây, `BUILD FAILED`) thất bại ở hai chỗ: (1) `:feature:editor:ktlintMainSourceSetCheck` vì file tạm `TrialAudioApis.kt` có dòng 121 ký tự (lỗi của file tạm, code thật phải ngắt dòng); (2) `:app:testStagingDebugUnitTest`, `MergedManifestTest.mergedManifest_permissionsAreExactlyTheAllowedSet`: danh sách quyền mong đợi không có `RECORD_AUDIO`. Lỗi (2) là lý do test này có, nên plan thêm file đó vào mục 3.2 và câu mới vào mục 3.5. Chưa chạy lại `check.sh` sau khi sửa hai lỗi này (hết giờ của phiên viết plan); không thấy lỗi nào khác trong log trước khi build dừng, nhưng Gradle dừng ở lỗi đầu của mỗi nhánh task nên chưa chắc các task còn lại qua. Chưa có test Robolectric tạm nào cho `ShadowMediaRecorder` hay hộp hỏi quyền (chạy thử: chưa chạy xong, hết giờ của phiên viết plan; phương án dự phòng mục 3.4 không cần thử trước vì nó chỉ bỏ test JVM của lớp mỏng). Không thêm thư viện hay module, nên không cần `assembleStagingRelease`.
 
 ## 5. Chấm rủi ro
 
@@ -220,7 +222,7 @@ Dữ liệu chung: `sampleProject(frames = 48, fps = 12)` của `Fakes.kt`, khun
 
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
-| A. Phạm vi thay đổi | 2 | Một module feature cộng một tệp kịch bản của `:app`, khoảng 38 file (gồm 5 ảnh chuẩn, 2 ảnh so sánh, 3 biểu tượng); đổi giao diện công khai `EditorRepository`, `EditorRoute`, `EditorSheetActions`, `EditorUiState.Ready` |
+| A. Phạm vi thay đổi | 2 | Một module feature cộng một tệp kịch bản và `MergedManifestTest` của `:app`, khoảng 39 file (gồm 5 ảnh chuẩn, 2 ảnh so sánh, 3 biểu tượng); đổi giao diện công khai `EditorRepository`, `EditorRoute`, `EditorSheetActions`, `EditorUiState.Ready` |
 | B. Độ rõ của yêu cầu | 2 | Spec và thiết kế bảng đã duyệt, nhưng thiết kế không có trạng thái đang ghi và thẻ từ chối hẳn; chỗ đặt nhạc, giới hạn thời lượng, hoàn tác chưa chốt (câu hỏi 2 đến 5) |
 | C. Khả năng kiểm chứng tự động | 2 | Logic có test JVM với bản giả; hộp hỏi quyền, từ chối hẳn, bộ chọn file thật và micro thật chỉ kiểm trên máy thật; ghi âm có kịch bản emulator |
 | D. Ảnh hưởng chéo | 2 | Sửa `EditorViewModel.kt`, `EditorSheets.kt`, `EditorScreen.kt`, `EditorUiState.kt`, `DefaultEditorRepository.kt`, `Fakes.kt` mà mọi ticket của màn vẽ cùng sửa (T-033 đến T-039) |
@@ -253,8 +255,8 @@ Dữ liệu chung: `sampleProject(frames = 48, fps = 12)` của `Fakes.kt`, khun
    - Đề xuất của AI: tối đa 5 phút mỗi lần ghi, tới hạn tự dừng và lưu; nhạc tối đa 64 MB (bằng giới hạn file của bản sao lưu), lớn hơn thì báo "This file is too large". Không giới hạn số âm thanh ngoài `BackupFormat.MAX_SOUNDS = 1000`.
 5. **Hoàn tác:** KB-11 không nhắc âm thanh.
    - Đề xuất của AI: thêm nhạc hay giọng lưu ngay, không vào lịch sử hoàn tác; xóa âm thanh không có ở bản này (spec không có tiêu chí xóa). Nếu cần xóa, thêm vào T-033 hay một ticket riêng.
-6. **Chạy thử chưa chạy** (mục 4.1): tiêu chí E bằng 2 nên quy tắc cần chạy thử bằng `scripts/check.sh` trên nhánh có code quyền và `MediaRecorder` trước khi duyệt.
-   - Đề xuất của AI: một phiên ngắn có người theo dõi (hay đầu phiên tự chạy tới) chạy thử theo lệnh ở mục 4.1 và ghi kết quả vào plan; plan chỉ duyệt sau đó.
+6. **Chạy thử chưa xong** (mục 4.1): đã biên dịch các API và so manifest gộp; `scripts/check.sh` trên nhánh thử thất bại vì ktlint của file tạm và vì `MergedManifestTest` (đã đưa vào mục 3.2), chưa chạy lại sau khi sửa; chưa có test Robolectric tạm cho `ShadowMediaRecorder` và hộp hỏi quyền; nhánh thử chưa đẩy.
+   - Đề xuất của AI: trước khi duyệt, một phiên ngắn sửa hai lỗi trên nhánh thử (ngắt dòng, thêm `RECORD_AUDIO` vào `MergedManifestTest`) rồi chạy lại `timeout 40m scripts/check.sh` và ghi kết quả vào mục 4.1. Test tạm cho `ShadowMediaRecorder` không bắt buộc, vì ViewModel chỉ dùng bản giả và lớp gọi `MediaRecorder` là ngoại lệ viết test trước có kịch bản emulator.
 7. **Quyền mới và Play:** `RECORD_AUDIO` đổi khai báo Data safety (âm thanh, ghi âm giọng, chỉ trên máy, không gửi đi) của bản phát hành.
    - Đề xuất của AI: người phụ trách sản phẩm biết trước khi duyệt (risk-scoring mục 3) và cập nhật khai báo trên Play Console trước lần phát hành có T-032.
 8. **Xóa khung có giọng:** plan dời giọng về khung còn lại gần nhất phía trước, vì định dạng dự án từ chối âm thanh trỏ tới khung không còn. Cách khác là xóa luôn giọng đó.
