@@ -23,7 +23,8 @@ class FramesStep(
 
     override fun redo(frame: FrameContent?): Boolean = true
 
-    override fun projectAfter(project: Project, undo: Boolean): Project = project
+    override fun projectAfter(project: Project, undo: Boolean): Project =
+        project.copy(frames = if (undo) before else after)
 
     /** The frame open once the step was undone ([undo] true) or redone. */
     fun current(undo: Boolean): FrameId = if (undo) currentBefore else currentAfter

@@ -132,6 +132,10 @@ internal fun EditorRoute(
     BackHandler(enabled = uiState is EditorUiState.Ready) { viewModel.onBackClick() }
     // A selection ends before the screen is left, drawn where it is (plan T-062); a sheet open closes before it.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.selection != null) { viewModel.onSelectionEnd() }
+    // So does the selection of frames on the timeline (plan T-030).
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.frameSelection != null) {
+        viewModel.onFrameSelectionClose()
+    }
     // Registered after the one above, so it wins: an open sheet closes before the screen is left.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.sheet != null) { viewModel.onSheetDismiss() }
     // So does the eyedropper: Back turns it off first.
@@ -221,6 +225,18 @@ internal fun EditorRoute(
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
+        timelineActions = EditorTimelineActions(
+            onAddFrame = viewModel::onAddFrame,
+            onDuplicateFrame = viewModel::onDuplicateFrame,
+            onFramesPaste = viewModel::onFramesPaste,
+            onFrameLongPress = viewModel::onFrameLongPress,
+            onFrameRangeSelect = viewModel::onFrameRangeSelect,
+            onFrameToggle = viewModel::onFrameToggle,
+            onFrameSelectionClose = viewModel::onFrameSelectionClose,
+            onFramesCopy = viewModel::onFramesCopy,
+            onFramesDuplicate = viewModel::onFramesDuplicate,
+            onFramesDelete = viewModel::onFramesDelete,
+        ),
     )
 }
 
@@ -332,6 +348,7 @@ internal fun EditorScreen(
                                 onFrameClick = onFrameClick,
                                 onComingSoon = onComingSoon,
                                 onOnionClick = { sheetActions.onSheetOpen(EditorSheet.ONION) },
+                                actions = timelineActions,
                             )
                         }
                     }
@@ -384,7 +401,8 @@ private fun EditorTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(
+                    // While frames are selected, which ones (plan T-030); the save status otherwise.
+                    text = frameSelectionTitle(uiState) ?: stringResource(
                         when (uiState.saveStatus) {
                             SaveStatus.SAVED -> R.string.editor_status_saved
                             SaveStatus.UNSAVED -> R.string.editor_status_unsaved

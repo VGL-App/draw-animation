@@ -208,13 +208,44 @@ internal class DefaultEditorRepository(
         }
     }
 
-    override suspend fun saveFrames(id: ProjectId, frames: List<Frame>): SaveOutcome = SaveOutcome.FAILED
+    override suspend fun saveFrames(id: ProjectId, frames: List<Frame>): SaveOutcome {
+        val result = try {
+            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+            projects.save(stored.copy(frames = frames))
+        } catch (e: IOException) {
+            // Not the message: it may hold a path with the id of the project.
+            logger.warn(TAG, "Frames not saved: ${e.javaClass.simpleName}")
+            return SaveOutcome.FAILED
+        }
+        return when (result) {
+            is ProjectResult.Success -> SaveOutcome.SAVED
+            is ProjectResult.Failure -> when (result.reason) {
+                ProjectFailure.NO_SPACE -> SaveOutcome.NO_SPACE
+                ProjectFailure.WRITE_FAILED -> SaveOutcome.FAILED
+                ProjectFailure.NOT_FOUND, ProjectFailure.UNREADABLE -> SaveOutcome.GONE
+            }
+        }
+    }
 
     override suspend fun readCells(
         project: Project,
         frameIds: List<FrameId>,
         edited: Map<FrameId, Map<LayerId, ByteArray>>,
-    ): Map<FrameId, Map<LayerId, ByteArray>> = emptyMap()
+    ): Map<FrameId, Map<LayerId, ByteArray>> = withContext(Dispatchers.IO) {
+        buildMap {
+            for (frameId in frameIds) {
+                val cells = buildMap {
+                    for (layer in project.layers) {
+                        val bytes = edited[frameId]?.get(layer.id)
+                            ?: store.readFile(project.id, ProjectFile.Cell(frameId, layer.id))
+                            ?: continue
+                        put(layer.id, bytes)
+                    }
+                }
+                if (cells.isNotEmpty()) put(frameId, cells)
+            }
+        }
+    }
 
     override suspend fun loadOnionSkin(
         project: Project,

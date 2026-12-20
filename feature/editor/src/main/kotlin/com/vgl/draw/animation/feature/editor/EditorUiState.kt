@@ -204,6 +204,6 @@ sealed interface EditorEffect {
 
 /**
  * The frames selected on the timeline (spec editor, KB-9): [ids], never empty, and [anchor], the frame a long press
- * began the range on.
+ * began the range on. [kept] are the frames selected before that long press: a range adds to them, never drops them.
  */
-data class FrameSelection(val ids: Set<FrameId>, val anchor: FrameId)
+data class FrameSelection(val ids: Set<FrameId>, val anchor: FrameId, val kept: Set<FrameId> = emptySet())
