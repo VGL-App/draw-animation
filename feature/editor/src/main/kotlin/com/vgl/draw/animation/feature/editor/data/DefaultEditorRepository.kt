@@ -16,6 +16,7 @@ import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
@@ -329,6 +330,9 @@ internal class DefaultEditorRepository(
             }
         }
     }
+
+    // Empty skeleton of plan T-031, step 3.
+    override suspend fun saveFrameRate(id: ProjectId, frameRate: FrameRate): SaveOutcome = SaveOutcome.FAILED
 
     override suspend fun updateThumbnail(id: ProjectId) {
         thumbnails.update(id)

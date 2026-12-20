@@ -63,6 +63,8 @@ private val AutoScrollStep = 12.dp
  * buttons, and the selection of many frames with its bar. Indexes from 0.
  */
 data class EditorTimelineActions(
+    val onFpsClick: () -> Unit = {},
+    val onHoldClick: () -> Unit = {},
     val onAddFrame: () -> Unit = {},
     val onDuplicateFrame: () -> Unit = {},
     val onFramesPaste: () -> Unit = {},

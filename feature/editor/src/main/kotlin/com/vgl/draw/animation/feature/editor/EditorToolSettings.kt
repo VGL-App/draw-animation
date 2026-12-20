@@ -124,6 +124,8 @@ enum class EditorSheet {
     TEXT,
     LAYERS,
     ONION,
+    FRAME_RATE,
+    HOLD,
     MORE,
     ;
 

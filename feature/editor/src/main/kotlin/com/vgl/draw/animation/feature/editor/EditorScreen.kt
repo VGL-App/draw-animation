@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
@@ -618,6 +619,18 @@ object EditorTestTags {
     const val ONION_BEFORE_COLOR = "editor_onion_before_color"
     const val ONION_AFTER_COLOR = "editor_onion_after_color"
     const val ONION_LOOP = "editor_onion_loop"
+
+    /** The line under the rates of the "Frame rate" sheet (plan T-031). */
+    const val FRAME_RATE_DURATION = "editor_fps_duration"
+
+    /** `editor_fps_6` to `editor_fps_30`: the rates of the "Frame rate" sheet (plan T-031). */
+    fun frameRate(rate: FrameRate): String = "editor_fps_${rate.fps}"
+
+    /** The line over the holds of the "Hold frame" sheet (plan T-031). */
+    const val HOLD_SELECTED = "editor_hold_selected"
+
+    /** `editor_hold_1` to `editor_hold_4`: the holds of the "Hold frame" sheet (plan T-031). */
+    fun hold(times: Int): String = "editor_hold_$times"
 
     /** The bar of the selection, under the canvas while something is selected (plan T-062). */
     const val SELECTION_BAR = "editor_selection_bar"

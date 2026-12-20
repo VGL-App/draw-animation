@@ -11,6 +11,7 @@ import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
@@ -1302,6 +1303,12 @@ class EditorViewModel @Inject constructor(
         val drawnAgain = shape(limited) != shape(before)
         if (drawnAgain) loadOnion()
     }
+
+    /** The "Frame rate" sheet chose [rate] (plan T-031). Empty skeleton of step 3. */
+    fun onFrameRateChange(rate: FrameRate) = Unit
+
+    /** The "Hold frame" sheet chose [hold] for the frames selected (plan T-031). Empty skeleton of step 3. */
+    fun onHoldChange(hold: Int) = Unit
 
     /** The open sheet closes: its close button, Back, or another tool. */
     fun onSheetDismiss() {

@@ -91,6 +91,7 @@ import androidx.compose.ui.zIndex
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
@@ -237,6 +238,8 @@ class EditorSheetActions(
     val onSelectionDelete: () -> Unit = {},
     val onSelectionEnd: () -> Unit = {},
     val onOnionChange: (OnionSkinSettings) -> Unit = {},
+    val onFrameRateChange: (FrameRate) -> Unit = {},
+    val onHoldChange: (Int) -> Unit = {},
 )
 
 @get:StringRes
@@ -346,6 +349,8 @@ internal fun EditorSheetHost(
         EditorSheet.ONION -> SheetFrame(stringResource(R.string.editor_sheet_onion), actions.onDismiss, modifier) {
             OnionSheetBody(state.project.onionSkin, actions)
         }
+        // Empty skeleton of plan T-031, step 3: the two sheets draw nothing yet.
+        EditorSheet.FRAME_RATE, EditorSheet.HOLD -> Unit
         EditorSheet.MORE, null -> Unit
     }
 }
