@@ -115,6 +115,7 @@ internal fun EditorRoute(
     val saveLeaveAgain by rememberUpdatedState(stringResource(R.string.editor_save_leave_again))
     val saveGone by rememberUpdatedState(stringResource(R.string.editor_save_gone))
     val settingNotSaved by rememberUpdatedState(stringResource(R.string.editor_setting_not_saved))
+    val framesCopyFailed by rememberUpdatedState(stringResource(R.string.editor_frames_copy_failed))
     val currentOnDisabled by rememberUpdatedState(onDisabled)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnExport by rememberUpdatedState(onExport)
@@ -131,6 +132,10 @@ internal fun EditorRoute(
     BackHandler(enabled = uiState is EditorUiState.Ready) { viewModel.onBackClick() }
     // A selection ends before the screen is left, drawn where it is (plan T-062); a sheet open closes before it.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.selection != null) { viewModel.onSelectionEnd() }
+    // So does the selection of frames on the timeline (plan T-030).
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.frameSelection != null) {
+        viewModel.onFrameSelectionClose()
+    }
     // Registered after the one above, so it wins: an open sheet closes before the screen is left.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.sheet != null) { viewModel.onSheetDismiss() }
     // So does the eyedropper: Back turns it off first.
@@ -152,6 +157,7 @@ internal fun EditorRoute(
                 is EditorEffect.Export -> currentOnExport(effect.projectId)
                 EditorEffect.ComingSoon -> show(comingSoon)
                 EditorEffect.SettingNotSaved -> show(settingNotSaved)
+                EditorEffect.FramesCopyFailed -> show(framesCopyFailed)
             }
         }
     }
@@ -219,6 +225,18 @@ internal fun EditorRoute(
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
+        timelineActions = EditorTimelineActions(
+            onAddFrame = viewModel::onAddFrame,
+            onDuplicateFrame = viewModel::onDuplicateFrame,
+            onFramesPaste = viewModel::onFramesPaste,
+            onFrameLongPress = viewModel::onFrameLongPress,
+            onFrameRangeSelect = viewModel::onFrameRangeSelect,
+            onFrameToggle = viewModel::onFrameToggle,
+            onFrameSelectionClose = viewModel::onFrameSelectionClose,
+            onFramesCopy = viewModel::onFramesCopy,
+            onFramesDuplicate = viewModel::onFramesDuplicate,
+            onFramesDelete = viewModel::onFramesDelete,
+        ),
     )
 }
 
@@ -280,6 +298,7 @@ internal fun EditorScreen(
         { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
     layerUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> LayerUnlock =
         { unlocked, onGranted -> rememberLayerUnlock(unlocked, onGranted) },
+    timelineActions: EditorTimelineActions = EditorTimelineActions(),
 ) {
     // In the tree as long as the project is open, sheet or not, so a reward that comes after its dialog closed still
     // reaches the view model.
@@ -329,6 +348,7 @@ internal fun EditorScreen(
                                 onFrameClick = onFrameClick,
                                 onComingSoon = onComingSoon,
                                 onOnionClick = { sheetActions.onSheetOpen(EditorSheet.ONION) },
+                                actions = timelineActions,
                             )
                         }
                     }
@@ -381,7 +401,8 @@ private fun EditorTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(
+                    // While frames are selected, which ones (plan T-030); the save status otherwise.
+                    text = frameSelectionTitle(uiState) ?: stringResource(
                         when (uiState.saveStatus) {
                             SaveStatus.SAVED -> R.string.editor_status_saved
                             SaveStatus.UNSAVED -> R.string.editor_status_unsaved
@@ -492,6 +513,21 @@ object EditorTestTags {
     const val FRAMES = "editor_frames"
     const val ADD_FRAME = "editor_add_frame"
     const val RETRY = "editor_retry"
+
+    /** "Paste frames" of the row of buttons, once frames were copied (plan T-030). */
+    const val PASTE_FRAMES = "editor_paste_frames"
+
+    /** The bar that replaces the row of buttons while frames are selected, and its buttons (plan T-030). */
+    const val FRAME_SELECTION_BAR = "editor_frames_bar"
+    const val FRAMES_CLOSE = "editor_frames_close"
+    const val FRAMES_COUNT = "editor_frames_count"
+    const val FRAMES_COPY = "editor_frames_copy"
+    const val FRAMES_DUPLICATE = "editor_frames_duplicate"
+    const val FRAMES_HOLD = "editor_frames_hold"
+    const val FRAMES_DELETE = "editor_frames_delete"
+
+    /** The check of a selected frame; [index] from 0. Not `editor_frame_`, which counts the frames. */
+    fun frameCheck(index: Int): String = "editor_frames_check_$index"
 
     /** The sheet open at the bottom, and its close button. */
     const val SHEET = "editor_sheet"

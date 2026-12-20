@@ -427,6 +427,98 @@ class DefaultEditorRepositoryTest {
     }
 
     @Test
+    fun saveFrames_writesFrames_keepsLayersAndName() = runTest {
+        val project = sampleProject(frameCount = 4, layerCount = 2)
+        store.result = ProjectReadResult.Ok(project)
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+        val (a, b, c, d) = project.frames
+        val frames = listOf(d, a, c.copy(hold = 2))
+
+        assertEquals(SaveOutcome.SAVED, repository.saveFrames(SAMPLE_PROJECT_ID, frames))
+
+        // Written, then read back as the next opening would: the new frames, everything else as it was.
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        assertEquals(frames, reread.frames)
+        assertEquals(project.copy(frames = frames), reread)
+        assertEquals(1, projects.savedProjects.size)
+        assertFalse(b in reread.frames)
+    }
+
+    @Test
+    fun saveFrames_projectGone_isGone_failuresMapped() = runTest {
+        store.result = ProjectReadResult.NotFound
+        assertEquals(SaveOutcome.GONE, repository.saveFrames(SAMPLE_PROJECT_ID, sampleProject().frames))
+        assertTrue(projects.savedProjects.isEmpty())
+
+        store.result = ProjectReadResult.Ok(sampleProject())
+        projects.failure = ProjectFailure.NO_SPACE
+        assertEquals(SaveOutcome.NO_SPACE, repository.saveFrames(SAMPLE_PROJECT_ID, sampleProject().frames))
+        projects.failure = ProjectFailure.WRITE_FAILED
+        assertEquals(SaveOutcome.FAILED, repository.saveFrames(SAMPLE_PROJECT_ID, sampleProject().frames))
+        projects.failure = null
+        projects.throws = true
+        assertEquals(SaveOutcome.FAILED, repository.saveFrames(SAMPLE_PROJECT_ID, sampleProject().frames))
+        assertEquals(listOf("Frames not saved: IOException"), warnings())
+    }
+
+    @Test
+    fun readCells_returnsEditedFirst_thenFiles() = runTest {
+        val project = sampleProject(frameCount = 3, layerCount = 2)
+        val (bottom, top) = project.layers
+        val (one, two, three) = project.frames.map { it.id }
+        val onDisk = byteArrayOf(1)
+        val otherOnDisk = byteArrayOf(2)
+        val edited = byteArrayOf(3)
+        store.files[ProjectFile.Cell(one, bottom.id)] = onDisk
+        store.files[ProjectFile.Cell(one, top.id)] = otherOnDisk
+        store.files[ProjectFile.Cell(two, top.id)] = byteArrayOf(4)
+
+        val cells = repository.readCells(project, listOf(one, three), mapOf(one to mapOf(top.id to edited)))
+
+        assertEquals("a frame without any cell is left out", setOf(one), cells.keys)
+        assertSame(onDisk, cells.getValue(one)[bottom.id])
+        assertSame("the PNG not written yet wins", edited, cells.getValue(one)[top.id])
+        assertFalse("frame 2 was not asked for", ProjectFile.Cell(two, top.id) in store.fileReads)
+        assertFalse("a cell in edited is not read", ProjectFile.Cell(one, top.id) in store.fileReads)
+    }
+
+    @Test
+    fun readCells_unreadable_throws() = runTest {
+        store.failFileReads = true
+        val project = sampleProject(frameCount = 2)
+        val thrown = runCatching { repository.readCells(project, project.frames.map { it.id }, emptyMap()) }
+        assertTrue(thrown.exceptionOrNull() is IOException)
+        // Control: a frame given whole in edited reads nothing.
+        val whole = mapOf(project.frames[0].id to mapOf(project.layers.single().id to byteArrayOf(1)))
+        assertEquals(1, repository.readCells(project, listOf(project.frames[0].id), whole).size)
+    }
+
+    /**
+     * A frame taken out and written, then put back by an undo and written again (plan T-030, section 7): its cells
+     * were never deleted (the store throws on any delete), so the frame reads as it was.
+     */
+    @Test
+    fun saveFrames_removedThenRestored_loadFrameReadsOldCells() = runTest {
+        val project = sampleProject(frameCount = 3)
+        store.result = ProjectReadResult.Ok(project)
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+        val layer = project.layers.single().id
+        val middle = project.frames[1].id
+        assertEquals(
+            SaveOutcome.SAVED,
+            repository.saveCells(SAMPLE_PROJECT_ID, mapOf(middle to mapOf(layer to png(1080, 1920, Color.RED)))),
+        )
+
+        assertEquals(SaveOutcome.SAVED, repository.saveFrames(SAMPLE_PROJECT_ID, project.frames - project.frames[1]))
+        assertEquals(SaveOutcome.SAVED, repository.saveFrames(SAMPLE_PROJECT_ID, project.frames))
+
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        assertEquals(project.frames, reread.frames)
+        val frame = repository.loadFrame(reread, frameIndex = 1, edited = emptyMap())
+        assertEquals(Color.RED, checkNotNull(frame.layers.single().bitmap).getPixel(540, 960))
+    }
+
+    @Test
     fun updateThumbnail_drawsIt() = runTest {
         assertTrue(thumbnails.updated.isEmpty())
         repository.updateThumbnail(SAMPLE_PROJECT_ID)
