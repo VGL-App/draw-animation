@@ -18,7 +18,7 @@ lane:                        # để trống: phiên tự chạy; quick: đườ
 
 ## 1. Tóm tắt
 
-Dòng "Sound" của menu "thêm" mở bảng "Sound" của màn vẽ: danh sách âm thanh của dự án và ba nút "Music", "Record", "Effects". "Music" mở bộ chọn file của hệ thống, chép bài vào thư mục dự án (`sounds/<id>.<đuôi>`) và thêm một `SoundClip` loại `MUSIC`; "Record" hỏi quyền `RECORD_AUDIO` khi bấm lần đầu, ghi giọng bằng `MediaRecorder` thành `.m4a` và đặt giọng từ khung hiện tại; từ chối hẳn thì bảng hiện lời giải thích và nút mở cài đặt quyền của app. "Effects" còn hiện "Coming soon" (T-033). Kiểm chứng bằng unit test của ViewModel với bộ ghi âm, bộ chọn và kho giả, test giao diện Robolectric của bảng, screenshot test cùng tên hai ảnh thiết kế `sound`, và một kịch bản emulator ghi âm thật.
+Dòng "Sound" của menu "thêm" mở bảng "Sound" của màn vẽ: danh sách âm thanh của dự án và ba nút "Music", "Record", "Effects". "Music" mở bộ chọn file của hệ thống, chép bài vào thư mục dự án (`sounds/<id>.<đuôi>`) và thêm một `SoundClip` loại `MUSIC`; "Record" hỏi quyền `RECORD_AUDIO` khi bấm lần đầu, ghi giọng bằng `MediaRecorder` thành `.m4a` và đặt giọng từ khung hiện tại; từ chối hẳn thì bảng hiện lời giải thích và nút mở cài đặt quyền của app. "Effects" còn hiện "Coming soon" (T-033). Kiểm chứng bằng unit test của ViewModel với bộ ghi âm, bộ chọn và kho giả, test giao diện Robolectric của bảng, screenshot test cùng tên hai ảnh thiết kế `sound`, một kịch bản emulator mở và đóng bảng (không ghi âm, vì emulator của CI không có micro), và bước tay ghi âm trên máy thật.
 
 ## 2. Hiểu yêu cầu
 
@@ -52,7 +52,7 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thi�
 suspend fun addSound(id: ProjectId, clip: SoundClip, bytes: ByteArray): SoundSaveResult
 ```
 
-`DefaultEditorRepository.addSound` làm như `saveLayers`: đọc dự án bằng `store.read`, `store.writeFile(id, ProjectFile.Sound(clip.id, clip.fileExtension), bytes)`, rồi `projects.save(stored.copy(sounds = stored.sounds + clip))`. Lưu `project.json` lỗi thì xóa file vừa ghi (`store.deleteFile`), để thư mục không giữ file thừa. `SoundSaveResult` là `Saved(project)` hoặc `Failed(outcome: SaveOutcome)` (dùng lại `SaveOutcome` có sẵn: `NO_SPACE`, `FAILED`, `GONE`).
+`DefaultEditorRepository.addSound` làm như `saveLayers`: đọc dự án bằng `store.read`, `store.writeFile(id, ProjectFile.Sound(clip.id, clip.fileExtension), bytes)`, rồi `projects.save(stored.copy(sounds = stored.sounds + clip))`. Mọi hàm của kho đọc rồi ghi `project.json` (`addSound`, `saveLayers`, `saveFrames`, `saveOnionSkin`, `saveFrameRate`) chạy trong cùng một `Mutex` của `DefaultEditorRepository` (`mutex.withLock { ... }` bọc từ `store.read` tới `projects.save`), để lần thêm âm thanh và vòng tự lưu chạy cùng lúc không ghi đè nhau. Lưu `project.json` lỗi thì xóa file vừa ghi (`store.deleteFile`), để thư mục không giữ file thừa. `SoundSaveResult` là `Saved(project)` hoặc `Failed(outcome: SaveOutcome)` (dùng lại `SaveOutcome` có sẵn: `NO_SPACE`, `FAILED`, `GONE`).
 
 **Đọc nhạc.** Interface mới `SoundSource` trong `data/`, cài đặt `internal class AndroidSoundSource @Inject constructor(@ApplicationContext context)`:
 
@@ -74,9 +74,9 @@ suspend fun addSound(id: ProjectId, clip: SoundClip, bytes: ByteArray): SoundSav
 
 Hàm mới: `onSoundOpen()` (dòng "Sound" của menu: đóng menu, mở `EditorSheet.SOUND`), `onMusicPicked(uri: String?)`, `onRecordClick(hasPermission: Boolean)`, `onMicPermissionResult(granted: Boolean, canAskAgain: Boolean)`, `onStopRecording()`, `onMicSettingsReturn(hasPermission: Boolean)`, `onEffectsClick()` (gửi `EditorEffect.ComingSoon`). `EditorEffect` thêm `PickMusic`, `RequestMicPermission`, `OpenAppSettings`, `MicNeeded`, `SoundSaveFailed`, `NoFilePicker`. Màn hình (`EditorRoute`) nhận các effect này và gọi bộ chọn thật qua `EditorSoundLaunchers` (tham số của `EditorRoute`, test truyền bản giả, như `ProjectsFilePickers` của `:feature:projects`).
 
-Đặt giọng: `startFrameId` là `frames[currentFrameIndex].id` lúc bấm "Record". Giọng dài hơn phần còn lại của dự án vẫn lưu đủ (phát và xuất cắt theo T-035, export). Dòng "Recorded · frames a to b": a là số thứ tự khung bắt đầu, b là khung cuối mà giọng còn kêu, tính bằng hàm thuần `SoundPlacement.lastFrame(frames, startIndex, durationMillis, fps)` theo thời lượng từng khung (`FrameTiming`, giữ khung có `hold`), không quá khung cuối của dự án. Dòng nhạc: "from m:ss" là thời điểm của khung bắt đầu (nhạc luôn `0:00`), "x.x s" là thời lượng làm tròn một chữ số. Hiệu ứng: "frame n". Khung bắt đầu đã bị xóa (không thể xảy ra vì `ProjectFormat` kiểm, nhưng dự án đang mở có thể vừa xóa khung): dòng ghi như đặt từ khung 1.
+Đặt giọng: `startFrameId` là `frames[currentFrameIndex].id` lúc bấm "Record". Giọng dài hơn phần còn lại của dự án vẫn lưu đủ (phát và xuất cắt theo T-035, export). Dòng "Recorded · frames a to b": a là số thứ tự khung bắt đầu, b là khung cuối mà giọng còn kêu, tính bằng hàm thuần `SoundPlacement.lastFrame(frames, startIndex, durationMillis, fps)` theo thời lượng từng khung (`FrameTiming`, giữ khung có `hold`), không quá khung cuối của dự án. Dòng nhạc: "from m:ss" là thời điểm của khung bắt đầu (nhạc luôn `0:00`), "x.x s" là thời lượng làm tròn một chữ số. Hiệu ứng: "frame n".
 
-Xóa khung mà giọng đặt ở đó: `ProjectFormat` từ chối dự án có `startFrameId` không trỏ tới khung nào ("sound starts at no frame"). `saveFrames` vì vậy phải dời `startFrameId` của âm thanh đặt ở khung bị xóa sang khung còn lại gần nhất phía trước (không có thì khung đầu mới). Làm trong `DefaultEditorRepository.saveFrames` bằng hàm thuần `SoundPlacement.reattach(sounds, frames)`, để mọi đường xóa khung (xóa một khung, xóa nhiều khung của T-030) đi qua cùng một chỗ.
+Xóa khung mà giọng đặt ở đó: `ProjectFormat` từ chối dự án có `startFrameId` không trỏ tới khung nào ("sound starts at no frame"). `saveFrames` vì vậy phải dời `startFrameId` của âm thanh đặt ở khung bị xóa sang khung còn lại gần nhất phía trước (không có thì khung đầu mới). Làm trong `DefaultEditorRepository.saveFrames` bằng hàm thuần `SoundPlacement.reattach(sounds, frames)`, để mọi đường xóa khung (xóa một khung, xóa nhiều khung của T-030) đi qua cùng một chỗ. ViewModel cũng gọi `SoundPlacement.reattach` trên `project.sounds` ngay khi danh sách khung đổi (trong `applyFrames`, chỗ mọi đường xóa khung đi qua), để dòng âm thanh trên màn hình khớp với file trên đĩa. Giọng ở khung đã xóa vì vậy hiện theo khung mới của nó, không có quy ước "như đặt từ khung 1".
 
 **Vòng đời.** Ghi âm dừng và lưu khi màn vẽ ra nền (`Lifecycle.Event.ON_STOP`, `EditorRoute` gọi `onStopRecording()`), khi đóng bảng, khi rời màn vẽ (`onCleared` gọi `cancel()` nếu còn đang ghi, vì không còn chỗ lưu). Hộp hỏi quyền không đưa app ra nền (chỉ `ON_PAUSE`), nên không dừng gì. Bộ chọn nhạc và màn cài đặt đưa app ra nền: giữ quảng cáo tự hiện bằng `rememberAdSuppression()` (`hold` ngay trước khi mở, `release` ở dòng đầu của kết quả, hay khi trở lại từ cài đặt ở `ON_RESUME`), như `rememberSystemFilePickers`. Đang ghi thì không mở bộ chọn nhạc (nút "Music" tắt).
 
@@ -90,7 +90,7 @@ Mẫu làm theo: bảng `LAYERS` và `FRAME_RATE` (`EditorSheets.kt`), bộ ch�
 
 ```text
 ticket: T-032
-criterion: Menu "thêm" có "Sound" mở bảng "Sound" với "Music", "Record", "Effects" (ảnh `sound-empty`); quyền ghi âm đã được cấp (lệnh `fresh` cấp quyền runtime) thì "Record" ghi được giọng, nút thành "Stop" và đồng hồ chạy; "Stop" thêm dòng "Voice 1" với "Recorded · frame 1" hoặc "Recorded · frames 1 to N" (ảnh `sound-voice`); Back đóng bảng mà không rời màn vẽ
+criterion: Menu "thêm" có "Sound" mở bảng "Sound" với "Music", "Record", "Effects" (ảnh `sound-empty`); Back đóng bảng mà không rời màn vẽ
 timeout: 240
 # Same entry as T-025: through onboarding to a new project.
 fresh
@@ -124,15 +124,7 @@ expect text="Music"
 expect text="Record"
 expect text="Effects"
 shot sound-empty
-# The permission is granted by fresh, so no system dialog shows; the emulator has a virtual microphone.
-tap text="Record"
-wait text="Stop" 10
-# The clock of the recording reaches two seconds: a voice of about two seconds, no sleep needed.
-wait text="0:02" 15
-tap text="Stop"
-wait text="Voice 1" 15
-expect text="Record"
-shot sound-voice
+# CI emulators run without audio, so recording is checked by hand on a real device.
 back
 wait id=editor_canvas 10
 expect_no id=editor_sheet
@@ -144,7 +136,7 @@ expect_no id=editor_sheet
 | --- | --- | --- |
 | Tạo | `feature/editor/src/main/AndroidManifest.xml` | `<uses-permission android:name="android.permission.RECORD_AUDIO" />`; module chưa có manifest |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/EditorRepository.kt` | `addSound`, `SoundSaveResult` |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/DefaultEditorRepository.kt` | Cài đặt `addSound` (xóa file khi lưu `project.json` lỗi); `saveFrames` gọi `SoundPlacement.reattach` |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/DefaultEditorRepository.kt` | Cài đặt `addSound` (xóa file khi lưu `project.json` lỗi); `saveFrames` gọi `SoundPlacement.reattach`; một `Mutex` bọc mọi lần đọc rồi ghi `project.json` (`addSound`, `saveLayers`, `saveFrames`, `saveOnionSkin`, `saveFrameRate`) |
 | Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/SoundSource.kt` | Interface `SoundSource`, `MusicFile` (sealed: `Ok`, `TooLarge`, `NotAudio`, `Unreadable`) |
 | Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/AndroidSoundSource.kt` | `ContentResolver`, `OpenableColumns`, `MediaMetadataRetriever`, giới hạn 64 MB |
 | Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/VoiceRecorder.kt` | Interface `VoiceRecorder`, `RecordedVoice` |
@@ -153,7 +145,7 @@ expect_no id=editor_sheet
 | Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/SoundPlacement.kt` | Hàm thuần `lastFrame`, `startTimeMillis`, `reattach`, `nextVoiceNumber` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorUiState.kt` | `recording`, `micAccess`, `showMicSettings`, `soundBusy`; `VoiceRecording`, `MicAccess`; effect mới |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorToolSettings.kt` | `EditorSheet.SOUND` |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt` | Hàm âm thanh của mục 3.1, đồng hồ ghi, dừng khi đóng bảng, `onCleared`; KDoc của `onMoreComingSoon` bỏ "Sound"; khôi phục `SOUND` từ `SavedStateHandle` như các bảng khác (không khôi phục trạng thái đang ghi) |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt` | Hàm âm thanh của mục 3.1, đồng hồ ghi, dừng khi đóng bảng, `onCleared`; `applyFrames` gọi `SoundPlacement.reattach` trên `project.sounds`; KDoc của `onMoreComingSoon` bỏ "Sound"; khôi phục `SOUND` từ `SavedStateHandle` như các bảng khác (không khôi phục trạng thái đang ghi) |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorSheets.kt` | `EditorSheetActions` thêm hành động âm thanh; `EditorSheetHost` nhánh `SOUND`; dòng "Sound" của `MoreMenu` gọi `onSoundOpen` |
 | Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorSoundSheet.kt` | `SoundSheet`, dòng âm thanh, hình sóng, thẻ quyền, nút đáy |
 | Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorSoundLaunchers.kt` | Interface `EditorSoundLaunchers` (`pickMusic`, `requestMic`, `openAppSettings`, `hasMicPermission`, `canAskMicAgain`) và `rememberEditorSoundLaunchers()` thật, có `rememberAdSuppression` |
@@ -165,9 +157,10 @@ expect_no id=editor_sheet
 | Tạo | `feature/editor/src/main/res/drawable/ic_editor_stop.xml` | Biểu tượng `stop` |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/Fakes.kt` | `FakeEditorRepository.addSound` (ghi lại lời gọi, kết quả đặt được); `FakeSoundSource`, `FakeVoiceRecorder`, `FakeSoundLaunchers`; `sampleProject` có tham số `sounds` |
 | Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorSoundTest.kt` | Unit test ViewModel (mục 4) |
-| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorSoundSheetTest.kt` | Test giao diện Robolectric và screenshot test của bảng |
+| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorSoundSheetTest.kt` | Test giao diện Robolectric của bảng (có `createComposeRule()`) và ảnh `sound-recording` chụp bằng `runComposeUiTest { mainClock.autoAdvance = false ... }` |
+| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorSoundScreenshotTest.kt` | Screenshot test tĩnh bằng `captureRoboImage("src/test/screenshots/<Tên>.png") { ... }`, không có `createComposeRule()`: `sound_light`, `sound_dark`, `sound_small`, `micBlocked_light` |
 | Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/drawing/SoundPlacementTest.kt` | Test hàm thuần |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultEditorRepositoryTest.kt` | Test `addSound`, `saveFrames` dời `startFrameId` |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultEditorRepositoryTest.kt` | Test `addSound`, `saveFrames` dời `startFrameId`, `addSound` chạy cùng lúc `saveFrames` |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorMoreMenuTest.kt` | `moreMenu_unbuiltRows_callComingSoon` viết lại (mục 3.5); test dòng "Sound" mở bảng |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorRouteTest.kt` | Test effect mới qua `FakeSoundLaunchers`, `ON_STOP` dừng ghi, ra nền rồi trở lại |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModelTest.kt` | Chỉ phần dựng: hàm dựng ViewModel nhận thêm `FakeSoundSource`, `FakeVoiceRecorder` (nếu dựng ViewModel ở đây) |
@@ -198,7 +191,7 @@ Các file test khác của module dựng `EditorViewModel` qua một hàm chung 
 
 - **Điểm chưa chắc:** `MediaRecorder` trên Robolectric. Plan không gọi `MediaRecorder` trong test JVM (ViewModel dùng `FakeVoiceRecorder`), nhưng `AndroidVoiceRecorder` không có test JVM nào; nếu phiên muốn thêm test cho nó bằng `ShadowMediaRecorder` mà shadow không hỗ trợ `MediaRecorder(Context)` của API 31.
 - **Điều kiện chuyển:** test của `AndroidVoiceRecorder` trên Robolectric thất bại vì shadow (không phải vì code) sau 2 lần sửa.
-- **Cách làm thay:** bỏ test JVM riêng của `AndroidVoiceRecorder`, giữ lớp mỏng (chỉ gọi API nền tảng), kiểm nó bằng kịch bản emulator `T-032-am-thanh.txt` và bước tay trên máy thật. Tiêu chí và test của ViewModel ở mục 4 giữ nguyên.
+- **Cách làm thay:** bỏ test JVM riêng của `AndroidVoiceRecorder`, giữ lớp mỏng (chỉ gọi API nền tảng), kiểm nó bằng bước tay trên máy thật (emulator của CI không có micro). Tiêu chí và test của ViewModel ở mục 4 giữ nguyên.
 
 ### 3.5. Hành vi đã có bị đổi
 
@@ -211,11 +204,11 @@ Các file test khác của module dựng `EditorViewModel` qua một hàm chung 
 | `onMoreComingSoon` đóng menu, gửi `ComingSoon` | Không đổi; chỉ KDoc bỏ "Sound" | `EditorGuidesTest.moreComingSoon_closesMenu_emitsEffect` | Giữ |
 | `saveFrames` ghi `frames`, các phần khác của dự án không đổi | `saveFrames` dời `startFrameId` của âm thanh đặt ở khung bị xóa | `DefaultEditorRepositoryTest.saveFrames_writesFrames_keepsLayersAndName`, `saveFrames_removedThenRestored_loadFrameReadsOldCells`, `saveFrames_projectGone_isGone_failuresMapped` | Giữ: dự án mẫu của các test đó không có âm thanh, `sounds` vẫn rỗng; thêm test mới ở mục 4 |
 | Manifest gộp có đúng 11 quyền | Thêm `RECORD_AUDIO`, 12 quyền | `MergedManifestTest.mergedManifest_permissionsAreExactlyTheAllowedSet` (đã thất bại đúng lý do này ở lần chạy thử, mục 4.1) | Câu mới: danh sách mong đợi có thêm `"android.permission.RECORD_AUDIO"`, vẫn `assertEquals` cả tập đã sắp |
-| `EditorSheet` có 11 phần tử | Thêm `SOUND`, `atBottom` đúng | Test khôi phục bảng từ `SavedStateHandle` (`EditorGuidesTest.savedState_*`, `EditorRouteTest.recreate_*`) | Giữ; test nào liệt kê đủ các bảng thì thêm `SOUND` vào dữ liệu (ADR-0029) |
+| `EditorSheet` có 11 phần tử | Thêm `SOUND`, `atBottom` đúng | Test khôi phục bảng từ `SavedStateHandle` (`EditorGuidesTest.savedState_*`, `EditorRouteTest.recreate_*`) | Giữ; không test nào liệt kê đủ `EditorSheet` (đã grep `EditorSheet.entries`, `EditorSheet.values`) |
 
 ## 4. Kiểm thử
 
-Dữ liệu chung: `sampleProject(frames = 48, fps = 12)` của `Fakes.kt`, khung đang mở là 12 (chỉ số 11) như thiết kế, trừ khi ghi khác.
+Dữ liệu chung: `sampleProject(frameCount = 48)` của `Fakes.kt` (tốc độ khung cố định `FPS_12`; plan thêm tham số `sounds`), khung đang mở là 12 (chỉ số 11) như thiết kế, trừ khi ghi khác.
 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
@@ -231,6 +224,8 @@ Dữ liệu chung: `sampleProject(frames = 48, fps = 12)` của `Fakes.kt`, khun
 | Lưu nhạc trong kho | Unit test (Robolectric) | `DefaultEditorRepositoryTest.addSound_writesFile_thenProjectJson`: đọc lại bằng `store.read` có clip, `store.readFile(ProjectFile.Sound)` trả đúng byte. Đối chứng: `addSound_projectSaveFails_deletesFile` (kho có `projects.save` trả `WRITE_FAILED`): file `sounds/<id>.mp3` không còn, `project.json` không có clip. `addSound_missingProject_returnsGone` |
 | Âm thanh không mất khi lưu phần khác | Unit test (Robolectric) | `DefaultEditorRepositoryTest.saveLayers_afterAddSound_keepsSounds` và `saveFrames_afterAddSound_keepsSounds` |
 | Xóa khung có giọng | Unit test | `SoundPlacementTest.reattach_movesToPreviousFrame` (giọng ở khung 8, xóa khung 8 thì về khung 7), `reattach_firstFrameDeleted_movesToNewFirst`, `reattach_keepsMusicNull`; `DefaultEditorRepositoryTest.saveFrames_deletedStartFrame_projectStillReadable`: sau `saveFrames` bỏ khung có giọng, `store.read` trả `Ok` (không phải lỗi "sound starts at no frame") |
+| Xóa khung có giọng, màn hình khớp đĩa | Unit test | `EditorSoundTest.deleteVoiceStartFrame_rowMovesToPreviousFrame`: "Voice 1" đặt ở khung 8 (1080 ms), xóa khung 8: `Ready.project.sounds` có `startFrameId` của khung 7, dòng ghi "Recorded · frames 7 to …" (khung cuối theo `lastFrame` trên danh sách khung mới), không cần mở lại dự án |
+| Thêm âm thanh cùng lúc vòng tự lưu | Unit test (Robolectric) | `DefaultEditorRepositoryTest.addSound_concurrentWithSaveFrames_keepsClip`: chạy `addSound` và `saveFrames` cùng lúc (`async` trên hai coroutine, lặp nhiều lần); sau đó `store.read` có clip và có danh sách khung mới |
 | KB-13, "Record" lần đầu hỏi quyền | Unit test | `EditorSoundTest.record_noPermission_requestsPermission`: `onRecordClick(hasPermission = false)` với `micAccess = UNKNOWN` gửi `RequestMicPermission`, không gọi `recorder.start()` |
 | KB-13, cho phép thì ghi | Unit test | `EditorSoundTest.permissionGranted_startsRecording_atCurrentFrame`: `onMicPermissionResult(granted = true, canAskAgain = true)` gọi `start()`, `recording.startFrameId` là id khung 12; `record_withPermission_startsAtOnce` |
 | KB-13, giọng đặt từ khung hiện tại | Unit test | `EditorSoundTest.stop_savesVoice_fromStartFrame`: bắt đầu ở khung 12, đổi sang khung 20 trong lúc ghi, `onStopRecording()` với `FakeVoiceRecorder` trả 1500 ms: `addSound` với `type = VOICE`, `title = "Voice 1"`, `fileExtension = "m4a"`, `startFrameId` khung 12; lần ghi thứ hai tên "Voice 2" (`nextVoiceNumber` đếm giọng đã có, kể cả trong dự án mở lại) |
@@ -246,12 +241,13 @@ Dữ liệu chung: `sampleProject(frames = 48, fps = 12)` của `Fakes.kt`, khun
 | Dựng lại activity | Compose UI test | `EditorRouteTest.recreate_withSoundSheet_reopensSheet_notRecording`: bảng `SOUND` mở lại sau `recreate()`, `recording == null` |
 | KB-13, "Effects" | Unit test | `EditorSoundTest.effects_click_showsComingSoon` (tạm, T-033 thay) |
 | Không ghi dữ liệu người dùng vào log | Unit test | `EditorSoundTest.musicPicked_logsNoTitle`: `RecordingAppLogger` không có dòng chứa "Lofi" hay chuỗi uri |
-| Giao diện màn hình X | Screenshot test | `EditorSoundSheetTest.soundRecording_light` (`EditorScreen_sound-recording_light.png`, đồng hồ `0:02`, `mainClock.autoAdvance = false`, `advanceTimeBy(500)` vì nút ghi không có hiệu ứng chạy mãi nhưng giữ cố định cho chắc), `micBlocked_light` (`EditorScreen_sound-mic-blocked_light.png`). Mỗi `captureRoboImage` ghi thẳng `"src/test/screenshots/<Tên>.png"` |
-| Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi`, trạng thái nhiều nội dung nhất | `EditorSoundSheetTest.sound_small` (`EditorScreen_sound_small.png`): bốn dòng (thêm "Voice 2"), danh sách cuộn được (`performScrollToNode` tới dòng cuối), ba nút không bị cắt: đáy nút nằm trong khung |
+| Giao diện màn hình X | Screenshot test | `EditorSoundSheetTest.soundRecording_light` (`EditorScreen_sound-recording_light.png`, đồng hồ `0:02`, `runComposeUiTest { mainClock.autoAdvance = false ... }`, `advanceTimeBy(500)` vì nút ghi không có hiệu ứng chạy mãi nhưng giữ cố định cho chắc), `EditorSoundScreenshotTest.micBlocked_light` (`EditorScreen_sound-mic-blocked_light.png`). Mỗi `captureRoboImage` ghi thẳng `"src/test/screenshots/<Tên>.png"` |
+| Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi`, trạng thái nhiều nội dung nhất | `EditorSoundScreenshotTest.sound_small` (`EditorScreen_sound_small.png`): bốn dòng (thêm "Voice 2"), danh sách cuộn được (`performScrollToNode` tới dòng cuối), ba nút không bị cắt: đáy nút nằm trong khung |
 | Đúng thiết kế (khi có `design/screens/`) | Screenshot test cùng tên với từng ảnh thiết kế (`qualifiers = "en-w411dp-h891dp-xxhdpi"`), ảnh so sánh `scripts/design-compare.sh editor`, rà soát độc lập theo mục 7 của mẫu thiết kế. Ảnh thiết kế của ticket khác (T-018, T-022 đến T-031, T-033 đến T-041, T-060, T-062): `EditorScreen_brush-locked_dark`, `EditorScreen_brush-locked_light`, `EditorScreen_camera_dark`, `EditorScreen_camera_light`, `EditorScreen_color-picker_dark`, `EditorScreen_color-picker_light`, `EditorScreen_drawing-no-ad_dark`, `EditorScreen_drawing-no-ad_light`, `EditorScreen_drawing_dark`, `EditorScreen_drawing_dark_unfolded`, `EditorScreen_drawing_light`, `EditorScreen_drawing_light_unfolded`, `EditorScreen_frame-rate_dark`, `EditorScreen_frame-rate_light`, `EditorScreen_hold-frame_dark`, `EditorScreen_hold-frame_light`, `EditorScreen_layer-locked_dark`, `EditorScreen_layer-locked_light`, `EditorScreen_layers_dark`, `EditorScreen_layers_light`, `EditorScreen_lesson-step_dark`, `EditorScreen_lesson-step_light`, `EditorScreen_more-menu_dark`, `EditorScreen_more-menu_light`, `EditorScreen_onion-settings_dark`, `EditorScreen_onion-settings_light`, `EditorScreen_playing_dark`, `EditorScreen_playing_light`, `EditorScreen_reference_dark`, `EditorScreen_reference_light`, `EditorScreen_ruler_dark`, `EditorScreen_ruler_light`, `EditorScreen_sound-locked_dark`, `EditorScreen_sound-locked_light`, `EditorScreen_symmetry_dark`, `EditorScreen_symmetry_light`, `EditorScreen_timeline-multiselect_dark`, `EditorScreen_timeline-multiselect_light`, `EditorScreen_tool-brush_dark`, `EditorScreen_tool-brush_light`, `EditorScreen_tool-eraser_dark`, `EditorScreen_tool-eraser_light`, `EditorScreen_tool-fill_dark`, `EditorScreen_tool-fill_light`, `EditorScreen_tool-select_dark`, `EditorScreen_tool-select_light`, `EditorScreen_tool-shape_dark`, `EditorScreen_tool-shape_light`, `EditorScreen_tool-text_dark`, `EditorScreen_tool-text_light`, `EditorScreen_tour_dark`, `EditorScreen_tour_light` | `EditorScreen_sound_light.png`, `EditorScreen_sound_dark.png` |
-| Ảnh thiết kế `sound` (dữ liệu) | Screenshot test | `EditorSoundSheetTest.sound_light`, `EditorSoundSheetTest.sound_dark`: dự án "Bouncing ball", 48 khung, khung 12, ba dòng như thiết kế, phần quảng cáo đầu màn là thẻ giả như các ảnh thiết kế khác của module |
+| Ảnh thiết kế `sound` (dữ liệu) | Screenshot test | `EditorSoundScreenshotTest.sound_light`, `EditorSoundScreenshotTest.sound_dark`: dự án "Bouncing ball", 48 khung, khung 12, ba dòng như thiết kế, phần quảng cáo đầu màn là thẻ giả như các ảnh thiết kế khác của module |
 | Chữ đúng bảng chữ của thiết kế | Compose UI test | `EditorSoundSheetTest.sheet_textsMatchDesignTable`: "Sound" (`titleLarge`), "Lofi beat.mp3", "Music · from 0:00 · 4.0 s", "Voice 1", "Recorded · frames 8 to 20", "Boing", "Sound effect · frame 12", "Music", "Record", "Effects" như bảng chữ ở `design/README.md`; chữ của dòng không bị cắt ba chấm (`isLineEllipsized` false qua `GetTextLayoutResult`) |
-| KB-13, mở bảng, ghi giọng thật, Back đóng bảng | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-032-am-thanh.txt`) | Tệp kịch bản: menu "thêm", "Sound", ảnh `sound-empty`; "Record" (quyền đã cấp bởi `fresh`), chờ "Stop" và "0:02", "Stop", chờ "Voice 1", ảnh `sound-voice`; Back đóng bảng. Đã kiểm cú pháp bằng `python3 scripts/device-scenario.py check` |
+| KB-13, mở bảng, ba nút, Back đóng bảng | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-032-am-thanh.txt`) | Tệp kịch bản: menu "thêm", "Sound", không có "Coming soon", có "Music", "Record", "Effects", ảnh `sound-empty`; Back đóng bảng. Không ghi âm, vì emulator của CI chạy `-noaudio`. Đã kiểm cú pháp bằng `python3 scripts/device-scenario.py check` |
+| KB-13, ghi giọng thật | Kiểm tra thủ công (máy thật: emulator của CI chạy `-noaudio`, không có micro) | Đã cho quyền ghi âm: mở bảng "Sound", bấm "Record", nút thành "Stop" và đồng hồ chạy; chờ khoảng 2 giây, bấm "Stop": dòng "Voice 1" hiện với "Recorded · frame n" hoặc "Recorded · frames n to m", n là khung đang mở lúc bấm "Record"; mở lại dự án vẫn còn |
 | KB-13, hộp hỏi quyền, từ chối, từ chối hẳn, nút mở cài đặt | Kiểm tra thủ công (máy thật: khác, `fresh` của trình chạy kịch bản cấp sẵn mọi quyền runtime nên không tái hiện được hộp hỏi và lần từ chối) | Trên bản staging mới cài: bấm "Record", hộp hỏi hiện; "Don't allow" thì snackbar cần quyền, "Music" vẫn chọn được bài; bấm "Record" và từ chối lần hai; bấm "Record" lần ba thì thẻ giải thích và "Open settings" hiện; mở cài đặt, cho quyền, trở lại: thẻ ẩn, "Record" ghi được |
 | KB-13, nhạc từ bộ chọn thật | Kiểm tra thủ công (máy thật: khác, emulator CI không có sẵn file âm thanh và trình chạy không điều khiển được bộ chọn của hệ thống) | Chọn một file mp3 trong Downloads: dòng "Music · from 0:00 · <thời lượng> s" hiện, tên đúng; mở lại dự án vẫn còn; sao lưu `.frameloop` rồi khôi phục vẫn còn |
 | Chất lượng giọng ghi | Kiểm tra thủ công (máy thật: khác, chất lượng micro thật) | Ghi khoảng 5 giây, kiểm thời lượng trên dòng gần đúng; phát thử chờ T-035 |
@@ -260,7 +256,7 @@ Dữ liệu chung: `sampleProject(frames = 48, fps = 12)` của `Fakes.kt`, khun
 
 **Mọi đường tới lời ghi âm** (`recorder.start()`): bấm "Record" khi có quyền, kết quả cho phép của hộp hỏi, trở lại từ cài đặt rồi bấm "Record". Cả ba đi qua một hàm riêng `startRecordingIfAllowed(hasPermission)`, có test cho từng đường ở trên. Mọi đường tới lời dừng (`stop()`): "Stop", đóng bảng, `ON_STOP`, hết 5 phút (`FakeVoiceRecorder.reachMaxDuration()`, test `recording_maxDuration_savesVoice`); `onCleared` gọi `cancel()`.
 
-**Ngoại lệ viết test trước:** `AndroidVoiceRecorder` và `AndroidSoundSource` (lớp mỏng gọi API nền tảng, không có test JVM; kiểm bằng kịch bản emulator và bước tay, phương án dự phòng mục 3.4), `rememberEditorSoundLaunchers` thật (như `rememberSystemFilePickers`, có `FilePickersTest` ở `:feature:projects`; phiên viết một test tương tự nếu kịp, không bắt buộc), biểu tượng vector, chuỗi `values-vi`, tệp kịch bản emulator (chạy ở `device-session` cuối phiên, không thất bại trước được).
+**Ngoại lệ viết test trước:** `AndroidVoiceRecorder` và `AndroidSoundSource` (lớp mỏng gọi API nền tảng, không có test JVM; kiểm bằng bước tay trên máy thật, phương án dự phòng mục 3.4), `rememberEditorSoundLaunchers` thật (như `rememberSystemFilePickers`, có `FilePickersTest` ở `:feature:projects`; phiên viết một test tương tự nếu kịp, không bắt buộc), biểu tượng vector, chuỗi `values-vi`, tệp kịch bản emulator (chạy ở `device-session` cuối phiên, không thất bại trước được).
 
 ### 4.1. Chạy thử
 
@@ -276,7 +272,7 @@ Dữ liệu chung: `sampleProject(frames = 48, fps = 12)` của `Fakes.kt`, khun
 | --- | --- | --- |
 | A. Phạm vi thay đổi | 2 | Một module feature cộng một tệp kịch bản và `MergedManifestTest` của `:app`, khoảng 39 file (gồm 5 ảnh chuẩn, 2 ảnh so sánh, 3 biểu tượng); đổi giao diện công khai `EditorRepository`, `EditorRoute`, `EditorSheetActions`, `EditorUiState.Ready` |
 | B. Độ rõ của yêu cầu | 2 | Spec và thiết kế bảng đã duyệt, nhưng thiết kế không có trạng thái đang ghi và thẻ từ chối hẳn; chỗ đặt nhạc, giới hạn thời lượng, hoàn tác chưa chốt (câu hỏi 2 đến 5) |
-| C. Khả năng kiểm chứng tự động | 2 | Logic có test JVM với bản giả; hộp hỏi quyền, từ chối hẳn, bộ chọn file thật và micro thật chỉ kiểm trên máy thật; ghi âm có kịch bản emulator |
+| C. Khả năng kiểm chứng tự động | 2 | Logic có test JVM với bản giả; hộp hỏi quyền, từ chối hẳn, bộ chọn file thật và micro thật chỉ kiểm trên máy thật; ghi âm thật không có kiểm tra tự động nào trên máy (emulator của CI không có micro), kịch bản emulator chỉ mở và đóng bảng |
 | D. Ảnh hưởng chéo | 2 | Sửa `EditorViewModel.kt`, `EditorSheets.kt`, `EditorScreen.kt`, `EditorUiState.kt`, `DefaultEditorRepository.kt`, `Fakes.kt` mà mọi ticket của màn vẽ cùng sửa (T-033 đến T-039) |
 | E. Độ mới của kỹ thuật | 2 | Quyền runtime và `MediaRecorder` chưa có trong dự án nhưng phổ biến, có tài liệu |
 | **Tổng** | 10 (tham khảo) | **Mức: Cao** (chạm điểm chặn 3) |
@@ -313,6 +309,12 @@ Dữ liệu chung: `sampleProject(frames = 48, fps = 12)` của `Fakes.kt`, khun
    - Đề xuất của AI: người phụ trách sản phẩm biết trước khi duyệt (risk-scoring mục 3) và cập nhật khai báo trên Play Console trước lần phát hành có T-032.
 8. **Xóa khung có giọng:** plan dời giọng về khung còn lại gần nhất phía trước, vì định dạng dự án từ chối âm thanh trỏ tới khung không còn. Cách khác là xóa luôn giọng đó.
    - Đề xuất của AI: dời, không xóa, vì người dùng không mất bản ghi.
+9. **Hoàn tác lần xóa khung không trả giọng về chỗ cũ:** lần dời `startFrameId` khi xóa khung không nằm trong lịch sử hoàn tác, nên hoàn tác lần xóa thì khung trở lại nhưng giọng vẫn ở khung trước đó.
+   - Đề xuất của AI: bước xóa khung trong lịch sử giữ `startFrameId` cũ của các âm thanh bị dời, hoàn tác thì trả lại. Nếu muốn giữ plan nhỏ thì chấp nhận hành vi này ở bản đầu và ghi vào ticket sau.
+10. **Ghi chú:** nút "Effects" của KB-13 vẫn hiện "Coming soon" trong ticket này (làm ở T-033), nên KB-13 chưa chấp nhận đủ khi chỉ có T-032.
+   - Đề xuất của AI: chấp nhận KB-13 sau khi T-033 merge.
+
+Rà soát độc lập lúc soạn (RUN-20261220-01): 1 chặn, 6 nên sửa, 5 ghi chú; đã sửa: kịch bản emulator không cần micro, ghi âm thật thành bước tay trên máy thật (chặn); tách `EditorSoundScreenshotTest`; ViewModel gọi `reattach` khi xóa khung, có test; `Mutex` trong kho, có test chạy cùng lúc; dữ liệu `sampleProject(frameCount = 48)`; dòng `EditorSheet` ở mục 3.5. Thành câu hỏi: hoàn tác lần xóa khung (câu 9), "Effects" của KB-13 thuộc T-033 (câu 10).
 
 ## 9. Quyết định duyệt
 
