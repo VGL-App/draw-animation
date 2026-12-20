@@ -1,5 +1,5 @@
 ticket: T-025
-criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí (T-028: chỉ "5 layers are free." khi khóa quảng cáo của layer tắt), thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`); (T-028) thêm tới "5 / 5" rồi thêm lần nữa khi khóa `is_show_editor_rw_layer` tắt thì mở ngay "6 / 10" có "Layer 6", không hộp thoại, dòng 5 layer miễn phí ẩn (ảnh `layers-unlocked`), Back đóng bảng mà không rời màn vẽ; (T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`); (T-029) chạm chip onion skin thì bảng "Onion skin" mở với "Show onion skin", "Frames before", "Frames after", "45%" và "Loop at the ends", không có "Coming soon" (ảnh `onion`), Back đóng bảng mà không rời màn vẽ
+criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí (T-028, T-065: staging bật mọi vị trí quảng cáo nên là câu đầy đủ "5 layers are free. Layers 6 to 10 unlock for this project with one ad."), thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`); (T-028, T-065) thêm tới "5 / 5" rồi thêm lần nữa thì hộp thoại rewarded của `:core:ads` hiện với "Unlock layers 6 to 10", lời mời, "Watch ad" và "No, thanks" (ảnh `layers-ad-dialog`), "No, thanks" đóng hộp thoại, dự án giữ "5 / 5", không có "Layer 6", dòng đầy đủ vẫn hiện (ảnh `layers-declined`), Back đóng bảng mà không rời màn vẽ; (T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`); (T-029) chạm chip onion skin thì bảng "Onion skin" mở với "Show onion skin", "Frames before", "Frames after", "45%" và "Loop at the ends", không có "Coming soon" (ảnh `onion`), Back đóng bảng mà không rời màn vẽ
 timeout: 270
 # Same entry as T-011: through onboarding to a new project.
 fresh
@@ -54,9 +54,11 @@ tap id=editor_layers
 wait id=editor_sheet 10
 expect text="1 / 5"
 expect text="Layer 1"
-# T-028: the placement of layers 6 to 10 is off on staging, so the line promises no ad (R-08).
-expect str=editor_layers_free_short
-expect_no str=editor_layers_free
+# T-028, T-065: staging turns every placement on (StagingRemoteValuesModule.everyAdPlacementEnabled, ADR-0045), and a
+# declined consent still lets ads load, so "Add layer" at five layers asks for an ad: the full line promises it (R-08).
+# The gate is null for a moment after the editor opens (the short line), so the full line is waited for.
+wait str=editor_layers_free 10
+expect_no str=editor_layers_free_short
 tap id=editor_layer_add
 expect text="2 / 5"
 expect text="Layer 2"
@@ -64,18 +66,31 @@ expect text="Layer 2"
 tap idp=editor_layer_visibility_ index=2
 expect desc="Show layer"
 shot layers
-# T-028: three more layers reach the five free ones; the sixth opens layers 6 to 10 at once, with no dialog, because
-# is_show_editor_rw_layer is off on staging (placements are off by default and the staging Firebase config sets none).
+# T-028, T-065: three more layers reach the five free ones; the sixth asks for the ad of layers 6 to 10 in the
+# rewarded dialog of :core:ads. The dialog is a window of its own without testTagsAsResourceId, so its tags
+# (rewarded_dialog_card) are not resource-ids: it is found by its strings. The steps on what is under it run after
+# it closes, since uiautomator dumps the active window only. No ad is watched: a test ad on the CI emulator may
+# not fill, and closing it needs a WebView button and a countdown; the grant is checked on the JVM (EditorLayerUnlockTest).
 tap id=editor_layer_add
+wait text="3 / 5" 10
 tap id=editor_layer_add
+wait text="4 / 5" 10
 tap id=editor_layer_add
+wait text="5 / 5" 10
+tap id=editor_layer_add
+wait str=editor_layer_unlock_title 10
+expect str=editor_layer_unlock_body
+expect str=ads_reward_watch
+expect str=ads_reward_no_thanks
+shot layers-ad-dialog
+tap str=ads_reward_no_thanks
+wait id=editor_sheet 10
+expect_no str=editor_layer_unlock_title
 expect text="5 / 5"
-tap id=editor_layer_add
-wait text="6 / 10" 10
-expect text="Layer 6"
-expect_no str=editor_layers_free_short
-expect_no id=rewarded_dialog_card
-shot layers-unlocked
+expect text="Layer 5"
+expect_no text="Layer 6"
+expect str=editor_layers_free
+shot layers-declined
 back
 wait id=editor_canvas 10
 expect_no id=editor_sheet
