@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,10 +52,10 @@ import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import kotlin.math.max
 
 // Numbers of design/context/EditorScreen_drawing-no-ad_*.md that have no Spacing token.
-private val ControlsHeight = 52.dp
+internal val ControlsHeight = 52.dp
 private val FramesHeight = 64.dp
 private val FramesSidePadding = 12.dp
-private val FrameGap = 6.dp
+internal val FrameGap = 6.dp
 private val AddFrameWidth = 36.dp
 private val AddFrameIconSize = 22.dp
 private val CurrentFrameBorder = 2.dp
@@ -73,9 +74,10 @@ private val OneRowControlsWidth = 343.dp
 private const val FRAMES_BEFORE_CURRENT = 3
 
 /**
- * The timeline: the row of buttons (onion chip and frame counter, play, frame rate chip and duplicate) over the row
- * of frames. With [oneRow] both share one row, frames first. Choosing a frame and the onion chip ([onOnionClick])
- * work in this version.
+ * The timeline: the row of buttons (onion chip and frame counter, play, frame rate chip, "Paste frames" once frames
+ * were copied, and duplicate) over the row of frames. With [oneRow] both share one row, frames first. While frames
+ * are selected ([EditorUiState.Ready.frameSelection]) the bar of the selection takes the place of the row of buttons
+ * (plan T-030). Choosing a frame, the onion chip ([onOnionClick]) and [actions] work in this version.
  */
 @Composable
 internal fun EditorTimeline(
@@ -85,23 +87,31 @@ internal fun EditorTimeline(
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
     onOnionClick: () -> Unit = {},
+    actions: EditorTimelineActions = EditorTimelineActions(),
 ) {
     val background = modifier
         .fillMaxWidth()
         .background(MaterialTheme.colorScheme.surfaceContainer)
         .testTag(EditorTestTags.TIMELINE)
+    val controls: @Composable (Modifier) -> Unit = { controlsModifier ->
+        if (state.frameSelection != null) {
+            TimelineSelectionBar(state, actions, onComingSoon, controlsModifier)
+        } else {
+            TimelineControls(state, onComingSoon, onOnionClick, actions, controlsModifier)
+        }
+    }
     if (oneRow) {
         Row(background.height(OneRowHeight), verticalAlignment = Alignment.CenterVertically) {
-            TimelineFrames(state, onFrameClick, onComingSoon, Modifier.weight(1f))
-            TimelineControls(state, onComingSoon, onOnionClick, Modifier.width(OneRowControlsWidth))
+            TimelineFrames(state, onFrameClick, actions, Modifier.weight(1f))
+            controls(Modifier.width(OneRowControlsWidth))
         }
     } else {
         Column(
             modifier = background.padding(top = Spacing.xs, bottom = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
-            TimelineControls(state, onComingSoon, onOnionClick, Modifier.fillMaxWidth())
-            TimelineFrames(state, onFrameClick, onComingSoon, Modifier.fillMaxWidth())
+            controls(Modifier.fillMaxWidth())
+            TimelineFrames(state, onFrameClick, actions, Modifier.fillMaxWidth())
         }
     }
 }
@@ -115,6 +125,7 @@ private fun TimelineControls(
     state: EditorUiState.Ready,
     onComingSoon: () -> Unit,
     onOnionClick: () -> Unit,
+    actions: EditorTimelineActions,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -178,8 +189,19 @@ private fun TimelineControls(
                     content = colors.onSurface,
                     onClick = onComingSoon,
                 )
+                if (state.copiedFrames > 0) {
+                    IconButton(
+                        onClick = actions.onFramesPaste,
+                        modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.PASTE_FRAMES),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_editor_content_paste),
+                            stringResource(R.string.editor_paste_frames),
+                        )
+                    }
+                }
                 IconButton(
-                    onClick = onComingSoon,
+                    onClick = actions.onDuplicateFrame,
                     modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.DUPLICATE),
                 ) {
                     Icon(
@@ -226,13 +248,16 @@ private fun Chip(tag: String, text: String, icon: Int?, container: Color, conten
 
 /**
  * The strip of thumbnails, exactly a whole number of them wide, then the add button, which therefore always shows.
- * A thumbnail only has the project's background in this version (T-059 adds the drawing).
+ * A thumbnail only has the project's background in this version (T-059 adds the drawing). A long press, then a drag,
+ * selects frames ([frameRangeGesture]); while frames are selected a tap checks or unchecks one, and the selected ones
+ * have the border and the check of the design. Once the frames change, the strip scrolls to the current frame when it
+ * is not shown.
  */
 @Composable
 private fun TimelineFrames(
     state: EditorUiState.Ready,
     onFrameClick: (Int) -> Unit,
-    onComingSoon: () -> Unit,
+    actions: EditorTimelineActions,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -250,6 +275,17 @@ private fun TimelineFrames(
         val listState = remember(shown) {
             LazyListState(max(0, state.frameIndex - minOf(FRAMES_BEFORE_CURRENT, shown - 1)))
         }
+        // Not on the first composition, which has no layout yet: the strip opens where listState puts it. Only for a
+        // current frame wholly out of the strip: a tap on one half shown does not make the strip jump.
+        LaunchedEffect(listState, state.frameIndex, project.frames.size) {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) return@LaunchedEffect
+            if (visible.any { it.index == state.frameIndex }) return@LaunchedEffect
+            // Before the strip: it becomes the first one shown; after it: the last one.
+            val before = state.frameIndex < visible.first().index
+            listState.scrollToItem(max(0, if (before) state.frameIndex else state.frameIndex - shown + 1))
+        }
+        val selection = state.frameSelection
         Row(
             modifier = Modifier.fillMaxHeight().padding(horizontal = FramesSidePadding),
             horizontalArrangement = Arrangement.spacedBy(FrameGap),
@@ -259,13 +295,15 @@ private fun TimelineFrames(
                 modifier = Modifier
                     .width(thumbWidth * shown + FrameGap * (shown - 1))
                     .fillMaxHeight()
-                    .testTag(EditorTestTags.FRAMES),
+                    .testTag(EditorTestTags.FRAMES)
+                    .frameRangeGesture(listState, actions.onFrameLongPress, actions.onFrameRangeSelect),
                 state = listState,
                 horizontalArrangement = Arrangement.spacedBy(FrameGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items(count = project.frames.size, key = { project.frames[it].id.value }) { index ->
                     val isCurrent = index == state.frameIndex
+                    val checked = selection != null && project.frames[index].id in selection.ids
                     val description = stringResource(R.string.editor_frame, index + 1)
                     Box(
                         Modifier
@@ -274,15 +312,23 @@ private fun TimelineFrames(
                             .clip(thumbShape)
                             .background(paper)
                             .then(
-                                if (isCurrent) {
-                                    Modifier.border(CurrentFrameBorder, colors.primary, thumbShape)
-                                } else {
-                                    Modifier
+                                when {
+                                    checked -> Modifier.border(CurrentFrameBorder, colors.secondary, thumbShape)
+                                    isCurrent -> Modifier.border(CurrentFrameBorder, colors.primary, thumbShape)
+                                    else -> Modifier
                                 },
                             )
-                            .selectable(selected = isCurrent, role = Role.Tab, onClick = { onFrameClick(index) })
+                            .selectable(
+                                selected = if (selection != null) checked else isCurrent,
+                                role = Role.Tab,
+                                onClick = {
+                                    if (selection != null) actions.onFrameToggle(index) else onFrameClick(index)
+                                },
+                            )
                             .semantics { contentDescription = description },
-                    )
+                    ) {
+                        if (checked) FrameCheck(index, Modifier.align(Alignment.TopEnd))
+                    }
                 }
             }
             Box(
@@ -291,7 +337,7 @@ private fun TimelineFrames(
                     .testTag(EditorTestTags.ADD_FRAME)
                     .clip(thumbShape)
                     .dashedBorder(colors.outline, Spacing.sm)
-                    .clickable(role = Role.Button, onClick = onComingSoon),
+                    .clickable(role = Role.Button, onClick = actions.onAddFrame),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

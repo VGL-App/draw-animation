@@ -1,6 +1,7 @@
 package com.vgl.draw.animation.feature.editor.data
 
 import android.graphics.Bitmap
+import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
@@ -57,6 +58,24 @@ interface EditorRepository : PatchCodec {
      * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then.
      */
     suspend fun saveLayers(id: ProjectId, layers: List<Layer>, extraLayersUnlocked: Boolean = false): SaveOutcome
+
+    /**
+     * Writes [frames] (their order, holds and camera keys) into `project.json` of project [id]; nothing else of it
+     * changes (plan T-030). The cells of a frame left out stay in the folder. Never throws. [SaveOutcome.GONE] when
+     * the project is missing or unreadable: nothing is written then.
+     */
+    suspend fun saveFrames(id: ProjectId, frames: List<Frame>): SaveOutcome
+
+    /**
+     * The PNG of every cell of the frames [frameIds] of [project], for the layers of [project], by frame and layer (plan
+     * T-030): the PNG of [edited] when there is one, the saved cell otherwise; a cell with neither is left out. The
+     * bytes are not decoded. Throws [java.io.IOException] when the project files cannot be read.
+     */
+    suspend fun readCells(
+        project: Project,
+        frameIds: List<FrameId>,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+    ): Map<FrameId, Map<LayerId, ByteArray>>
 
     /**
      * The onion skin of [frames] of [project] (spec editor, KB-8): the visible layers of the frames before drawn into

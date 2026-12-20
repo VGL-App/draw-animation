@@ -82,6 +82,18 @@
     <string name="editor_duplicate_frame">Nhân bản khung</string>
     <string name="editor_add_frame">Thêm khung</string>
     <string name="editor_frame">Khung %1$d</string>
+    <string name="editor_paste_frames">Dán khung</string>
+    <plurals name="editor_frames_selected">
+        <item quantity="other">Đã chọn %1$d khung</item>
+    </plurals>
+    <string name="editor_frames_range_selected">Đã chọn khung %1$d đến %2$d</string>
+    <string name="editor_frames_close">Đóng chọn</string>
+    <string name="editor_frames_copy">Chép khung</string>
+    <string name="editor_frames_duplicate">Nhân bản các khung</string>
+    <string name="editor_frames_hold">Giữ khung</string>
+    <string name="editor_frames_delete">Xóa các khung</string>
+    <string name="editor_frame_selected">Đã chọn</string>
+    <string name="editor_frames_copy_failed">Không chép được các khung.</string>
     <string name="editor_sheet_close">Đóng</string>
 
     <!-- Messages -->

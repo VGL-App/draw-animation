@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.editor
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
@@ -50,6 +51,9 @@ sealed interface EditorUiState {
      *
      * [onion] is the onion skin of [frame] once drawn, null while it is being drawn, when it is off, and when it could
      * not be drawn (spec editor, KB-8).
+     *
+     * [frameSelection] is the frames chosen on the timeline while it selects many (spec editor, KB-9), null
+     * otherwise; [copiedFrames] how many frames "Copy" keeps in memory for "Paste frames", 0 when none.
      */
     data class Ready(
         val project: Project,
@@ -77,6 +81,8 @@ sealed interface EditorUiState {
         val activeLayerId: LayerId = project.layers.last().id,
         val selection: SelectionUi? = null,
         val onion: OnionImages? = null,
+        val frameSelection: FrameSelection? = null,
+        val copiedFrames: Int = 0,
     ) : EditorUiState {
         /**
          * Whether the canvas draws [onion] under the frame: the only place that decides it (spec editor, KB-8). T-035
@@ -191,4 +197,13 @@ sealed interface EditorEffect {
 
     /** A setting kept on the device (the pressure switch of a brush) could not be written. */
     data object SettingNotSaved : EditorEffect
+
+    /** The frames to copy, duplicate or paste could not be read: nothing changed (spec editor, KB-9). */
+    data object FramesCopyFailed : EditorEffect
 }
+
+/**
+ * The frames selected on the timeline (spec editor, KB-9): [ids], never empty, and [anchor], the frame a long press
+ * began the range on. [kept] are the frames selected before that long press: a range adds to them, never drops them.
+ */
+data class FrameSelection(val ids: Set<FrameId>, val anchor: FrameId, val kept: Set<FrameId> = emptySet())

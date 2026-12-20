@@ -9,6 +9,7 @@ import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.logging.AppLogger
+import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
@@ -24,6 +25,7 @@ import com.vgl.draw.animation.feature.editor.drawing.EditorStep
 import com.vgl.draw.animation.feature.editor.drawing.EraseAllStep
 import com.vgl.draw.animation.feature.editor.drawing.FillStep
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.FramesStep
 import com.vgl.draw.animation.feature.editor.drawing.GroupStep
 import com.vgl.draw.animation.feature.editor.drawing.PatchStep
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
@@ -41,14 +43,20 @@ import com.vgl.draw.animation.feature.editor.drawing.commitEraseAll
 import com.vgl.draw.animation.feature.editor.drawing.commitFill
 import com.vgl.draw.animation.feature.editor.drawing.commitPatch
 import com.vgl.draw.animation.feature.editor.drawing.commitStep
+import com.vgl.draw.animation.feature.editor.drawing.copyOf
 import com.vgl.draw.animation.feature.editor.drawing.copySelection
 import com.vgl.draw.animation.feature.editor.drawing.deleteSelection
 import com.vgl.draw.animation.feature.editor.drawing.dragTransform
 import com.vgl.draw.animation.feature.editor.drawing.drawShape
+import com.vgl.draw.animation.feature.editor.drawing.indexAfterRemove
+import com.vgl.draw.animation.feature.editor.drawing.insertBlank
+import com.vgl.draw.animation.feature.editor.drawing.insertCopies
 import com.vgl.draw.animation.feature.editor.drawing.liftSelection
 import com.vgl.draw.animation.feature.editor.drawing.moveSelection
 import com.vgl.draw.animation.feature.editor.drawing.onionFrames
 import com.vgl.draw.animation.feature.editor.drawing.pro
+import com.vgl.draw.animation.feature.editor.drawing.rangeBetween
+import com.vgl.draw.animation.feature.editor.drawing.removeFrames
 import com.vgl.draw.animation.feature.editor.drawing.shapeBounds
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -235,6 +243,18 @@ class EditorViewModel @Inject constructor(
     /** The onion skin settings changed since `project.json` last got them (plan T-029). */
     private var onionStale = false
 
+    /** The frames changed (added, copied, pasted, deleted) since `project.json` last got them (plan T-030). */
+    private var framesStale = false
+
+    /**
+     * What "Copy frames" took, in the order of the timeline (plan T-030): each frame with the PNG of its cells, as
+     * they were then. In memory only, as long as this view model.
+     */
+    private var copiedFrames: List<CopiedFrame> = emptyList()
+
+    /** The latest change of frames that waits for cells to be read; a round of the autosave waits for it. */
+    private var framesJob: Job? = null
+
     /** Back failed to save: the next Back leaves without saving. */
     private var leaveUnsavedArmed = false
     private var leaving = false
@@ -362,6 +382,269 @@ class EditorViewModel @Inject constructor(
     /** Does the step just taken back again (spec editor, KB-11); nothing happens when there is none. */
     fun onRedoClick() {
         enqueueHistory(undo = false)
+    }
+
+    /**
+     * "Add frame" of the timeline (spec editor, KB-9): an empty frame right after the open one, opened, in one step of
+     * the history (KB-11). No limit. Waits for an undo or a redo still running, as a stroke.
+     */
+    fun onAddFrame() {
+        afterHistory {
+            val current = state.value as? EditorUiState.Ready ?: return@afterHistory
+            val frames = insertBlank(current.project.frames, current.frameIndex, FrameId.random())
+            val added = frames[current.frameIndex + 1].id
+            commitFrames(current, frames, added, LABEL_FRAMES_ADD)
+            logger.info(LOG_TAG, "Frames: add count=${frames.size}")
+        }
+    }
+
+    /**
+     * "Duplicate frame" of the row of buttons: a copy of the open frame right after it, opened (spec editor, KB-9).
+     * The open frame is the one open when the copy is made: tapped twice quickly, the second copies the first copy.
+     */
+    fun onDuplicateFrame() {
+        duplicate(ids = null)
+    }
+
+    /**
+     * A long press on frame [index] of the timeline: the timeline selects many frames from now on, that one first, and
+     * a range begins on it (spec editor, KB-9). While frames are selected already, they stay and the new range adds to
+     * them (plan T-030, question 3). The selection of the canvas ends, drawn where it is (plan T-062).
+     */
+    fun onFrameLongPress(index: Int) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val id = current.project.frames.getOrNull(index)?.id ?: return
+        endSelection()
+        if (current.frameSelection == null) logger.info(LOG_TAG, "Frames: select on")
+        val kept = current.frameSelection?.ids.orEmpty()
+        state.update {
+            if (it is EditorUiState.Ready) it.copy(frameSelection = FrameSelection(kept + id, id, kept)) else it
+        }
+    }
+
+    /**
+     * The finger of a long press dragged to frame [index]: every frame from [anchor] to it is selected, with the ones
+     * selected before the long press.
+     */
+    fun onFrameRangeSelect(anchor: Int, index: Int) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val frames = current.project.frames
+        if (anchor !in frames.indices || index !in frames.indices) return
+        val kept = current.frameSelection?.kept.orEmpty()
+        val ids = kept + rangeBetween(anchor, index).map { frames[it].id }
+        state.update {
+            if (it is EditorUiState.Ready) {
+                it.copy(frameSelection = FrameSelection(ids, frames[anchor].id, kept))
+            } else {
+                it
+            }
+        }
+    }
+
+    /** A tap on frame [index] while frames are selected: its check goes on or off; the last one off ends it all. */
+    fun onFrameToggle(index: Int) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val selection = current.frameSelection ?: return
+        val id = current.project.frames.getOrNull(index)?.id ?: return
+        val ids = if (id in selection.ids) selection.ids - id else selection.ids + id
+        if (ids.isEmpty()) {
+            onFrameSelectionClose()
+            return
+        }
+        state.update {
+            if (it is EditorUiState.Ready) it.copy(frameSelection = selection.copy(ids = ids, kept = ids)) else it
+        }
+    }
+
+    /** The close button of the bar, Back, or the last check off: the timeline selects one frame again. */
+    fun onFrameSelectionClose() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.frameSelection == null) return
+        state.update { if (it is EditorUiState.Ready) it.copy(frameSelection = null) else it }
+        logger.info(LOG_TAG, "Frames: select off")
+    }
+
+    /** "Duplicate frames" of the bar: copies of the frames selected right after the last of them (spec editor, KB-9). */
+    fun onFramesDuplicate() {
+        duplicate(selectedIds() ?: return)
+    }
+
+    /**
+     * "Copy frames" of the bar (spec editor, KB-9): the PNG of every cell of the frames selected are kept in memory, as
+     * they are now, for "Paste frames"; the selection ends. Not a step of the history; nothing is written. Gone when
+     * the screen is left (plan T-030, question 2).
+     */
+    fun onFramesCopy() {
+        val ids = selectedIds() ?: return
+        runFramesJob { generation ->
+            val cells = readFrames(ids) ?: return@runFramesJob
+            if (generation != historyGeneration) return@runFramesJob
+            val current = state.value as? EditorUiState.Ready ?: return@runFramesJob
+            val sources = current.project.frames.filter { it.id in ids }
+            if (sources.isEmpty()) return@runFramesJob
+            copiedFrames = sources.map { CopiedFrame(it, cells[it.id].orEmpty()) }
+            if (current.frameSelection != null) logger.info(LOG_TAG, "Frames: select off")
+            state.update {
+                if (it is EditorUiState.Ready) it.copy(copiedFrames = copiedFrames.size, frameSelection = null) else it
+            }
+            logger.info(LOG_TAG, "Frames: copy count=${sources.size}")
+        }
+    }
+
+    /**
+     * "Paste frames" (spec editor, KB-9): new frames with the cells copied, in their order, right after the open frame,
+     * the first of them opened, in one step. The copy stays for the next paste.
+     */
+    fun onFramesPaste() {
+        afterHistory {
+            val current = state.value as? EditorUiState.Ready ?: return@afterHistory
+            if (copiedFrames.isEmpty()) return@afterHistory
+            val copies = copiedFrames.map { copied -> copyOf(copied.frame, FrameId.random()) to copied.cells }
+            copies.forEach { (frame, cells) -> if (cells.isNotEmpty()) editedCells[frame.id] = cells }
+            val frames = insertCopies(current.project.frames, current.frameIndex, copies.map { it.first })
+            commitFrames(current, frames, copies.first().first.id, LABEL_FRAMES_PASTE)
+            logger.info(LOG_TAG, "Frames: paste count=${copies.size}")
+        }
+    }
+
+    /**
+     * "Delete frames" of the bar (spec editor, KB-9): the frames selected leave the project, in one step (KB-11); their
+     * cells stay in the folder for an undo. The open frame stays open unless it left: then the frame before the first
+     * one taken out opens. Nothing happens while every frame is selected: a project keeps one frame at least. The
+     * frames are the ones selected when tapped, also when a duplicate or a copy still running makes it wait.
+     */
+    fun onFramesDelete() {
+        val selected = selectedIds()?.toSet() ?: return
+        afterHistory {
+            val current = state.value as? EditorUiState.Ready ?: return@afterHistory
+            val frames = current.project.frames
+            val left = removeFrames(frames, selected)
+            if (left.size == frames.size) return@afterHistory
+            val index = indexAfterRemove(frames, selected, frames[current.frameIndex].id)
+            commitFrames(current, left, left[index].id, LABEL_FRAMES_DELETE)
+            logger.info(LOG_TAG, "Frames: delete count=${frames.size - left.size}")
+        }
+    }
+
+    /** The ids of the frames selected, in the order of the timeline; null when none is. */
+    private fun selectedIds(): List<FrameId>? {
+        val current = state.value as? EditorUiState.Ready ?: return null
+        val selection = current.frameSelection ?: return null
+        return current.project.frames.map { it.id }.filter { it in selection.ids }.ifEmpty { null }
+    }
+
+    /**
+     * Copies of the frames [ids], in their order, right after the last of them, the first copy opened, in one step
+     * (spec editor, KB-9); null: the frame open when this runs. The cells are read first ([readFrames]); what the
+     * timeline shows is taken once they are.
+     */
+    private fun duplicate(ids: List<FrameId>?) {
+        runFramesJob { generation ->
+            val targets = ids ?: listOfNotNull(
+                (state.value as? EditorUiState.Ready)?.let { it.project.frames.getOrNull(it.frameIndex)?.id },
+            )
+            val cells = readFrames(targets) ?: return@runFramesJob
+            if (generation != historyGeneration) return@runFramesJob
+            val current = state.value as? EditorUiState.Ready ?: return@runFramesJob
+            val frames = current.project.frames
+            val sources = frames.filter { it.id in targets }
+            if (sources.isEmpty()) return@runFramesJob
+            val copies = sources.map { copyOf(it, FrameId.random()) }
+            copies.zip(sources).forEach { (copy, source) ->
+                cells[source.id]?.takeIf { it.isNotEmpty() }?.let { editedCells[copy.id] = it }
+            }
+            val last = frames.indexOfLast { it.id in targets }
+            commitFrames(current, insertCopies(frames, last, copies), copies.first().id, LABEL_FRAMES_DUPLICATE)
+            logger.info(LOG_TAG, "Frames: duplicate count=${copies.size}")
+        }
+    }
+
+    /**
+     * Runs [action] after the undo, redo or change of frames still running, as one link of [historyJob]; [framesJob]
+     * too, so a round of the autosave waits for it ([saveRound]). [action] gets the opening it began in.
+     */
+    private fun runFramesJob(action: suspend (generation: Int) -> Unit) {
+        val before = historyJob?.takeIf { it.isActive }
+        val generation = historyGeneration
+        val job = viewModelScope.launch {
+            before?.join()
+            if (generation == historyGeneration) action(generation)
+        }
+        historyJob = job
+        framesJob = job
+    }
+
+    /**
+     * The PNG of every cell of the frames [ids], for the layers of the project, by frame (plan T-030): the strokes of
+     * a frame in memory (the open one, one kept unpacked) as they are now, without touching their marks, so they are
+     * still saved; then what waits to be written; then the cells on the disk. Packings still running for them are
+     * waited for first. Null, the user told, when a PNG cannot be made or a cell cannot be read.
+     */
+    private suspend fun readFrames(ids: List<FrameId>): Map<FrameId, Map<LayerId, ByteArray>>? {
+        while (true) {
+            val packing = ids.mapNotNull { packJobs[it] }
+            if (packing.isEmpty()) break
+            packing.joinAll()
+        }
+        val current = state.value as? EditorUiState.Ready ?: return null
+        val layerIds = current.project.layers.mapTo(HashSet()) { it.id }
+        return try {
+            val inMemory = ids.mapNotNull { id ->
+                (current.frame?.takeIf { it.frameId == id } ?: unpackedFrames[id])?.let { id to it }
+            }
+            val packed = inMemory.associate { (id, frame) -> id to repository.packEdited(frame) }
+            val edited = ids.mapNotNull { id -> editedCells[id]?.let { id to it } }.toMap()
+            val read = repository.readCells(current.project, ids, edited)
+            ids.associateWith { id -> (read[id].orEmpty() + packed[id].orEmpty()).filterKeys { it in layerIds } }
+        } catch (e: IOException) {
+            copyFailed(e)
+        } catch (e: OutOfMemoryError) {
+            // Every PNG of the range is in memory at once: a range too large for this device copies nothing.
+            copyFailed(e)
+        }
+    }
+
+    /** Nothing was copied: the user is told, the drawing goes on. Not the message: it may hold a path. */
+    private fun copyFailed(e: Throwable): Nothing? {
+        logger.warn(LOG_TAG, "Frames: COPY_FAILED ${e.javaClass.simpleName}")
+        effectChannel.trySend(EditorEffect.FramesCopyFailed)
+        return null
+    }
+
+    /** The frames of the project become [frames] in a new step named [label]; frame [target] opens. */
+    private fun commitFrames(current: EditorUiState.Ready, frames: List<Frame>, target: FrameId, label: String) {
+        val open = current.project.frames[current.frameIndex].id
+        history.push(FramesStep(current.project.frames, frames, open, target, label))
+        applyFrames(frames, target)
+    }
+
+    /**
+     * The project's frames become [frames], frame [target] the open one (spec editor, KB-9): from a change of the
+     * timeline, and from its undo or redo. The selection of frames ends, and the one of the canvas (plan T-062). The
+     * open frame stays in memory when it is [target], at its new place; another one opens. The onion skin is drawn
+     * again either way, from the frames around now (plan T-029). The next round writes the frames ([saveRound]).
+     */
+    private fun applyFrames(frames: List<Frame>, target: FrameId) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val index = frames.indexOfFirst { it.id == target }.coerceAtLeast(0)
+        if (current.frameSelection != null) logger.info(LOG_TAG, "Frames: select off")
+        val changed = current.copy(
+            project = current.project.copy(frames = frames),
+            frameSelection = null,
+            canUndo = history.canUndo,
+            canRedo = history.canRedo,
+            revision = current.revision + 1,
+        )
+        framesStale = true
+        val open = current.project.frames.getOrNull(current.frameIndex)?.id
+        if (open == frames[index].id) {
+            if (current.selection != null) logger.info(LOG_TAG, "Select: ended")
+            state.value = changed.copy(frameIndex = index, selection = null, onion = null)
+            loadOnion()
+        } else {
+            goToFrame(changed, index)
+        }
+        markUnsaved()
     }
 
     /** Leaves the open frame, its strokes kept, and opens frame [index]: from the timeline, and from an undo. */
@@ -574,6 +857,12 @@ class EditorViewModel @Inject constructor(
         }
         if (undo) history.undone() else history.redone()
         val project = step.projectAfter(current.project, undo)
+        if (step is FramesStep) {
+            // The frame open before the step, or after it: whatever frame is open now (plan T-030).
+            applyFrames(project.frames, step.current(undo))
+            logger.debug(LOG_TAG, "${if (undo) "Undo" else "Redo"}: ${step.label}")
+            return
+        }
         val ids = project.layers.map { it.id }
         val active = when {
             step is AddLayerStep && !undo -> step.layer.id
@@ -1178,7 +1467,14 @@ class EditorViewModel @Inject constructor(
             }
             // A read that could not be stopped may still come back after another frame or setting.
             ensureActive()
-            state.update { if (it is EditorUiState.Ready && it.frameIndex == index) it.copy(onion = images) else it }
+            // The same frames as when it began, too: frames added or taken out move the ones around (plan T-030).
+            state.update {
+                if (it is EditorUiState.Ready && it.frameIndex == index && it.project.frames == project.frames) {
+                    it.copy(onion = images)
+                } else {
+                    it
+                }
+            }
         }
     }
 
@@ -1694,6 +1990,9 @@ class EditorViewModel @Inject constructor(
     private suspend fun saveRound(trigger: SaveTrigger) {
         timerJob?.cancel()
         timerJob = null
+        // A duplicate or a copy reading cells ends first (plan T-030): its copies are in this round, Back and Export
+        // wait for them, and no cell is taken for saving while it reads the marks of the open frame.
+        framesJob?.takeIf { it.isActive }?.join()
         val current = state.value as? EditorUiState.Ready ?: return
         if (projectGone) return
         // The frames left behind whose packing failed are packed again; one that fails again comes back.
@@ -1724,15 +2023,30 @@ class EditorViewModel @Inject constructor(
         val notPacked = packFailed || unpackedFrames.isNotEmpty()
         packFailed = false
         val cells = editedCells.toMap()
+        // The frames as they are with these cells, taken with them: a copy pasted while the cells are written has its
+        // cells in the next round, so it goes into `project.json` with that round, not this one (plan T-030).
+        val framesTaken = if (framesStale) (state.value as? EditorUiState.Ready)?.project?.frames else null
         val outcome = if (cells.isEmpty()) null else repository.saveCells(current.project.id, cells)
         if (outcome != null) onSaveOutcome(outcome, cells, trigger)
         // The layers go after the cells: each write of the cells rewrites `project.json` from the copy on the disk.
         val cellsOk = outcome == null || outcome == SaveOutcome.SAVED
         val layersOutcome = saveLayersOf(current.project.id, trigger, cellsFailed = !cellsOk)
         val layersWritten = layersOutcome == null || layersOutcome == SaveOutcome.SAVED
+        // The frames after the layers (plan T-030); only once their cells are written, so `project.json` never names
+        // a copy whose cells are not on the disk, even when the app stops right after.
+        val framesOutcome = if (cellsOk) {
+            saveFramesOf(current.project.id, framesTaken, trigger, roundFailed = !layersWritten)
+        } else {
+            null
+        }
+        val framesWritten = framesOutcome == null || framesOutcome == SaveOutcome.SAVED
         // The onion skin settings last (plan T-029), the same way as the layers.
-        val onionOutcome = saveOnionOf(current.project.id, trigger, roundFailed = !cellsOk || !layersWritten)
-        val layersOk = layersWritten && (onionOutcome == null || onionOutcome == SaveOutcome.SAVED)
+        val onionOutcome = saveOnionOf(
+            current.project.id,
+            trigger,
+            roundFailed = !cellsOk || !layersWritten || !framesWritten,
+        )
+        val layersOk = layersWritten && framesWritten && (onionOutcome == null || onionOutcome == SaveOutcome.SAVED)
         // Strokes left out of the write are a failed save too, unless the write already failed (plan T-061).
         if ((copyFailed || notPacked) && cellsOk && layersOk) {
             onFailed(SaveOutcome.FAILED, if (copyFailed) "NO_MEMORY" else "NOT_PACKED", trigger)
@@ -1771,6 +2085,44 @@ class EditorViewModel @Inject constructor(
                     logger.warn(LOG_TAG, "Save: LAYERS_${outcome.name} trigger=${trigger.name}")
                 } else {
                     onFailed(outcome, "LAYERS_${outcome.name}", trigger)
+                }
+            }
+            SaveOutcome.GONE -> {
+                projectGone = true
+                logger.warn(LOG_TAG, "Save: GONE trigger=${trigger.name}")
+                effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
+            }
+        }
+        return outcome
+    }
+
+    /**
+     * Writes [frames], the frames taken with the cells of the round, when they changed since their latest write; null
+     * when nothing was written (plan T-030). Frames changed again meanwhile stay to write in the next round. A failure
+     * leaves them to write again and fails the round, said once when [roundFailed] already was.
+     */
+    private suspend fun saveFramesOf(
+        id: ProjectId,
+        frames: List<Frame>?,
+        trigger: SaveTrigger,
+        roundFailed: Boolean,
+    ): SaveOutcome? {
+        if (frames == null || projectGone) return null
+        framesStale = false
+        val outcome = repository.saveFrames(id, frames)
+        when (outcome) {
+            SaveOutcome.SAVED -> {
+                // The first frame may be another one: the thumbnail is drawn again.
+                thumbnailStale = true
+                if ((state.value as? EditorUiState.Ready)?.project?.frames != frames) framesStale = true
+                logger.info(LOG_TAG, "Save: frames ok trigger=${trigger.name}")
+            }
+            SaveOutcome.NO_SPACE, SaveOutcome.FAILED -> {
+                framesStale = true
+                if (roundFailed) {
+                    logger.warn(LOG_TAG, "Save: FRAMES_${outcome.name} trigger=${trigger.name}")
+                } else {
+                    onFailed(outcome, "FRAMES_${outcome.name}", trigger)
                 }
             }
             SaveOutcome.GONE -> {
@@ -1855,7 +2207,7 @@ class EditorViewModel @Inject constructor(
     private fun updateSaveStatus() {
         val frame = (state.value as? EditorUiState.Ready)?.frame
         val inMemory = editedCells.isNotEmpty() || packJobs.isNotEmpty() || unpackedFrames.isNotEmpty()
-        val unsaved = inMemory || layersStale || onionStale || frame?.cells?.any { it.edited } == true
+        val unsaved = inMemory || layersStale || onionStale || framesStale || frame?.cells?.any { it.edited } == true
         val status = when {
             projectGone || lastSaveFailed -> SaveStatus.FAILED
             unsaved -> SaveStatus.UNSAVED
@@ -1880,9 +2232,9 @@ class EditorViewModel @Inject constructor(
 
     private fun showFrame(project: Project, index: Int) {
         frameJob?.cancel()
+        val id = project.frames[index].id
         frameJob = viewModelScope.launch {
             val frame = try {
-                val id = project.frames[index].id
                 // Only the strokes of the frame about to open are waited for: waiting for another frame's would keep
                 // this one closed, and what the user draws meanwhile would be lost.
                 packJobs[id]?.join()
@@ -1904,7 +2256,8 @@ class EditorViewModel @Inject constructor(
                 armTimer()
             }
             val current = state.value as? EditorUiState.Ready
-            if (current != null && current.frameIndex == index) {
+            // By its id: frames added or taken out meanwhile move it to another index (plan T-030).
+            if (current != null && current.project.frames.getOrNull(current.frameIndex)?.id == id) {
                 // The layers of now, not of when the read began: one may have been added, moved or hidden since.
                 frame.arrange(current.project.layers)
                 state.value = current.copy(frame = frame)
@@ -1979,6 +2332,12 @@ class EditorViewModel @Inject constructor(
         const val LABEL_SELECT_COPY = "select_copy"
         const val LABEL_SELECT_DELETE = "select_delete"
 
+        /** The names of the steps of the timeline (plan T-030). */
+        const val LABEL_FRAMES_ADD = "frames_add"
+        const val LABEL_FRAMES_DUPLICATE = "frames_duplicate"
+        const val LABEL_FRAMES_PASTE = "frames_paste"
+        const val LABEL_FRAMES_DELETE = "frames_delete"
+
         /** A new text starts this share of the canvas's height from its top, above the "Text" sheet. */
         const val DRAFT_TOP_SHARE = 0.2f
 
@@ -2014,6 +2373,9 @@ class EditorViewModel @Inject constructor(
         private fun proMark(kept: Long?, session: Long?): Long? = session ?: kept
     }
 }
+
+/** A frame "Copy frames" took, with the PNG of its cells by layer (plan T-030). */
+private class CopiedFrame(val frame: Frame, val cells: Map<LayerId, ByteArray>)
 
 /** True when memory was too short to keep what the step covered, on its one layer or on any of all the layers. */
 private fun EditorStep.patchLost(): Boolean = when (this) {

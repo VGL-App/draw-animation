@@ -289,16 +289,24 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     var patchesUnreadable = false
     private var patchGate: CompletableDeferred<Unit>? = null
     private val gates = mutableMapOf<Int, CompletableDeferred<Unit>>()
-    private val contents = mutableMapOf<Int, FrameContent>()
+    private val contents = mutableMapOf<FrameId, FrameContent>()
     private var packGate: CompletableDeferred<Unit>? = null
     private var holdingSaves = false
     private val saveGates = ArrayDeque<CompletableDeferred<Unit>>()
     private var activeSaves = 0
 
-    /** Frame [frameIndex] in memory; the same object each time, so tests compare by identity and strokes stay. */
-    fun contentOf(frameIndex: Int): FrameContent = contents.getOrPut(frameIndex) {
+    /**
+     * Frame [frameIndex] of [project] in memory; the same object each time for the same frame, so tests compare by
+     * identity and strokes stay. Kept by the id of the frame (plan T-030): a frame keeps its content when frames are
+     * added or taken out before it.
+     */
+    fun contentOf(frameIndex: Int): FrameContent = contentFor(checkNotNull(project), frameIndex)
+
+    private fun contentFor(project: Project, frameIndex: Int): FrameContent = contents.getOrPut(
+        project.frames[frameIndex].id,
+    ) {
         sampleFrameContent(
-            checkNotNull(project),
+            project,
             frameIndex,
             copyImage = { if (copyFails) null else FrameContent.copyForSaving(it) },
             copyArea = { image, rect ->
@@ -366,19 +374,30 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         editedGiven[frameIndex] = edited
         gates[frameIndex]?.let { gate -> withContext(NonCancellable) { gate.await() } }
         if (frameIndex in failFrames) throw IOException("unreadable frame")
-        return contentOf(frameIndex)
+        return contentFor(project, frameIndex)
     }
+
+    /**
+     * How many PNG [packEdited] and [pack] made: each one is new bytes holding its number (plan T-030), so a test can
+     * tell which packing a cell came from. [packedEdited] lists what every [packEdited] answered, in order.
+     */
+    var pngsMade = 0
+        private set
+    val packedEdited = mutableListOf<Map<LayerId, ByteArray>>()
+
+    private fun newPng(): ByteArray = "png-${++pngsMade}".toByteArray()
 
     override suspend fun packEdited(frame: FrameContent): Map<LayerId, ByteArray> {
         packEditedCalls++
-        val packed = frame.layers.filter { it.edited }.associate { it.layerId to ByteArray(1) }
+        val packed = frame.layers.filter { it.edited }.associate { it.layerId to newPng() }
         packGate?.await()
         if (packFails) throw IOException("PNG not made")
+        packedEdited += packed
         return packed
     }
 
     override suspend fun pack(images: Map<LayerId, Bitmap>): Map<LayerId, ByteArray> {
-        val packed = images.mapValues { ByteArray(1) }
+        val packed = images.mapValues { newPng() }
         // What a save takes from the cells, kept for the tests that read it (plan T-062).
         packedImages += images.mapValues { (_, image) -> image.copy(Bitmap.Config.ARGB_8888, false) }
         images.values.forEach { it.recycle() }
@@ -424,6 +443,60 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         savedExtraUnlocked += extraLayersUnlocked
         calls += "layers"
         return saveLayersOutcome
+    }
+
+    /**
+     * Every [saveFrames] call, in order, also in [calls] as "frames" (plan T-030). It ends with the first of
+     * [saveFramesOutcomes], then [SaveOutcome.SAVED] once that queue is empty.
+     */
+    val savedFrames = mutableListOf<List<Frame>>()
+    val saveFramesOutcomes = ArrayDeque<SaveOutcome>()
+
+    override suspend fun saveFrames(id: ProjectId, frames: List<Frame>): SaveOutcome {
+        savedFrames += frames
+        calls += "frames"
+        return saveFramesOutcomes.removeFirstOrNull() ?: SaveOutcome.SAVED
+    }
+
+    /**
+     * The cells on the "disk" that [readCells] reads besides [stored] (plan T-030): set by a test, by frame and layer.
+     * [readCellsCalls] lists the frames of every call, as soon as it is made; while [readCellsFails] it throws an
+     * [IOException]. After [holdReadCells] every call waits for [releaseReadCells], even when its caller was cancelled.
+     */
+    val diskCells = mutableMapOf<FrameId, Map<LayerId, ByteArray>>()
+    val readCellsCalls = mutableListOf<List<FrameId>>()
+    var readCellsFails = false
+
+    /** Thrown by [readCells] while set, after [readCellsFails]: an [OutOfMemoryError] for a range too large. */
+    var readCellsError: Throwable? = null
+    private var readCellsGate: CompletableDeferred<Unit>? = null
+
+    fun holdReadCells() {
+        readCellsGate = CompletableDeferred()
+    }
+
+    fun releaseReadCells() {
+        val gate = readCellsGate
+        readCellsGate = null
+        gate?.complete(Unit)
+    }
+
+    override suspend fun readCells(
+        project: Project,
+        frameIds: List<FrameId>,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+    ): Map<FrameId, Map<LayerId, ByteArray>> {
+        readCellsCalls += frameIds
+        readCellsGate?.let { gate -> withContext(NonCancellable) { gate.await() } }
+        if (readCellsFails) throw IOException("unreadable cells")
+        readCellsError?.let { throw it }
+        return frameIds.associateWith { frameId ->
+            project.layers.mapNotNull { layer ->
+                val bytes = edited[frameId]?.get(layer.id) ?: stored[frameId]?.get(layer.id)
+                    ?: diskCells[frameId]?.get(layer.id)
+                bytes?.let { layer.id to it }
+            }.toMap()
+        }.filterValues { it.isNotEmpty() }
     }
 
     /**

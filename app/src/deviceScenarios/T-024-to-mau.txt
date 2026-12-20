@@ -1,6 +1,6 @@
 ticket: T-024
-criterion: Chạm lại công cụ tô đang chọn thì bảng "Fill" mở với "Close gaps" ở "Medium · 4 px", dòng giải thích, "Tolerance" 20% và công tắc "Fill under lines"; Back đóng bảng mà không rời màn vẽ; chạm canvas với công cụ tô thì màn vẽ vẫn mở, nút hoàn tác dùng được (một bước tô). T-026: menu "thêm" có sáu dòng; bật "Ruler" thì menu đóng, chip "Ruler on · tap to turn off" hiện, chạm chip thì tắt; bật "Symmetry" thì chip "Symmetry on · tap to turn off" hiện, chạm chip thì tắt
-timeout: 260
+criterion: Chạm lại công cụ tô đang chọn thì bảng "Fill" mở với "Close gaps" ở "Medium · 4 px", dòng giải thích, "Tolerance" 20% và công tắc "Fill under lines"; Back đóng bảng mà không rời màn vẽ; chạm canvas với công cụ tô thì màn vẽ vẫn mở, nút hoàn tác dùng được (một bước tô). T-026: menu "thêm" có sáu dòng; bật "Ruler" thì menu đóng, chip "Ruler on · tap to turn off" hiện, chạm chip thì tắt; bật "Symmetry" thì chip "Symmetry on · tap to turn off" hiện, chạm chip thì tắt. T-030: bấm thêm khung thì bộ đếm thành "2 / 2", bấm nhân bản khung thì "3 / 3", không có "Coming soon" (ảnh `frames`); hoàn tác thì "2 / 2", làm lại thì "3 / 3"
+timeout: 290
 # Same entry as T-011: through onboarding to a new project.
 fresh
 consent decline 30
@@ -68,3 +68,16 @@ shot symmetry
 tap id=editor_symmetry_chip
 wait id=editor_canvas 10
 expect_no id=editor_symmetry_chip
+# T-030: a frame added, then duplicated, then the duplicate undone and done again; the counter of the timeline
+# follows. A long press and a drag have no command in the runner: the selection of many frames is checked on the JVM.
+expect text="1 / 1"
+tap id=editor_add_frame
+wait text="2 / 2" 10
+tap id=editor_duplicate
+wait text="3 / 3" 10
+expect_no text="Coming soon"
+shot frames
+tap id=editor_undo
+wait text="2 / 2" 10
+tap id=editor_redo
+wait text="3 / 3" 10
