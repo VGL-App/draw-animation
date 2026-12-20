@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.editor.data
 import android.graphics.Bitmap
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
@@ -97,6 +98,12 @@ interface EditorRepository : PatchCodec {
      * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then.
      */
     suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome
+
+    /**
+     * Writes [frameRate] into `project.json` of project [id]; nothing else of it changes. Never throws.
+     * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then (plan T-031).
+     */
+    suspend fun saveFrameRate(id: ProjectId, frameRate: FrameRate): SaveOutcome
 
     /** Draws the thumbnail of project [id] again from its saved cells. Never throws. */
     suspend fun updateThumbnail(id: ProjectId)

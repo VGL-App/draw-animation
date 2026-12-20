@@ -627,6 +627,25 @@ class EditorRouteTest {
         assertEquals(1, backCalls)
     }
 
+    /** Back with the "Hold frame" sheet open closes it, then the selection, then leaves (plan T-031). */
+    @Test
+    fun back_closesHoldSheet_thenSelection_thenLeaves() {
+        repository.project = sampleProject(frameCount = 10)
+        show()
+        longPressFrame(0)
+        composeRule.onNodeWithTag(EditorTestTags.FRAMES_HOLD).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the sheet shows", exists(EditorTestTags.SHEET))
+        pressBack()
+        assertFalse("Back closed the sheet", exists(EditorTestTags.SHEET))
+        assertTrue("the selection stays", exists(EditorTestTags.FRAME_SELECTION_BAR))
+        pressBack()
+        assertFalse("Back closed the selection", exists(EditorTestTags.FRAME_SELECTION_BAR))
+        assertEquals(0, backCalls)
+        pressBack()
+        assertEquals(1, backCalls)
+    }
+
     /**
      * Ten frames duplicated in three steps on the real screen (spec editor, KB-9): a long press on frame 1, a drag
      * to frame 10 with the strip scrolling by itself, "Duplicate frames". The clock is the test's while the finger is

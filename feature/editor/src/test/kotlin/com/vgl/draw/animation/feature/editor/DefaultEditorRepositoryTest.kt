@@ -14,6 +14,7 @@ import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.logging.LogLevel
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
@@ -394,6 +395,35 @@ class DefaultEditorRepositoryTest {
         projects.throws = true
         assertEquals(SaveOutcome.FAILED, repository.saveLayers(SAMPLE_PROJECT_ID, sampleProject().layers))
         assertEquals(listOf("Layers not saved: IOException"), warnings())
+    }
+
+    @Test
+    fun saveFrameRate_writesOnlyRate() = runTest {
+        val project = sampleProject(layerCount = 2)
+        store.result = ProjectReadResult.Ok(project)
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+
+        assertEquals(SaveOutcome.SAVED, repository.saveFrameRate(SAMPLE_PROJECT_ID, FrameRate.FPS_24))
+
+        // Written, then read back as the next opening would: the new rate, everything else as it was.
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        assertEquals(project.copy(frameRate = FrameRate.FPS_24), reread)
+        assertEquals(1, projects.savedProjects.size)
+    }
+
+    @Test
+    fun saveFrameRate_missingProject_gone_failuresMapped() = runTest {
+        store.result = ProjectReadResult.NotFound
+        assertEquals(SaveOutcome.GONE, repository.saveFrameRate(SAMPLE_PROJECT_ID, FrameRate.FPS_6))
+        assertTrue(projects.savedProjects.isEmpty())
+
+        store.result = ProjectReadResult.Ok(sampleProject())
+        projects.failure = ProjectFailure.NO_SPACE
+        assertEquals(SaveOutcome.NO_SPACE, repository.saveFrameRate(SAMPLE_PROJECT_ID, FrameRate.FPS_6))
+        projects.failure = null
+        projects.throws = true
+        assertEquals(SaveOutcome.FAILED, repository.saveFrameRate(SAMPLE_PROJECT_ID, FrameRate.FPS_6))
+        assertEquals(listOf("Frame rate not saved: IOException"), warnings())
     }
 
     @Test

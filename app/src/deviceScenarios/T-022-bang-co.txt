@@ -1,6 +1,6 @@
 ticket: T-022
-criterion: Chạm lại công cụ cọ đang chọn thì bảng "Brush" mở với 12 cọ, "Size", "Opacity", "Stabilizer", hàng cọ nâng cao; chạm "Ink" thì cọ đó được chọn; Back đóng bảng mà không rời màn vẽ; chạm lại công cụ tẩy đang chọn thì bảng "Eraser" mở (T-060), Back đóng nó; chạm ô màu ở cột phải thì bảng "Color" mở với 12 ô màu, "Opacity" và dòng mẹo; chạm một ô rồi đóng bảng; chạm nút "thêm" thì menu mở với dòng "Eyedropper"; chạm "Eyedropper" thì menu đóng; chạm canvas thì màn vẽ vẫn mở, không có bảng nào (T-060)
-timeout: 220
+criterion: Chạm lại công cụ cọ đang chọn thì bảng "Brush" mở với 12 cọ, "Size", "Opacity", "Stabilizer", hàng cọ nâng cao; chạm "Ink" thì cọ đó được chọn; Back đóng bảng mà không rời màn vẽ; chạm lại công cụ tẩy đang chọn thì bảng "Eraser" mở (T-060), Back đóng nó; chạm ô màu ở cột phải thì bảng "Color" mở với 12 ô màu, "Opacity" và dòng mẹo; chạm một ô rồi đóng bảng; chạm nút "thêm" thì menu mở với dòng "Eyedropper"; chạm "Eyedropper" thì menu đóng; chạm canvas thì màn vẽ vẫn mở, không có bảng nào (T-060); (T-031) chạm chip tốc độ khung thì bảng "Frame rate" mở với 6, 12, 30 và dòng thời lượng, không có "Coming soon", chạm "8" (ảnh `frame-rate`), Back đóng bảng mà không rời màn vẽ và chip thành "8 fps"
+timeout: 240
 # Same entry as T-011: through onboarding to a new project.
 fresh
 consent decline 30
@@ -65,3 +65,21 @@ tap id=editor_canvas
 wait id=editor_canvas 10
 expect_no id=editor_sheet
 shot picked
+# T-031: the frame rate chip opens the "Frame rate" sheet. The rates' tags are built in code (EditorTestTags.frameRate):
+# reached by their text inside the sheet, as the size cell of the options column shows "8" too. 8 fps is no default
+# of a new project, so the chip changing to it shows the choice took.
+tap id=editor_fps
+wait id=editor_sheet 10
+expect str=editor_sheet_frame_rate
+expect text="6" in=editor_sheet
+expect text="12" in=editor_sheet
+expect text="30" in=editor_sheet
+expect id=editor_fps_duration
+expect_no text="Coming soon"
+tap text="8" in=editor_sheet
+shot frame-rate
+back
+wait id=editor_canvas 10
+expect_no id=editor_sheet
+# Checked once the sheet is closed: under the sheet the chip may not be in the tree of the screen.
+wait text="8 fps" 10

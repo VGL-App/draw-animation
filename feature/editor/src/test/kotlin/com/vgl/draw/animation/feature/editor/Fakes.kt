@@ -555,6 +555,19 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         return saveOnionOutcome
     }
 
+    /**
+     * Every [saveFrameRate] call, in order; not in [calls]. It ends with [saveFrameRateOutcome]; one that ends
+     * [SaveOutcome.SAVED] keeps the rate in [project], as the next opening reads it (plan T-031).
+     */
+    val frameRateSaves = mutableListOf<FrameRate>()
+    var saveFrameRateOutcome = SaveOutcome.SAVED
+
+    override suspend fun saveFrameRate(id: ProjectId, frameRate: FrameRate): SaveOutcome {
+        frameRateSaves += frameRate
+        if (saveFrameRateOutcome == SaveOutcome.SAVED) project = project?.copy(frameRate = frameRate)
+        return saveFrameRateOutcome
+    }
+
     override suspend fun updateThumbnail(id: ProjectId) {
         thumbnailUpdates++
         calls += "thumbnail"

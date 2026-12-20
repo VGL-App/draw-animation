@@ -11,6 +11,7 @@ import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
@@ -27,6 +28,7 @@ import com.vgl.draw.animation.feature.editor.drawing.FillStep
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.FramesStep
 import com.vgl.draw.animation.feature.editor.drawing.GroupStep
+import com.vgl.draw.animation.feature.editor.drawing.HoldRange
 import com.vgl.draw.animation.feature.editor.drawing.PatchStep
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.SelectionChange
@@ -58,6 +60,7 @@ import com.vgl.draw.animation.feature.editor.drawing.pro
 import com.vgl.draw.animation.feature.editor.drawing.rangeBetween
 import com.vgl.draw.animation.feature.editor.drawing.removeFrames
 import com.vgl.draw.animation.feature.editor.drawing.shapeBounds
+import com.vgl.draw.animation.feature.editor.drawing.withHold
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.util.Locale
@@ -243,6 +246,9 @@ class EditorViewModel @Inject constructor(
     /** The onion skin settings changed since `project.json` last got them (plan T-029). */
     private var onionStale = false
 
+    /** The frame rate changed since `project.json` last got it (plan T-031). */
+    private var frameRateStale = false
+
     /** The frames changed (added, copied, pasted, deleted) since `project.json` last got them (plan T-030). */
     private var framesStale = false
 
@@ -315,7 +321,9 @@ class EditorViewModel @Inject constructor(
                 savedState[KEY_BRUSH] = pending.name
                 savedState.remove<String>(KEY_PRO_PENDING)
             }
+            // "Hold frame" needs frames selected, which are not kept: it does not come back (plan T-031).
             val sheet = EditorSheet.entries.firstOrNull { it.name == savedState.get<String>(KEY_SHEET) }
+                ?.takeIf { it != EditorSheet.HOLD }
             val invite = savedState.get<Boolean>(KEY_PRO_INVITE) == true
             val savedLayer = savedState.get<String>(KEY_LAYER)
             val activeLayer = project.layers.firstOrNull { it.id.value == savedLayer } ?: project.layers.last()
@@ -462,6 +470,13 @@ class EditorViewModel @Inject constructor(
         if (current.frameSelection == null) return
         state.update { if (it is EditorUiState.Ready) it.copy(frameSelection = null) else it }
         logger.info(LOG_TAG, "Frames: select off")
+        closeHoldSheet()
+    }
+
+    /** The "Hold frame" sheet lives as long as frames are selected (plan T-031): closed once none is. */
+    private fun closeHoldSheet() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.sheet == EditorSheet.HOLD && current.frameSelection == null) setSheet(null)
     }
 
     /** "Duplicate frames" of the bar: copies of the frames selected right after the last of them (spec editor, KB-9). */
@@ -487,6 +502,7 @@ class EditorViewModel @Inject constructor(
             state.update {
                 if (it is EditorUiState.Ready) it.copy(copiedFrames = copiedFrames.size, frameSelection = null) else it
             }
+            closeHoldSheet()
             logger.info(LOG_TAG, "Frames: copy count=${sources.size}")
         }
     }
@@ -644,6 +660,7 @@ class EditorViewModel @Inject constructor(
         } else {
             goToFrame(changed, index)
         }
+        closeHoldSheet()
         markUnsaved()
     }
 
@@ -1265,10 +1282,11 @@ class EditorViewModel @Inject constructor(
 
     /**
      * Opens [sheet], in place of the one open: from the cells of the options column ("Color", size, opacity) and from
-     * "more". The eyedropper goes off.
+     * "more". The eyedropper goes off. "Hold frame" opens only while frames are selected (plan T-031).
      */
     fun onSheetOpen(sheet: EditorSheet) {
-        if (state.value !is EditorUiState.Ready) return
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (sheet == EditorSheet.HOLD && current.frameSelection == null) return
         onEyedropperCancel()
         setSheet(sheet)
     }
@@ -1301,6 +1319,37 @@ class EditorViewModel @Inject constructor(
         }
         val drawnAgain = shape(limited) != shape(before)
         if (drawnAgain) loadOnion()
+    }
+
+    /**
+     * The "Frame rate" sheet chose [rate] (spec editor, KB-9): the project plays at it at once, and the next round
+     * writes it; a setting of the project as the onion skin, not a step of the history (plan T-031, question 1).
+     */
+    fun onFrameRateChange(rate: FrameRate) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.project.frameRate == rate) return
+        state.value = current.copy(project = current.project.copy(frameRate = rate))
+        frameRateStale = true
+        markUnsaved()
+        logger.info(LOG_TAG, "FrameRate: fps=${rate.fps}")
+    }
+
+    /**
+     * The "Hold frame" sheet chose [hold] for the frames selected (spec editor, KB-9): one step of the history
+     * (KB-11), as every change of frames ([commitFrames]), which ends the selection and so closes the sheet; the open
+     * frame stays open. Nothing happens when no frame is selected or every one already has that hold (plan T-031).
+     * The frames are the ones selected when chosen, as for "Delete frames", also when a duplicate or a copy still
+     * running makes it wait.
+     */
+    fun onHoldChange(hold: Int) {
+        val selected = selectedIds()?.toSet() ?: return
+        afterHistory {
+            val current = state.value as? EditorUiState.Ready ?: return@afterHistory
+            val frames = withHold(current.project.frames, selected, hold)
+            if (frames == current.project.frames) return@afterHistory
+            commitFrames(current, frames, current.project.frames[current.frameIndex].id, LABEL_FRAMES_HOLD)
+            logger.info(LOG_TAG, "Frames: hold=${hold.coerceIn(HoldRange)} count=${selected.size}")
+        }
     }
 
     /** The open sheet closes: its close button, Back, or another tool. */
@@ -2046,7 +2095,12 @@ class EditorViewModel @Inject constructor(
             trigger,
             roundFailed = !cellsOk || !layersWritten || !framesWritten,
         )
-        val layersOk = layersWritten && framesWritten && (onionOutcome == null || onionOutcome == SaveOutcome.SAVED)
+        val onionOk = onionOutcome == null || onionOutcome == SaveOutcome.SAVED
+        // The frame rate after them (plan T-031), the same way.
+        val settingsFailed = !cellsOk || !layersWritten || !framesWritten || !onionOk
+        val rateOutcome = saveFrameRateOf(current.project.id, trigger, roundFailed = settingsFailed)
+        val rateOk = rateOutcome == null || rateOutcome == SaveOutcome.SAVED
+        val layersOk = layersWritten && framesWritten && onionOk && rateOk
         // Strokes left out of the write are a failed save too, unless the write already failed (plan T-061).
         if ((copyFailed || notPacked) && cellsOk && layersOk) {
             onFailed(SaveOutcome.FAILED, if (copyFailed) "NO_MEMORY" else "NOT_PACKED", trigger)
@@ -2162,6 +2216,34 @@ class EditorViewModel @Inject constructor(
         return outcome
     }
 
+    /**
+     * Writes the frame rate when it changed since its latest write; null when nothing was written. A failure leaves
+     * it to write again and fails the round, said once when [roundFailed] already was (plan T-031).
+     */
+    private suspend fun saveFrameRateOf(id: ProjectId, trigger: SaveTrigger, roundFailed: Boolean): SaveOutcome? {
+        if (!frameRateStale || projectGone) return null
+        frameRateStale = false
+        val rate = (state.value as? EditorUiState.Ready)?.project?.frameRate ?: return null
+        val outcome = repository.saveFrameRate(id, rate)
+        when (outcome) {
+            SaveOutcome.SAVED -> logger.info(LOG_TAG, "Save: frame rate ok trigger=${trigger.name}")
+            SaveOutcome.NO_SPACE, SaveOutcome.FAILED -> {
+                frameRateStale = true
+                if (roundFailed) {
+                    logger.warn(LOG_TAG, "Save: FRAME_RATE_${outcome.name} trigger=${trigger.name}")
+                } else {
+                    onFailed(outcome, "FRAME_RATE_${outcome.name}", trigger)
+                }
+            }
+            SaveOutcome.GONE -> {
+                projectGone = true
+                logger.warn(LOG_TAG, "Save: GONE trigger=${trigger.name}")
+                effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
+            }
+        }
+        return outcome
+    }
+
     private fun onSaveOutcome(
         outcome: SaveOutcome,
         cells: Map<FrameId, Map<LayerId, ByteArray>>,
@@ -2207,7 +2289,8 @@ class EditorViewModel @Inject constructor(
     private fun updateSaveStatus() {
         val frame = (state.value as? EditorUiState.Ready)?.frame
         val inMemory = editedCells.isNotEmpty() || packJobs.isNotEmpty() || unpackedFrames.isNotEmpty()
-        val unsaved = inMemory || layersStale || onionStale || framesStale || frame?.cells?.any { it.edited } == true
+        val settingsStale = layersStale || onionStale || framesStale || frameRateStale
+        val unsaved = inMemory || settingsStale || frame?.cells?.any { it.edited } == true
         val status = when {
             projectGone || lastSaveFailed -> SaveStatus.FAILED
             unsaved -> SaveStatus.UNSAVED
@@ -2337,6 +2420,7 @@ class EditorViewModel @Inject constructor(
         const val LABEL_FRAMES_DUPLICATE = "frames_duplicate"
         const val LABEL_FRAMES_PASTE = "frames_paste"
         const val LABEL_FRAMES_DELETE = "frames_delete"
+        const val LABEL_FRAMES_HOLD = "frames_hold"
 
         /** A new text starts this share of the canvas's height from its top, above the "Text" sheet. */
         const val DRAFT_TOP_SHARE = 0.2f
