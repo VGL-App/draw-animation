@@ -16,6 +16,7 @@ import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
@@ -318,6 +319,25 @@ internal class DefaultEditorRepository(
         } catch (e: IOException) {
             // Not the message: it may hold a path with the id of the project.
             logger.warn(TAG, "Onion skin not saved: ${e.javaClass.simpleName}")
+            return SaveOutcome.FAILED
+        }
+        return when (result) {
+            is ProjectResult.Success -> SaveOutcome.SAVED
+            is ProjectResult.Failure -> when (result.reason) {
+                ProjectFailure.NO_SPACE -> SaveOutcome.NO_SPACE
+                ProjectFailure.WRITE_FAILED -> SaveOutcome.FAILED
+                ProjectFailure.NOT_FOUND, ProjectFailure.UNREADABLE -> SaveOutcome.GONE
+            }
+        }
+    }
+
+    override suspend fun saveFrameRate(id: ProjectId, frameRate: FrameRate): SaveOutcome {
+        val result = try {
+            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+            projects.save(stored.copy(frameRate = frameRate))
+        } catch (e: IOException) {
+            // Not the message: it may hold a path with the id of the project.
+            logger.warn(TAG, "Frame rate not saved: ${e.javaClass.simpleName}")
             return SaveOutcome.FAILED
         }
         return when (result) {

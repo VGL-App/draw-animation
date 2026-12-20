@@ -114,7 +114,10 @@ object TextPalette {
     val colors: List<Int> = listOf(0xFF1A1C22, 0xFF2F6FE0, 0xFFFF5A5F, 0xFF3D6A00, 0xFFFFFFFF).map { it.toInt() }
 }
 
-/** The sheets of the drawing screen: eight open from the bottom, the menu of "more" beside the toolbar. */
+/**
+ * The sheets of the drawing screen: ten open from the bottom, the menu of "more" beside the toolbar. [HOLD] only
+ * while frames are selected on the timeline (plan T-031).
+ */
 enum class EditorSheet {
     BRUSH,
     ERASER,
@@ -124,6 +127,8 @@ enum class EditorSheet {
     TEXT,
     LAYERS,
     ONION,
+    FRAME_RATE,
+    HOLD,
     MORE,
     ;
 

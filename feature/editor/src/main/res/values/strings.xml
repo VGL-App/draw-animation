@@ -177,4 +177,21 @@
     <string name="editor_onion_before_color">Before</string>
     <string name="editor_onion_after_color">After</string>
     <string name="editor_onion_loop">Loop at the ends</string>
+
+    <!-- The "Frame rate" sheet (plan T-031): a rate is frames per second, more is faster; the line says how long
+         the frames play, holds counted -->
+    <string name="editor_sheet_frame_rate">Frame rate</string>
+    <plurals name="editor_frame_rate_duration">
+        <item quantity="one">%1$d frames per second · %2$d frame plays in %3$.1f s</item>
+        <item quantity="other">%1$d frames per second · %2$d frames play in %3$.1f s</item>
+    </plurals>
+
+    <!-- The "Hold frame" sheet (plan T-031): a hold is how many beats a frame stays on screen, more is longer -->
+    <string name="editor_sheet_hold">Hold frame</string>
+    <plurals name="editor_hold_selected">
+        <item quantity="one">The selected frame stays on screen for</item>
+        <item quantity="other">The %1$d selected frames stay on screen for</item>
+    </plurals>
+    <string name="editor_hold_value" translatable="false">%1$d×</string>
+    <string name="editor_hold_hint">A held frame plays longer without drawing it again.</string>
 </resources>

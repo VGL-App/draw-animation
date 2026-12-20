@@ -97,6 +97,8 @@ class EditorTimelineSelectionTest {
                         onFramesDuplicate = { actions += "duplicateFrames" },
                         onFramesDelete = { actions += "delete" },
                     ),
+                    // The hold button opens the "Hold frame" sheet (plan T-031).
+                    sheetActions = EditorSheetActions(onSheetOpen = { actions += "sheet ${it.name}" }),
                 )
             }
         }
@@ -362,8 +364,8 @@ class EditorTimelineSelectionTest {
             composeRule.onNodeWithTag(it).performClick()
             composeRule.waitForIdle()
         }
-        assertEquals(listOf("copy", "duplicateFrames", "delete", "close"), actions)
-        assertEquals("hold frame is T-031's", 1, comingSoon)
+        assertEquals(listOf("copy", "duplicateFrames", "delete", "sheet HOLD", "close"), actions)
+        assertEquals("hold frame opens its sheet (plan T-031)", 0, comingSoon)
     }
 
     @Test

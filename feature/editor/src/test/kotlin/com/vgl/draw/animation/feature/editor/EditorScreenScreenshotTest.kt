@@ -215,8 +215,82 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /**
+     * The "Frame rate" sheet of the design (plan T-031): 12 fps chosen, 48 frames, over the screen of the onion
+     * settings (the ball of frame 12 with its onion skin).
+     */
+    @Test
+    fun frameRate_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_frame-rate_light.png") {
+            OnionScreen(darkTheme = false, statusBar = DesignStatusBar, sheet = EditorSheet.FRAME_RATE)
+        }
+    }
+
+    @Test
+    fun frameRate_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_frame-rate_dark.png") {
+            OnionScreen(darkTheme = true, statusBar = DesignStatusBar, sheet = EditorSheet.FRAME_RATE)
+        }
+    }
+
+    /** The low frame: the six rates and the line under them whole. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun frameRate_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_frame-rate_small.png") {
+            OnionScreen(darkTheme = false, sheet = EditorSheet.FRAME_RATE)
+        }
+    }
+
+    /**
+     * The "Hold frame" sheet of the design (plan T-031): frames 2 to 5 selected, held 2×, over the screen of the onion
+     * settings.
+     */
+    @Test
+    fun holdFrame_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_hold-frame_light.png") {
+            HoldScreen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun holdFrame_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_hold-frame_dark.png") {
+            HoldScreen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame: the four holds and the two lines whole. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun holdFrame_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_hold-frame_small.png") {
+            HoldScreen(darkTheme = false)
+        }
+    }
+
     @Composable
-    private fun OnionScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+    private fun HoldScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        val base = sampleProject()
+        val selected = (1..4).map { base.frames[it].id }.toSet()
+        val project = base.copy(frames = base.frames.map { if (it.id in selected) it.copy(hold = 2) else it })
+        OnionScreen(
+            darkTheme = darkTheme,
+            statusBar = statusBar,
+            sheet = EditorSheet.HOLD,
+            project = project,
+            frameSelection = FrameSelection(selected, project.frames[1].id),
+        )
+    }
+
+    @Composable
+    private fun OnionScreen(
+        darkTheme: Boolean,
+        statusBar: Dp = 0.dp,
+        sheet: EditorSheet = EditorSheet.ONION,
+        project: Project = sampleProject(),
+        frameSelection: FrameSelection? = null,
+    ) {
         val frame = remember {
             sampleFrameContent().also { frame ->
                 frame.layers.last().bitmap = ball(frame, DesignBall.x, DesignBall.y, ground = true)
@@ -228,7 +302,15 @@ class EditorScreenScreenshotTest {
                 after = ball(frame, DesignBall.x, DESIGN_ONION_AFTER_Y, config = Bitmap.Config.ALPHA_8),
             )
         }
-        Screen(darkTheme = darkTheme, statusBar = statusBar, frame = frame, sheet = EditorSheet.ONION, onion = onion)
+        Screen(
+            darkTheme = darkTheme,
+            statusBar = statusBar,
+            frame = frame,
+            sheet = sheet,
+            onion = onion,
+            project = project,
+            frameSelection = frameSelection,
+        )
     }
 
     /**
