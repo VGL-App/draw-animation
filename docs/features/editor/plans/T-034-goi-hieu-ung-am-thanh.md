@@ -101,11 +101,12 @@ wait id=editor_sheet 10
 wait str=editor_packs_title 10
 count idp=editor_pack_row_ 2
 expect_no id=editor_packs_invite
+expect id=editor_sound_music
+expect id=editor_sound_effects
 shot packs-locked
 tap idp=editor_pack_row_ index=1
 wait id=editor_packs_error | id=editor_packs_invite 30
 expect_no text="Coming soon"
-expect id=editor_sound_music
 shot packs-tapped
 back
 wait id=editor_canvas 10
@@ -174,7 +175,7 @@ Không có. Mọi kỹ thuật đã có mẫu trong dự án và đã chạy th�
 
 ### 3.5. Hành vi đã có bị đổi
 
-`python3 scripts/existing-tests.py` cho plan này (2026-12-22, trên `a28a7e8`): 1489 test dùng tên hay tag của các file plan sửa; "Cần xem trước" 14, "Nên xem" 73. Bảy test "Cần xem trước" là của `:feature:loading`, chỉ trùng chữ `Failed`. Bảy test còn lại là của editor: ba test của `EditorEffectsSheetTest`, hai test của `EditorMoreMenuTest` và hai ảnh (`guides_small`, `soundEffects_small`). Chúng kiểm panel của bộ cơ bản và menu "thêm", hai phần plan không đổi, nên giữ. Nhóm "Nên xem" phần lớn là test của `:core:ads` trùng chữ `Failed`. Các hành vi đổi thật:
+`python3 scripts/existing-tests.py` cho plan này (2026-12-22, trên `a28a7e8`): 1489 test dùng tên hay tag của các file plan sửa; "Cần xem trước" 14, "Nên xem" 73. Bảy test "Cần xem trước" là của `:feature:loading`, chỉ trùng chữ `Failed`. Bảy test còn lại là của editor: ba test của `EditorEffectsSheetTest`, hai test của `EditorMoreMenuTest` và hai ảnh (`guides_small`, `soundEffects_small`). Chúng kiểm panel của bộ cơ bản và menu "thêm", hai phần plan không đổi, nên giữ. Nhóm "Nên xem": khoảng một nửa là test của `:core:ads`, `:feature:loading` và module khác chỉ trùng chữ; phần của editor chủ yếu là 15 test của `EditorEffectsTest`, đều kiểm bộ cơ bản nên giữ. Các hành vi đổi thật:
 
 | Hành vi cũ | Hành vi mới (câu của mục 3.1) | Test có sẵn khẳng định hành vi cũ | Giữ, hay câu khẳng định mới |
 | --- | --- | --- | --- |
@@ -200,7 +201,7 @@ Mọi đường tới nội dung của gói: chạm dòng gói, chạm hiệu �
 | KB-14, tiêu chí 2: hỏi R2 trước, rồi mới mời | Unit test | `EditorSoundPacksTest.lockedPack_checksR2First_thenInvites`: `holdCheck()` thì `CHECKING`; `releaseCheck()` thì `INVITE`; chưa tải tệp nào của gói |
 | Tệp chưa có trên R2: không có đường tới quảng cáo | Unit test | `EditorSoundPacksTest.packsNotOnR2_noInvite_retryInvites`: `MISSING` thì `UNAVAILABLE`, log `warn`; có tệp rồi thử lại thì `INVITE` |
 | Tệp chưa có trên R2, trên màn | Compose UI test | `EditorSoundPacksSheetTest.packsUnavailable_errorAndRetry_noWatchAd`; `EditorSoundRouteTest.lockedPack_filesMissing_errorNoAd_retryInvites` (ViewModel thật, `starts == 0`) |
-| Hai lần chạm chồng nhau | Unit test | `EditorSoundPacksTest.secondPackTappedWhileChecking_lastOneWins`: giữ lần hỏi đầu bằng `holdCheck()`, chạm gói kia, `releaseCheck()`: thẻ của gói sau |
+| Hai lần chạm chồng nhau | Unit test | `EditorSoundPacksTest.secondPackTappedWhileChecking_lastOneWins`: mỗi lần hỏi một chốt riêng (`holdCheck()` trả về chốt), chạm gói kia, thả lần sau trước rồi mới thả lần đầu: vẫn là thẻ của gói sau |
 | Bảng đóng giữa lúc hỏi | Unit test | `EditorSoundPacksTest.sheetClosedWhileChecking_offerDropped` |
 | Đang ghi âm thì không mời | Unit test và Compose UI test | `EditorSoundPacksTest.lockedPack_whileRecording_offersNothing` (đối chứng: dừng ghi thì mời); `EditorSoundPacksSheetTest.invite_goesWithTheGate_theUnlock_andARecording` |
 | KB-14, tiêu chí 3 | Unit test | `EditorSoundPacksTest.granted_opensEveryPack24Hours_showsTheOneTapped`: mốc ghi một lần `5_000_000`, danh sách "Ambience" hiện, "Cartoon" cũng mở, cọ vẫn khóa, còn mở 1 ms trước hạn |
@@ -239,7 +240,12 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử.
 - **Đã chạy thử:** 2026-12-22, nhánh cục bộ `trial/T-034-goi-hieu-ung`, tách từ `a28a7e8`.
 - **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorSoundPacks*' --tests '*DefaultSoundEffectLibraryTest' --tests '*EditorSoundRouteTest' --tests '*DefaultEditorRepositoryTest'`.
 - **Kết quả trên khung rỗng:** 105 test, 35 đỏ, đúng 35 test mới của plan. Các test có sẵn đều qua.
-- Chạy thử: chưa chạy xong (phần code đang chạy, số sẽ ghi ở commit sau).
+- **Kết quả khi có code:** lần đầu 226 test, 1 đỏ: `soundPacksUnlockedAt_readsBackInNewRepository_apartFromBrushes` đọc kho cũ sau khi `newRepository()` đã đóng nó. Đã sửa test, đọc từ kho mới. Bản cuối: `./gradlew :feature:editor:ktlintCheck :feature:editor:testDebugUnitTest` qua, không test nào đỏ.
+- **Ảnh:** `./gradlew :feature:editor:recordRoborazziDebug :feature:editor:testDebugUnitTest --rerun` qua. `git status` chỉ thấy năm ảnh đổi và bốn ảnh mới, đúng mục 3.2; ảnh `brush-locked` và `sound-effects` không đổi. Đã mở xem `sound-locked_light`, `sound-locked_small`, `sound_small`.
+- **Số đo:** khung 411 × 891: dòng gói 58 dp, cách nhau 8 dp, thẻ 106 dp, đúng thiết kế; đáy nút "Music" ở 867 dp. Khung 360 × 640, bốn âm thanh: thẻ cao 122 dp và nằm trọn trong màn sau khi tự cuộn; nút "Music" cuộn tới thì đáy ở 616 dp. Khi mới mở bảng ở khung này, ba nút đáy nằm dưới mép màn, phải cuộn mới thấy (câu hỏi 8).
+- **Đột biến:** bỏ `soundBusy` thì `effectOfPack_secondTapWhileReading_addsOnce` đỏ. `packGate` luôn `null` thì `packList_titleIsThePack_tapPicks_untilTheEnd`, `retryOfPackList_followsTheGate`, `tap_followsTheGate` và hai test của route đỏ. Hai đột biến này chạy chung một lượt. Bỏ lệnh hủy và phép so của lần hỏi: bản đầu của `secondPackTappedWhileChecking_lastOneWins` vẫn qua, vì hai lần hỏi được thả cùng lúc theo thứ tự. Đã sửa bản giả để thả ngược thứ tự; chạy lại thì đỏ.
+- **Kịch bản emulator:** `python3 scripts/device-scenario.py check` qua. Chưa chạy trên máy ảo.
+- Chạy thử: chưa chạy xong (hết giờ của phiên soạn plan): `scripts/check.sh` cả repo, `scripts/design-compare.sh editor`, và kịch bản trên emulator (câu hỏi 7).
 
 ## 5. Chấm rủi ro
 
@@ -290,8 +296,10 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử.
    - Đề xuất của AI: giữ `DEVICE_SCENARIOS_BUDGET` 1600.
 6. **"DataStore riêng của module editor" trong ticket.** T-022 và T-023 giữ khóa của editor trong DataStore dùng chung với tiền tố `editor_`.
    - Đề xuất của AI: làm như T-023, không tạo tệp DataStore thứ hai.
-7. **Nhánh thử `trial/T-034-goi-hieu-ung` chưa đẩy.**
-   - Đề xuất của AI: đẩy nhánh trước khi duyệt, để phiên chạy lấy được code đã thử.
+7. **Nhánh thử `trial/T-034-goi-hieu-ung` chưa đẩy, `scripts/check.sh` chưa chạy trên nhánh đó.** Mới chạy ktlint và mọi test của `:feature:editor`.
+   - Đề xuất của AI: chạy `scripts/check.sh` rồi đẩy nhánh trước khi duyệt, để phiên chạy lấy được code đã thử.
+8. **Màn thấp, dự án có bốn âm thanh: "Music", "Record", "Effects" bị đẩy xuống dưới mép màn khi mở bảng.** Trước đây chúng hiện ngay. Thiết kế đặt ba nút dưới mục "Effect packs", cả bảng cuộn.
+   - Đề xuất của AI: theo thiết kế, giữ cuộn. Phương án khác là ghim ba nút ở đáy bảng, cần sửa thiết kế và mọi ảnh `sound*`.
 
 ## 9. Quyết định duyệt
 
