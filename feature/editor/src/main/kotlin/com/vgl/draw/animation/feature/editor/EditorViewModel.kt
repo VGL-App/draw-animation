@@ -9,6 +9,7 @@ import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.logging.AppLogger
+import com.vgl.draw.animation.core.project.model.EffectSource
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.FrameRate
@@ -21,7 +22,9 @@ import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.SoundClipId
 import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.core.project.model.canvasSize
+import com.vgl.draw.animation.feature.editor.data.BASIC_EFFECTS_PACK
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.EffectSetResult
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.data.SoundSource
@@ -211,6 +214,9 @@ class EditorViewModel @Inject constructor(
 
     /** The music picked while the project was still opening: added once it is open ([onMusicPicked]). */
     private var pendingMusic: String? = null
+
+    /** The loading of the basic set of effects, while one runs (plan T-033). */
+    private var effectsJob: Job? = null
 
     /** Draws the onion skin of the open frame ([loadOnion]); a new one cancels the one before. */
     private var onionJob: Job? = null
@@ -1759,8 +1765,8 @@ class EditorViewModel @Inject constructor(
         // Not cancelled with the screen: a copy cut half way would leave a file no line of project.json names.
         workScope.launch {
             when (val music = soundSource.readMusic(uri)) {
-                is MusicFile.Ok -> addSound(
-                    SoundClip(
+                is MusicFile.Ok -> {
+                    val clip = SoundClip(
                         id = SoundClipId.random(),
                         type = SoundType.MUSIC,
                         title = music.title,
@@ -1768,9 +1774,10 @@ class EditorViewModel @Inject constructor(
                         startFrameId = null,
                         durationMillis = music.durationMillis,
                         effectSource = null,
-                    ),
-                    music.bytes,
-                )
+                    )
+                    // The list of effects or its error would hide the new sound: the sounds show again.
+                    if (addSound(clip, music.bytes)) onEffectsBack()
+                }
                 MusicFile.TooLarge -> soundFailed(SoundFailure.TOO_LARGE, "Sound: music TOO_LARGE")
                 MusicFile.NotAudio -> soundFailed(SoundFailure.NOT_AUDIO, "Sound: music NOT_AUDIO")
                 MusicFile.Unreadable -> soundFailed(SoundFailure.UNREADABLE, "Sound: music UNREADABLE")
@@ -1841,18 +1848,17 @@ class EditorViewModel @Inject constructor(
                 // Its frame deleted while the file was read or the frames saved: the frame before it, by the rule of
                 // every sound (plan T-032, review), not the frame open.
                 val start = SoundPlacement.reattachFrame(recording.startFrameId, framesAtStop, frames)
-                addSound(
-                    SoundClip(
-                        id = SoundClipId.random(),
-                        type = SoundType.VOICE,
-                        title = recording.name,
-                        fileExtension = VOICE_EXTENSION,
-                        startFrameId = start,
-                        durationMillis = voice.durationMillis,
-                        effectSource = null,
-                    ),
-                    voice.bytes,
+                val clip = SoundClip(
+                    id = SoundClipId.random(),
+                    type = SoundType.VOICE,
+                    title = recording.name,
+                    fileExtension = VOICE_EXTENSION,
+                    startFrameId = start,
+                    durationMillis = voice.durationMillis,
+                    effectSource = null,
                 )
+                // As for music: the new voice shows, not the list of effects.
+                if (addSound(clip, voice.bytes)) onEffectsBack()
             }
             setSoundBusy(false)
         }
@@ -1874,10 +1880,98 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    /** "Effects": "Coming soon" until T-033. */
+    /**
+     * "Effects": the basic set loads in the sheet in place of the project's sounds (spec editor, KB-13; plan T-033).
+     * Tapped again while the set failed to load, it tries again; while loading or shown, nothing happens.
+     */
     fun onEffectsClick() {
-        if (state.value !is EditorUiState.Ready) return
-        effectChannel.trySend(EditorEffect.ComingSoon)
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.effects == EffectsPanel.Loading || current.effects is EffectsPanel.Ready) return
+        loadEffects()
+    }
+
+    /** "Try again" of the panel of effects. */
+    fun onEffectsRetry() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.effects != EffectsPanel.Failed) return
+        loadEffects()
+    }
+
+    /** The back button of the panel: the project's sounds show again; a set still loading is dropped. */
+    fun onEffectsBack() {
+        effectsJob?.cancel()
+        effectsJob = null
+        state.update { if (it is EditorUiState.Ready) it.copy(effects = null) else it }
+    }
+
+    /**
+     * A tap on effect [id] of the set: its file is copied into the project, starting at the frame open at the tap, at
+     * once and not as a step of the history, as music and voices (plan T-033, section 3.1). Once written, the sheet
+     * shows the project's sounds again, the new one last.
+     */
+    fun onEffectPicked(id: String) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val panel = current.effects as? EffectsPanel.Ready ?: return
+        val effect = panel.effects.firstOrNull { it.id == id } ?: return
+        if (current.soundBusy || current.recording != null) return
+        val start = current.project.frames.getOrNull(current.frameIndex)?.id ?: return
+        val framesAtTap = current.project.frames
+        setSoundBusy(true)
+        // Not cancelled with the screen, as music and voices (T-032): a copy cut half way would leave a file no line
+        // of project.json names.
+        workScope.launch {
+            val bytes = soundSource.bytesOf(effect)
+            if (bytes == null) {
+                logger.warn(LOG_TAG, "Sound: effect file not read")
+                state.update {
+                    // Not when the sheet closed or the list went back while the file was read.
+                    val shown = it is EditorUiState.Ready &&
+                        it.sheet == EditorSheet.SOUND &&
+                        it.effects is EffectsPanel.Ready
+                    if (shown) (it as EditorUiState.Ready).copy(effects = EffectsPanel.Failed) else it
+                }
+            } else {
+                // A frame added since the last saving is written first: a sound may only start at a saved frame.
+                if (framesStale) requestSave(SaveTrigger.TIMER).join()
+                // Its frame deleted while the file was read: the frame before it, by the rule of every sound (T-032).
+                val frames = (state.value as? EditorUiState.Ready)?.project?.frames ?: framesAtTap
+                val clip = SoundClip(
+                    id = SoundClipId.random(),
+                    type = SoundType.EFFECT,
+                    title = effect.title,
+                    fileExtension = effect.fileExtension,
+                    startFrameId = SoundPlacement.reattachFrame(start, framesAtTap, frames),
+                    durationMillis = effect.durationMillis,
+                    effectSource = EffectSource(packId = BASIC_EFFECTS_PACK, soundId = effect.id),
+                )
+                if (addSound(clip, bytes)) {
+                    state.update { if (it is EditorUiState.Ready) it.copy(effects = null) else it }
+                }
+            }
+            setSoundBusy(false)
+        }
+    }
+
+    /** Loads the basic set; the result is dropped when the sheet closed or the panel went back meanwhile. */
+    private fun loadEffects() {
+        effectsJob?.cancel()
+        state.update { if (it is EditorUiState.Ready) it.copy(effects = EffectsPanel.Loading) else it }
+        effectsJob = viewModelScope.launch {
+            val result = soundSource.basicSet()
+            val panel = when (result) {
+                is EffectSetResult.Ready -> EffectsPanel.Ready(result.effects)
+                is EffectSetResult.Unavailable -> {
+                    logger.warn(LOG_TAG, "Sound: effects ${result.reason}")
+                    EffectsPanel.Failed
+                }
+            }
+            state.update {
+                val loading = it is EditorUiState.Ready &&
+                    it.sheet == EditorSheet.SOUND &&
+                    it.effects == EffectsPanel.Loading
+                if (loading) (it as EditorUiState.Ready).copy(effects = panel) else it
+            }
+        }
     }
 
     /** Starts recording from the open frame, with the name "Record" was tapped with; only while the sheet is open. */
@@ -1915,10 +2009,13 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    /** Adds [clip] to the project, the file [bytes] copied next to it; the screen shows it once written. */
-    private suspend fun addSound(clip: SoundClip, bytes: ByteArray) {
-        val id = (state.value as? EditorUiState.Ready)?.project?.id ?: return
-        when (val outcome = repository.addSound(id, clip, bytes)) {
+    /**
+     * Adds [clip] to the project, the file [bytes] copied next to it; the screen shows it once written. True when it
+     * was written (plan T-033: the panel of effects closes then).
+     */
+    private suspend fun addSound(clip: SoundClip, bytes: ByteArray): Boolean {
+        val id = (state.value as? EditorUiState.Ready)?.project?.id ?: return false
+        return when (val outcome = repository.addSound(id, clip, bytes)) {
             SaveOutcome.SAVED -> {
                 state.update {
                     if (it is EditorUiState.Ready) {
@@ -1930,9 +2027,16 @@ class EditorViewModel @Inject constructor(
                     }
                 }
                 logger.info(LOG_TAG, "Sound: ${clip.type.name.lowercase(Locale.ROOT)} added ms=${clip.durationMillis}")
+                true
             }
-            SaveOutcome.NO_SPACE -> soundFailed(SoundFailure.NO_SPACE, "Sound: ${outcome.name}")
-            SaveOutcome.FAILED, SaveOutcome.GONE -> soundFailed(SoundFailure.SAVE_FAILED, "Sound: ${outcome.name}")
+            SaveOutcome.NO_SPACE -> {
+                soundFailed(SoundFailure.NO_SPACE, "Sound: ${outcome.name}")
+                false
+            }
+            SaveOutcome.FAILED, SaveOutcome.GONE -> {
+                soundFailed(SoundFailure.SAVE_FAILED, "Sound: ${outcome.name}")
+                false
+            }
         }
     }
 
@@ -2137,10 +2241,13 @@ class EditorViewModel @Inject constructor(
     private fun setSheet(sheet: EditorSheet?) {
         val before = state.value as? EditorUiState.Ready ?: return
         if (before.sheet == sheet) return
-        // The voice being recorded is kept when its sheet closes (plan T-032); the card of the settings goes with it.
+        // The voice being recorded is kept when its sheet closes (plan T-032); the card of the settings goes with it,
+        // and so does the panel of effects, a set still loading dropped (plan T-033).
         if (before.sheet == EditorSheet.SOUND) {
             onStopRecording()
-            state.update { if (it is EditorUiState.Ready) it.copy(showMicSettings = false) else it }
+            effectsJob?.cancel()
+            effectsJob = null
+            state.update { if (it is EditorUiState.Ready) it.copy(showMicSettings = false, effects = null) else it }
         }
         val current = state.value as? EditorUiState.Ready ?: return
         savedState[KEY_SHEET] = sheet?.name

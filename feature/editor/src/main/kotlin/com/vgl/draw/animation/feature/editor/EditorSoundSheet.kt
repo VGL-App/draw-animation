@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,10 +16,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +47,7 @@ import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.SoundType
+import com.vgl.draw.animation.feature.editor.data.BasicEffect
 import com.vgl.draw.animation.feature.editor.drawing.SoundPlacement
 
 private val SoundRowHeight = 58.dp
@@ -64,6 +70,12 @@ private val SettingsCorner = 14.dp
 private val SettingsPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 24.dp, bottom = 12.dp)
 private const val DISABLED_ALPHA = 0.38f
 
+/**
+ * The list of the basic set shows three rows and a half, then scrolls by itself (plan T-033): the sheet stays low
+ * enough that "Music" and "Record" are on the screen, the half row says there is more.
+ */
+private val EffectsListMaxHeight = 232.dp
+
 /** The bars of the static waveform of the design, in dp: decoration, not read from the sound. */
 private val WaveBars = listOf(6, 14, 10, 20, 8, 16, 12, 6, 18, 10)
 
@@ -71,11 +83,17 @@ private val WaveBars = listOf(6, 14, 10, 20, 8, 16, 12, 6, 18, 10)
  * The body of the "Sound" sheet (design/context/EditorScreen_sound_light.md; spec editor, KB-13): the sounds of the
  * project in the order they were added, the line of the recording while one runs, the card that leads to the settings
  * once the microphone was refused for good, and "Music", "Record" ("Stop" while recording) and "Effects". The whole
- * body scrolls with the sheet when it is higher than the room it has.
+ * body scrolls with the sheet when it is higher than the room it has. After "Effects" the basic set of effects shows
+ * in place of the project's sounds (plan T-033).
  */
 @Composable
 internal fun SoundSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
-    state.project.sounds.forEachIndexed { index, sound -> SoundRow(state.project, sound, index) }
+    val effects = state.effects
+    if (effects != null) {
+        EffectsPanelBody(effects, actions)
+    } else {
+        state.project.sounds.forEachIndexed { index, sound -> SoundRow(state.project, sound, index) }
+    }
     state.recording?.let { recording ->
         KeepScreenOn()
         Text(
@@ -309,6 +327,120 @@ private fun MicSettingsCard(onOpen: () -> Unit) {
             contentPadding = SettingsPadding,
         ) {
             Text(text = stringResource(R.string.editor_mic_open_settings), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/**
+ * The basic set of effects in place of the project's sounds (plan T-033, question 1): a line with the button back to
+ * the sounds and "Basic effects" (titleSmall, as "Effect packs" of the design `sound-locked`), then the circle while
+ * the set loads, its rows once ready, or the line of the error and "Try again".
+ */
+@Composable
+private fun EffectsPanelBody(panel: EffectsPanel, actions: EditorSheetActions) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag(EditorTestTags.EFFECTS_PANEL),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // 48 dp itself, not only a touch area widened around 40 dp: the whole button shows where it can be tapped.
+            IconButton(
+                onClick = actions.onEffectsBack,
+                modifier = Modifier.size(ButtonHeight).testTag(EditorTestTags.EFFECTS_BACK),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_editor_arrow_back),
+                    contentDescription = stringResource(R.string.editor_effects_back),
+                    tint = colors.onSurface,
+                )
+            }
+            Text(
+                text = stringResource(R.string.editor_effects_title),
+                color = colors.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
+        when (panel) {
+            EffectsPanel.Loading -> Box(
+                modifier = Modifier.fillMaxWidth().heightIn(min = SoundRowHeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(Modifier.testTag(EditorTestTags.EFFECTS_LOADING))
+            }
+            is EffectsPanel.Ready -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = EffectsListMaxHeight)
+                    .testTag(EditorTestTags.EFFECTS_LIST)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                panel.effects.forEach { effect -> EffectRow(effect) { actions.onEffectPicked(effect.id) } }
+            }
+            EffectsPanel.Failed -> EffectsError(actions.onEffectsRetry)
+        }
+    }
+}
+
+/** The set could not be loaded: one line and "Try again", its colors set as on the card of the settings. */
+@Composable
+private fun EffectsError(onRetry: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Text(
+            text = stringResource(R.string.editor_effects_error),
+            modifier = Modifier.testTag(EditorTestTags.EFFECTS_ERROR),
+            color = colors.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Button(
+            onClick = onRetry,
+            modifier = Modifier.heightIn(min = ButtonHeight).testTag(EditorTestTags.EFFECTS_RETRY),
+            shape = RoundedCornerShape(ButtonCorner),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+        ) {
+            Text(text = stringResource(R.string.editor_effects_retry), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** One effect of the set: the icon of effects, its name over its length; a tap on the row adds it. */
+@Composable
+private fun EffectRow(effect: BasicEffect, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = SoundRowHeight)
+            .testTag(EditorTestTags.effectRow(effect.id))
+            .clip(RoundedCornerShape(SoundRowCorner))
+            .background(colors.surfaceContainer)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = SoundRowHorizontalPadding, vertical = SoundRowVerticalPadding),
+        horizontalArrangement = Arrangement.spacedBy(SoundRowGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_editor_graphic_eq),
+            contentDescription = null,
+            modifier = Modifier.size(SoundIconSize),
+            tint = colors.secondary,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SoundTextGap)) {
+            Text(
+                text = effect.title,
+                color = colors.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.editor_effect_length, SoundPlacement.seconds(effect.durationMillis)),
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+            )
         }
     }
 }

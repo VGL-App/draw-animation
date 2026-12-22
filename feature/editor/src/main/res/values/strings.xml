@@ -220,4 +220,9 @@
     <string name="editor_sound_no_picker">Couldn\'t open the file picker.</string>
     <string name="editor_sound_record_failed">Couldn\'t record. Try again.</string>
     <string name="editor_sound_no_microphone">This device has no microphone.</string>
+    <string name="editor_effects_title">Basic effects</string>
+    <string name="editor_effects_back">Back to sounds</string>
+    <string name="editor_effects_error">Sound effects could not be loaded.</string>
+    <string name="editor_effects_retry">Try again</string>
+    <string name="editor_effect_length">%1$.1f s</string>
 </resources>

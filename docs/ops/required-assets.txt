@@ -11,3 +11,6 @@ lessons/v1/bouncing-ball/thumb.webp
 lessons/v1/bouncing-ball/lesson.zip
 lessons/v1/squash-and-stretch/thumb.webp
 lessons/v1/squash-and-stretch/lesson.zip
+# Basic sound effects (plan T-033): sounds/basic/v1/index.json and one file per effect, named <id>.<ext> as in the
+# index. Uncomment these lines in T-055, after the files are on R2 staging, and add one line per effect file.
+# sounds/basic/v1/index.json
