@@ -392,7 +392,7 @@ Ghi chú đã làm ở lần 1: hằng `BASIC_EFFECTS_PACK` ở mục 3.2; dòng
 - **Kết quả CI:**
   - `scripts/check.sh` trên `5f48334`: "Test JVM: 4436 test, 0 lỗi. Ảnh screenshot: 239", "Cổng chất lượng: QUA".
   - `pr-check` 50970245896 xanh, một vòng.
-  - `main-guard`: MAIN_GUARD_033
+  - `main-guard`: 50972954358 xanh (guard, ui-test).
 - **Lệch so với plan:**
   - Không có phần ngoài mục 3.2 (28 tệp).
   - Test cũ viết lại theo ADR-0031, đúng câu ở mục 3.5: `effects_click_showsComingSoon` thành `effects_click_opensBasicSet_notComingSoon`; `effects_saysComingSoon` thành `effects_showsBasicSet_tapAddsEffectAtOpenFrame`.
