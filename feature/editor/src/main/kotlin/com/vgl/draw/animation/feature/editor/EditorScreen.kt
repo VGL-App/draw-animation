@@ -169,6 +169,8 @@ internal fun EditorRoute(
     }
     // Registered after the one above, so it wins: an open sheet closes before the screen is left.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.sheet != null) { viewModel.onSheetDismiss() }
+    // On the list of effects Back goes back to the project's sounds first, as the arrow of the list (plan T-033).
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.effects != null) { viewModel.onEffectsBack() }
     // So does the eyedropper: Back turns it off first.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.eyedropper == true) { viewModel.onEyedropperCancel() }
     // On the main thread: Leave and Export navigate from here, after a write that suspended.
@@ -276,6 +278,9 @@ internal fun EditorRoute(
             onStopRecording = viewModel::onStopRecording,
             onEffectsClick = viewModel::onEffectsClick,
             onOpenMicSettings = viewModel::onOpenMicSettings,
+            onEffectsRetry = viewModel::onEffectsRetry,
+            onEffectsBack = viewModel::onEffectsBack,
+            onEffectPicked = viewModel::onEffectPicked,
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,

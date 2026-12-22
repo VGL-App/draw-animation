@@ -1,12 +1,24 @@
 package com.vgl.draw.animation.feature.editor.data
 
+import com.vgl.draw.animation.core.assets.AssetFailureReason
+import com.vgl.draw.animation.core.assets.AssetPath
+import com.vgl.draw.animation.core.assets.AssetResult
 import com.vgl.draw.animation.core.assets.RemoteAssets
 import com.vgl.draw.animation.core.logging.AppLogger
+import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
-/** Loads the basic set through [assets] (plan T-033, section 3.1). */
+/**
+ * Loads `sounds/basic/v1/index.json` and every file it lists through [assets] (plan T-033, section 3.1): all or
+ * nothing, so the list never shows an effect that cannot be added. A set ready once is kept in memory; the files stay
+ * on the device through [assets], so a later opening of the app finds them without the network.
+ */
 internal class DefaultSoundEffectLibrary(
     private val assets: RemoteAssets,
     private val logger: AppLogger,
@@ -14,7 +26,88 @@ internal class DefaultSoundEffectLibrary(
 ) : SoundEffectLibrary {
     @Inject constructor(assets: RemoteAssets, logger: AppLogger) : this(assets, logger, Dispatchers.IO)
 
-    override suspend fun basicSet(): EffectSetResult = EffectSetResult.Unavailable(EffectSetFailure.OTHER)
+    private val mutex = Mutex()
+    private var ready: Map<String, File>? = null
+    private var effects: List<BasicEffect> = emptyList()
 
-    override suspend fun bytesOf(effect: BasicEffect): ByteArray? = null
+    override suspend fun basicSet(): EffectSetResult = mutex.withLock {
+        if (ready != null) return@withLock EffectSetResult.Ready(effects)
+        val result = load()
+        when (result) {
+            is Loaded.Ok -> {
+                ready = result.files
+                effects = result.effects
+                logger.info(TAG, "Basic effects ready: ${result.effects.size}")
+                EffectSetResult.Ready(result.effects)
+            }
+            is Loaded.Failed -> {
+                logger.warn(TAG, "Basic effects not loaded: ${result.reason} (${result.detail})")
+                EffectSetResult.Unavailable(result.reason)
+            }
+        }
+    }
+
+    override suspend fun bytesOf(effect: BasicEffect): ByteArray? {
+        val file = mutex.withLock { ready?.get(effect.id) } ?: return null
+        val bytes = withContext(ioDispatcher) {
+            try {
+                file.readBytes()
+            } catch (e: IOException) {
+                logger.warn(TAG, "Basic effect ${effect.id} not read", e)
+                null
+            }
+        }
+        // The set in memory no longer matches the device: the next basicSet() asks RemoteAssets again, which
+        // downloads a file it no longer holds, instead of answering the same broken set.
+        if (bytes == null) mutex.withLock { ready = null }
+        return bytes
+    }
+
+    private suspend fun load(): Loaded {
+        val indexPath = "$BASIC_EFFECTS_FOLDER/index.json"
+        val indexFile = when (val index = assets.load(AssetPath(indexPath))) {
+            is AssetResult.Ready -> index.file
+            is AssetResult.Unavailable -> return Loaded.Failed(index.reason.toFailure(), indexPath)
+        }
+        val text = withContext(ioDispatcher) {
+            try {
+                indexFile.readText()
+            } catch (e: IOException) {
+                null
+            }
+        } ?: return Loaded.Failed(EffectSetFailure.OTHER, "$indexPath not read")
+        val decoded = when (val result = BasicEffectsFormat.decode(text)) {
+            is EffectsDecodeResult.Ok -> result.effects
+            is EffectsDecodeResult.Invalid -> return Loaded.Failed(EffectSetFailure.BROKEN, result.reason)
+        }
+        val files = LinkedHashMap<String, File>()
+        for (effect in decoded) {
+            val path = "$BASIC_EFFECTS_FOLDER/${effect.id}.${effect.fileExtension}"
+            val file = when (val loaded = assets.load(AssetPath(path))) {
+                is AssetResult.Ready -> loaded.file
+                is AssetResult.Unavailable -> return Loaded.Failed(loaded.reason.toFailure(), path)
+            }
+            val size = withContext(ioDispatcher) { file.length() }
+            if (size > MAX_EFFECT_BYTES) return Loaded.Failed(EffectSetFailure.BROKEN, "$path larger than 1 MiB")
+            files[effect.id] = file
+        }
+        return Loaded.Ok(decoded, files)
+    }
+
+    private fun AssetFailureReason.toFailure(): EffectSetFailure = when (this) {
+        AssetFailureReason.NETWORK -> EffectSetFailure.NETWORK
+        AssetFailureReason.NOT_FOUND -> EffectSetFailure.MISSING
+        AssetFailureReason.OTHER -> EffectSetFailure.OTHER
+    }
+
+    private sealed interface Loaded {
+        data class Ok(val effects: List<BasicEffect>, val files: Map<String, File>) : Loaded
+
+        /** [detail] is a relative path on R2 or a broken rule, never the content of a file. */
+        data class Failed(val reason: EffectSetFailure, val detail: String) : Loaded
+    }
+
+    private companion object {
+        const val TAG = "Editor"
+    }
 }
