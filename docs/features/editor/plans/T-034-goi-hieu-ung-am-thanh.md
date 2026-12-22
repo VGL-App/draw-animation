@@ -18,7 +18,7 @@ lane:                        # để trống: phiên tự chạy; quick: đườ
 
 ## 1. Tóm tắt
 
-Bảng "Sound" có thêm mục "Effect packs" với hai gói "Cartoon" và "Ambience". Gói khóa thì chạm vào hiện thẻ mời, nút "Watch ad" gọi hành động có thưởng `editor_rw_sounds` của `:core:ads`, theo đúng mẫu gói cọ của T-023. Một lượt xem mở mọi gói trong 24 giờ. Danh sách hiệu ứng của gói dùng lại panel và kho của T-033. Điểm khác T-023: app hỏi R2 trước khi mời, chỉ hiện "Watch ad" khi tệp của các gói đã có, để không ai xem quảng cáo rồi không có gì. Kiểm bằng unit test với đồng hồ giả, test Robolectric của bảng và màn, test kho với `RemoteAssets` giả, bốn ảnh chuẩn mới.
+Bảng "Sound" có thêm mục "Effect packs" với hai gói "Cartoon" và "Ambience". Gói khóa thì chạm vào hiện thẻ mời, nút "Watch ad" gọi hành động có thưởng `editor_rw_sounds` của `:core:ads`, theo đúng mẫu gói cọ của T-023. Một lượt xem mở mọi gói trong 24 giờ. Danh sách hiệu ứng của gói dùng lại panel và kho của T-033. Điểm khác T-023: app chỉ hiện "Watch ad" khi đã có chỉ mục của cả hai gói (trên máy, hay vừa tải từ R2), để giảm khả năng xem quảng cáo rồi không có gì. Rủi ro còn lại ở câu hỏi 2. Kiểm bằng unit test với đồng hồ giả, test Robolectric của bảng và màn, test kho với `RemoteAssets` giả, bốn ảnh chuẩn mới.
 
 ## 2. Hiểu yêu cầu
 
@@ -27,7 +27,7 @@ Ticket xử lý các kịch bản sau trong `features/editor/spec.md`:
 | Kịch bản | Tiêu chí chấp nhận | Cách hiểu của AI |
 | --- | --- | --- |
 | KB-14, tiêu chí 1 | Khi mở bảng "Sound" mà gói chưa mở thì mục "Effect packs" hiện các gói có dấu khóa ("Cartoon", "24 sounds · boing, pop, swoosh"; "Ambience", "16 sounds · rain, city, forest") | Mục nằm ngay dưới danh sách âm thanh của dự án, luôn hiện khi bảng đang ở danh sách âm thanh. Dấu khóa chỉ hiện khi gói chưa mở **và** lần chạm sẽ hỏi quảng cáo (`rememberRewardedAdRequired(EDITOR_RW_SOUNDS) == true`, R-08). Khóa Remote Config tắt thì không có dấu, chạm là mở thẳng gói (MC-05). Số "24", "16" là chữ của thiết kế, không đếm từ tệp |
-| KB-14, tiêu chí 2 | Khi chạm một gói có khóa thì trong bảng hiện thẻ mời "All effect packs", "Watch one ad to use every effect pack for 24 hours. Your music and voice stay free.", nút "Watch ad"; không có màn toàn màn hình nào tự mở | Chạm gói khóa: app hỏi chỉ mục của mọi gói trên R2 (dấu khóa thành vòng chờ nhỏ). Có đủ thì hiện thẻ. Không có thì hiện "Effect packs could not be loaded." và "Try again", không có "Watch ad" (câu hỏi 2). Không gọi gì của quảng cáo cho tới khi bấm "Watch ad" |
+| KB-14, tiêu chí 2 | Khi chạm một gói có khóa thì trong bảng hiện thẻ mời "All effect packs", "Watch one ad to use every effect pack for 24 hours. Your music and voice stay free.", nút "Watch ad"; không có màn toàn màn hình nào tự mở | Chạm gói khóa: app lấy chỉ mục của mọi gói qua `RemoteAssets`: đã giữ trên máy thì dùng ngay, chưa có mới tải từ R2 (dấu khóa thành vòng chờ nhỏ trong lúc đó). Có đủ thì hiện thẻ. Không có thì hiện "Effect packs could not be loaded." và "Try again", không có "Watch ad" (câu hỏi 2). Không gọi gì của quảng cáo cho tới khi bấm "Watch ad" |
 | KB-14, tiêu chí 3 | Khi xem hết quảng cáo thì mọi gói hiệu ứng mở trong 24 giờ | `onSoundPacksGranted(adWatched)` ghi mốc `nowMillis()` một lần cho cả hai gói, rồi mở danh sách của gói vừa chạm. Sự kiện `sound_pack_unlock_rewarded` chỉ ghi khi `adWatched`, như T-023 |
 | KB-14, tiêu chí 4 | Khi đóng quảng cáo trước khi được thưởng thì các gói vẫn khóa | `:core:ads` không gọi `onGranted` (R-04). Không có đường nào khác ghi mốc |
 | KB-14, tiêu chí 5 | Khi hết 24 giờ thì các hiệu ứng từ gói đã đặt vào dự án vẫn phát và có trong file xuất; chỉ không đặt thêm được hiệu ứng mới từ gói (câu hỏi 7) | Hiệu ứng đã đặt là tệp chép trong thư mục dự án (T-033), không phụ thuộc gói. Hết hạn khi danh sách của gói đang mở: chạm một hiệu ứng thì về danh sách âm thanh và mời, không thêm gì. Phát và xuất chưa có (T-035, T-041): phần kiểm được ở đây là `project.sounds` và tệp không đổi |
@@ -54,11 +54,14 @@ sounds/ambience/v1/<mã>.<đuôi>
 ```
 
 - Luật như bộ cơ bản: `formatVersion` 1, 1 tới 30 hiệu ứng, mỗi tệp tối đa 1 MiB, `durationMillis` tối đa 10 000. Âm nền dài hơn 10 giây thì cắt ngắn (câu hỏi 4).
+- Mỗi gói dưới 5 MB (spec mục 7). App không cộng dung lượng; người đưa tệp kiểm (T-055, mục 6).
 - Mã được trùng giữa các bộ ("boing" có ở cả bộ cơ bản và "Cartoon"): mỗi hiệu ứng mang `packId`, nên không lấy nhầm tệp.
 - Không ghi đè tệp đã đưa lên. Sai thì đưa cả gói vào `v2/` và một plan mới đổi hằng.
 - `docs/ops/required-assets.txt` chỉ thêm khối chú thích cho hai chỉ mục, như T-033: dòng thật khi tệp chưa có thì `setup-check.sh` đỏ và chặn mọi phiên.
 
-**Khi tệp chưa có trên R2 (trước T-055).** Người dùng thấy hai gói có khóa. Chạm vào thì thấy "Effect packs could not be loaded." và "Try again". Không có đường nào tới quảng cáo. App đòi chỉ mục của **cả hai** gói, vì thẻ hứa "every effect pack". Chỉ mục được đưa lên sau cùng (luật cho T-055, mục 6), nên có chỉ mục nghĩa là tệp âm thanh đã có. Trường hợp còn lại: chỉ mục có, một tệp âm thanh lỗi sau khi xem. Khi đó panel hiện "Try again", gói vẫn mở đủ 24 giờ.
+**Khi tệp chưa có trên R2 (trước T-055).** Người dùng thấy hai gói có khóa. Chạm vào thì thấy "Effect packs could not be loaded." và "Try again". Không có đường nào tới quảng cáo. App đòi chỉ mục của **cả hai** gói, vì thẻ hứa "every effect pack". Chỉ mục được đưa lên sau cùng (luật cho T-055, mục 6), nên có chỉ mục nghĩa là lúc đó tệp âm thanh đã có trên R2.
+
+Đây không phải lần kiểm mới mỗi khi mời. `RemoteAssets` trả ngay tệp đã giữ trên máy (`DefaultRemoteAssets.load`), nên từ lần thứ hai app không hỏi R2 nữa. Còn hai trường hợp xem xong mà chưa dùng được gói: mất mạng ngay sau quảng cáo, hay tệp âm thanh trên R2 lỗi hoặc quá 1 MiB. Khi đó panel hiện "Try again", gói vẫn mở đủ 24 giờ (câu hỏi 2).
 
 **Kho hiệu ứng** (`data/SoundEffectLibrary.kt`, `data/DefaultSoundEffectLibrary.kt`):
 
@@ -77,13 +80,19 @@ sounds/ambience/v1/<mã>.<đuôi>
 - `onLockedPackClick(pack)`: chỉ khi bảng là `SOUND`, không đang ghi âm, không `soundBusy`. Đóng danh sách đang mở, đặt `CHECKING`, gọi `packsFailure()`, rồi `INVITE` hay `UNAVAILABLE`. Lần chạm sau hủy lần hỏi trước. Kết quả chỉ được đặt khi `packOffer` vẫn là lần hỏi đó. "Try again" của lỗi cũng gọi hàm này.
 - `onPackClick(pack)`: gói đang mở hay cổng tắt. Tải bằng `loadEffects(pack)`.
 - `onSoundPacksGranted(adWatched)`: như `onProBrushesGranted`. Gói đang mở thì không ghi mốc, không ghi sự kiện. Không thì đặt mốc trong phiên, ghi sự kiện nếu `adWatched`, ghi DataStore, lỗi `IOException` thì `SettingNotSaved` và gói vẫn mở tới khi rời màn. Còn `packOffer` và bảng vẫn mở thì tải ngay gói vừa chạm.
+- **Ghi mốc chạy trên `workScope`, không trên `viewModelScope`** (khác T-023 và khác code thử). Người dùng có thể bấm "Watch ad", đóng hộp thoại và rời màn vẽ trong lúc chờ quảng cáo. Quảng cáo vẫn hiện và thưởng vẫn gọi vào ViewModel đã hủy (`RewardedActionTest.compositionDisposedBeforeReward_actionStillRuns` của `:core:ads`). Trên `viewModelScope` lệnh ghi không chạy: người dùng xem hết mà không nhận gì, sự kiện vẫn được ghi. `workScope` không bị hủy khi rời màn, như lúc chép âm thanh (T-032, T-033).
+- Giờ hệ thống bị chỉnh: theo câu hỏi 2 của plan T-023. Lùi về trước mốc thì gói coi như hết hạn, tiến quá 24 giờ thì hết hạn sớm.
 - `onEffectsClick()` khi đang hiện danh sách của một gói thì chuyển sang bộ cơ bản. `onEffectsRetry()` tải lại đúng bộ đang hiện. `onEffectPicked` ghi `EffectSource(effect.packId, effect.id)`.
 - `setSheet` rời `SOUND` thì xóa `packOffer`, `openPack` và hủy lần hỏi. Thưởng tới sau khi bảng đã đóng vẫn mở gói, không tự mở bảng.
 - `packOffer` không lưu vào `SavedStateHandle`: hệ thống dừng app thì người dùng chạm lại gói. Dựng lại activity thì ViewModel còn, thẻ còn.
 
-**Cổng.** Trong `EditorSoundSheet.kt` có một hàm `packGate(pack, state, actions, unlock)`. Nó trả `null` khi gói mở hay cổng tắt, trả `onLockedPackClick(pack)` khi cần quảng cáo, trả hàm rỗng khi chưa biết cổng (R-08, không cho miễn phí vì đoán). Mọi đường vào nội dung của gói qua hàm này: (a) chạm dòng gói, (b) chạm một hiệu ứng trong danh sách của gói, (c) "Try again" của danh sách đó. Nhờ vậy hết 24 giờ giữa lúc danh sách đang mở thì lần chạm sau dẫn tới lời mời.
+**Cổng.** Trong `EditorSoundSheet.kt` có một hàm `packGate(pack, state, actions, unlock)`. Nó trả `null` khi gói mở hay cổng tắt, trả `onLockedPackClick(pack)` khi cần quảng cáo, trả hàm rỗng khi chưa biết cổng (R-08, không cho miễn phí vì đoán). Mọi đường vào nội dung của gói qua hàm này: (a) chạm dòng gói, (b) chạm một hiệu ứng trong danh sách của gói, (c) "Try again" của danh sách đó. Nhờ vậy hết 24 giờ giữa lúc danh sách đang mở thì lần chạm sau dẫn tới lời mời. Cổng nằm ở giao diện, vì ViewModel không biết trạng thái quảng cáo: ticket sau không gọi thẳng `onPackClick` hay `onEffectPicked` mà bỏ qua `packGate`.
 
 **Quảng cáo.** Tạo `EditorSoundPacks.kt`: `SoundPackUnlock(adRequired, start)` và `rememberSoundPackUnlock(unlocked, onGranted)`, theo `EditorProBrushes.kt`, vị trí `AdPlacement.EDITOR_RW_SOUNDS`, dùng lại `ProBrushDialogGate`. `EditorRoute` và `EditorScreen` thêm tham số `soundPackUnlock` với mặc định là bản thật; gọi một lần ở mức màn, để thưởng tới sau khi bảng đóng vẫn tới ViewModel. `:core:ads` giữ phần chờ và ra nền giữa lúc chờ (F-08): không có thưởng thì không gì đổi.
+
+- Người dùng thấy "Watch ad" hai lần: ở thẻ mời, rồi ở hộp thoại của `:core:ads`, như gói cọ (T-023). Quảng cáo chỉ chạy sau lần thứ hai.
+- `allow_after_2`: sau hai lần thử liên tiếp không có quảng cáo thì gói mở 24 giờ, `adWatched` là `false`, không ghi sự kiện.
+- Đóng hộp thoại trong lúc chờ rồi bấm "Record": quảng cáo hiện lên đưa màn vẽ ra nền, bản ghi dừng ở đó và được giữ (`onBackground`, T-032). Chấp nhận, vì chỉ xảy ra trong vài giây chờ.
 
 **Giao diện.** `EffectPacks` ngay dưới danh sách âm thanh, trên dòng ghi âm và ba nút đáy, đúng thứ tự thiết kế. Thẻ mời dùng chung một composable `RewardedInvite` tách từ `ProBrushInvite`. Dòng lỗi dùng chung `LoadError` tách từ `EffectsError`. Thẻ và dòng lỗi ẩn khi gói mở, khi cổng tắt, và khi đang ghi âm (quảng cáo che màn sẽ dừng bản ghi). Khi chúng hiện, bảng tự cuộn tới (`BringIntoViewRequester`), vì ở khung thấp chúng nằm dưới mép màn. Panel của gói mang tên gói thay cho "Basic effects".
 
@@ -175,7 +184,7 @@ Không có. Mọi kỹ thuật đã có mẫu trong dự án và đã chạy th�
 
 ### 3.5. Hành vi đã có bị đổi
 
-`python3 scripts/existing-tests.py` cho plan này (2026-12-22, trên `a28a7e8`): 1489 test dùng tên hay tag của các file plan sửa; "Cần xem trước" 14, "Nên xem" 73. Bảy test "Cần xem trước" là của `:feature:loading`, chỉ trùng chữ `Failed`. Bảy test còn lại là của editor: ba test của `EditorEffectsSheetTest`, hai test của `EditorMoreMenuTest` và hai ảnh (`guides_small`, `soundEffects_small`). Chúng kiểm panel của bộ cơ bản và menu "thêm", hai phần plan không đổi, nên giữ. Nhóm "Nên xem": khoảng một nửa là test của `:core:ads`, `:feature:loading` và module khác chỉ trùng chữ; phần của editor chủ yếu là 15 test của `EditorEffectsTest`, đều kiểm bộ cơ bản nên giữ. Các hành vi đổi thật:
+`python3 scripts/existing-tests.py` cho plan này (2026-12-22, trên `a28a7e8`): 1489 test dùng tên hay tag của các file plan sửa; "Cần xem trước" 12, "Nên xem" 91 (script không đếm test mà plan đã nhắc tên). Bảy test "Cần xem trước" là của `:feature:loading`, chỉ trùng chữ `Failed`. Năm test còn lại là của editor: ba test của `EditorEffectsSheetTest`, hai test của `EditorMoreMenuTest`. Hai ảnh `guides_small` và `soundEffects_small` cũng đã xem, không đổi. Chúng kiểm panel của bộ cơ bản và menu "thêm", hai phần plan không đổi, nên giữ. Nhóm "Nên xem": hơn một phần ba là test của `:core:ads`, `:feature:loading` và module khác chỉ trùng chữ; phần của editor nhiều nhất là 15 test của `EditorEffectsTest`, kiểm bộ cơ bản nên giữ, và 12 test của `EditorAutosaveTest`, kiểm phần tự lưu mà plan không đổi. Các hành vi đổi thật:
 
 | Hành vi cũ | Hành vi mới (câu của mục 3.1) | Test có sẵn khẳng định hành vi cũ | Giữ, hay câu khẳng định mới |
 | --- | --- | --- | --- |
@@ -209,9 +218,13 @@ Mọi đường tới nội dung của gói: chạm dòng gói, chạm hiệu �
 | Sự kiện chỉ khi xem quảng cáo | Unit test | `EditorSoundPacksTest.event_onlyWhenAdWatched`: `false` không ghi, `true` ghi đúng một `sound_pack_unlock_rewarded` không tham số |
 | Thưởng thứ hai khi gói đang mở | Unit test | `EditorSoundPacksTest.grantWhileOpen_noSecondWriteOrEvent` (đối chứng: qua hạn thì ghi lần hai) |
 | Thưởng tới khi bảng đã đóng | Unit test | `EditorSoundPacksTest.grantAfterSheetClosed_unlocks_opensNothing` |
+| Rời màn vẽ trước khi có thưởng | Unit test | `EditorSoundPacksTest.grantAfterScreenLeft_isKept_nextScreenSeesPacksOpen`: ViewModel trong `ViewModelStore`, `onLockedPackClick(CARTOON)`, `store.clear()`, rồi `onSoundPacksGranted(true)`: `packUnlockWrites` có đúng một mốc, một sự kiện; ViewModel mới trên cùng kho có `packsUnlocked == true`. Đỏ khi lệnh ghi còn ở `viewModelScope` |
+| Đúng gói được nối: `unlocked` là của gói, không phải của cọ | Compose UI test | `EditorSoundRouteTest.soundPackUnlock_getsPacksUnlocked_notBrushes`: `soundPackUnlock` giả ghi lại tham số `unlocked`. Trước thưởng là `false`; `onProBrushesGranted(true)` vẫn `false`; `packGrant(true)` thì `true` |
+| `rememberSoundPackUnlock` thật, không có `AdsController` | Compose UI test | `EditorSoundPacksSheetTest.realUnlock_noController_opensWithoutAd`: `adRequired == false`; `start()` gọi `onGranted(false)` một lần. Test này không phân biệt được vị trí, xem bước máy thật |
+| Đang hỏi R2 (`CHECKING`) | Compose UI test | `EditorSoundPacksSheetTest.checking_circleOnTheTappedPackOnly`: `packOffer` là "Ambience", `CHECKING`, `mainClock.autoAdvance = false`: đúng một `PACKS_CHECKING`, nằm trong khung `packRow("ambience")`; "Ambience" không có dấu khóa, "Cartoon" còn dấu khóa; không có `PACKS_INVITE`. Không chụp ảnh |
 | Ghi mốc lỗi | Unit test | `EditorSoundPacksTest.writeFails_staysUnlockedInSession_reports` |
 | Xem xong mà tệp lỗi: giữ quyền, thử lại được | Unit test | `EditorSoundPacksTest.grantedWithFileMissing_showsRetry_staysUnlocked`: `Failed` nhưng `packsUnlocked`; "Try again" tải lại đúng gói, không tải bộ cơ bản |
-| KB-14, tiêu chí 4 | Compose UI test | `EditorSoundRouteTest.lockedPack_watchAd_opensThePack_addsItsEffect`: sau "Watch ad", trước thưởng, thẻ còn và `packUnlockWrites` rỗng |
+| KB-14, tiêu chí 4 | Test có sẵn của `:core:ads`, và kiểm tay ở dòng máy thật bên dưới | Test của feature không mô phỏng được việc đóng quảng cáo. Phần "đóng sớm thì không thưởng" do `RewardedTurnsTest.dismissedBeforeReward_noGrant_anyPolicy` và `AdsControllerMaxRewardedTest.maxClosedBeforeReward_noGrant_reloadsAfterTwoSeconds` giữ. Feature chỉ kiểm: chưa có thưởng thì thẻ còn và `packUnlockWrites` rỗng (`EditorSoundRouteTest.lockedPack_watchAd_opensThePack_addsItsEffect`) |
 | KB-14, tiêu chí 5: hết 24 giờ khi đang mở màn | Unit test | `EditorSoundPacksTest.expiresWhileOpen_locksAgain_soundsAlreadyAddedStay` |
 | KB-14, tiêu chí 5: hết 24 giờ khi danh sách của gói đang mở | Compose UI test và unit test | `EditorSoundPacksSheetTest.packList_titleIsThePack_tapPicks_untilTheEnd` (đối chứng: bộ cơ bản vẫn chọn được); `EditorSoundPacksSheetTest.retryOfPackList_followsTheGate`; `EditorSoundPacksTest.lockedPackFromItsOwnList_backToSounds_offers` |
 | Hết hạn khi app ở nền | Unit test | `EditorSoundPacksTest.expiredWhileNotCollected_locksOnReturn` (đối chứng: về sớm 2 ms thì còn mở) |
@@ -227,11 +240,13 @@ Mọi đường tới nội dung của gói: chạm dòng gói, chạm hiệu �
 | Trạng thái lỗi | Screenshot test | `EditorScreenScreenshotTest.soundPacksError_light` (`EditorScreen_sound-packs-error_light.png`) |
 | Đúng thiết kế (khi có `design/screens/`) | Screenshot test cùng tên với từng ảnh thiết kế, `scripts/design-compare.sh editor` | `EditorScreenScreenshotTest.soundLocked_light` (`EditorScreen_sound-locked_light.png`), `EditorScreenScreenshotTest.soundLocked_dark` (`EditorScreen_sound-locked_dark.png`). Ảnh thiết kế của ticket khác (T-018, T-022 đến T-033, T-035 đến T-041, T-060, T-062): `EditorScreen_brush-locked_dark`, `EditorScreen_brush-locked_light`, `EditorScreen_camera_dark`, `EditorScreen_camera_light`, `EditorScreen_color-picker_dark`, `EditorScreen_color-picker_light`, `EditorScreen_drawing-no-ad_dark`, `EditorScreen_drawing-no-ad_light`, `EditorScreen_drawing_dark`, `EditorScreen_drawing_dark_unfolded`, `EditorScreen_drawing_light`, `EditorScreen_drawing_light_unfolded`, `EditorScreen_frame-rate_dark`, `EditorScreen_frame-rate_light`, `EditorScreen_hold-frame_dark`, `EditorScreen_hold-frame_light`, `EditorScreen_layer-locked_dark`, `EditorScreen_layer-locked_light`, `EditorScreen_layers_dark`, `EditorScreen_layers_light`, `EditorScreen_lesson-step_dark`, `EditorScreen_lesson-step_light`, `EditorScreen_more-menu_dark`, `EditorScreen_more-menu_light`, `EditorScreen_onion-settings_dark`, `EditorScreen_onion-settings_light`, `EditorScreen_playing_dark`, `EditorScreen_playing_light`, `EditorScreen_reference_dark`, `EditorScreen_reference_light`, `EditorScreen_ruler_dark`, `EditorScreen_ruler_light`, `EditorScreen_sound_dark`, `EditorScreen_sound_light`, `EditorScreen_symmetry_dark`, `EditorScreen_symmetry_light`, `EditorScreen_timeline-multiselect_dark`, `EditorScreen_timeline-multiselect_light`, `EditorScreen_tool-brush_dark`, `EditorScreen_tool-brush_light`, `EditorScreen_tool-eraser_dark`, `EditorScreen_tool-eraser_light`, `EditorScreen_tool-fill_dark`, `EditorScreen_tool-fill_light`, `EditorScreen_tool-select_dark`, `EditorScreen_tool-select_light`, `EditorScreen_tool-shape_dark`, `EditorScreen_tool-shape_light`, `EditorScreen_tool-text_dark`, `EditorScreen_tool-text_light`, `EditorScreen_tour_dark`, `EditorScreen_tour_light` |
 | Trạng thái ổn định trên bản staging | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-034-goi-hieu-ung.txt`) | Mục 3.1: hai gói, không có thẻ tự hiện; chạm "Cartoon" thì có dòng lỗi (trước T-055) hay thẻ (sau T-055) |
-| Xem quảng cáo thử, mở 24 giờ, gói thật | Kiểm tra thủ công (máy thật: quảng cáo thật, sau T-055) | Bản staging: chạm "Cartoon", "Watch ad", xem hết: danh sách "Cartoon" hiện, hết khóa. Log `Effect packs unlocked, ad watched: true` của `EditorViewModel.onSoundPacksGranted`. Đóng quảng cáo sớm ở lần thử khác: vẫn khóa |
+| Xem quảng cáo thử, mở 24 giờ, gói thật | Kiểm tra thủ công (máy thật: quảng cáo thật, sau T-055) | Bản staging: chạm "Cartoon", "Watch ad", xem hết: danh sách "Cartoon" hiện, hết khóa. Log có `Rewarded editor_rw_sounds shown` (`RewardedTurns`), không phải `editor_rw_brushes`, rồi `Effect packs unlocked, ad watched: true` (`EditorViewModel.onSoundPacksGranted`) |
+| KB-14, tiêu chí 4 trên máy | Kiểm tra thủ công (máy thật: quảng cáo thật, sau T-055) | Xóa dữ liệu app, xem lại từ đầu, đóng quảng cáo trước khi được thưởng: không có dòng `Effect packs unlocked`; đóng rồi mở lại bảng, hai gói vẫn khóa |
+| Khóa Remote Config đúng vị trí | Kiểm tra thủ công (máy thật: Remote Config) | Tắt `is_show_editor_rw_sounds` trên Firebase staging (ghi đè được giá trị của `StagingRemoteValuesModule`), mở lại app: hai gói hết khóa, bốn cọ nâng cao vẫn khóa. Đây là bước duy nhất cùng dòng log ở trên bắt được lỗi nối nhầm vị trí |
 
 **Đột biến.** Phiên thử ba đột biến sau khi code xanh, mỗi lần một, rồi trả lại: bỏ `current.soundBusy` trong `onEffectPicked` thì `effectOfPack_secondTapWhileReading_addsOnce` đỏ; bỏ phép so `it.packOffer == checking` và lệnh hủy `packOfferJob` thì `secondPackTappedWhileChecking_lastOneWins` đỏ; cho `packGate` luôn trả `null` thì `packList_titleIsThePack_tapPicks_untilTheEnd` đỏ. Kết quả trên nhánh thử ở mục 4.1.
 
-**Ngoại lệ viết test trước:** tệp kịch bản emulator (chạy ở `device-session`), khối chú thích của `required-assets.txt`, chuỗi `values-vi`, phần nối của `rememberSoundPackUnlock` với `:core:ads` (feature không dựng được `AdsController` giả; cùng cách với `rememberProBrushUnlock`, kiểm bằng bước máy thật).
+**Ngoại lệ viết test trước:** tệp kịch bản emulator (chạy ở `device-session`), khối chú thích của `required-assets.txt`, chuỗi `values-vi`, vị trí mà `rememberSoundPackUnlock` truyền cho `:core:ads` (feature không dựng được `AdsController` giả, nên nối nhầm vị trí chỉ lộ ở bước máy thật).
 
 ### 4.1. Chạy thử
 
@@ -244,6 +259,7 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử.
 - **Ảnh:** `./gradlew :feature:editor:recordRoborazziDebug :feature:editor:testDebugUnitTest --rerun` qua. `git status` chỉ thấy năm ảnh đổi và bốn ảnh mới, đúng mục 3.2; ảnh `brush-locked` và `sound-effects` không đổi. Đã mở xem `sound-locked_light`, `sound-locked_small`, `sound_small`.
 - **Số đo:** khung 411 × 891: dòng gói 58 dp, cách nhau 8 dp, thẻ 106 dp, đúng thiết kế; đáy nút "Music" ở 867 dp. Khung 360 × 640, bốn âm thanh: thẻ cao 122 dp và nằm trọn trong màn sau khi tự cuộn; nút "Music" cuộn tới thì đáy ở 616 dp. Khi mới mở bảng ở khung này, ba nút đáy nằm dưới mép màn, phải cuộn mới thấy (câu hỏi 8).
 - **Đột biến:** bỏ `soundBusy` thì `effectOfPack_secondTapWhileReading_addsOnce` đỏ. `packGate` luôn `null` thì `packList_titleIsThePack_tapPicks_untilTheEnd`, `retryOfPackList_followsTheGate`, `tap_followsTheGate` và hai test của route đỏ. Hai đột biến này chạy chung một lượt. Bỏ lệnh hủy và phép so của lần hỏi: bản đầu của `secondPackTappedWhileChecking_lastOneWins` vẫn qua, vì hai lần hỏi được thả cùng lúc theo thứ tự. Đã sửa bản giả để thả ngược thứ tự; chạy lại thì đỏ.
+- **Chưa chạy thử, thêm sau rà soát độc lập:** bốn test `grantAfterScreenLeft_isKept_nextScreenSeesPacksOpen`, `soundPackUnlock_getsPacksUnlocked_notBrushes`, `realUnlock_noController_opensWithoutAd`, `checking_circleOnTheTappedPackOnly`, và lệnh ghi mốc trên `workScope`. Code thử vẫn ghi trên `viewModelScope`: phiên chép code từ nhánh thử phải đổi chỗ này.
 - **Kịch bản emulator:** `python3 scripts/device-scenario.py check` qua. Chưa chạy trên máy ảo.
 - Chạy thử: chưa chạy xong (hết giờ của phiên soạn plan): `scripts/check.sh` cả repo, `scripts/design-compare.sh editor`, và kịch bản trên emulator (câu hỏi 7).
 
@@ -266,9 +282,11 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử.
 
 - File hoặc thành phần dùng chung bị chạm: `docs/ops/required-assets.txt` (chỉ chú thích); DataStore dùng chung thêm một khóa có tiền tố `editor_`.
 - T-023: `proOpen` và thẻ mời đổi chỗ code, hành vi giữ nguyên. T-033: kho hiệu ứng tách theo bộ, hành vi bộ cơ bản giữ nguyên.
+- Lỗi có sẵn của gói cọ (T-023) trên nhánh chính: `EditorViewModel.onProBrushesGranted` ghi mốc bằng `viewModelScope.launch` (dòng 1611 tới 1613 ở `a28a7e8`), nên rời màn trước khi có thưởng thì mất mốc, sự kiện vẫn ghi. Plan này không sửa (câu hỏi 9).
 - T-035, T-041: đọc `sounds` loại `EFFECT` như mọi clip, không cần biết gói. Hai ticket đó kiểm phần "vẫn phát, vẫn có trong file xuất" của tiêu chí 5.
 - T-055 (người làm): luật đưa gói lên, đề xuất ghi vào ticket T-055:
   - Đưa mọi tệp âm thanh trước, `index.json` sau cùng. App coi "có chỉ mục" là "gói dùng được" và mời xem quảng cáo.
+  - Trước khi đưa `index.json`: mọi tệp nó liệt kê trả `200`, mỗi tệp không quá 1 MiB, cả gói dưới 5 MB.
   - Đưa đủ cả hai gói. Thiếu một gói thì app không mời.
   - "Cartoon" 24 âm, "Ambience" 16 âm, đúng số ghi trên dòng gói. Chỉ mục phải qua `BasicEffectsFormat`.
   - `RemoteAssets` giữ mãi tệp đã tải, nên chỉ mục sai luật thì gói hỏng trên máy đó tới khi có bản đọc `v2/`.
@@ -288,6 +306,8 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử.
    - Đề xuất của AI: theo spec, luôn hiện. Năm ảnh chuẩn `sound*` ghi lại, ảnh `sound` lệch thiết kế ở chỗ này.
 2. **Tệp của gói chưa có trên R2 thì người dùng thấy gì?** Tới khi T-055 xong, chạm gói chỉ thấy dòng lỗi và "Try again".
    - Đề xuất của AI: giữ như vậy, không mời xem quảng cáo. Không phát hành production trước khi T-055 xong. Phương án khác là giấu cả mục khi chưa có chỉ mục, nhưng trái tiêu chí 1.
+   - Rủi ro còn lại: chỉ mục đã giữ trên máy thì app không hỏi R2 nữa, nên vẫn có thể xem xong mà tệp âm thanh không tải được. Người dùng có "Try again" trong 24 giờ.
+   - Lựa chọn chặt hơn: tải trước mọi tệp của gói vừa chạm (dưới 5 MB) rồi mới mời. Gói đó khi ấy chắc chắn dùng được sau quảng cáo; đổi lại phải chờ lâu hơn và tốn dữ liệu của cả người không xem. Đề xuất của AI: chưa làm, chỉ kiểm chỉ mục.
 3. **Danh sách của gói không có trên thiết kế.**
    - Đề xuất của AI: dùng lại danh sách của "Basic effects" (T-033), tiêu đề là tên gói. Thưởng xong thì mở ngay danh sách của gói vừa chạm.
 4. **Giới hạn mỗi hiệu ứng của gói: 10 giây, 1 MiB, như bộ cơ bản?** Âm nền như mưa, thành phố thường dài hơn.
@@ -300,6 +320,16 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử.
    - Đề xuất của AI: chạy `scripts/check.sh` rồi đẩy nhánh trước khi duyệt, để phiên chạy lấy được code đã thử.
 8. **Màn thấp, dự án có bốn âm thanh: "Music", "Record", "Effects" bị đẩy xuống dưới mép màn khi mở bảng.** Trước đây chúng hiện ngay. Thiết kế đặt ba nút dưới mục "Effect packs", cả bảng cuộn.
    - Đề xuất của AI: theo thiết kế, giữ cuộn. Phương án khác là ghim ba nút ở đáy bảng, cần sửa thiết kế và mọi ảnh `sound*`.
+9. **Gói cọ T-023 mất mốc mở khi rời màn vẽ trước lúc có thưởng** (mục 6). Người dùng xem hết quảng cáo mà cọ vẫn khóa.
+   - Đề xuất của AI: một ticket sửa lỗi riêng, chuyển lệnh ghi sang `workScope` kèm test, không gộp vào T-034.
+10. **Chạm gói khóa khi đang ghi âm thì không có phản hồi.** Quảng cáo sẽ dừng bản ghi nên app không mời.
+    - Đề xuất của AI: làm mờ và tắt hai dòng gói khi đang ghi âm, cùng cách với nút "Music". Phần này chưa có trong mục 3.1 và code thử; người duyệt đồng ý thì thêm vào mục 3.1, mục 4 và ghi lại ảnh `sound-recording` trước khi duyệt.
+
+**Rà soát độc lập (2026-12-22):** 0 chặn, 6 nên sửa, 7 ghi chú, chỉ sửa trong plan.
+
+- Đã sửa: ghi mốc trên `workScope`; test bắt nối nhầm trạng thái và bước máy thật bắt nối nhầm vị trí; nguồn kiểm tiêu chí 4; test trạng thái `CHECKING`; giới hạn 5 MB và luật cho T-055; mô tả đúng việc kiểm R2.
+- Ghi chú đã đưa vào mục 3.1, 3.5 và câu hỏi 9, 10.
+- Còn mở: câu hỏi 9, 10; các test mới chưa chạy thử (mục 4.1).
 
 ## 9. Quyết định duyệt
 
