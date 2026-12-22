@@ -261,7 +261,8 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử.
 - **Đột biến:** bỏ `soundBusy` thì `effectOfPack_secondTapWhileReading_addsOnce` đỏ. `packGate` luôn `null` thì `packList_titleIsThePack_tapPicks_untilTheEnd`, `retryOfPackList_followsTheGate`, `tap_followsTheGate` và hai test của route đỏ. Hai đột biến này chạy chung một lượt. Bỏ lệnh hủy và phép so của lần hỏi: bản đầu của `secondPackTappedWhileChecking_lastOneWins` vẫn qua, vì hai lần hỏi được thả cùng lúc theo thứ tự. Đã sửa bản giả để thả ngược thứ tự; chạy lại thì đỏ.
 - **Chưa chạy thử, thêm sau rà soát độc lập:** bốn test `grantAfterScreenLeft_isKept_nextScreenSeesPacksOpen`, `soundPackUnlock_getsPacksUnlocked_notBrushes`, `realUnlock_noController_opensWithoutAd`, `checking_circleOnTheTappedPackOnly`, và lệnh ghi mốc trên `workScope`. Code thử vẫn ghi trên `viewModelScope`: phiên chép code từ nhánh thử phải đổi chỗ này.
 - **Kịch bản emulator:** `python3 scripts/device-scenario.py check` qua. Chưa chạy trên máy ảo.
-- Chạy thử: chưa chạy xong (hết giờ của phiên soạn plan): `scripts/check.sh` cả repo, `scripts/design-compare.sh editor`, và kịch bản trên emulator (câu hỏi 7).
+- **`scripts/check.sh` cả repo** trên `5df5027` (cloud Linux, 2026-12-22, khoảng 13 phút): "Test JVM: 4475 test, 0 lỗi. Ảnh screenshot: 243", "Cổng chất lượng: QUA". Lần chạy này không gồm bốn test chưa chạy thử ở trên.
+- Chạy thử: chưa chạy xong (hết giờ của phiên soạn plan): `scripts/design-compare.sh editor` và kịch bản trên emulator.
 
 ## 5. Chấm rủi ro
 
@@ -316,8 +317,8 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử.
    - Đề xuất của AI: giữ `DEVICE_SCENARIOS_BUDGET` 1600.
 6. **"DataStore riêng của module editor" trong ticket.** T-022 và T-023 giữ khóa của editor trong DataStore dùng chung với tiền tố `editor_`.
    - Đề xuất của AI: làm như T-023, không tạo tệp DataStore thứ hai.
-7. **Nhánh thử `trial/T-034-goi-hieu-ung` chưa đẩy, `scripts/check.sh` chưa chạy trên nhánh đó.** Mới chạy ktlint và mọi test của `:feature:editor`.
-   - Đề xuất của AI: chạy `scripts/check.sh` rồi đẩy nhánh trước khi duyệt, để phiên chạy lấy được code đã thử.
+7. **Nhánh thử `trial/T-034-goi-hieu-ung` không có trên GitHub.** `scripts/check.sh` đã qua trên nhánh đó, nhưng phiên tự chạy không được giao việc đẩy nhánh `trial/*`. Phiên gửi code thử thành tệp patch trong phiên RUN-20261221-01; máy cloud bị thu hồi thì bản cục bộ mất.
+   - Đề xuất của AI: trong phiên có người theo dõi, áp patch lên `a28a7e8`, thêm phần chưa chạy thử ở mục 4.1, chạy lại `scripts/check.sh`, rồi đẩy nhánh trước khi duyệt.
 8. **Màn thấp, dự án có bốn âm thanh: "Music", "Record", "Effects" bị đẩy xuống dưới mép màn khi mở bảng.** Trước đây chúng hiện ngay. Thiết kế đặt ba nút dưới mục "Effect packs", cả bảng cuộn.
    - Đề xuất của AI: theo thiết kế, giữ cuộn. Phương án khác là ghim ba nút ở đáy bảng, cần sửa thiết kế và mọi ảnh `sound*`.
 9. **Gói cọ T-023 mất mốc mở khi rời màn vẽ trước lúc có thưởng** (mục 6). Người dùng xem hết quảng cáo mà cọ vẫn khóa.
