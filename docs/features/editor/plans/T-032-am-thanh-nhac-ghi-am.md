@@ -1,7 +1,7 @@
 ---
 ticket: T-032
 title: Âm thanh: nhạc và ghi âm
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -382,3 +382,34 @@ Rà soát trước khi duyệt RUN-20261221-01 (người điều phối): 2 nên
 - **Ghi chú:** Duyệt cả đợt 20261221-01 ngày 2026-12-22, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261221-01: ticket T-066, plan T-032, T-033 và danh sách RUN-20261221-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan; đổi ticket T-032 sang cỡ L, ticket T-033 sang cỡ M; đóng PR #127. Tôi vừa duyệt vừa duyệt chéo T-032 và T-033 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất, gồm cập nhật Data safety trên Play Console trước lần phát hành có T-032 (câu 7) và micro không bắt buộc, nút "Record" báo khi máy không có micro (câu 16). Ticket đổi sang cỡ L.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261221-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #130, commit merge `b668548`, 2026-12-22 03:33 UTC).
+- **Nhánh, PR:** `claude/T-032-am-thanh`, PR #130. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:**
+  - Phiên con làm bước 3 tới 5 trong worktree riêng: test và khung rỗng `5f07e33`, code, kịch bản, ảnh chuẩn và ảnh so sánh `d7f60a6`. Tệp Kotlin, XML và kịch bản ở `d7f60a6` giống hệt nhánh thử 085eead.
+  - Phiên chính sửa theo rà soát: test `eda1e3f`, code `cc9a777`.
+  - Năm ảnh chuẩn `EditorScreen_sound*` tự ghi trên Linux; không ảnh có sẵn nào đổi. `design-compare.sh editor`: sáng 4,1 %, tối 7,0 %.
+  - `device-scenario.py check` trên `T-025-hinh-va-chu.txt` qua. Manifest gộp chỉ thêm `RECORD_AUDIO` (12 quyền).
+  - Không chuyển sang phương án dự phòng (mục 3.4).
+- **Test viết trước:** test JVM mọi module trên khung rỗng: 4380 test, 106 đỏ đúng lý do (104 trong 116 test mới, 2 test cũ có câu mới ở mục 3.5).
+  - 12 test mới qua ngay: 5 screenshot test chưa có ảnh chuẩn; 6 test có đối chứng theo mục 4; `OpenableInfoTest.nullValues_andNoRow` (plan không liệt kê), đối chứng là 4 test đỏ còn lại của lớp. 0 test phải viết chặt thêm.
+- **Rà soát độc lập:** vòng 1: 0 chặn, 5 nên sửa, 5 ghi chú. Rà soát lại phần sửa: 0 chặn, 0 nên sửa, 3 ghi chú.
+  - Đã sửa, test viết trước đỏ 4/4 trên code cũ:
+    1. Màn tự tắt cắt bản ghi: giữ màn sáng trong lúc ghi (`recording_keepsTheScreenOn_onlyWhileRecording`).
+    2. Nhạc chọn khi app bị thu hồi sau bộ chọn bị mất: giữ lại tới khi dự án mở xong (`musicPicked_whileProjectOpens_isAddedOnceReady`).
+    3. Máy đầy khi chép tệp âm thanh báo lỗi chung: báo hết chỗ (`addSound_deviceFullWhileCopying_isNoSpace_deletesFile`).
+    4. Thẻ micro không ẩn khi màn dựng lại lúc ở cài đặt: lưu cờ (`openAppSettings_screenRestoredMeanwhile_stillReportsTheReturn`).
+    5. Hai chú thích sai (ADR-0033/L12).
+  - Ghi chú chưa sửa: xem báo cáo phiên, mục Cần người kiểm tra.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên `cc9a777`: "Test JVM: 4384 test, 0 lỗi. Ảnh screenshot: 235", "Cổng chất lượng: QUA". Một lần chạy trước đó bị cắt giữa chừng vì container khởi động lại.
+  - `pr-check` 50960984293 xanh, một vòng.
+  - `main-guard`: MAIN_GUARD_032
+- **Lệch so với plan:**
+  - Không có phần ngoài mục 3.2 (65 tệp).
+  - Test cũ viết lại đúng câu ở mục 3.5: `EditorMoreMenuTest.moreMenu_unbuiltRows_callComingSoon`, `ReadOnlyStore` của `DefaultEditorRepositoryTest` (ADR-0031); danh sách quyền của `MergedManifestTest` (ADR-0029).
+  - Tệp test đổi sau commit test: chỉ `eda1e3f`, thêm 4 test, một tham số có mặc định cho hàm dựng của `EditorSoundTest` và `soundWriteError` của `ReadOnlyStore`. Không đổi câu khẳng định nào.
+- **Việc còn lại:** "Effects" (T-033).
+- **Cần người xem:** năm ảnh chuẩn mới; bước máy thật của mục 4 (ghi âm, quyền, bộ chọn nhạc); khai báo Data safety trên Play Console trước lần phát hành (câu 7).

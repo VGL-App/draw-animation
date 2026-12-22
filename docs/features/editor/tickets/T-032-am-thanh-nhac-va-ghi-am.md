@@ -5,7 +5,7 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-13]
 owner: Nhật
-status: approved
+status: on-staging
 risk: high
 size: L
 depends_on: [T-026]
