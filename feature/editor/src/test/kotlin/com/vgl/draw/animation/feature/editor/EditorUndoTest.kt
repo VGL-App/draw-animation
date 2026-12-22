@@ -53,7 +53,8 @@ class EditorUndoTest {
 
     private fun TestScope.newViewModel(): Pair<EditorViewModel, List<EditorEffect>> {
         val savedState = SavedStateHandle(mapOf("projectId" to SAMPLE_PROJECT_ID.value))
-        val viewModel = EditorViewModel(savedState, repository, flags, analytics, logger)
+        val viewModel =
+            EditorViewModel(savedState, repository, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
         val effects = mutableListOf<EditorEffect>()
         // The state is shared while collected (WhileSubscribed), as the screen does.
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }

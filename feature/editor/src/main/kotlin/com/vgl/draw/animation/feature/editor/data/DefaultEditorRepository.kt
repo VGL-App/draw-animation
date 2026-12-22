@@ -22,6 +22,7 @@ import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.BackgroundDecoder
 import com.vgl.draw.animation.core.project.render.BackgroundPalette
@@ -349,6 +350,8 @@ internal class DefaultEditorRepository(
             }
         }
     }
+
+    override suspend fun addSound(id: ProjectId, clip: SoundClip, bytes: ByteArray): SaveOutcome = SaveOutcome.FAILED
 
     override suspend fun updateThumbnail(id: ProjectId) {
         thumbnails.update(id)

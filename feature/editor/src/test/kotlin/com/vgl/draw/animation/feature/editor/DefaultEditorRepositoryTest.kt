@@ -46,6 +46,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +58,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,8 +75,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * [DefaultEditorRepository] over a store and device settings in memory (plan T-018, T-019 and T-020, section 4). The
- * store fails on every call that writes: the drawing screen writes cells only through `ProjectRepository.saveCells`
- * ([MemoryProjects] here, which puts them where the store reads them), never into the store itself.
+ * store fails on every call that writes, but for sound files (plan T-032): the drawing screen writes cells only
+ * through `ProjectRepository.saveCells` ([MemoryProjects] here, which puts them where the store reads them), never
+ * into the store itself.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -492,6 +495,150 @@ class DefaultEditorRepositoryTest {
     }
 
     @Test
+    fun addSound_writesFile_thenProjectJson() = runTest {
+        val project = sampleProject()
+        store.result = ProjectReadResult.Ok(project)
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+        val voice = sampleVoice()
+        val bytes = byteArrayOf(9, 8, 7)
+
+        assertEquals(SaveOutcome.SAVED, repository.addSound(SAMPLE_PROJECT_ID, voice, bytes))
+
+        val file = ProjectFile.Sound(voice.id, "m4a")
+        assertEquals(listOf(file), store.soundWrites)
+        assertTrue(bytes.contentEquals(store.files[file]))
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        assertEquals(listOf(voice), reread.sounds)
+        assertEquals(project.copy(sounds = listOf(voice)), reread)
+    }
+
+    @Test
+    fun addSound_projectSaveFails_deletesFile() = runTest {
+        store.result = ProjectReadResult.Ok(sampleProject())
+        projects.failure = ProjectFailure.WRITE_FAILED
+        val music = sampleMusic()
+
+        assertEquals(SaveOutcome.FAILED, repository.addSound(SAMPLE_PROJECT_ID, music, byteArrayOf(1)))
+
+        val file = ProjectFile.Sound(music.id, "mp3")
+        assertEquals(listOf(file), store.soundWrites)
+        assertEquals(listOf(file), store.soundDeletes)
+        assertNull(store.files[file])
+        projects.failure = ProjectFailure.NO_SPACE
+        assertEquals(SaveOutcome.NO_SPACE, repository.addSound(SAMPLE_PROJECT_ID, music, byteArrayOf(1)))
+        assertNull(store.files[file])
+    }
+
+    @Test
+    fun addSound_missingProject_returnsGone() = runTest {
+        store.result = ProjectReadResult.NotFound
+        assertEquals(SaveOutcome.GONE, repository.addSound(SAMPLE_PROJECT_ID, sampleMusic(), byteArrayOf(1)))
+        assertTrue(store.soundWrites.isEmpty())
+        assertTrue(projects.savedProjects.isEmpty())
+    }
+
+    @Test
+    fun addSound_startFrameNotInProjectJson_writesNothing() = runTest {
+        store.result = ProjectReadResult.Ok(sampleProject(frameCount = 4))
+        // Frame 8 is not in project.json: writing it would make the project unreadable ("sound starts at no frame").
+        assertEquals(SaveOutcome.FAILED, repository.addSound(SAMPLE_PROJECT_ID, sampleVoice(8), byteArrayOf(1)))
+        assertTrue(store.soundWrites.isEmpty())
+        assertTrue(projects.savedProjects.isEmpty())
+        // Control: frame 3 is there.
+        assertEquals(SaveOutcome.SAVED, repository.addSound(SAMPLE_PROJECT_ID, sampleVoice(3), byteArrayOf(1)))
+    }
+
+    @Test
+    fun saveLayers_afterAddSound_keepsSounds() = runTest {
+        store.result = ProjectReadResult.Ok(sampleProject(layerCount = 2))
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+        repository.addSound(SAMPLE_PROJECT_ID, sampleMusic(), byteArrayOf(1))
+        val layers = sampleProject(layerCount = 2).layers.reversed()
+        assertEquals(SaveOutcome.SAVED, repository.saveLayers(SAMPLE_PROJECT_ID, layers))
+        assertEquals(listOf(sampleMusic()), checkNotNull(repository.open(SAMPLE_PROJECT_ID)).sounds)
+    }
+
+    @Test
+    fun saveFrames_afterAddSound_keepsSounds() = runTest {
+        store.result = ProjectReadResult.Ok(sampleProject())
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+        repository.addSound(SAMPLE_PROJECT_ID, sampleVoice(8), byteArrayOf(1))
+        val frames = sampleProject().frames.reversed()
+        assertEquals(SaveOutcome.SAVED, repository.saveFrames(SAMPLE_PROJECT_ID, frames))
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        assertEquals(listOf(sampleVoice(8)), reread.sounds)
+        assertEquals(frames, reread.frames)
+    }
+
+    @Test
+    fun saveFrames_deletedStartFrame_projectStillReadable() = runTest {
+        store.result = ProjectReadResult.Ok(sampleProject(sounds = listOf(sampleMusic(), sampleVoice(8))))
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+        val frames = sampleProject().frames.filterNot { it.id == sampleFrameId(8) }
+
+        assertEquals(SaveOutcome.SAVED, repository.saveFrames(SAMPLE_PROJECT_ID, frames))
+
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        val ids = reread.frames.map { it.id }.toSet()
+        // What ProjectFormat checks on reading: every sound starts at a frame of the project, or at its start.
+        assertTrue(reread.sounds.all { it.startFrameId == null || it.startFrameId in ids })
+        assertEquals(listOf(null, sampleFrameId(7)), reread.sounds.map { it.startFrameId })
+    }
+
+    @Test
+    fun addSound_concurrentWithSaveFrames_keepsClip() = runTest {
+        repeat(20) { round ->
+            store.result = ProjectReadResult.Ok(sampleProject())
+            projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+            projects.slow = true
+            val frames = sampleProject().frames.drop(round % 3)
+            val clip = sampleMusic()
+            val sound = async { repository.addSound(SAMPLE_PROJECT_ID, clip, byteArrayOf(1)) }
+            val saved = async { repository.saveFrames(SAMPLE_PROJECT_ID, frames) }
+            assertEquals(SaveOutcome.SAVED, sound.await())
+            assertEquals(SaveOutcome.SAVED, saved.await())
+            val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+            assertEquals("round $round", listOf(clip), reread.sounds)
+            assertEquals("round $round", frames, reread.frames)
+        }
+    }
+
+    @Test
+    fun addSound_otherRepositoryConcurrentWithSaveFrames_keepsClip() = runTest {
+        // The view model of a screen left still writes on its own scope while the project opens again with another
+        // view model, and another repository object (not a singleton): the lock is per project, not per object.
+        val otherScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val other = DefaultEditorRepository(
+            store,
+            projects,
+            thumbnails,
+            settings,
+            logger,
+            PreferenceDataStoreFactory.create(scope = otherScope) {
+                File(tempFolder.newFolder(), "other.preferences_pb")
+            },
+        )
+        try {
+            repeat(20) { round ->
+                store.result = ProjectReadResult.Ok(sampleProject())
+                projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+                projects.slow = true
+                val frames = sampleProject().frames.drop(round % 3)
+                val clip = sampleMusic()
+                val sound = async { repository.addSound(SAMPLE_PROJECT_ID, clip, byteArrayOf(1)) }
+                val saved = async { other.saveFrames(SAMPLE_PROJECT_ID, frames) }
+                assertEquals(SaveOutcome.SAVED, sound.await())
+                assertEquals(SaveOutcome.SAVED, saved.await())
+                val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+                assertEquals("round $round", listOf(clip), reread.sounds)
+                assertEquals("round $round", frames, reread.frames)
+            }
+        } finally {
+            otherScope.coroutineContext.job.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun readCells_returnsEditedFirst_thenFiles() = runTest {
         val project = sampleProject(frameCount = 3, layerCount = 2)
         val (bottom, top) = project.layers
@@ -892,8 +1039,12 @@ class DefaultEditorRepositoryTest {
         val savedProjects = mutableListOf<Project>()
         var onSave: (Project) -> Unit = {}
 
+        /** While set, every [save] lets other coroutines run before it writes, as a slow disk (plan T-032). */
+        var slow = false
+
         override suspend fun save(project: Project): ProjectResult<Project> {
             savedProjects += project
+            if (slow) yield()
             if (throws) throw IOException("write failed below the repository")
             failure?.let { return ProjectResult.Failure(it) }
             onSave(project)
@@ -965,12 +1116,20 @@ class DefaultEditorRepositoryTest {
             return files[file]
         }
 
+        /** The sound files written and deleted, in order (plan T-032): the only files the drawing screen writes here. */
+        val soundWrites = mutableListOf<ProjectFile.Sound>()
+        val soundDeletes = mutableListOf<ProjectFile.Sound>()
+
         override suspend fun writeFile(id: ProjectId, file: ProjectFile, bytes: ByteArray) {
-            error("the drawing screen never writes")
+            check(file is ProjectFile.Sound) { "the drawing screen writes only sounds into the store" }
+            soundWrites += file
+            files[file] = bytes
         }
 
         override suspend fun deleteFile(id: ProjectId, file: ProjectFile) {
-            error("the drawing screen never writes")
+            check(file is ProjectFile.Sound) { "the drawing screen deletes only sounds from the store" }
+            soundDeletes += file
+            files.remove(file)
         }
 
         override suspend fun delete(id: ProjectId) {

@@ -50,7 +50,8 @@ class EditorShapeTextTest {
     private fun TestScope.newViewModel(
         savedState: SavedStateHandle = SavedStateHandle(mapOf("projectId" to SAMPLE_PROJECT_ID.value)),
     ): Pair<EditorViewModel, List<EditorEffect>> {
-        val viewModel = EditorViewModel(savedState, repository, flags, analytics, logger)
+        val viewModel =
+            EditorViewModel(savedState, repository, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
         val effects = mutableListOf<EditorEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.toList(effects) }

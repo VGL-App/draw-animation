@@ -28,6 +28,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.vgl.draw.animation.core.ads.RewardedAdDialogCard
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.Project
+import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
@@ -269,6 +270,71 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /**
+     * The "Sound" sheet of the design (plan T-032): "Lofi beat.mp3", "Voice 1" from frame 8, "Boing" at frame 12, over
+     * the screen of the onion settings.
+     */
+    @Test
+    fun sound_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound_light.png") {
+            SoundScreen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun sound_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound_dark.png") {
+            SoundScreen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame with four sounds: the list scrolls, the three buttons whole. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun sound_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound_small.png") {
+            SoundScreen(darkTheme = false, sounds = designSounds() + sampleVoice(20, 2_000L, n = 2))
+        }
+    }
+
+    /** Recording "Voice 2" for 2 s: "Stop" and the line of the clock (plan T-032, question 3). No design image. */
+    @Test
+    fun soundRecording_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound-recording_light.png") {
+            SoundScreen(
+                darkTheme = false,
+                statusBar = DesignStatusBar,
+                recording = VoiceRecording(sampleFrameId(12), "Voice 2", 2_250L),
+            )
+        }
+    }
+
+    /** The permission refused for good: the card that leads to the settings (plan T-032, question 3). No design image. */
+    @Test
+    fun soundMicBlocked_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound-mic-blocked_light.png") {
+            SoundScreen(darkTheme = false, statusBar = DesignStatusBar, showMicSettings = true)
+        }
+    }
+
+    @Composable
+    private fun SoundScreen(
+        darkTheme: Boolean,
+        statusBar: Dp = 0.dp,
+        sounds: List<SoundClip> = designSounds(),
+        recording: VoiceRecording? = null,
+        showMicSettings: Boolean = false,
+    ) {
+        OnionScreen(
+            darkTheme = darkTheme,
+            statusBar = statusBar,
+            sheet = EditorSheet.SOUND,
+            project = sampleProject(sounds = sounds),
+            recording = recording,
+            showMicSettings = showMicSettings,
+        )
+    }
+
     @Composable
     private fun HoldScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
         val base = sampleProject()
@@ -290,6 +356,8 @@ class EditorScreenScreenshotTest {
         sheet: EditorSheet = EditorSheet.ONION,
         project: Project = sampleProject(),
         frameSelection: FrameSelection? = null,
+        recording: VoiceRecording? = null,
+        showMicSettings: Boolean = false,
     ) {
         val frame = remember {
             sampleFrameContent().also { frame ->
@@ -310,6 +378,8 @@ class EditorScreenScreenshotTest {
             onion = onion,
             project = project,
             frameSelection = frameSelection,
+            recording = recording,
+            showMicSettings = showMicSettings,
         )
     }
 
@@ -719,6 +789,8 @@ class EditorScreenScreenshotTest {
         onion: OnionImages? = null,
         frameIndex: Int = SAMPLE_FRAME_INDEX,
         frameSelection: FrameSelection? = null,
+        recording: VoiceRecording? = null,
+        showMicSettings: Boolean = false,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -743,6 +815,9 @@ class EditorScreenScreenshotTest {
                         selection = selection,
                         onion = onion,
                         frameSelection = frameSelection,
+                        recording = recording,
+                        micAccess = if (showMicSettings) MicAccess.BLOCKED else MicAccess.UNKNOWN,
+                        showMicSettings = showMicSettings,
                     ),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},

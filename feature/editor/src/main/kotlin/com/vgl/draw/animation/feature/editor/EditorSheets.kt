@@ -245,6 +245,12 @@ class EditorSheetActions(
     val onOnionChange: (OnionSkinSettings) -> Unit = {},
     val onFrameRateChange: (FrameRate) -> Unit = {},
     val onHoldChange: (Int) -> Unit = {},
+    val onSoundOpen: () -> Unit = {},
+    val onMusicClick: () -> Unit = {},
+    val onRecordClick: (name: String) -> Unit = {},
+    val onStopRecording: () -> Unit = {},
+    val onEffectsClick: () -> Unit = {},
+    val onOpenMicSettings: () -> Unit = {},
 )
 
 @get:StringRes
@@ -366,6 +372,10 @@ internal fun EditorSheetHost(
             SheetFrame(stringResource(R.string.editor_sheet_hold), actions.onDismiss, modifier) {
                 HoldSheetBody(state.project, selection, actions)
             }
+        }
+        // The list of the project's sounds and the three buttons (plan T-032).
+        EditorSheet.SOUND -> SheetFrame(stringResource(R.string.editor_sound), actions.onDismiss, modifier) {
+            SoundSheetBody(state, actions)
         }
         EditorSheet.MORE, null -> Unit
     }

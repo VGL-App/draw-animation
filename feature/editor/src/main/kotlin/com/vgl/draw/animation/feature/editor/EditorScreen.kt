@@ -99,6 +99,8 @@ internal fun EditorRoute(
         { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
     layerUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> LayerUnlock =
         { unlocked, onGranted -> rememberLayerUnlock(unlocked, onGranted) },
+    soundLaunchers: @Composable (EditorSoundCallbacks) -> EditorSoundLaunchers =
+        { callbacks -> rememberEditorSoundLaunchers(callbacks) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -159,6 +161,9 @@ internal fun EditorRoute(
                 EditorEffect.ComingSoon -> show(comingSoon)
                 EditorEffect.SettingNotSaved -> show(settingNotSaved)
                 EditorEffect.FramesCopyFailed -> show(framesCopyFailed)
+                EditorEffect.PickMusic, EditorEffect.RequestMicPermission, EditorEffect.OpenAppSettings,
+                EditorEffect.MicNeeded, is EditorEffect.SoundFailed,
+                -> Unit
             }
         }
     }
@@ -562,6 +567,18 @@ object EditorTestTags {
     const val IMPORT = "editor_import"
     const val SOUND = "editor_sound"
     const val REPLAY_TOUR = "editor_replay_tour"
+
+    /** The "Sound" sheet (plan T-032): its three buttons, the line of the recording and the card of the settings. */
+    const val SOUND_MUSIC = "editor_sound_music"
+    const val SOUND_RECORD = "editor_sound_record"
+    const val SOUND_EFFECTS = "editor_sound_effects"
+    const val SOUND_TIMER = "editor_sound_timer"
+    const val SOUND_LIST = "editor_sound_list"
+    const val MIC_SETTINGS_CARD = "editor_mic_settings_card"
+    const val MIC_SETTINGS_OPEN = "editor_mic_settings_open"
+
+    /** A row of the "Sound" sheet; [index] from 0, in the order the sounds were added. */
+    fun soundRow(index: Int): String = "editor_sound_row_$index"
     const val RULER_CHIP = "editor_ruler_chip"
     const val SYMMETRY_CHIP = "editor_symmetry_chip"
 

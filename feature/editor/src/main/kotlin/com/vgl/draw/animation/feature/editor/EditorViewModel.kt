@@ -20,6 +20,8 @@ import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.data.SoundSource
+import com.vgl.draw.animation.feature.editor.data.VoiceRecorder
 import com.vgl.draw.animation.feature.editor.drawing.AddLayerStep
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorStep
@@ -122,6 +124,8 @@ class EditorViewModel @Inject constructor(
     private val featureFlags: FeatureFlags,
     private val analytics: Analytics,
     private val logger: AppLogger,
+    private val soundSource: SoundSource,
+    private val recorder: VoiceRecorder,
 ) : ViewModel() {
     // `exportEnabled` of a Ready state held here is a placeholder: [uiState] fills it from the flag.
     private val state = MutableStateFlow<EditorUiState>(EditorUiState.Loading)
@@ -935,7 +939,7 @@ class EditorViewModel @Inject constructor(
     }
 
     /** The app went to the background (or the activity is being built again): saves at once. */
-    fun onBackground() {
+    fun onBackground(changingConfigurations: Boolean = false) {
         requestSave(SaveTrigger.BACKGROUND)
     }
 
@@ -1682,12 +1686,30 @@ class EditorViewModel @Inject constructor(
         state.update { if (it is EditorUiState.Ready && it.ruler != null) it.copy(ruler = ruler) else it }
     }
 
-    /** "Import photo or video", "Sound" or "Replay tour" of the menu: the menu closes, "Coming soon" shows. */
+    /** "Import photo or video" or "Replay tour" of the menu: the menu closes, "Coming soon" shows. */
     fun onMoreComingSoon() {
         if (state.value !is EditorUiState.Ready) return
         setSheet(null)
         effectChannel.trySend(EditorEffect.ComingSoon)
     }
+
+    fun onSoundOpen() = Unit
+
+    fun onMusicClick() = Unit
+
+    fun onMusicPicked(uri: String?) = Unit
+
+    fun onRecordClick(hasPermission: Boolean, name: String) = Unit
+
+    fun onMicPermissionResult(granted: Boolean, canAskAgain: Boolean) = Unit
+
+    fun onStopRecording() = Unit
+
+    fun onOpenMicSettings() = Unit
+
+    fun onMicSettingsReturn(hasPermission: Boolean) = Unit
+
+    fun onEffectsClick() = Unit
 
     /** Where the ruler starts on the canvas of the open frame, or of the project while the frame is being read. */
     private fun defaultRuler(current: EditorUiState.Ready): Ruler {
