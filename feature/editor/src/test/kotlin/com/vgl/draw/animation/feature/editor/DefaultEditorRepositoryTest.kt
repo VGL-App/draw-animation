@@ -529,6 +529,31 @@ class DefaultEditorRepositoryTest {
         assertNull(store.files[file])
     }
 
+    /**
+     * The sound file is far larger than `project.json`, so a full device shows here first: it is said to be full, not
+     * a plain failure, and nothing of the sound stays (review of RUN-20261221-01, point 3).
+     */
+    @Test
+    fun addSound_deviceFullWhileCopying_isNoSpace_deletesFile() = runTest {
+        store.result = ProjectReadResult.Ok(sampleProject())
+        val music = sampleMusic()
+        val file = ProjectFile.Sound(music.id, "mp3")
+        val full = listOf(
+            IOException("write failed: ENOSPC (No space left on device)"),
+            IOException("cannot write", IOException("No space left on device")),
+        )
+        full.forEachIndexed { index, error ->
+            store.soundWriteError = error
+            assertEquals(SaveOutcome.NO_SPACE, repository.addSound(SAMPLE_PROJECT_ID, music, byteArrayOf(1)))
+            assertEquals(index + 1, store.soundDeletes.size)
+        }
+        // Any other error stays a plain failure.
+        store.soundWriteError = IOException("cannot write")
+        assertEquals(SaveOutcome.FAILED, repository.addSound(SAMPLE_PROJECT_ID, music, byteArrayOf(1)))
+        assertEquals(listOf(file, file, file), store.soundDeletes)
+        assertTrue(projects.savedProjects.isEmpty())
+    }
+
     @Test
     fun addSound_missingProject_returnsGone() = runTest {
         store.result = ProjectReadResult.NotFound
@@ -1120,9 +1145,13 @@ class DefaultEditorRepositoryTest {
         val soundWrites = mutableListOf<ProjectFile.Sound>()
         val soundDeletes = mutableListOf<ProjectFile.Sound>()
 
+        /** Thrown by [writeFile] once the write is listed, as a device that fails half way. */
+        var soundWriteError: IOException? = null
+
         override suspend fun writeFile(id: ProjectId, file: ProjectFile, bytes: ByteArray) {
             check(file is ProjectFile.Sound) { "the drawing screen writes only sounds into the store" }
             soundWrites += file
+            soundWriteError?.let { throw it }
             files[file] = bytes
         }
 

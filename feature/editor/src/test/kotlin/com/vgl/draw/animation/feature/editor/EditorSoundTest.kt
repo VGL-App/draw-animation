@@ -7,9 +7,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
+import com.vgl.draw.animation.core.project.model.Project
+import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.SoundType
+import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -48,10 +52,12 @@ class EditorSoundTest {
         mapOf("projectId" to SAMPLE_PROJECT_ID.value, "frame" to sampleFrameId(12).value),
     )
 
-    private fun TestScope.newViewModel(): Pair<EditorViewModel, List<EditorEffect>> {
+    private fun TestScope.newViewModel(
+        editorRepository: EditorRepository = repository,
+    ): Pair<EditorViewModel, List<EditorEffect>> {
         val viewModel = EditorViewModel(
             savedState,
-            repository,
+            editorRepository,
             FakeFeatureFlags(),
             RecordingAnalytics(),
             logger,
@@ -113,6 +119,40 @@ class EditorSoundTest {
         assertArrayEquals(byteArrayOf(1, 2, 3), bytes)
         assertEquals(listOf(clip), viewModel.ready().project.sounds)
         assertFalse(viewModel.ready().soundBusy)
+    }
+
+    /**
+     * The system may stop the app while the picker is open: the answer then comes to a new view model whose project is
+     * still opening. The music waits for the project and is added once (review of RUN-20261221-01, point 2).
+     */
+    @Test
+    fun musicPicked_whileProjectOpens_isAddedOnceReady() = runTest {
+        source.answer = lofi
+        val gate = CompletableDeferred<Unit>()
+        val slow = object : EditorRepository by repository {
+            override suspend fun open(id: ProjectId): Project? {
+                gate.await()
+                return repository.open(id)
+            }
+        }
+        val (viewModel, _) = newViewModel(slow)
+        assertEquals(EditorUiState.Loading, viewModel.uiState.value)
+        viewModel.onMusicPicked("content://media/1")
+        advanceUntilIdle()
+        assertTrue("nothing is added before the project is open", repository.addedSounds.isEmpty())
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("content://media/1"), source.reads)
+        val (clip, _) = repository.addedSounds.single()
+        assertEquals("Lofi beat.mp3", clip.title)
+        assertEquals(listOf(clip), viewModel.ready().project.sounds)
+        assertFalse(viewModel.ready().soundBusy)
+
+        // Used up: opening again adds nothing more.
+        viewModel.open()
+        advanceUntilIdle()
+        assertEquals(1, repository.addedSounds.size)
     }
 
     @Test

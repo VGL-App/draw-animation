@@ -15,6 +15,7 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
@@ -188,6 +189,35 @@ class EditorSoundLaunchersTest {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         composeRule.waitForIdle()
         assertEquals(listOf("hold", "release", "settingsUnavailable"), order)
+    }
+
+    /**
+     * The activity is built again while the settings are open (a rotation, the dark theme): the return is still
+     * reported, so the card "Microphone is off" goes (review of RUN-20261221-01, point 4).
+     */
+    @Test
+    fun openAppSettings_screenRestoredMeanwhile_stillReportsTheReturn() {
+        val tester = StateRestorationTester(composeRule)
+        lateinit var launchers: EditorSoundLaunchers
+        tester.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                launchers = rememberEditorSoundLaunchers(
+                    callbacks,
+                    onBeforeLeaving = { order += "hold" },
+                    onBack = { order += "release" },
+                )
+            }
+        }
+        shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        composeRule.runOnIdle { launchers.openAppSettings() }
+        composeRule.waitForIdle()
+        assertEquals(listOf("hold"), order)
+
+        tester.emulateSavedInstanceStateRestore()
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+        assertEquals(listOf("hold", "release", "settings:true"), order)
     }
 
     @Test

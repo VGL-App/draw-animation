@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsEnabled
@@ -48,6 +50,7 @@ class EditorSoundSheetTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val uiState = mutableStateOf(designState())
+    private lateinit var view: View
     private var primary = 0
     private var onPrimary = 0
     private var musicClicks = 0
@@ -63,6 +66,7 @@ class EditorSoundSheetTest {
         uiState.value = state
         composeRule.setContent {
             AppTheme(darkTheme = false) {
+                view = LocalView.current
                 primary = MaterialTheme.colorScheme.primary.toArgb()
                 onPrimary = MaterialTheme.colorScheme.onPrimary.toArgb()
                 Box(Modifier.fillMaxSize()) {
@@ -192,6 +196,22 @@ class EditorSoundSheetTest {
         composeRule.waitForIdle()
         assertEquals(1, stops)
         assertTrue(recordNames.isEmpty())
+    }
+
+    /**
+     * The screen turning itself off stops the activity, and a recording ends there: it stays on while recording, and
+     * only then (review of RUN-20261221-01, point 1).
+     */
+    @Test
+    fun recording_keepsTheScreenOn_onlyWhileRecording() {
+        show()
+        assertFalse("not recording", view.keepScreenOn)
+        uiState.value = designState().copy(recording = VoiceRecording(sampleFrameId(12), "Voice 2", 0L))
+        composeRule.waitForIdle()
+        assertTrue("recording", view.keepScreenOn)
+        uiState.value = designState()
+        composeRule.waitForIdle()
+        assertFalse("stopped", view.keepScreenOn)
     }
 
     @Test
