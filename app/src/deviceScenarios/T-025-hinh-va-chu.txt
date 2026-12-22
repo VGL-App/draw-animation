@@ -1,6 +1,6 @@
 ticket: T-025
-criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí (T-028, T-065: staging bật mọi vị trí quảng cáo nên là câu đầy đủ "5 layers are free. Layers 6 to 10 unlock for this project with one ad."), thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`); (T-028, T-065) thêm tới "5 / 5" rồi thêm lần nữa thì hộp thoại rewarded của `:core:ads` hiện với "Unlock layers 6 to 10", lời mời, "Watch ad" và "No, thanks" (ảnh `layers-ad-dialog`), "No, thanks" đóng hộp thoại, dự án giữ "5 / 5", không có "Layer 6", dòng đầy đủ vẫn hiện (ảnh `layers-declined`), Back đóng bảng mà không rời màn vẽ; (T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`); (T-029) chạm chip onion skin thì bảng "Onion skin" mở với "Show onion skin", "Frames before", "Frames after", "45%" và "Loop at the ends", không có "Coming soon" (ảnh `onion`), Back đóng bảng mà không rời màn vẽ
-timeout: 270
+criterion: Chạm lại công cụ hình thì bảng "Shape" mở với "Line", "Rectangle", "Ellipse", "Arrow", "Stroke" và "Fill shape"; Back đóng bảng mà không rời màn vẽ; chọn công cụ chữ thì bảng "Text" mở với ô nhập và "Done" (bàn phím mở thì bảng chỉ còn ô nhập, canvas còn thấy phía trên; ảnh `text`); "Done" khi chưa gõ gì đóng bảng, màn vẽ vẫn mở; (T-027) chạm ô layer thì bảng "Layers" mở với "1 / 5", "Layer 1" và dòng 5 layer miễn phí (T-028, T-065: staging bật mọi vị trí quảng cáo nên là câu đầy đủ "5 layers are free. Layers 6 to 10 unlock for this project with one ad."), thêm layer thành "2 / 5" có "Layer 2", ẩn "Layer 1" thì nút của nó thành "Show layer" (ảnh `layers`); (T-028, T-065) thêm tới "5 / 5" rồi thêm lần nữa thì hộp thoại rewarded của `:core:ads` hiện với "Unlock layers 6 to 10", lời mời, "Watch ad" và "No, thanks" (ảnh `layers-ad-dialog`), "No, thanks" đóng hộp thoại, dự án giữ "5 / 5", không có "Layer 6", dòng đầy đủ vẫn hiện (ảnh `layers-declined`), Back đóng bảng mà không rời màn vẽ; (T-062) chạm công cụ chọn vùng hai lần thì không có "Coming soon" và không có thanh thao tác vùng chọn khi chưa nhấc gì (ảnh `select`); (T-029) chạm chip onion skin thì bảng "Onion skin" mở với "Show onion skin", "Frames before", "Frames after", "45%" và "Loop at the ends", không có "Coming soon" (ảnh `onion`), Back đóng bảng mà không rời màn vẽ; (T-032) dòng "Sound" của menu "thêm" mở bảng "Sound" với "Music", "Record", "Effects", không có "Coming soon" (ảnh `sound-empty`), Back đóng bảng mà không rời màn vẽ
+timeout: 290
 # Same entry as T-011: through onboarding to a new project.
 fresh
 consent decline 30
@@ -114,6 +114,29 @@ expect text="45%"
 expect str=editor_onion_loop
 expect_no text="Coming soon"
 shot onion
+back
+wait id=editor_canvas 10
+expect_no id=editor_sheet
+# T-032: "Sound" of the menu opens the "Sound" sheet, not "Coming soon". A new project has no sound yet. CI emulators
+# run with -noaudio and the runner grants every permission at install, so recording and the permission question are
+# checked by hand on a device (plan T-032, section 4).
+tap id=editor_more
+wait id=editor_more_menu 10
+# "Sound" is the fifth of six rows of a menu that scrolls: in sight at 320 x 640 dp (EditorMoreMenuTest), scrolled
+# to all the same for a device with larger text.
+scroll id=editor_more_menu 1
+wait id=editor_sound 10
+tap id=editor_sound
+wait id=editor_sheet 10
+expect_no text="Coming soon"
+expect str=editor_sound
+expect id=editor_sound_music
+expect id=editor_sound_record
+expect id=editor_sound_effects
+expect str=editor_sound_music
+expect str=editor_sound_record
+expect str=editor_sound_effects
+shot sound-empty
 back
 wait id=editor_canvas 10
 expect_no id=editor_sheet

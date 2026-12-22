@@ -17,9 +17,15 @@ import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.SoundClip
+import com.vgl.draw.animation.core.project.model.SoundClipId
+import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.data.SoundSource
+import com.vgl.draw.animation.feature.editor.data.VoiceRecorder
 import com.vgl.draw.animation.feature.editor.drawing.AddLayerStep
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorStep
@@ -36,6 +42,7 @@ import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
 import com.vgl.draw.animation.feature.editor.drawing.SelectionMode
 import com.vgl.draw.animation.feature.editor.drawing.ShapeDrag
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
+import com.vgl.draw.animation.feature.editor.drawing.SoundPlacement
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokeStep
 import com.vgl.draw.animation.feature.editor.drawing.TextFont
@@ -122,6 +129,8 @@ class EditorViewModel @Inject constructor(
     private val featureFlags: FeatureFlags,
     private val analytics: Analytics,
     private val logger: AppLogger,
+    private val soundSource: SoundSource,
+    private val recorder: VoiceRecorder,
 ) : ViewModel() {
     // `exportEnabled` of a Ready state held here is a placeholder: [uiState] fills it from the flag.
     private val state = MutableStateFlow<EditorUiState>(EditorUiState.Loading)
@@ -193,6 +202,15 @@ class EditorViewModel @Inject constructor(
 
     private var openJob: Job? = null
     private var frameJob: Job? = null
+
+    /** The clock of the recording, while one runs (plan T-032). */
+    private var clockJob: Job? = null
+
+    /** The name "Record" was last tapped with: the voice recorded once the system allows the microphone. */
+    private var pendingVoiceName: String? = null
+
+    /** The music picked while the project was still opening: added once it is open ([onMusicPicked]). */
+    private var pendingMusic: String? = null
 
     /** Draws the onion skin of the open frame ([loadOnion]); a new one cancels the one before. */
     private var onionJob: Job? = null
@@ -349,6 +367,10 @@ class EditorViewModel @Inject constructor(
             logger.info(LOG_TAG, "State: Ready")
             showFrame(project, frameIndex)
             loadOnion()
+            pendingMusic?.let { uri ->
+                pendingMusic = null
+                onMusicPicked(uri)
+            }
         }
     }
 
@@ -644,8 +666,15 @@ class EditorViewModel @Inject constructor(
         val current = state.value as? EditorUiState.Ready ?: return
         val index = frames.indexOfFirst { it.id == target }.coerceAtLeast(0)
         if (current.frameSelection != null) logger.info(LOG_TAG, "Frames: select off")
+        // A sound whose frame is gone starts at the frame before it, as the repository writes it (plan T-032).
+        val sounds = SoundPlacement.reattach(current.project.sounds, current.project.frames, frames)
+        // So does the voice being recorded: one rule for both (plan T-032, review, note 11).
+        val recording = current.recording?.let {
+            it.copy(startFrameId = SoundPlacement.reattachFrame(it.startFrameId, current.project.frames, frames))
+        }
         val changed = current.copy(
-            project = current.project.copy(frames = frames),
+            recording = recording,
+            project = current.project.copy(frames = frames, sounds = sounds),
             frameSelection = null,
             canUndo = history.canUndo,
             canRedo = history.canRedo,
@@ -934,8 +963,14 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    /** The app went to the background (or the activity is being built again): saves at once. */
-    fun onBackground() {
+    /**
+     * The app went to the background, or the activity is being built again ([changingConfigurations]: a rotation, a
+     * fold, the dark theme): saves at once. No recording in the background: the voice so far is kept (plan T-032, no
+     * foreground service); while the activity is only built again, this view model and the recorder live on, so the
+     * recording goes on (plan T-032, review, point 4).
+     */
+    fun onBackground(changingConfigurations: Boolean = false) {
+        if (!changingConfigurations) onStopRecording()
         requestSave(SaveTrigger.BACKGROUND)
     }
 
@@ -978,6 +1013,11 @@ class EditorViewModel @Inject constructor(
 
     /** The screen is gone for good, maybe without Back (the shell went elsewhere): what is left is written. */
     override fun onCleared() {
+        // A recording still running has nowhere to go: dropped (plan T-032).
+        if ((state.value as? EditorUiState.Ready)?.recording != null) {
+            logger.info(LOG_TAG, "Sound: recording dropped")
+            recorder.cancel()
+        }
         requestSave(SaveTrigger.BACKGROUND)
     }
 
@@ -1682,11 +1722,227 @@ class EditorViewModel @Inject constructor(
         state.update { if (it is EditorUiState.Ready && it.ruler != null) it.copy(ruler = ruler) else it }
     }
 
-    /** "Import photo or video", "Sound" or "Replay tour" of the menu: the menu closes, "Coming soon" shows. */
+    /** "Import photo or video" or "Replay tour" of the menu: the menu closes, "Coming soon" shows. */
     fun onMoreComingSoon() {
         if (state.value !is EditorUiState.Ready) return
         setSheet(null)
         effectChannel.trySend(EditorEffect.ComingSoon)
+    }
+
+    /** "Sound" of the menu: the menu closes, the "Sound" sheet opens (spec editor, KB-13; plan T-032). */
+    fun onSoundOpen() {
+        onSheetOpen(EditorSheet.SOUND)
+    }
+
+    /** "Music": the system picker opens; not while recording or while a sound is being added. */
+    fun onMusicClick() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.recording != null || current.soundBusy) return
+        effectChannel.trySend(EditorEffect.PickMusic)
+    }
+
+    /**
+     * The picker gave [uri], null when it was closed: the music is copied into the project from its start, at once,
+     * not as a step of the history (plan T-032, questions 2 and 5). Neither its name nor its address is logged. The
+     * system may have stopped the app behind the picker: its answer then comes while the project still opens, and
+     * waits for it.
+     */
+    fun onMusicPicked(uri: String?) {
+        if (uri == null) return
+        if (state.value == EditorUiState.Loading) {
+            pendingMusic = uri
+            return
+        }
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.recording != null || current.soundBusy) return
+        setSoundBusy(true)
+        // Not cancelled with the screen: a copy cut half way would leave a file no line of project.json names.
+        workScope.launch {
+            when (val music = soundSource.readMusic(uri)) {
+                is MusicFile.Ok -> addSound(
+                    SoundClip(
+                        id = SoundClipId.random(),
+                        type = SoundType.MUSIC,
+                        title = music.title,
+                        fileExtension = music.extension,
+                        startFrameId = null,
+                        durationMillis = music.durationMillis,
+                        effectSource = null,
+                    ),
+                    music.bytes,
+                )
+                MusicFile.TooLarge -> soundFailed(SoundFailure.TOO_LARGE, "Sound: music TOO_LARGE")
+                MusicFile.NotAudio -> soundFailed(SoundFailure.NOT_AUDIO, "Sound: music NOT_AUDIO")
+                MusicFile.Unreadable -> soundFailed(SoundFailure.UNREADABLE, "Sound: music UNREADABLE")
+            }
+            setSoundBusy(false)
+        }
+    }
+
+    /**
+     * "Record", [name] being what the voice will be called (the screen counts the voices, as it names layers). The
+     * permission is checked right before each recording, never remembered ([hasPermission] is read by the screen
+     * at the tap): with it the recording starts; without, the system asks, unless it was refused for good, when the
+     * card that leads to the settings shows (spec editor, KB-13, question 13).
+     */
+    fun onRecordClick(hasPermission: Boolean, name: String) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.recording != null || current.soundBusy) return
+        pendingVoiceName = name
+        when {
+            hasPermission -> startRecording()
+            current.micAccess == MicAccess.BLOCKED -> {
+                state.update { if (it is EditorUiState.Ready) it.copy(showMicSettings = true) else it }
+                logger.info(LOG_TAG, "Sound: mic settings card")
+            }
+            else -> effectChannel.trySend(EditorEffect.RequestMicPermission)
+        }
+    }
+
+    /**
+     * The answer of the system to the question of the microphone: allowed, the recording starts (while the sheet is
+     * still open); refused, the screen says recording needs it, and "Record" shows the card next time when the
+     * system will not ask again ([canAskAgain] false).
+     */
+    fun onMicPermissionResult(granted: Boolean, canAskAgain: Boolean) {
+        if (state.value !is EditorUiState.Ready) return
+        if (granted) {
+            logger.info(LOG_TAG, "Sound: mic allowed")
+            state.update {
+                if (it is EditorUiState.Ready) it.copy(micAccess = MicAccess.UNKNOWN, showMicSettings = false) else it
+            }
+            startRecording()
+            return
+        }
+        val access = if (canAskAgain) MicAccess.DENIED else MicAccess.BLOCKED
+        logger.info(LOG_TAG, "Sound: mic ${access.name}")
+        state.update { if (it is EditorUiState.Ready) it.copy(micAccess = access) else it }
+        effectChannel.trySend(EditorEffect.MicNeeded)
+    }
+
+    /** "Stop", the 5 minutes reached: the voice is kept from the frame open when "Record" was tapped. */
+    fun onStopRecording() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val recording = current.recording ?: return
+        clockJob?.cancel()
+        clockJob = null
+        // The frames when "Stop" is tapped: once the recording leaves the state, applyFrames no longer moves it.
+        val framesAtStop = current.project.frames
+        state.update { if (it is EditorUiState.Ready) it.copy(recording = null, soundBusy = true) else it }
+        // Not cancelled with the screen: a voice stopped as the screen goes still reaches the project.
+        workScope.launch {
+            val voice = recorder.stop()
+            if (voice == null) {
+                soundFailed(SoundFailure.RECORD_FAILED, "Sound: voice too short")
+            } else {
+                // A frame added since the last saving is written first: a sound may only start at a saved frame.
+                if (framesStale) requestSave(SaveTrigger.TIMER).join()
+                val frames = (state.value as? EditorUiState.Ready)?.project?.frames ?: framesAtStop
+                // Its frame deleted while the file was read or the frames saved: the frame before it, by the rule of
+                // every sound (plan T-032, review), not the frame open.
+                val start = SoundPlacement.reattachFrame(recording.startFrameId, framesAtStop, frames)
+                addSound(
+                    SoundClip(
+                        id = SoundClipId.random(),
+                        type = SoundType.VOICE,
+                        title = recording.name,
+                        fileExtension = VOICE_EXTENSION,
+                        startFrameId = start,
+                        durationMillis = voice.durationMillis,
+                        effectSource = null,
+                    ),
+                    voice.bytes,
+                )
+            }
+            setSoundBusy(false)
+        }
+    }
+
+    /** "Open settings" of the card: the settings of the app open. */
+    fun onOpenMicSettings() {
+        if (state.value !is EditorUiState.Ready) return
+        logger.info(LOG_TAG, "Sound: open settings")
+        effectChannel.trySend(EditorEffect.OpenAppSettings)
+    }
+
+    /** Back from the settings of the app: allowed there, the card goes and "Record" records again. */
+    fun onMicSettingsReturn(hasPermission: Boolean) {
+        if (!hasPermission) return
+        logger.info(LOG_TAG, "Sound: mic allowed in settings")
+        state.update {
+            if (it is EditorUiState.Ready) it.copy(micAccess = MicAccess.UNKNOWN, showMicSettings = false) else it
+        }
+    }
+
+    /** "Effects": "Coming soon" until T-033. */
+    fun onEffectsClick() {
+        if (state.value !is EditorUiState.Ready) return
+        effectChannel.trySend(EditorEffect.ComingSoon)
+    }
+
+    /** Starts recording from the open frame, with the name "Record" was tapped with; only while the sheet is open. */
+    private fun startRecording() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.sheet != EditorSheet.SOUND || current.recording != null || current.soundBusy) return
+        val start = current.project.frames.getOrNull(current.frameIndex)?.id ?: return
+        val name = pendingVoiceName ?: return
+        if (!recorder.start(onLimit = ::onStopRecording)) {
+            soundFailed(SoundFailure.RECORD_FAILED, "Sound: RECORD_FAILED")
+            return
+        }
+        logger.info(LOG_TAG, "Sound: recording")
+        state.update {
+            if (it is EditorUiState.Ready) {
+                it.copy(
+                    recording = VoiceRecording(start, name),
+                    showMicSettings = false,
+                )
+            } else {
+                it
+            }
+        }
+        clockJob = viewModelScope.launch {
+            var elapsed = 0L
+            // No further than the longest recording: the recorder stops there and calls onStopRecording.
+            while (elapsed < VoiceRecorder.MAX_MILLIS) {
+                delay(RECORDING_TICK_MILLIS)
+                elapsed += RECORDING_TICK_MILLIS
+                state.update { ready ->
+                    val running = (ready as? EditorUiState.Ready)?.recording ?: return@update ready
+                    ready.copy(recording = running.copy(elapsedMillis = elapsed))
+                }
+            }
+        }
+    }
+
+    /** Adds [clip] to the project, the file [bytes] copied next to it; the screen shows it once written. */
+    private suspend fun addSound(clip: SoundClip, bytes: ByteArray) {
+        val id = (state.value as? EditorUiState.Ready)?.project?.id ?: return
+        when (val outcome = repository.addSound(id, clip, bytes)) {
+            SaveOutcome.SAVED -> {
+                state.update {
+                    if (it is EditorUiState.Ready) {
+                        it.copy(
+                            project = it.project.copy(sounds = it.project.sounds + clip),
+                        )
+                    } else {
+                        it
+                    }
+                }
+                logger.info(LOG_TAG, "Sound: ${clip.type.name.lowercase(Locale.ROOT)} added ms=${clip.durationMillis}")
+            }
+            SaveOutcome.NO_SPACE -> soundFailed(SoundFailure.NO_SPACE, "Sound: ${outcome.name}")
+            SaveOutcome.FAILED, SaveOutcome.GONE -> soundFailed(SoundFailure.SAVE_FAILED, "Sound: ${outcome.name}")
+        }
+    }
+
+    private fun soundFailed(reason: SoundFailure, line: String) {
+        logger.warn(LOG_TAG, line)
+        effectChannel.trySend(EditorEffect.SoundFailed(reason))
+    }
+
+    private fun setSoundBusy(busy: Boolean) {
+        state.update { if (it is EditorUiState.Ready) it.copy(soundBusy = busy) else it }
     }
 
     /** Where the ruler starts on the canvas of the open frame, or of the project while the frame is being read. */
@@ -1879,8 +2135,14 @@ class EditorViewModel @Inject constructor(
      * one comes with the sheet, and the sheet closing (Back, another tool, another sheet) drops what was not "Done".
      */
     private fun setSheet(sheet: EditorSheet?) {
+        val before = state.value as? EditorUiState.Ready ?: return
+        if (before.sheet == sheet) return
+        // The voice being recorded is kept when its sheet closes (plan T-032); the card of the settings goes with it.
+        if (before.sheet == EditorSheet.SOUND) {
+            onStopRecording()
+            state.update { if (it is EditorUiState.Ready) it.copy(showMicSettings = false) else it }
+        }
         val current = state.value as? EditorUiState.Ready ?: return
-        if (current.sheet == sheet) return
         savedState[KEY_SHEET] = sheet?.name
         // The invite lives on the "Brush" sheet only; the brush waiting stays, for a reward that comes late.
         savedState.remove<Boolean>(KEY_PRO_INVITE)
@@ -2433,6 +2695,12 @@ class EditorViewModel @Inject constructor(
         private const val FULL_ALPHA = 0xFF
 
         const val STOP_TIMEOUT_MILLIS = 5_000L
+
+        /** How often the clock of a recording moves (plan T-032). */
+        const val RECORDING_TICK_MILLIS = 250L
+
+        /** The file of a recorded voice: MPEG-4 with AAC. */
+        const val VOICE_EXTENSION = "m4a"
 
         /** How long one rewarded ad opens the pro brushes (spec editor, KB-3). */
         const val PRO_UNLOCK_MILLIS = 24 * 60 * 60 * 1000L

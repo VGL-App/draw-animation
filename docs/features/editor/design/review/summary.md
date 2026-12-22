@@ -34,8 +34,8 @@
 | EditorScreen_ruler_light | 4.7% | `EditorScreen_ruler_light_compare.png` |
 | EditorScreen_sound-locked_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_sound-locked_light | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_sound_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_sound_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_sound_dark | 7.0% | `EditorScreen_sound_dark_compare.png` |
+| EditorScreen_sound_light | 4.1% | `EditorScreen_sound_light_compare.png` |
 | EditorScreen_symmetry_dark | 10.0% | `EditorScreen_symmetry_dark_compare.png` |
 | EditorScreen_symmetry_light | 4.3% | `EditorScreen_symmetry_light_compare.png` |
 | EditorScreen_timeline-multiselect_dark | 9.3% | `EditorScreen_timeline-multiselect_dark_compare.png` |

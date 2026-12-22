@@ -33,6 +33,19 @@ class MergedManifestTest {
         return (0 until nodes.length).map { (nodes.item(it) as Element).getAttributeNS(ANDROID_NS, "name") }
     }
 
+    /**
+     * RECORD_AUDIO alone makes Google Play require a microphone; recording is optional (spec editor, KB-13), so the
+     * app says it works without one and stays installable on devices that have none (plan T-032).
+     */
+    @Test
+    fun mergedManifest_microphoneIsNotRequired() {
+        val nodes = manifest.getElementsByTagName("uses-feature")
+        val microphone = (0 until nodes.length).map { nodes.item(it) as Element }
+            .filter { it.getAttributeNS(ANDROID_NS, "name") == "android.hardware.microphone" }
+        assertEquals("one uses-feature for the microphone", 1, microphone.size)
+        assertEquals("false", microphone.single().getAttributeNS(ANDROID_NS, "required"))
+    }
+
     @Test
     fun mergedManifest_containsAppLovinActivity() {
         assertTrue(
@@ -95,6 +108,8 @@ class MergedManifestTest {
             "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.INTERNET",
+            // Recording a voice on the drawing screen (spec editor, KB-13, section 6; plan T-032).
+            "android.permission.RECORD_AUDIO",
             "android.permission.VIBRATE",
             "android.permission.WAKE_LOCK",
             "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",

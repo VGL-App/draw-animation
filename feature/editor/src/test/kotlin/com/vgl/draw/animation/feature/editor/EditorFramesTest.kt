@@ -71,7 +71,8 @@ class EditorFramesTest {
     private fun disk(frame: Int, layer: Int): ByteArray = "disk-f$frame-l$layer".toByteArray()
 
     private fun TestScope.newViewModel(): Pair<EditorViewModel, List<EditorEffect>> {
-        val viewModel = EditorViewModel(savedState, repository, flags, analytics, logger)
+        val viewModel =
+            EditorViewModel(savedState, repository, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
         val effects = mutableListOf<EditorEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.toList(effects) }

@@ -99,6 +99,8 @@ internal fun EditorRoute(
         { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
     layerUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> LayerUnlock =
         { unlocked, onGranted -> rememberLayerUnlock(unlocked, onGranted) },
+    soundLaunchers: @Composable (EditorSoundCallbacks) -> EditorSoundLaunchers =
+        { callbacks -> rememberEditorSoundLaunchers(callbacks) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -120,6 +122,31 @@ internal fun EditorRoute(
     val currentOnDisabled by rememberUpdatedState(onDisabled)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnExport by rememberUpdatedState(onExport)
+    // The "Sound" sheet (plan T-032): the screens of the system it opens, and what it says.
+    val micNeeded by rememberUpdatedState(stringResource(R.string.editor_mic_needed))
+    val noPicker by rememberUpdatedState(stringResource(R.string.editor_sound_no_picker))
+    val noSettings by rememberUpdatedState(stringResource(R.string.editor_mic_settings_unavailable))
+    val noMicrophone by rememberUpdatedState(stringResource(R.string.editor_sound_no_microphone))
+    val soundMessages by rememberUpdatedState(
+        mapOf(
+            SoundFailure.TOO_LARGE to stringResource(R.string.editor_sound_too_large),
+            SoundFailure.NOT_AUDIO to stringResource(R.string.editor_sound_not_audio),
+            SoundFailure.UNREADABLE to stringResource(R.string.editor_sound_unreadable),
+            SoundFailure.RECORD_FAILED to stringResource(R.string.editor_sound_record_failed),
+            SoundFailure.NO_SPACE to stringResource(R.string.editor_sound_no_space),
+            SoundFailure.SAVE_FAILED to stringResource(R.string.editor_sound_save_failed),
+        ),
+    )
+    val currentSound = soundLaunchers(
+        EditorSoundCallbacks(
+            onMusicPicked = viewModel::onMusicPicked,
+            onMicResult = viewModel::onMicPermissionResult,
+            onSettingsReturn = viewModel::onMicSettingsReturn,
+            onUnavailable = { show(noPicker) },
+            onSettingsUnavailable = { show(noSettings) },
+        ),
+    )
+    val sound by rememberUpdatedState(currentSound)
     ResizeForKeyboardWhileShown()
     // Reads the fonts for "Done" of the "Text" sheet: the view model holds no Context.
     val context = LocalContext.current
@@ -129,7 +156,10 @@ internal fun EditorRoute(
         // On the main thread, with no suspension before it: the shell navigates from here.
         LaunchedEffect(Unit) { currentOnDisabled() }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
+    // A rotation or a fold stops the activity too: the recording goes on through it (plan T-032, review, point 4).
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        viewModel.onBackground(changingConfigurations = context.findActivity()?.isChangingConfigurations == true)
+    }
     BackHandler(enabled = uiState is EditorUiState.Ready) { viewModel.onBackClick() }
     // A selection ends before the screen is left, drawn where it is (plan T-062); a sheet open closes before it.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.selection != null) { viewModel.onSelectionEnd() }
@@ -159,6 +189,11 @@ internal fun EditorRoute(
                 EditorEffect.ComingSoon -> show(comingSoon)
                 EditorEffect.SettingNotSaved -> show(settingNotSaved)
                 EditorEffect.FramesCopyFailed -> show(framesCopyFailed)
+                EditorEffect.PickMusic -> sound.pickMusic()
+                EditorEffect.RequestMicPermission -> sound.requestMicPermission()
+                EditorEffect.OpenAppSettings -> sound.openAppSettings()
+                EditorEffect.MicNeeded -> show(micNeeded)
+                is EditorEffect.SoundFailed -> show(soundMessages.getValue(effect.reason))
             }
         }
     }
@@ -224,6 +259,23 @@ internal fun EditorRoute(
             onSelectionEnd = viewModel::onSelectionEnd,
             onOnionChange = viewModel::onOnionChange,
             onFrameRateChange = viewModel::onFrameRateChange,
+            onSoundOpen = viewModel::onSoundOpen,
+            onMusicClick = viewModel::onMusicClick,
+            // The permission is read at each tap: it may have been taken back meanwhile.
+            // A device without a microphone (the manifest does not require one) says so, asks nothing.
+            onRecordClick = { name ->
+                if (sound.hasMicrophone()) {
+                    viewModel.onRecordClick(
+                        sound.hasMicPermission(),
+                        name,
+                    )
+                } else {
+                    show(noMicrophone)
+                }
+            },
+            onStopRecording = viewModel::onStopRecording,
+            onEffectsClick = viewModel::onEffectsClick,
+            onOpenMicSettings = viewModel::onOpenMicSettings,
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
@@ -564,6 +616,17 @@ object EditorTestTags {
     const val REPLAY_TOUR = "editor_replay_tour"
     const val RULER_CHIP = "editor_ruler_chip"
     const val SYMMETRY_CHIP = "editor_symmetry_chip"
+
+    /** The "Sound" sheet (plan T-032): its three buttons, the line of the recording and the card of the settings. */
+    const val SOUND_MUSIC = "editor_sound_music"
+    const val SOUND_RECORD = "editor_sound_record"
+    const val SOUND_EFFECTS = "editor_sound_effects"
+    const val SOUND_TIMER = "editor_sound_timer"
+    const val MIC_SETTINGS_CARD = "editor_mic_settings_card"
+    const val MIC_SETTINGS_OPEN = "editor_mic_settings_open"
+
+    /** A row of the "Sound" sheet; [index] from 0, in the order the sounds were added. */
+    fun soundRow(index: Int): String = "editor_sound_row_$index"
 
     /** The count, "Add layer" and the line on the free layers of the "Layers" sheet. */
     const val LAYERS_COUNT = "editor_layers_count"

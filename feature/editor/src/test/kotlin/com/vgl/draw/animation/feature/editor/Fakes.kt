@@ -15,6 +15,7 @@ import com.vgl.draw.animation.core.project.model.AspectRatio
 import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.BackgroundColor
 import com.vgl.draw.animation.core.project.model.CameraSettings
+import com.vgl.draw.animation.core.project.model.EffectSource
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.FrameRate
@@ -25,10 +26,17 @@ import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.ProjectKind
 import com.vgl.draw.animation.core.project.model.Resolution
+import com.vgl.draw.animation.core.project.model.SoundClip
+import com.vgl.draw.animation.core.project.model.SoundClipId
+import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.MusicFile
+import com.vgl.draw.animation.feature.editor.data.RecordedVoice
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.data.SoundSource
+import com.vgl.draw.animation.feature.editor.data.VoiceRecorder
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.CellPatch
 import com.vgl.draw.animation.feature.editor.drawing.FillAreaFinder
@@ -69,6 +77,7 @@ fun sampleProject(
     onionEnabled: Boolean = true,
     background: Background = Background.Solid(BackgroundColor.WHITE),
     layerCount: Int = 1,
+    sounds: List<SoundClip> = emptyList(),
 ): Project = Project(
     id = SAMPLE_PROJECT_ID,
     kind = kind,
@@ -79,7 +88,7 @@ fun sampleProject(
     background = background,
     layers = (1..layerCount).map { Layer(sampleLayerId(it), "Layer $it", visible = true) },
     frames = (1..frameCount).map { Frame(sampleFrameId(it)) },
-    sounds = emptyList(),
+    sounds = sounds,
     camera = CameraSettings(),
     onionSkin = OnionSkinSettings(enabled = onionEnabled),
     reference = null,
@@ -568,6 +577,22 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         return saveFrameRateOutcome
     }
 
+    /**
+     * Every [addSound] call, in order, also in [calls] as "sound" (plan T-032). It ends with the first of
+     * [addSoundOutcomes], then [SaveOutcome.SAVED] once that queue is empty; SAVED adds the clip to [project], as the
+     * next opening reads it.
+     */
+    val addedSounds = mutableListOf<Pair<SoundClip, ByteArray>>()
+    val addSoundOutcomes = ArrayDeque<SaveOutcome>()
+
+    override suspend fun addSound(id: ProjectId, clip: SoundClip, bytes: ByteArray): SaveOutcome {
+        addedSounds += clip to bytes
+        calls += "sound"
+        val outcome = addSoundOutcomes.removeFirstOrNull() ?: SaveOutcome.SAVED
+        if (outcome == SaveOutcome.SAVED) project = project?.let { it.copy(sounds = it.sounds + clip) }
+        return outcome
+    }
+
     override suspend fun updateThumbnail(id: ProjectId) {
         thumbnailUpdates++
         calls += "thumbnail"
@@ -638,6 +663,154 @@ class FakeTextRasterizer : TextRasterizer {
         draws++
         canvas.drawRect(bounds(spec, center), Paint().apply { color = spec.argb })
     }
+}
+
+/** A music of the design: "Lofi beat.mp3", 4 s, from the start (design/context/EditorScreen_sound_light.md). */
+fun sampleMusic(): SoundClip = SoundClip(
+    id = SoundClipId("00000000-0000-0000-0003-000000000001"),
+    type = SoundType.MUSIC,
+    title = "Lofi beat.mp3",
+    fileExtension = "mp3",
+    startFrameId = null,
+    durationMillis = 4_000L,
+    effectSource = null,
+)
+
+/** A voice of the design: "Voice 1" from frame [startFrame] (from 1), [durationMillis] long. */
+fun sampleVoice(startFrame: Int = 8, durationMillis: Long = 1_080L, n: Int = 1): SoundClip = SoundClip(
+    id = SoundClipId("00000000-0000-0000-0003-%012d".format(100 + n)),
+    type = SoundType.VOICE,
+    title = "Voice $n",
+    fileExtension = "m4a",
+    startFrameId = sampleFrameId(startFrame),
+    durationMillis = durationMillis,
+    effectSource = null,
+)
+
+/** An effect of the design: "Boing" at frame 12. */
+fun sampleEffect(): SoundClip = SoundClip(
+    id = SoundClipId("00000000-0000-0000-0003-000000000201"),
+    type = SoundType.EFFECT,
+    title = "Boing",
+    fileExtension = "m4a",
+    startFrameId = sampleFrameId(12),
+    durationMillis = 600L,
+    effectSource = EffectSource(packId = "basic", soundId = "boing"),
+)
+
+/** The three sounds of the design `sound`, in their order. */
+fun designSounds(): List<SoundClip> = listOf(sampleMusic(), sampleVoice(), sampleEffect())
+
+/**
+ * [SoundSource] in memory (plan T-032): [readMusic] answers [answer]; [reads] lists the uris read, in order.
+ * After [hold] every read waits for [release].
+ */
+class FakeSoundSource(var answer: MusicFile = MusicFile.Unreadable) : SoundSource {
+    val reads = mutableListOf<String>()
+    private var gate: CompletableDeferred<Unit>? = null
+
+    fun hold() {
+        gate = CompletableDeferred()
+    }
+
+    fun release() {
+        gate?.complete(Unit)
+        gate = null
+    }
+
+    override suspend fun readMusic(uri: String): MusicFile {
+        reads += uri
+        gate?.await()
+        return answer
+    }
+}
+
+/**
+ * [VoiceRecorder] in memory (plan T-032): [start] answers [startWorks]; [stop] answers [voice]. [starts], [stops] and
+ * [cancels] count the calls; [recording] is whether one runs. [reachLimit] calls what [start] was given, as the
+ * recorder does at 5 minutes.
+ */
+class FakeVoiceRecorder(
+    var startWorks: Boolean = true,
+    var voice: RecordedVoice? = RecordedVoice(byteArrayOf(4, 2), 1_500L),
+) : VoiceRecorder {
+    var starts = 0
+    var stops = 0
+    var cancels = 0
+    var recording = false
+        private set
+    private var onLimit: (() -> Unit)? = null
+
+    /** While set, [stop] waits for [releaseStop], as reading the file of a long recording does. */
+    private var stopGate: CompletableDeferred<Unit>? = null
+
+    fun holdStop() {
+        stopGate = CompletableDeferred()
+    }
+
+    fun releaseStop() {
+        stopGate?.complete(Unit)
+        stopGate = null
+    }
+
+    override fun start(onLimit: () -> Unit): Boolean {
+        starts++
+        if (!startWorks) return false
+        recording = true
+        this.onLimit = onLimit
+        return true
+    }
+
+    override suspend fun stop(): RecordedVoice? {
+        stops++
+        recording = false
+        stopGate?.await()
+        return voice
+    }
+
+    override fun cancel() {
+        cancels++
+        recording = false
+    }
+
+    fun reachLimit() {
+        checkNotNull(onLimit) { "not recording" }.invoke()
+    }
+}
+
+/**
+ * [EditorSoundLaunchers] by hand (plan T-032): every call is counted; [micAllowed] is the permission of the device.
+ * [pickerMissing] makes [pickMusic] report that no picker exists, as the real one does; [settingsMissing] the same
+ * for [openAppSettings].
+ */
+class FakeSoundLaunchers(var micAllowed: Boolean = false) : EditorSoundLaunchers {
+    var callbacks: EditorSoundCallbacks? = null
+    var pickMusicCalls = 0
+    var requestMicCalls = 0
+    var openSettingsCalls = 0
+    var pickerMissing = false
+    var settingsMissing = false
+
+    override fun pickMusic() {
+        pickMusicCalls++
+        if (pickerMissing) checkNotNull(callbacks).onUnavailable()
+    }
+
+    override fun requestMicPermission() {
+        requestMicCalls++
+    }
+
+    override fun openAppSettings() {
+        openSettingsCalls++
+        if (settingsMissing) checkNotNull(callbacks).onSettingsUnavailable()
+    }
+
+    override fun hasMicPermission(): Boolean = micAllowed
+
+    /** Whether the device has a microphone at all. */
+    var microphone = true
+
+    override fun hasMicrophone(): Boolean = microphone
 }
 
 /** Records every analytics event. */

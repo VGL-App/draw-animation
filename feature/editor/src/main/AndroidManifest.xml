@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- "Record" of the "Sound" sheet: a voice from the microphone, asked for at the first tap (spec editor, KB-13,
+         section 6; plan T-032). Only while the drawing screen is in front: no foreground service. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- RECORD_AUDIO alone makes Google Play require a microphone; recording is optional, so the app installs on a
+         device without one and "Record" says so there (plan T-032). -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+</manifest>

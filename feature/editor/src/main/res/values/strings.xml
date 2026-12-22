@@ -194,4 +194,30 @@
     </plurals>
     <string name="editor_hold_value" translatable="false">%1$d×</string>
     <string name="editor_hold_hint">A held frame plays longer without drawing it again.</string>
+
+    <!-- The "Sound" sheet (plan T-032); its title is editor_sound. "from" is where the music starts in the
+         animation (minutes:seconds), the last number how long it lasts in seconds -->
+    <string name="editor_sound_music">Music</string>
+    <string name="editor_sound_record">Record</string>
+    <string name="editor_sound_stop">Stop</string>
+    <string name="editor_sound_effects">Effects</string>
+    <string name="editor_sound_row_music">Music · from %1$s · %2$.1f s</string>
+    <string name="editor_sound_row_voice_one">Recorded · frame %1$d</string>
+    <string name="editor_sound_row_voice">Recorded · frames %1$d to %2$d</string>
+    <string name="editor_sound_row_effect">Sound effect · frame %1$d</string>
+    <string name="editor_sound_voice_name">Voice %1$d</string>
+    <string name="editor_sound_recording">Recording · %1$s</string>
+    <string name="editor_mic_needed">Microphone access is needed to record.</string>
+    <string name="editor_mic_blocked_title">Microphone is off</string>
+    <string name="editor_mic_blocked_body">Allow the microphone in the app settings to record your voice.</string>
+    <string name="editor_mic_open_settings">Open settings</string>
+    <string name="editor_mic_settings_unavailable">Couldn\'t open the settings.</string>
+    <string name="editor_sound_save_failed">Couldn\'t add the sound.</string>
+    <string name="editor_sound_no_space">Storage is full. Free up space to add the sound.</string>
+    <string name="editor_sound_too_large">This file is too large.</string>
+    <string name="editor_sound_not_audio">This file isn\'t a sound.</string>
+    <string name="editor_sound_unreadable">Couldn\'t read this file.</string>
+    <string name="editor_sound_no_picker">Couldn\'t open the file picker.</string>
+    <string name="editor_sound_record_failed">Couldn\'t record. Try again.</string>
+    <string name="editor_sound_no_microphone">This device has no microphone.</string>
 </resources>

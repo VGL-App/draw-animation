@@ -159,4 +159,29 @@
         <item quantity="other">%1$d khung đã chọn hiện trên màn trong</item>
     </plurals>
     <string name="editor_hold_hint">Khung được giữ phát lâu hơn mà không phải vẽ lại.</string>
+
+    <!-- The "Sound" sheet (plan T-032) -->
+    <string name="editor_sound_music">Nhạc</string>
+    <string name="editor_sound_record">Ghi âm</string>
+    <string name="editor_sound_stop">Dừng</string>
+    <string name="editor_sound_effects">Hiệu ứng</string>
+    <string name="editor_sound_row_music">Nhạc · từ %1$s · %2$.1f giây</string>
+    <string name="editor_sound_row_voice_one">Đã ghi · khung %1$d</string>
+    <string name="editor_sound_row_voice">Đã ghi · khung %1$d đến %2$d</string>
+    <string name="editor_sound_row_effect">Hiệu ứng âm thanh · khung %1$d</string>
+    <string name="editor_sound_voice_name">Giọng %1$d</string>
+    <string name="editor_sound_recording">Đang ghi · %1$s</string>
+    <string name="editor_mic_needed">Cần quyền dùng micro để ghi âm.</string>
+    <string name="editor_mic_blocked_title">Micro đang tắt</string>
+    <string name="editor_mic_blocked_body">Cho phép dùng micro trong cài đặt của app để ghi giọng.</string>
+    <string name="editor_mic_open_settings">Mở cài đặt</string>
+    <string name="editor_mic_settings_unavailable">Không mở được cài đặt.</string>
+    <string name="editor_sound_save_failed">Chưa thêm được âm thanh.</string>
+    <string name="editor_sound_no_space">Bộ nhớ máy đã đầy. Hãy giải phóng bộ nhớ để thêm âm thanh.</string>
+    <string name="editor_sound_too_large">Tệp này quá lớn.</string>
+    <string name="editor_sound_not_audio">Tệp này không phải âm thanh.</string>
+    <string name="editor_sound_unreadable">Không đọc được tệp này.</string>
+    <string name="editor_sound_no_picker">Không mở được trình chọn tệp.</string>
+    <string name="editor_sound_record_failed">Chưa ghi được. Hãy thử lại.</string>
+    <string name="editor_sound_no_microphone">Máy này không có micro.</string>
 </resources>

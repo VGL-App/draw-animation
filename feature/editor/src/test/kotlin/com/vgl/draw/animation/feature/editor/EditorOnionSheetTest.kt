@@ -102,6 +102,8 @@ class EditorOnionSheetTest {
             FakeFeatureFlags(),
             RecordingAnalytics(),
             RecordingAppLogger(),
+            FakeSoundSource(),
+            FakeVoiceRecorder(),
         )
         composeRule.setContent {
             AppTheme(darkTheme = false) {

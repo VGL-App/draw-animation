@@ -54,6 +54,11 @@ sealed interface EditorUiState {
      *
      * [frameSelection] is the frames chosen on the timeline while it selects many (spec editor, KB-9), null
      * otherwise; [copiedFrames] how many frames "Copy" keeps in memory for "Paste frames", 0 when none.
+     *
+     * The "Sound" sheet (spec editor, KB-13; plan T-032): [recording] is the voice being recorded, null when none is;
+     * [micAccess] what the latest answer about the microphone was; [showMicSettings] whether the sheet shows the card
+     * that leads to the settings of the app, after "Record" once the permission was refused for good; [soundBusy]
+     * while a sound is being copied into the project, when "Music" and "Record" do nothing.
      */
     data class Ready(
         val project: Project,
@@ -83,6 +88,10 @@ sealed interface EditorUiState {
         val onion: OnionImages? = null,
         val frameSelection: FrameSelection? = null,
         val copiedFrames: Int = 0,
+        val recording: VoiceRecording? = null,
+        val micAccess: MicAccess = MicAccess.UNKNOWN,
+        val showMicSettings: Boolean = false,
+        val soundBusy: Boolean = false,
     ) : EditorUiState {
         /**
          * Whether the canvas draws [onion] under the frame: the only place that decides it (spec editor, KB-8). T-035
@@ -200,6 +209,57 @@ sealed interface EditorEffect {
 
     /** The frames to copy, duplicate or paste could not be read: nothing changed (spec editor, KB-9). */
     data object FramesCopyFailed : EditorEffect
+
+    /** "Music": the system picker of audio files opens (spec editor, KB-13). */
+    data object PickMusic : EditorEffect
+
+    /** "Record" without the microphone permission: the system asks for it. */
+    data object RequestMicPermission : EditorEffect
+
+    /** "Open settings" of the card: the settings of the app open, to allow the microphone there. */
+    data object OpenAppSettings : EditorEffect
+
+    /** The microphone permission was refused: the screen says recording needs it. */
+    data object MicNeeded : EditorEffect
+
+    /** A sound could not be added: nothing changed in the project. */
+    data class SoundFailed(val reason: SoundFailure) : EditorEffect
+}
+
+/** Why a sound was not added (plan T-032). */
+enum class SoundFailure {
+    /** The file picked is larger than `MusicFile.MAX_BYTES` (32 MB), or than the memory left. */
+    TOO_LARGE,
+
+    /** The file picked is no sound. */
+    NOT_AUDIO,
+
+    /** The file picked could not be read. */
+    UNREADABLE,
+
+    /** The microphone could not start, or the recording was too short to keep. */
+    RECORD_FAILED,
+
+    /** The device has no space left. */
+    NO_SPACE,
+
+    /** Any other write error, or the project is gone. */
+    SAVE_FAILED,
+}
+
+/** The voice being recorded: [name] it will have, from frame [startFrameId], for [elapsedMillis] so far. */
+data class VoiceRecording(val startFrameId: FrameId, val name: String, val elapsedMillis: Long = 0L)
+
+/** What the latest answer about the microphone was (plan T-032). */
+enum class MicAccess {
+    /** Not asked in this opening, or allowed: "Record" checks the permission again each time. */
+    UNKNOWN,
+
+    /** Refused once: "Record" asks again. */
+    DENIED,
+
+    /** Refused for good, the system asks no more: "Record" shows the card that leads to the settings. */
+    BLOCKED,
 }
 
 /**
