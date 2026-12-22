@@ -7,6 +7,7 @@ import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.canvasSize
+import com.vgl.draw.animation.feature.editor.data.BasicEffect
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushSpec
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
@@ -58,7 +59,9 @@ sealed interface EditorUiState {
      * The "Sound" sheet (spec editor, KB-13; plan T-032): [recording] is the voice being recorded, null when none is;
      * [micAccess] what the latest answer about the microphone was; [showMicSettings] whether the sheet shows the card
      * that leads to the settings of the app, after "Record" once the permission was refused for good; [soundBusy]
-     * while a sound is being copied into the project, when "Music" and "Record" do nothing.
+     * while a sound is being copied into the project, when "Music" and "Record" do nothing. [effects] is the list of
+     * the basic set of effects that "Effects" shows in place of the project's sounds, null while they show (plan
+     * T-033).
      */
     data class Ready(
         val project: Project,
@@ -92,6 +95,7 @@ sealed interface EditorUiState {
         val micAccess: MicAccess = MicAccess.UNKNOWN,
         val showMicSettings: Boolean = false,
         val soundBusy: Boolean = false,
+        val effects: EffectsPanel? = null,
     ) : EditorUiState {
         /**
          * Whether the canvas draws [onion] under the frame: the only place that decides it (spec editor, KB-8). T-035
@@ -260,6 +264,18 @@ enum class MicAccess {
 
     /** Refused for good, the system asks no more: "Record" shows the card that leads to the settings. */
     BLOCKED,
+}
+
+/** The basic set of effects in the "Sound" sheet, after "Effects" (spec editor, KB-13; plan T-033). */
+sealed interface EffectsPanel {
+    /** The index and the files are being loaded. */
+    data object Loading : EffectsPanel
+
+    /** Every effect of the set is on the device: a tap adds one at the open frame. */
+    data class Ready(val effects: List<BasicEffect>) : EffectsPanel
+
+    /** The set could not be loaded: the panel offers "Try again"; music and recording still work. */
+    data object Failed : EffectsPanel
 }
 
 /**

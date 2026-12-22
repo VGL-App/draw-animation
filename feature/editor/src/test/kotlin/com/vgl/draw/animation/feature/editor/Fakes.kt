@@ -31,10 +31,13 @@ import com.vgl.draw.animation.core.project.model.SoundClipId
 import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.FrameBackground
+import com.vgl.draw.animation.feature.editor.data.BasicEffect
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.EffectSetResult
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.RecordedVoice
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.data.SoundEffectLibrary
 import com.vgl.draw.animation.feature.editor.data.SoundSource
 import com.vgl.draw.animation.feature.editor.data.VoiceRecorder
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
@@ -703,9 +706,13 @@ fun designSounds(): List<SoundClip> = listOf(sampleMusic(), sampleVoice(), sampl
 
 /**
  * [SoundSource] in memory (plan T-032): [readMusic] answers [answer]; [reads] lists the uris read, in order.
- * After [hold] every read waits for [release].
+ * After [hold] every read waits for [release]. The basic set of effects (plan T-033) is the one of [effects].
  */
-class FakeSoundSource(var answer: MusicFile = MusicFile.Unreadable) : SoundSource {
+class FakeSoundSource(
+    var answer: MusicFile = MusicFile.Unreadable,
+    val effects: FakeSoundEffectLibrary = FakeSoundEffectLibrary(),
+) : SoundSource,
+    SoundEffectLibrary by effects {
     val reads = mutableListOf<String>()
     private var gate: CompletableDeferred<Unit>? = null
 
@@ -821,5 +828,58 @@ class RecordingAnalytics : Analytics {
 
     override fun log(event: AnalyticsEvent) {
         synchronized(recorded) { recorded += event }
+    }
+}
+
+/** The first three effects of the sample index of plan T-033 (src/test/resources/sounds/basic/v1/index.json). */
+fun sampleBasicEffects(): List<BasicEffect> = listOf(
+    BasicEffect("boing", "Boing", "m4a", 620L),
+    BasicEffect("pop", "Pop", "m4a", 180L),
+    BasicEffect("swoosh", "Swoosh", "m4a", 540L),
+)
+
+/**
+ * [SoundEffectLibrary] in memory (plan T-033): [basicSet] answers the first of [answers], then [answer] once that queue
+ * is empty, and counts its calls in [loads]; after [hold] it waits for [release]. [bytesOf] answers [bytes] of the id,
+ * null when there are none.
+ */
+class FakeSoundEffectLibrary(var answer: EffectSetResult = EffectSetResult.Ready(sampleBasicEffects())) :
+    SoundEffectLibrary {
+    val answers = ArrayDeque<EffectSetResult>()
+    val bytes = mutableMapOf<String, ByteArray>("boing" to byteArrayOf(7, 7), "pop" to byteArrayOf(8))
+    var loads = 0
+    private var gate: CompletableDeferred<Unit>? = null
+
+    fun hold() {
+        gate = CompletableDeferred()
+    }
+
+    fun release() {
+        gate?.complete(Unit)
+        gate = null
+    }
+
+    override suspend fun basicSet(): EffectSetResult {
+        loads++
+        val result = answers.removeFirstOrNull() ?: answer
+        gate?.await()
+        return result
+    }
+
+    private var bytesGate: CompletableDeferred<Unit>? = null
+
+    /** From now on [bytesOf] waits for [releaseBytes], as a read of the file that takes time. */
+    fun holdBytes() {
+        bytesGate = CompletableDeferred()
+    }
+
+    fun releaseBytes() {
+        bytesGate?.complete(Unit)
+        bytesGate = null
+    }
+
+    override suspend fun bytesOf(effect: BasicEffect): ByteArray? {
+        bytesGate?.await()
+        return bytes[effect.id]
     }
 }

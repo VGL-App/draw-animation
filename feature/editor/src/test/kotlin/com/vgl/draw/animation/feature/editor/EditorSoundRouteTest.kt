@@ -15,6 +15,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
+import com.vgl.draw.animation.feature.editor.data.EffectSetFailure
+import com.vgl.draw.animation.feature.editor.data.EffectSetResult
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +39,8 @@ class EditorSoundRouteTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val repository = FakeEditorRepository()
-    private val source = FakeSoundSource()
+    private val effectLibrary = FakeSoundEffectLibrary()
+    private val source = FakeSoundSource(effects = effectLibrary)
     private val recorder = FakeVoiceRecorder()
     private val launchers = FakeSoundLaunchers()
     private lateinit var viewModel: EditorViewModel
@@ -202,10 +205,47 @@ class EditorSoundRouteTest {
     }
 
     @Test
-    fun effects_saysComingSoon() {
+    fun effects_showsBasicSet_tapAddsEffectAtOpenFrame() {
+        // Plan T-033, section 3.5: in place of "Coming soon", the list of the basic set; a tap adds the effect.
         showSheet()
         tap(EditorTestTags.SOUND_EFFECTS)
-        waitForText("Coming soon")
+        composeRule.waitUntil(WAIT_MILLIS) { exists(EditorTestTags.effectRow("boing")) }
+        assertFalse(hasText("Coming soon"))
+        tap(EditorTestTags.effectRow("boing"))
+        composeRule.waitUntil(WAIT_MILLIS) { repository.addedSounds.size == 1 }
+        waitForText("Sound effect · frame 1")
+        assertFalse(exists(EditorTestTags.EFFECTS_PANEL))
+    }
+
+    @Test
+    fun effects_unavailable_showsErrorAndRetry_musicStillWorks() {
+        effectLibrary.answers += EffectSetResult.Unavailable(EffectSetFailure.MISSING)
+        showSheet()
+        tap(EditorTestTags.SOUND_EFFECTS)
+        composeRule.waitUntil(WAIT_MILLIS) { exists(EditorTestTags.EFFECTS_ERROR) }
+        waitForText("Sound effects could not be loaded.")
+        tap(EditorTestTags.SOUND_MUSIC)
+        assertEquals(1, launchers.pickMusicCalls)
+        tap(EditorTestTags.EFFECTS_RETRY)
+        composeRule.waitUntil(WAIT_MILLIS) { exists(EditorTestTags.effectRow("boing")) }
+        assertEquals(2, effectLibrary.loads)
+    }
+
+    /** The system Back on the list of effects goes back to the sounds; the next Back closes the sheet. */
+    @Test
+    fun effectsPanel_systemBack_returnsToSounds_thenClosesSheet() {
+        showSheet()
+        tap(EditorTestTags.SOUND_EFFECTS)
+        composeRule.waitUntil(WAIT_MILLIS) { exists(EditorTestTags.effectRow("boing")) }
+
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertFalse(exists(EditorTestTags.EFFECTS_PANEL))
+        assertTrue("the sheet stays", exists(EditorTestTags.SOUND_MUSIC))
+
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertFalse(exists(EditorTestTags.SOUND_MUSIC))
     }
 
     private companion object {

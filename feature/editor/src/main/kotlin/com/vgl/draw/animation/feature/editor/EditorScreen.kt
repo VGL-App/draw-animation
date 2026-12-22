@@ -169,6 +169,8 @@ internal fun EditorRoute(
     }
     // Registered after the one above, so it wins: an open sheet closes before the screen is left.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.sheet != null) { viewModel.onSheetDismiss() }
+    // On the list of effects Back goes back to the project's sounds first, as the arrow of the list (plan T-033).
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.effects != null) { viewModel.onEffectsBack() }
     // So does the eyedropper: Back turns it off first.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.eyedropper == true) { viewModel.onEyedropperCancel() }
     // On the main thread: Leave and Export navigate from here, after a write that suspended.
@@ -276,6 +278,9 @@ internal fun EditorRoute(
             onStopRecording = viewModel::onStopRecording,
             onEffectsClick = viewModel::onEffectsClick,
             onOpenMicSettings = viewModel::onOpenMicSettings,
+            onEffectsRetry = viewModel::onEffectsRetry,
+            onEffectsBack = viewModel::onEffectsBack,
+            onEffectPicked = viewModel::onEffectPicked,
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
@@ -627,6 +632,17 @@ object EditorTestTags {
 
     /** A row of the "Sound" sheet; [index] from 0, in the order the sounds were added. */
     fun soundRow(index: Int): String = "editor_sound_row_$index"
+
+    /** The basic set of effects in the "Sound" sheet (plan T-033). */
+    const val EFFECTS_PANEL = "editor_effects_panel"
+    const val EFFECTS_LIST = "editor_effects_list"
+    const val EFFECTS_LOADING = "editor_effects_loading"
+    const val EFFECTS_ERROR = "editor_effects_error"
+    const val EFFECTS_RETRY = "editor_effects_retry"
+    const val EFFECTS_BACK = "editor_effects_back"
+
+    /** A row of the basic set; [id] is the id of the effect in the index. */
+    fun effectRow(id: String): String = "editor_effect_row_$id"
 
     /** The count, "Add layer" and the line on the free layers of the "Layers" sheet. */
     const val LAYERS_COUNT = "editor_layers_count"

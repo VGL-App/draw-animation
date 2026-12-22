@@ -251,6 +251,9 @@ class EditorSheetActions(
     val onStopRecording: () -> Unit = {},
     val onEffectsClick: () -> Unit = {},
     val onOpenMicSettings: () -> Unit = {},
+    val onEffectsRetry: () -> Unit = {},
+    val onEffectsBack: () -> Unit = {},
+    val onEffectPicked: (id: String) -> Unit = {},
 )
 
 @get:StringRes

@@ -585,10 +585,13 @@ class EditorSoundTest {
     }
 
     @Test
-    fun effects_click_showsComingSoon() = runTest {
+    fun effects_click_opensBasicSet_notComingSoon() = runTest {
+        // Plan T-033, section 3.5: "Effects" opens the basic set in the sheet instead of "Coming soon".
         val (viewModel, effects) = openSheet()
         viewModel.onEffectsClick()
-        assertEquals(listOf<EditorEffect>(EditorEffect.ComingSoon), effects)
+        advanceUntilIdle()
+        assertTrue(effects.none { it == EditorEffect.ComingSoon })
+        assertEquals(EffectsPanel.Ready(sampleBasicEffects()), viewModel.ready().effects)
         assertEquals(EditorSheet.SOUND, viewModel.ready().sheet)
     }
 

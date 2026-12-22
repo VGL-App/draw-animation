@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "sounds": [
+    { "id": "boing", "title": "Boing", "file": "boing.m4a", "durationMillis": 620 },
+    { "id": "pop", "title": "Pop", "file": "pop.m4a", "durationMillis": 180 },
+    { "id": "swoosh", "title": "Swoosh", "file": "swoosh.m4a", "durationMillis": 540 },
+    { "id": "click", "title": "Click", "file": "click.m4a", "durationMillis": 90 },
+    { "id": "ding", "title": "Ding", "file": "ding.m4a", "durationMillis": 1200 },
+    { "id": "thud", "title": "Thud", "file": "thud.m4a", "durationMillis": 400 },
+    { "id": "splash", "title": "Splash", "file": "splash.m4a", "durationMillis": 900 },
+    { "id": "whistle", "title": "Whistle", "file": "whistle.m4a", "durationMillis": 1500 },
+    { "id": "clap", "title": "Clap", "file": "clap.m4a", "durationMillis": 300 },
+    { "id": "footsteps", "title": "Footsteps", "file": "footsteps.m4a", "durationMillis": 2000 }
+  ]
+}
