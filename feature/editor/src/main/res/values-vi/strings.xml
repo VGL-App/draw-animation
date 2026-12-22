@@ -184,4 +184,9 @@
     <string name="editor_sound_no_picker">Không mở được trình chọn tệp.</string>
     <string name="editor_sound_record_failed">Chưa ghi được. Hãy thử lại.</string>
     <string name="editor_sound_no_microphone">Máy này không có micro.</string>
+    <string name="editor_effects_title">Hiệu ứng cơ bản</string>
+    <string name="editor_effects_back">Quay lại âm thanh</string>
+    <string name="editor_effects_error">Chưa tải được hiệu ứng âm thanh.</string>
+    <string name="editor_effects_retry">Thử lại</string>
+    <string name="editor_effect_length">%1$.1f giây</string>
 </resources>

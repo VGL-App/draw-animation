@@ -29,6 +29,7 @@ import com.vgl.draw.animation.core.ads.RewardedAdDialogCard
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.SoundClip
+import com.vgl.draw.animation.feature.editor.data.BasicEffect
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
@@ -317,6 +318,52 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /** "Effects": the ten effects of the sample index of plan T-033, in place of the sounds. No design image. */
+    @Test
+    fun soundEffects_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound-effects_light.png") {
+            SoundScreen(darkTheme = false, statusBar = DesignStatusBar, effects = EffectsPanel.Ready(tenEffects()))
+        }
+    }
+
+    @Test
+    fun soundEffects_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound-effects_dark.png") {
+            SoundScreen(darkTheme = true, statusBar = DesignStatusBar, effects = EffectsPanel.Ready(tenEffects()))
+        }
+    }
+
+    /** The set could not be loaded: the line and "Try again" (plan T-033, question 1). No design image. */
+    @Test
+    fun soundEffectsError_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound-effects-error_light.png") {
+            SoundScreen(darkTheme = false, statusBar = DesignStatusBar, effects = EffectsPanel.Failed)
+        }
+    }
+
+    /** The low frame with the ten effects: the list scrolls, the three buttons whole. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun soundEffects_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound-effects_small.png") {
+            SoundScreen(darkTheme = false, effects = EffectsPanel.Ready(tenEffects()))
+        }
+    }
+
+    /** The ten effects of src/test/resources/sounds/basic/v1/index.json. */
+    private fun tenEffects(): List<BasicEffect> = listOf(
+        BasicEffect("boing", "Boing", "m4a", 620L),
+        BasicEffect("pop", "Pop", "m4a", 180L),
+        BasicEffect("swoosh", "Swoosh", "m4a", 540L),
+        BasicEffect("click", "Click", "m4a", 90L),
+        BasicEffect("ding", "Ding", "m4a", 1_200L),
+        BasicEffect("thud", "Thud", "m4a", 400L),
+        BasicEffect("splash", "Splash", "m4a", 900L),
+        BasicEffect("whistle", "Whistle", "m4a", 1_500L),
+        BasicEffect("clap", "Clap", "m4a", 300L),
+        BasicEffect("footsteps", "Footsteps", "m4a", 2_000L),
+    )
+
     @Composable
     private fun SoundScreen(
         darkTheme: Boolean,
@@ -324,6 +371,7 @@ class EditorScreenScreenshotTest {
         sounds: List<SoundClip> = designSounds(),
         recording: VoiceRecording? = null,
         showMicSettings: Boolean = false,
+        effects: EffectsPanel? = null,
     ) {
         OnionScreen(
             darkTheme = darkTheme,
@@ -332,6 +380,7 @@ class EditorScreenScreenshotTest {
             project = sampleProject(sounds = sounds),
             recording = recording,
             showMicSettings = showMicSettings,
+            effects = effects,
         )
     }
 
@@ -358,6 +407,7 @@ class EditorScreenScreenshotTest {
         frameSelection: FrameSelection? = null,
         recording: VoiceRecording? = null,
         showMicSettings: Boolean = false,
+        effects: EffectsPanel? = null,
     ) {
         val frame = remember {
             sampleFrameContent().also { frame ->
@@ -380,6 +430,7 @@ class EditorScreenScreenshotTest {
             frameSelection = frameSelection,
             recording = recording,
             showMicSettings = showMicSettings,
+            effects = effects,
         )
     }
 
@@ -791,6 +842,7 @@ class EditorScreenScreenshotTest {
         frameSelection: FrameSelection? = null,
         recording: VoiceRecording? = null,
         showMicSettings: Boolean = false,
+        effects: EffectsPanel? = null,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -818,6 +870,7 @@ class EditorScreenScreenshotTest {
                         recording = recording,
                         micAccess = if (showMicSettings) MicAccess.BLOCKED else MicAccess.UNKNOWN,
                         showMicSettings = showMicSettings,
+                        effects = effects,
                     ),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},

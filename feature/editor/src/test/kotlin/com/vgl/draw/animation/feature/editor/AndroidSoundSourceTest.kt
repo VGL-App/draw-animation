@@ -13,6 +13,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.feature.editor.data.AndroidSoundSource
+import com.vgl.draw.animation.feature.editor.data.DefaultSoundEffectLibrary
+import com.vgl.draw.animation.feature.editor.data.FakeRemoteAssets
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.musicExtension
 import java.io.ByteArrayInputStream
@@ -39,7 +41,9 @@ import org.robolectric.shadows.util.DataSource
 class AndroidSoundSourceTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val logger = RecordingAppLogger()
-    private val source = AndroidSoundSource(context, logger)
+
+    // The basic set of effects (plan T-033) is not read here: a RemoteAssets that is never asked.
+    private val source = AndroidSoundSource(context, logger, DefaultSoundEffectLibrary(FakeRemoteAssets(), logger))
     private val uri = Uri.parse("content://$AUTHORITY/music/1")
 
     /** The provider of the test: one row of [name] and [size], or [error] thrown by its query. */

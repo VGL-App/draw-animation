@@ -628,6 +628,17 @@ object EditorTestTags {
     /** A row of the "Sound" sheet; [index] from 0, in the order the sounds were added. */
     fun soundRow(index: Int): String = "editor_sound_row_$index"
 
+    /** The basic set of effects in the "Sound" sheet (plan T-033). */
+    const val EFFECTS_PANEL = "editor_effects_panel"
+    const val EFFECTS_LIST = "editor_effects_list"
+    const val EFFECTS_LOADING = "editor_effects_loading"
+    const val EFFECTS_ERROR = "editor_effects_error"
+    const val EFFECTS_RETRY = "editor_effects_retry"
+    const val EFFECTS_BACK = "editor_effects_back"
+
+    /** A row of the basic set; [id] is the id of the effect in the index. */
+    fun effectRow(id: String): String = "editor_effect_row_$id"
+
     /** The count, "Add layer" and the line on the free layers of the "Layers" sheet. */
     const val LAYERS_COUNT = "editor_layers_count"
     const val LAYER_ADD = "editor_layer_add"

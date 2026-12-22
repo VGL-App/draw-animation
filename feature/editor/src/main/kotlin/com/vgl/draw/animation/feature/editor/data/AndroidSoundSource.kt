@@ -18,12 +18,15 @@ import kotlinx.coroutines.withContext
  * The [SoundSource] of the device: the name through [OpenableColumns.DISPLAY_NAME], the duration through
  * [MediaMetadataRetriever], the bytes through the content resolver with [MusicBytes] (one array of the size of
  * [OpenableColumns.SIZE]), at most [MusicFile.MAX_BYTES]. Only the decoding of a real sound is checked by hand on a
- * device (plan T-032, section 4). Logs hold the kind of error only (ADR-0019).
+ * device (plan T-032, section 4). Logs hold the kind of error only (ADR-0019). The basic set of effects is the one of
+ * [effects] (plan T-033).
  */
 internal class AndroidSoundSource @Inject constructor(
     @ApplicationContext private val context: Context,
     private val logger: AppLogger,
-) : SoundSource {
+    effects: DefaultSoundEffectLibrary,
+) : SoundSource,
+    SoundEffectLibrary by effects {
     override suspend fun readMusic(uri: String): MusicFile = withContext(Dispatchers.IO) {
         try {
             read(Uri.parse(uri))

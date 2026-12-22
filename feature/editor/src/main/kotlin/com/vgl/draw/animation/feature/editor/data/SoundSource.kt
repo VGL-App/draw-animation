@@ -2,9 +2,10 @@ package com.vgl.draw.animation.feature.editor.data
 
 /**
  * Reads the music the system picker gave (spec editor, KB-13; plan T-032). Needs no permission: the picker grants
- * reading the one file it returns. Never logs the name or the address of the file (ADR-0019).
+ * reading the one file it returns. Never logs the name or the address of the file (ADR-0019). Also gives the basic
+ * set of sound effects on R2 (plan T-033), so the view model has one source of sounds.
  */
-interface SoundSource {
+interface SoundSource : SoundEffectLibrary {
     /** The file at [uri], read whole; never throws. */
     suspend fun readMusic(uri: String): MusicFile
 }

@@ -1880,6 +1880,12 @@ class EditorViewModel @Inject constructor(
         effectChannel.trySend(EditorEffect.ComingSoon)
     }
 
+    fun onEffectsRetry() = Unit
+
+    fun onEffectsBack() = Unit
+
+    fun onEffectPicked(id: String) = Unit
+
     /** Starts recording from the open frame, with the name "Record" was tapped with; only while the sheet is open. */
     private fun startRecording() {
         val current = state.value as? EditorUiState.Ready ?: return
