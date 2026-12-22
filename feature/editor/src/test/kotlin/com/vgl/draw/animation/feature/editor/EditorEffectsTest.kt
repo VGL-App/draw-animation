@@ -12,6 +12,7 @@ import com.vgl.draw.animation.core.project.model.EffectSource
 import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.feature.editor.data.EffectSetFailure
 import com.vgl.draw.animation.feature.editor.data.EffectSetResult
+import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -46,6 +47,7 @@ class EditorEffectsTest {
     private val repository = FakeEditorRepository()
     private val logger = RecordingAppLogger()
     private val library = FakeSoundEffectLibrary()
+    private val source = FakeSoundSource(effects = library)
     private val recorder = FakeVoiceRecorder()
     private val savedState = SavedStateHandle(
         mapOf("projectId" to SAMPLE_PROJECT_ID.value, "frame" to sampleFrameId(12).value),
@@ -58,7 +60,7 @@ class EditorEffectsTest {
             FakeFeatureFlags(),
             RecordingAnalytics(),
             logger,
-            FakeSoundSource(effects = library),
+            source,
             recorder,
         )
         val effects = mutableListOf<EditorEffect>()
@@ -286,6 +288,71 @@ class EditorEffectsTest {
         advanceUntilIdle()
 
         assertEquals(listOf("Boing"), repository.addedSounds.map { it.first.title })
+    }
+
+    /**
+     * The first file is still being read, as on a device: the second tap is dropped by `soundBusy`, not by a list
+     * already closed (review of RUN-20261221-01, point 1).
+     */
+    @Test
+    fun effectPicked_secondTapWhileReading_addsOnce() = runTest {
+        val (viewModel, _) = openSheet()
+        viewModel.onEffectsClick()
+        advanceUntilIdle()
+        library.holdBytes()
+
+        viewModel.onEffectPicked("boing")
+        runCurrent()
+        assertTrue(viewModel.ready().soundBusy)
+        assertTrue("the list is still open", viewModel.ready().effects is EffectsPanel.Ready)
+        viewModel.onEffectPicked("pop")
+        runCurrent()
+        library.releaseBytes()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Boing"), repository.addedSounds.map { it.first.title })
+    }
+
+    /** Music added over the error or the list of effects shows at once (review of RUN-20261221-01, point 2). */
+    @Test
+    fun musicAdded_whileEffectsShow_backToSounds() = runTest {
+        source.answer = MusicFile.Ok("Lofi beat.mp3", "mp3", 4_000L, byteArrayOf(1))
+        library.answers += EffectSetResult.Unavailable(EffectSetFailure.MISSING)
+        val (viewModel, _) = openSheet()
+        viewModel.onEffectsClick()
+        advanceUntilIdle()
+        assertEquals(EffectsPanel.Failed, viewModel.ready().effects)
+
+        viewModel.onMusicPicked("content://media/1")
+        advanceUntilIdle()
+        assertEquals(listOf("Lofi beat.mp3"), viewModel.ready().project.sounds.map { it.title })
+        assertNull("the sounds show, the music among them", viewModel.ready().effects)
+        assertEquals(EditorSheet.SOUND, viewModel.ready().sheet)
+
+        // Music that could not be added leaves the list as it is.
+        viewModel.onEffectsClick()
+        advanceUntilIdle()
+        source.answer = MusicFile.NotAudio
+        viewModel.onMusicPicked("content://media/2")
+        advanceUntilIdle()
+        assertEquals(EffectsPanel.Ready(sampleBasicEffects()), viewModel.ready().effects)
+    }
+
+    @Test
+    fun voiceAdded_whileEffectsShow_backToSounds() = runTest {
+        val (viewModel, _) = openSheet()
+        viewModel.onEffectsClick()
+        advanceUntilIdle()
+        viewModel.onRecordClick(hasPermission = true, name = "Voice 1")
+        runCurrent()
+        assertEquals(1, recorder.starts)
+        assertTrue("the list stays while recording", viewModel.ready().effects is EffectsPanel.Ready)
+
+        viewModel.onStopRecording()
+        advanceUntilIdle()
+        assertEquals(listOf("Voice 1"), viewModel.ready().project.sounds.map { it.title })
+        assertNull(viewModel.ready().effects)
+        assertEquals(EditorSheet.SOUND, viewModel.ready().sheet)
     }
 
     @Test
