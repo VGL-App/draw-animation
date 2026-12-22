@@ -39,10 +39,12 @@ import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.LayerCell
 import com.vgl.draw.animation.feature.editor.drawing.OnionFrames
 import com.vgl.draw.animation.feature.editor.drawing.OnionImages
+import com.vgl.draw.animation.feature.editor.drawing.SoundPlacement
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
@@ -54,12 +56,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Reads through [ProjectStore] and writes only through [ProjectRepository.saveCells], never into the store itself:
- * writing into a project that was deleted meanwhile would bring it back without its drawings (plan T-018, section 6),
- * and the repository checks under its lock that the project is still there. The thumbnail is drawn by
+ * Reads through [ProjectStore] and writes cells only through [ProjectRepository.saveCells], never into the store
+ * itself: writing into a project that was deleted meanwhile would bring it back without its drawings (plan T-018,
+ * section 6), and the repository checks under its lock that the project is still there. The one file written into the
+ * store is the copy of a sound ([addSound], plan T-032: `ProjectRepository` has no call for it), right after reading
+ * that the project is there, then `project.json` through [ProjectRepository.save], as [saveLayers] does. The thumbnail is drawn by
  * [ProjectThumbnails]. The "first stroke" mark is the one of [DeviceSettingsRepository]. Logs never hold project, frame
  * or layer ids, names or file contents (ADR-0019).
  *
@@ -190,11 +196,16 @@ internal class DefaultEditorRepository(
 
     override suspend fun saveLayers(id: ProjectId, layers: List<Layer>, extraLayersUnlocked: Boolean): SaveOutcome {
         val result = try {
-            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
-            // The mark only opens: a round with an older copy never locks a project opened already.
-            projects.save(
-                stored.copy(layers = layers, extraLayersUnlocked = stored.extraLayersUnlocked || extraLayersUnlocked),
-            )
+            projectJsonLock(id).withLock {
+                val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+                // The mark only opens: a round with an older copy never locks a project opened already.
+                projects.save(
+                    stored.copy(
+                        layers = layers,
+                        extraLayersUnlocked = stored.extraLayersUnlocked || extraLayersUnlocked,
+                    ),
+                )
+            }
         } catch (e: IOException) {
             // Not the message: it may hold a path with the id of the project.
             logger.warn(TAG, "Layers not saved: ${e.javaClass.simpleName}")
@@ -212,8 +223,12 @@ internal class DefaultEditorRepository(
 
     override suspend fun saveFrames(id: ProjectId, frames: List<Frame>): SaveOutcome {
         val result = try {
-            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
-            projects.save(stored.copy(frames = frames))
+            projectJsonLock(id).withLock {
+                val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+                // A sound whose frame is gone starts at the frame before it (plan T-032, question 8).
+                val sounds = SoundPlacement.reattach(stored.sounds, stored.frames, frames)
+                projects.save(stored.copy(frames = frames, sounds = sounds))
+            }
         } catch (e: IOException) {
             // Not the message: it may hold a path with the id of the project.
             logger.warn(TAG, "Frames not saved: ${e.javaClass.simpleName}")
@@ -315,8 +330,10 @@ internal class DefaultEditorRepository(
 
     override suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome {
         val result = try {
-            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
-            projects.save(stored.copy(onionSkin = settings))
+            projectJsonLock(id).withLock {
+                val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+                projects.save(stored.copy(onionSkin = settings))
+            }
         } catch (e: IOException) {
             // Not the message: it may hold a path with the id of the project.
             logger.warn(TAG, "Onion skin not saved: ${e.javaClass.simpleName}")
@@ -334,8 +351,10 @@ internal class DefaultEditorRepository(
 
     override suspend fun saveFrameRate(id: ProjectId, frameRate: FrameRate): SaveOutcome {
         val result = try {
-            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
-            projects.save(stored.copy(frameRate = frameRate))
+            projectJsonLock(id).withLock {
+                val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+                projects.save(stored.copy(frameRate = frameRate))
+            }
         } catch (e: IOException) {
             // Not the message: it may hold a path with the id of the project.
             logger.warn(TAG, "Frame rate not saved: ${e.javaClass.simpleName}")
@@ -351,7 +370,47 @@ internal class DefaultEditorRepository(
         }
     }
 
-    override suspend fun addSound(id: ProjectId, clip: SoundClip, bytes: ByteArray): SaveOutcome = SaveOutcome.FAILED
+    override suspend fun addSound(id: ProjectId, clip: SoundClip, bytes: ByteArray): SaveOutcome {
+        val file = ProjectFile.Sound(clip.id, clip.fileExtension)
+        val result = projectJsonLock(id).withLock {
+            try {
+                val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+                val start = clip.startFrameId
+                if (start != null && stored.frames.none { it.id == start }) {
+                    // Its frame is not written yet: `project.json` would no longer be readable (plan T-032).
+                    logger.warn(TAG, "Sound not saved: frame not saved")
+                    return SaveOutcome.FAILED
+                }
+                // The file first, `project.json` last, as ProjectStore asks.
+                store.writeFile(id, file, bytes)
+                val saved = projects.save(stored.copy(sounds = stored.sounds + clip))
+                if (saved is ProjectResult.Failure) deleteQuietly(id, file)
+                saved
+            } catch (e: IOException) {
+                // Not the message: it may hold a path with the id of the project.
+                logger.warn(TAG, "Sound not saved: ${e.javaClass.simpleName}")
+                deleteQuietly(id, file)
+                return SaveOutcome.FAILED
+            }
+        }
+        return when (result) {
+            is ProjectResult.Success -> SaveOutcome.SAVED
+            is ProjectResult.Failure -> when (result.reason) {
+                ProjectFailure.NO_SPACE -> SaveOutcome.NO_SPACE
+                ProjectFailure.WRITE_FAILED -> SaveOutcome.FAILED
+                ProjectFailure.NOT_FOUND, ProjectFailure.UNREADABLE -> SaveOutcome.GONE
+            }
+        }
+    }
+
+    /** Deletes a sound copied for nothing; a failure leaves a file no project names, which reading ignores. */
+    private suspend fun deleteQuietly(id: ProjectId, file: ProjectFile) {
+        try {
+            store.deleteFile(id, file)
+        } catch (e: IOException) {
+            logger.warn(TAG, "Sound file not deleted: ${e.javaClass.simpleName}")
+        }
+    }
 
     override suspend fun updateThumbnail(id: ProjectId) {
         thumbnails.update(id)
@@ -418,6 +477,18 @@ internal class DefaultEditorRepository(
         }
 
     private companion object {
+        /**
+         * One lock per project, held from reading `project.json` to writing it again by every write that changes one
+         * part of it (layers, frames, onion skin, frame rate, sounds), shared by every object of this class: the view
+         * model of a screen left still writes on its own scope while the project opens again with a new view model
+         * and a new repository (not a singleton), and a sound added then is not lost (plan T-032, review, point 2).
+         * `ProjectRepository.saveCells` reads and writes under the lock of `:core:project` and changes only
+         * `updatedAtMillis`, which a write here may set again a moment later.
+         */
+        private val projectJsonLocks = ConcurrentHashMap<ProjectId, Mutex>()
+
+        fun projectJsonLock(id: ProjectId): Mutex = projectJsonLocks.getOrPut(id) { Mutex() }
+
         const val TAG = "Editor"
         const val PNG_QUALITY = 100
         const val MAX_RETRY_DELAY_MILLIS = 30_000L
