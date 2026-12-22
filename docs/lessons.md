@@ -305,3 +305,22 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Áp dụng:**
 - **Kiểm chứng:**
 
+### L-029. `check.sh` đầu phiên hết bộ nhớ dù chạy một mình trên máy cloud 16 GB
+
+- **Trạng thái:** proposed. **Loại:** môi trường. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261221-01, kiểm tra đầu phiên; cùng loại với L-017, L-023.
+- **Chuyện gì:** `scripts/check.sh` đầu phiên chạy trong worktree riêng, không có build nào khác chạy cùng lúc. Sau 19 phút, hệ điều hành giết daemon Gradle vì nhóm bộ nhớ của phiên hết chỗ ("Gradle build daemon disappeared unexpectedly", PB-21). Phiên dừng ba tiến trình còn sót của chính bản build đó, rồi chạy lại với `GRADLE_OPTS=-Dorg.gradle.workers.max=2`: qua sau 18 phút. Mọi lần `check.sh` sau đó của phiên dùng cùng cấu hình và đều không hết bộ nhớ. L-017 và L-023 chỉ nói về hai build chạy song song.
+- **Bằng chứng:** `dmesg` của phiên: "Memory cgroup out of memory: Killed process 32677 (java) total-vm:8972640kB, anon-rss:3710700kB"; Dòng thời gian của báo cáo phiên, 02:05 và 02:23 UTC.
+- **Đề xuất:** `scripts/cloud-setup.sh` ghi `org.gradle.workers.max=2` vào `~/.gradle/gradle.properties` của môi trường cloud. Thêm vào dòng PB-21 của `docs/ops/failure-playbook.md`: chạy lại với tối đa 2 worker.
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-030. Test chặn thao tác chồng nhau vẫn qua khi bỏ điều kiện chặn, vì bản giả trả lời ngay
+
+- **Trạng thái:** proposed. **Loại:** plan. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261221-01, T-033 (PR #131).
+- **Chuyện gì:** `EditorEffectsTest.effectPicked_twiceAtOnce_addsOnce` của plan chạm hai hiệu ứng liền nhau và mong chỉ một được thêm. Dispatcher của test chạy ngay và kho giả trả lời ngay, nên lần chạm đầu xong hẳn trước lần hai; lần hai bị bỏ vì danh sách đã đóng, không phải vì `soundBusy`. Bỏ `soundBusy` thì test vẫn qua, trong khi trên máy thật chạm đúp sẽ thêm hai hiệu ứng. Phiên con thấy điều này khi chạy đối chứng, rà soát độc lập xác nhận, phiên thêm một test giữ lần đọc đầu lại.
+- **Bằng chứng:** đột biến bỏ `current.soundBusy ||` trong `onEffectPicked`: `effectPicked_twiceAtOnce_addsOnce` qua, `effectPicked_secondTapWhileReading_addsOnce` đỏ; commit `59f297a`.
+- **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan, ý về hai yêu cầu chồng nhau: test phải giữ thao tác đầu chưa xong (bản giả có `hold`, `release`), và mục 4 ghi một lần đột biến bỏ điều kiện chặn thì test đỏ.
+- **Áp dụng:**
+- **Kiểm chứng:**
