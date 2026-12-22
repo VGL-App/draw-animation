@@ -1,7 +1,7 @@
 ---
 ticket: T-033
 title: Hiệu ứng âm thanh cơ bản từ R2
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -370,3 +370,32 @@ Ghi chú đã làm ở lần 1: hằng `BASIC_EFFECTS_PACK` ở mục 3.2; dòng
 - **Ghi chú:** Duyệt cả đợt 20261221-01 ngày 2026-12-22, trong phiên, AI ghi theo lời đồng ý nguyên văn: "Duyệt đợt 20261221-01: ticket T-066, plan T-032, T-033 và danh sách RUN-20261221-01, bắt đầu phiên khi merge; đồng ý mọi đề xuất ở mục 8 của các plan; đổi ticket T-032 sang cỡ L, ticket T-033 sang cỡ M; đóng PR #127. Tôi vừa duyệt vừa duyệt chéo T-032 và T-033 vì nhóm chỉ có một dev." Mọi câu hỏi ở mục 8 theo đề xuất, gồm hợp đồng R2 cố định `sounds/basic/v1/`, không qua Remote Config, chấp nhận hệ quả tệp đưa lên sai (câu 2 và 3), và giữ ngân sách kịch bản 1600 giây (câu 10). Ticket đổi sang cỡ M.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261221-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #131, commit merge `3542e81`, 2026-12-22 04:32 UTC).
+- **Nhánh, PR:** `claude/T-033-hieu-ung-am-thanh`, PR #131. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:**
+  - Phiên con làm bước 3 tới 5 trong worktree riêng: test và khung rỗng `a8d2ef5`; code, đoạn kịch bản, khối chú thích và bốn ảnh chuẩn `523d6ef`.
+  - Áp phần thêm của nhánh thử (`git diff 085eead`) lên bản T-032 đã merge. Hai xung đột gộp tay: `EditorViewModel.kt`, `AndroidSoundSource.kt` (KDoc). Phần T-032 sửa sau rà soát còn đủ.
+  - Phiên chính sửa theo rà soát: test `59f297a`, code `5f48334`.
+  - Bốn ảnh chuẩn `EditorScreen_sound-effects*` tự ghi trên Linux; không ảnh có sẵn nào đổi.
+  - `device-scenario.py check` trên `T-025-hinh-va-chu.txt` qua; giữ `timeout: 290`.
+- **Test viết trước:** 49 test mới và 2 test viết lại. Test JVM mọi module trên khung rỗng: 41 đỏ đúng lý do, 10 qua ngay.
+  - Qua ngay: 6 test plan đã nêu, có đối chứng đỏ; 4 screenshot test chưa có ảnh chuẩn.
+  - 1 test viết chặt thêm trước khi commit test: `effectPicked_bytesUnreadable_afterSheetClosed_staysClosed`.
+- **Rà soát độc lập:** vòng 1: 0 chặn, 2 nên sửa, 4 ghi chú. Rà soát lại phần sửa: 0 chặn, 0 nên sửa, 3 ghi chú.
+  - Đã sửa (ADR-0032/L9):
+    1. Nhạc hay giọng thêm khi danh sách hiệu ứng hoặc dòng lỗi đang mở thì bị che: thêm xong thì bảng về danh sách âm thanh. Plan không nói tới tình huống này. Test `musicAdded_whileEffectsShow_backToSounds`, `voiceAdded_whileEffectsShow_backToSounds`, đỏ trên code cũ.
+    2. Không test nào giữ điều kiện `soundBusy` của `onEffectPicked`: thêm `effectPicked_secondTapWhileReading_addsOnce`. Đột biến bỏ `current.soundBusy` thì test đỏ; `effectPicked_twiceAtOnce_addsOnce` của plan vẫn qua với đột biến đó.
+  - Ghi chú chưa sửa: xem báo cáo phiên, mục Cần người kiểm tra.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên `5f48334`: "Test JVM: 4436 test, 0 lỗi. Ảnh screenshot: 239", "Cổng chất lượng: QUA".
+  - `pr-check` 50970245896 xanh, một vòng.
+  - `main-guard`: 50972954358 xanh (guard, ui-test).
+- **Lệch so với plan:**
+  - Không có phần ngoài mục 3.2 (28 tệp).
+  - Test cũ viết lại theo ADR-0031, đúng câu ở mục 3.5: `effects_click_showsComingSoon` thành `effects_click_opensBasicSet_notComingSoon`; `effects_saysComingSoon` thành `effects_showsBasicSet_tapAddsEffectAtOpenFrame`.
+  - Tệp test đổi sau commit test: chỉ `59f297a`, thêm 3 test và tách `source` thành trường của `EditorEffectsTest`. Không đổi câu khẳng định nào.
+- **Việc còn lại:** đưa tệp thật lên R2 staging theo luật ở mục 6 (T-055, người làm). Tới lúc đó "Effects" hiện dòng lỗi và "Try again".
+- **Cần người xem:** bốn ảnh chuẩn mới; bước máy thật với bộ thật, sau T-055.
