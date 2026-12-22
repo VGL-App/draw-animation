@@ -406,7 +406,7 @@ Rà soát trước khi duyệt RUN-20261221-01 (người điều phối): 2 nên
 - **Kết quả CI:**
   - `scripts/check.sh` trên `cc9a777`: "Test JVM: 4384 test, 0 lỗi. Ảnh screenshot: 235", "Cổng chất lượng: QUA". Một lần chạy trước đó bị cắt giữa chừng vì container khởi động lại.
   - `pr-check` 50960984293 xanh, một vòng.
-  - `main-guard`: MAIN_GUARD_032
+  - `main-guard`: 50964167803 xanh (guard, ui-test).
 - **Lệch so với plan:**
   - Không có phần ngoài mục 3.2 (65 tệp).
   - Test cũ viết lại đúng câu ở mục 3.5: `EditorMoreMenuTest.moreMenu_unbuiltRows_callComingSoon`, `ReadOnlyStore` của `DefaultEditorRepositoryTest` (ADR-0031); danh sách quyền của `MergedManifestTest` (ADR-0029).
