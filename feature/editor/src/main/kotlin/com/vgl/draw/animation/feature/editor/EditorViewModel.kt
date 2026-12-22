@@ -1765,8 +1765,8 @@ class EditorViewModel @Inject constructor(
         // Not cancelled with the screen: a copy cut half way would leave a file no line of project.json names.
         workScope.launch {
             when (val music = soundSource.readMusic(uri)) {
-                is MusicFile.Ok -> addSound(
-                    SoundClip(
+                is MusicFile.Ok -> {
+                    val clip = SoundClip(
                         id = SoundClipId.random(),
                         type = SoundType.MUSIC,
                         title = music.title,
@@ -1774,9 +1774,10 @@ class EditorViewModel @Inject constructor(
                         startFrameId = null,
                         durationMillis = music.durationMillis,
                         effectSource = null,
-                    ),
-                    music.bytes,
-                )
+                    )
+                    // The list of effects or its error would hide the new sound: the sounds show again.
+                    if (addSound(clip, music.bytes)) onEffectsBack()
+                }
                 MusicFile.TooLarge -> soundFailed(SoundFailure.TOO_LARGE, "Sound: music TOO_LARGE")
                 MusicFile.NotAudio -> soundFailed(SoundFailure.NOT_AUDIO, "Sound: music NOT_AUDIO")
                 MusicFile.Unreadable -> soundFailed(SoundFailure.UNREADABLE, "Sound: music UNREADABLE")
@@ -1847,18 +1848,17 @@ class EditorViewModel @Inject constructor(
                 // Its frame deleted while the file was read or the frames saved: the frame before it, by the rule of
                 // every sound (plan T-032, review), not the frame open.
                 val start = SoundPlacement.reattachFrame(recording.startFrameId, framesAtStop, frames)
-                addSound(
-                    SoundClip(
-                        id = SoundClipId.random(),
-                        type = SoundType.VOICE,
-                        title = recording.name,
-                        fileExtension = VOICE_EXTENSION,
-                        startFrameId = start,
-                        durationMillis = voice.durationMillis,
-                        effectSource = null,
-                    ),
-                    voice.bytes,
+                val clip = SoundClip(
+                    id = SoundClipId.random(),
+                    type = SoundType.VOICE,
+                    title = recording.name,
+                    fileExtension = VOICE_EXTENSION,
+                    startFrameId = start,
+                    durationMillis = voice.durationMillis,
+                    effectSource = null,
                 )
+                // As for music: the new voice shows, not the list of effects.
+                if (addSound(clip, voice.bytes)) onEffectsBack()
             }
             setSoundBusy(false)
         }
