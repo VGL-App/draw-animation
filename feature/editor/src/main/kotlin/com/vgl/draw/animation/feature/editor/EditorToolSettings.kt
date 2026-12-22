@@ -115,8 +115,8 @@ object TextPalette {
 }
 
 /**
- * The sheets of the drawing screen: ten open from the bottom, the menu of "more" beside the toolbar. [HOLD] only
- * while frames are selected on the timeline (plan T-031).
+ * The sheets of the drawing screen: eleven open from the bottom, the menu of "more" beside the toolbar. [HOLD] only
+ * while frames are selected on the timeline (plan T-031); [SOUND] opens from "Sound" of the menu (plan T-032).
  */
 enum class EditorSheet {
     BRUSH,
@@ -129,6 +129,7 @@ enum class EditorSheet {
     ONION,
     FRAME_RATE,
     HOLD,
+    SOUND,
     MORE,
     ;
 

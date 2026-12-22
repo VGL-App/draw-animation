@@ -42,7 +42,15 @@ class EditorHoldTest {
     private val brush = EditorBrushDefaults.pencil(Background.Solid(BackgroundColor.WHITE))
 
     private fun TestScope.newViewModel(): EditorViewModel {
-        val viewModel = EditorViewModel(savedState, repository, FakeFeatureFlags(), RecordingAnalytics(), logger)
+        val viewModel = EditorViewModel(
+            savedState,
+            repository,
+            FakeFeatureFlags(),
+            RecordingAnalytics(),
+            logger,
+            FakeSoundSource(),
+            FakeVoiceRecorder(),
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.collect {} }
         return viewModel

@@ -55,7 +55,8 @@ class EditorProBrushesTest {
     private fun TestScope.newViewModel(
         savedState: SavedStateHandle = handle(),
     ): Pair<EditorViewModel, List<EditorEffect>> {
-        val viewModel = EditorViewModel(savedState, repository, flags, analytics, logger)
+        val viewModel =
+            EditorViewModel(savedState, repository, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
         savedStates[viewModel] = savedState
         val effects = mutableListOf<EditorEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
@@ -227,7 +228,8 @@ class EditorProBrushesTest {
     private suspend fun TestScope.assertAfterReturn(nowOnReturn: Long, expected: Boolean) {
         repository.unlockedAt.value = 0
         repository.now = 1_000
-        val viewModel = EditorViewModel(handle(), repository, flags, analytics, logger)
+        val viewModel =
+            EditorViewModel(handle(), repository, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
         val first = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         assertTrue(viewModel.ready().proUnlocked)
         first.cancel()
@@ -259,7 +261,8 @@ class EditorProBrushesTest {
      * reward comes [grants] times; the screen comes back.
      */
     private fun TestScope.grantWhileAway(grants: Int): EditorViewModel {
-        val viewModel = EditorViewModel(handle(), repository, flags, analytics, logger)
+        val viewModel =
+            EditorViewModel(handle(), repository, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
         val first = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         assertFalse(viewModel.ready().proUnlocked)
         viewModel.onLockedBrushClick(BrushKind.GLOW)

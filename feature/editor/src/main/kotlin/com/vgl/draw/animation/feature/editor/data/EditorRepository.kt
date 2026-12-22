@@ -9,6 +9,7 @@ import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
 import com.vgl.draw.animation.feature.editor.drawing.OnionFrames
@@ -104,6 +105,14 @@ interface EditorRepository : PatchCodec {
      * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then (plan T-031).
      */
     suspend fun saveFrameRate(id: ProjectId, frameRate: FrameRate): SaveOutcome
+
+    /**
+     * Copies [bytes] to `sounds/<id>.<ext>` of project [id], then adds [clip] to its `project.json`; nothing else of
+     * it changes (plan T-032). Never throws. [SaveOutcome.GONE] when the project is missing or unreadable, and
+     * [SaveOutcome.FAILED] when [clip] starts at a frame `project.json` does not have yet: nothing is written then. When
+     * `project.json` cannot be written, the copy is deleted again.
+     */
+    suspend fun addSound(id: ProjectId, clip: SoundClip, bytes: ByteArray): SaveOutcome
 
     /** Draws the thumbnail of project [id] again from its saved cells. Never throws. */
     suspend fun updateThumbnail(id: ProjectId)

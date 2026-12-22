@@ -66,7 +66,17 @@ class EditorAutosaveTest {
         val savedState = SavedStateHandle(mapOf("projectId" to SAMPLE_PROJECT_ID.value))
         val store = ViewModelStore()
         val factory = viewModelFactory {
-            initializer { EditorViewModel(savedState, repository, flags, analytics, logger) }
+            initializer {
+                EditorViewModel(
+                    savedState,
+                    repository,
+                    flags,
+                    analytics,
+                    logger,
+                    FakeSoundSource(),
+                    FakeVoiceRecorder(),
+                )
+            }
         }
         val viewModel = ViewModelProvider.create(store, factory)[EditorViewModel::class]
         val effects = mutableListOf<EditorEffect>()

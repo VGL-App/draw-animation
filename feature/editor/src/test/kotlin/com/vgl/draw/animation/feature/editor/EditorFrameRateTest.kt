@@ -42,7 +42,15 @@ class EditorFrameRateTest {
     private val brush = EditorBrushDefaults.pencil(Background.Solid(BackgroundColor.WHITE))
 
     private fun TestScope.newViewModel(): Pair<EditorViewModel, List<EditorEffect>> {
-        val viewModel = EditorViewModel(savedState, repository, FakeFeatureFlags(), RecordingAnalytics(), logger)
+        val viewModel = EditorViewModel(
+            savedState,
+            repository,
+            FakeFeatureFlags(),
+            RecordingAnalytics(),
+            logger,
+            FakeSoundSource(),
+            FakeVoiceRecorder(),
+        )
         val effects = mutableListOf<EditorEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.toList(effects) }

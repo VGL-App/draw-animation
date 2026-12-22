@@ -245,6 +245,12 @@ class EditorSheetActions(
     val onOnionChange: (OnionSkinSettings) -> Unit = {},
     val onFrameRateChange: (FrameRate) -> Unit = {},
     val onHoldChange: (Int) -> Unit = {},
+    val onSoundOpen: () -> Unit = {},
+    val onMusicClick: () -> Unit = {},
+    val onRecordClick: (name: String) -> Unit = {},
+    val onStopRecording: () -> Unit = {},
+    val onEffectsClick: () -> Unit = {},
+    val onOpenMicSettings: () -> Unit = {},
 )
 
 @get:StringRes
@@ -366,6 +372,10 @@ internal fun EditorSheetHost(
             SheetFrame(stringResource(R.string.editor_sheet_hold), actions.onDismiss, modifier) {
                 HoldSheetBody(state.project, selection, actions)
             }
+        }
+        // The list of the project's sounds and the three buttons (plan T-032).
+        EditorSheet.SOUND -> SheetFrame(stringResource(R.string.editor_sound), actions.onDismiss, modifier) {
+            SoundSheetBody(state, actions)
         }
         EditorSheet.MORE, null -> Unit
     }
@@ -1372,8 +1382,8 @@ private fun Swatch(
 
 /**
  * The menu of "more", beside the toolbar (design/context/EditorScreen_more-menu_light.md): a card 296 dp wide with
- * six rows. "Ruler" and "Symmetry" have a switch; the three rows after them say "Coming soon" until their tickets
- * (T-036, T-032, T-038). The card scrolls when it is higher than the room it is given.
+ * six rows. "Ruler" and "Symmetry" have a switch; "Sound" opens its sheet (plan T-032); "Import" and "Replay tour"
+ * say "Coming soon" until their tickets (T-036, T-038). The card scrolls when it is higher than the room it is given.
  */
 @Composable
 internal fun MoreMenu(state: EditorUiState.Ready, actions: EditorSheetActions, modifier: Modifier = Modifier) {
@@ -1421,7 +1431,7 @@ internal fun MoreMenu(state: EditorUiState.Ready, actions: EditorSheetActions, m
             title = stringResource(R.string.editor_sound),
             subtitle = stringResource(R.string.editor_sound_hint),
             tag = EditorTestTags.SOUND,
-            onClick = actions.onMoreComingSoon,
+            onClick = actions.onSoundOpen,
         )
         MenuRow(
             icon = R.drawable.ic_editor_replay,

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
@@ -64,6 +65,7 @@ class EditorMoreMenuTest {
     private val rulerToggles = mutableListOf<Boolean>()
     private val symmetryToggles = mutableListOf<Boolean>()
     private var comingSoon = 0
+    private var soundOpens = 0
 
     private val rows = listOf(
         EditorTestTags.EYEDROPPER,
@@ -94,6 +96,7 @@ class EditorMoreMenuTest {
                             onRulerToggle = { rulerToggles += it },
                             onSymmetryToggle = { symmetryToggles += it },
                             onMoreComingSoon = { comingSoon++ },
+                            onSoundOpen = { soundOpens++ },
                         ),
                     )
                 }
@@ -214,14 +217,50 @@ class EditorMoreMenuTest {
         show()
         for ((index, tag) in listOf(
             EditorTestTags.IMPORT,
-            EditorTestTags.SOUND,
             EditorTestTags.REPLAY_TOUR,
         ).withIndex()) {
             composeRule.onNodeWithTag(tag).performClick()
             composeRule.waitForIdle()
             assertEquals("after $tag", index + 1, comingSoon)
         }
+        // "Sound" opens its sheet now (plan T-032), not "Coming soon".
+        composeRule.onNodeWithTag(EditorTestTags.SOUND).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, soundOpens)
+        assertEquals(2, comingSoon)
         assertTrue("no switch turned", rulerToggles.isEmpty() && symmetryToggles.isEmpty())
+    }
+
+    /**
+     * The frame of the emulator of CI (320 x 640 px at 160 dpi): "Sound", fifth of six rows, may lie under the edge of
+     * the menu, which scrolls; scrolled to, it is whole inside the window and opens the sheet (plan T-032, review).
+     */
+    @Test
+    @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun moreMenu_ciEmulatorWindow_soundRowReachable() {
+        show()
+        val window = composeRule.onRoot().fetchSemanticsNode().size.height
+        val before = node(EditorTestTags.SOUND).boundsInRoot.bottom
+        println("T-032 measure: sound row bottom before scrolling $before of $window px")
+        composeRule.onNodeWithTag(EditorTestTags.SOUND).performScrollTo()
+        composeRule.waitForIdle()
+        val bounds = node(EditorTestTags.SOUND).boundsInRoot
+        assertTrue(
+            "sound row ${bounds.top}..${bounds.bottom} inside $window",
+            bounds.top >= 0f && bounds.bottom <= window,
+        )
+        composeRule.onNodeWithTag(EditorTestTags.SOUND).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, soundOpens)
+    }
+
+    @Test
+    fun moreMenu_soundRow_callsSoundOpen() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.SOUND).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, soundOpens)
+        assertEquals(0, comingSoon)
     }
 
     @Test

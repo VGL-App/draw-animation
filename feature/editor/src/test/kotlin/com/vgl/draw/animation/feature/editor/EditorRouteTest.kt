@@ -105,7 +105,15 @@ class EditorRouteTest {
             ) {
                 composable<EditorDestination> {
                     val viewModel = viewModel {
-                        EditorViewModel(createSavedStateHandle(), repository, flags, analytics, logger)
+                        EditorViewModel(
+                            createSavedStateHandle(),
+                            repository,
+                            flags,
+                            analytics,
+                            logger,
+                            FakeSoundSource(),
+                            FakeVoiceRecorder(),
+                        )
                     }
                     EditorRoute(
                         onBack = {
