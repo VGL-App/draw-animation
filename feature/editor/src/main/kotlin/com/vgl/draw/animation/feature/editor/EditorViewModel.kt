@@ -209,6 +209,9 @@ class EditorViewModel @Inject constructor(
     /** The name "Record" was last tapped with: the voice recorded once the system allows the microphone. */
     private var pendingVoiceName: String? = null
 
+    /** The music picked while the project was still opening: added once it is open ([onMusicPicked]). */
+    private var pendingMusic: String? = null
+
     /** Draws the onion skin of the open frame ([loadOnion]); a new one cancels the one before. */
     private var onionJob: Job? = null
 
@@ -364,6 +367,10 @@ class EditorViewModel @Inject constructor(
             logger.info(LOG_TAG, "State: Ready")
             showFrame(project, frameIndex)
             loadOnion()
+            pendingMusic?.let { uri ->
+                pendingMusic = null
+                onMusicPicked(uri)
+            }
         }
     }
 
@@ -1736,10 +1743,16 @@ class EditorViewModel @Inject constructor(
 
     /**
      * The picker gave [uri], null when it was closed: the music is copied into the project from its start, at once,
-     * not as a step of the history (plan T-032, questions 2 and 5). Neither its name nor its address is logged.
+     * not as a step of the history (plan T-032, questions 2 and 5). Neither its name nor its address is logged. The
+     * system may have stopped the app behind the picker: its answer then comes while the project still opens, and
+     * waits for it.
      */
     fun onMusicPicked(uri: String?) {
         if (uri == null) return
+        if (state.value == EditorUiState.Loading) {
+            pendingMusic = uri
+            return
+        }
         val current = state.value as? EditorUiState.Ready ?: return
         if (current.recording != null || current.soundBusy) return
         setSoundBusy(true)

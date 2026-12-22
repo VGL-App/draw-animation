@@ -228,7 +228,7 @@ sealed interface EditorEffect {
 
 /** Why a sound was not added (plan T-032). */
 enum class SoundFailure {
-    /** The file picked is larger than the 64 MB a backup keeps of one file. */
+    /** The file picked is larger than `MusicFile.MAX_BYTES` (32 MB), or than the memory left. */
     TOO_LARGE,
 
     /** The file picked is no sound. */

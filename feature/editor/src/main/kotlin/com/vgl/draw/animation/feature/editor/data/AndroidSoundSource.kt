@@ -17,8 +17,8 @@ import kotlinx.coroutines.withContext
 /**
  * The [SoundSource] of the device: the name through [OpenableColumns.DISPLAY_NAME], the duration through
  * [MediaMetadataRetriever], the bytes through the content resolver with [MusicBytes] (one array of the size of
- * [OpenableColumns.SIZE]), at most [MusicFile.MAX_BYTES]. A thin layer over the platform, checked by hand on a device
- * (plan T-032, section 3.4). Logs hold the kind of error only (ADR-0019).
+ * [OpenableColumns.SIZE]), at most [MusicFile.MAX_BYTES]. Only the decoding of a real sound is checked by hand on a
+ * device (plan T-032, section 4). Logs hold the kind of error only (ADR-0019).
  */
 internal class AndroidSoundSource @Inject constructor(
     @ApplicationContext private val context: Context,

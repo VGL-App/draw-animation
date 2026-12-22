@@ -390,7 +390,7 @@ internal class DefaultEditorRepository(
                 // Not the message: it may hold a path with the id of the project.
                 logger.warn(TAG, "Sound not saved: ${e.javaClass.simpleName}")
                 deleteQuietly(id, file)
-                return SaveOutcome.FAILED
+                return if (saysDeviceFull(e)) SaveOutcome.NO_SPACE else SaveOutcome.FAILED
             }
         }
         return when (result) {
@@ -493,6 +493,13 @@ internal class DefaultEditorRepository(
         const val PNG_QUALITY = 100
         const val MAX_RETRY_DELAY_MILLIS = 30_000L
         const val MAX_RETRY_SHIFT = 5
+        const val MAX_CAUSE_DEPTH = 8
+        val DEVICE_FULL_MARKERS = listOf("ENOSPC", "No space left on device")
+
+        /** Whether [e] or one of its causes says the device is full, by the rule of `:core:project` (internal there). */
+        fun saysDeviceFull(e: IOException): Boolean = generateSequence<Throwable>(e) { it.cause }
+            .take(MAX_CAUSE_DEPTH)
+            .any { error -> DEVICE_FULL_MARKERS.any { it in error.message.orEmpty() } }
 
         /** How a cell or a patch is turned into PNG unless told otherwise; false when it could not be. */
         val PNG_COMPRESS: (Bitmap, OutputStream) -> Boolean = { image, out ->

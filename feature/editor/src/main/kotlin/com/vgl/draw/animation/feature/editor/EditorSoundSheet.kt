@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -75,6 +77,7 @@ private val WaveBars = listOf(6, 14, 10, 20, 8, 16, 12, 6, 18, 10)
 internal fun SoundSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
     state.project.sounds.forEachIndexed { index, sound -> SoundRow(state.project, sound, index) }
     state.recording?.let { recording ->
+        KeepScreenOn()
         Text(
             text = stringResource(R.string.editor_sound_recording, SoundPlacement.clock(recording.elapsedMillis)),
             modifier = Modifier.testTag(EditorTestTags.SOUND_TIMER),
@@ -110,6 +113,19 @@ internal fun SoundSheetBody(state: EditorUiState.Ready, actions: EditorSheetActi
             enabled = true,
             onClick = actions.onEffectsClick,
         )
+    }
+}
+
+/**
+ * Keeps the screen on while in the composition: a screen that turns itself off stops the activity, which would end a
+ * recording long before its limit. Needs no permission.
+ */
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
     }
 }
 

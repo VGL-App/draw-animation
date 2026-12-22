@@ -13,8 +13,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -76,7 +79,8 @@ fun rememberEditorSoundLaunchers(
     val currentBefore by rememberUpdatedState(onBeforeLeaving ?: suppression::hold)
     val currentBack by rememberUpdatedState(onBack ?: suppression::release)
     val currentCallbacks by rememberUpdatedState(callbacks)
-    val settingsOpen = remember { BooleanArray(1) }
+    // Saved: the activity may be built again while the settings are open, and the return is still told.
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         currentBack()
         currentCallbacks.onMusicPicked(uri?.toString())
@@ -91,8 +95,8 @@ fun rememberEditorSoundLaunchers(
         currentCallbacks.onMicResult(granted, canAskAgain)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (settingsOpen[0]) {
-            settingsOpen[0] = false
+        if (settingsOpen) {
+            settingsOpen = false
             currentBack()
             currentCallbacks.onSettingsReturn(context.hasMic())
         }
@@ -109,7 +113,7 @@ fun rememberEditorSoundLaunchers(
                 currentBefore()
                 try {
                     context.startActivity(intent)
-                    settingsOpen[0] = true
+                    settingsOpen = true
                 } catch (e: ActivityNotFoundException) {
                     // Not the message of the picker: the settings are what did not open (plan T-032, review).
                     currentBack()
