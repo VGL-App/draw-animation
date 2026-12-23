@@ -121,25 +121,30 @@ internal class DefaultEditorRepository(
         dataStore.edit { it[pressureKey(kind)] = on }
     }
 
-    override val brushPackUnlockedAt: Flow<Long?> = dataStore.data
-        .retryWhen { cause, attempt ->
-            if (cause !is IOException) return@retryWhen false
-            // Not the message: it may hold a path.
-            logger.warn(TAG, "Brush pack not read: ${cause.javaClass.simpleName}")
-            emit(emptyPreferences())
-            delay(retryDelayMillis(attempt))
-            true
-        }
-        .map { it[BRUSH_PACK_KEY] }
-        .distinctUntilChanged()
+    override val brushPackUnlockedAt: Flow<Long?> = unlockedAt(BRUSH_PACK_KEY, "Brush pack")
 
     override suspend fun setBrushPackUnlockedAt(epochMillis: Long) {
         dataStore.edit { it[BRUSH_PACK_KEY] = epochMillis }
     }
 
-    override val soundPacksUnlockedAt: Flow<Long?> = kotlinx.coroutines.flow.flowOf(null)
+    override val soundPacksUnlockedAt: Flow<Long?> = unlockedAt(SOUND_PACKS_KEY, "Sound packs")
 
-    override suspend fun setSoundPacksUnlockedAt(epochMillis: Long) = Unit
+    override suspend fun setSoundPacksUnlockedAt(epochMillis: Long) {
+        dataStore.edit { it[SOUND_PACKS_KEY] = epochMillis }
+    }
+
+    /** The time kept under [key]; a read that fails gives null, says so as [name], then is tried again. */
+    private fun unlockedAt(key: Preferences.Key<Long>, name: String): Flow<Long?> = dataStore.data
+        .retryWhen { cause, attempt ->
+            if (cause !is IOException) return@retryWhen false
+            // Not the message: it may hold a path.
+            logger.warn(TAG, "$name not read: ${cause.javaClass.simpleName}")
+            emit(emptyPreferences())
+            delay(retryDelayMillis(attempt))
+            true
+        }
+        .map { it[key] }
+        .distinctUntilChanged()
 
     override fun nowMillis(): Long = System.currentTimeMillis()
 
@@ -587,6 +592,7 @@ internal class DefaultEditorRepository(
 
         /** When the pack of pro brushes was opened, in milliseconds of the wall clock (plan T-023). */
         val BRUSH_PACK_KEY = longPreferencesKey("editor_brush_pack_unlocked_at")
+        val SOUND_PACKS_KEY = longPreferencesKey("editor_sound_packs_unlocked_at")
 
         fun retryDelayMillis(attempt: Long): Long =
             min(1_000L shl attempt.coerceAtMost(MAX_RETRY_SHIFT.toLong()).toInt(), MAX_RETRY_DELAY_MILLIS)

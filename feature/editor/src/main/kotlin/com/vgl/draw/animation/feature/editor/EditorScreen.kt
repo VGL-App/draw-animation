@@ -342,7 +342,7 @@ private fun ResizeForKeyboardWhileShown() {
  * dimmed and take no tap while there is nothing to undo or redo (spec editor, KB-11). [onToolAgain] is called by a
  * tap on the tool already chosen; the open sheet ([EditorUiState.Ready.sheet]) reports through [sheetActions].
  * [proBrushUnlock] gives the rewarded ad of the pro brushes, called once while a project is open (spec editor, KB-3);
- * [layerUnlock] the one of layers 6 to 10, the same way (KB-7).
+ * [layerUnlock] the one of layers 6 to 10, the same way (KB-7); [soundPackUnlock] the one of the effect packs (KB-14).
  *
  * The open sheet covers the timeline and the bottom of the work area, never the top bar. Messages show at the bottom
  * of the work area, or above the top of the area under the top bar while a sheet is open, so the sheet does not hide

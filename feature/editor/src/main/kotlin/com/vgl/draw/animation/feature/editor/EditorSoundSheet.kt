@@ -1,6 +1,7 @@
 package com.vgl.draw.animation.feature.editor
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -40,6 +45,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +55,7 @@ import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.feature.editor.data.BasicEffect
+import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.drawing.SoundPlacement
 
 private val SoundRowHeight = 58.dp
@@ -69,6 +77,8 @@ private val CardPadding = 12.dp
 private val SettingsCorner = 14.dp
 private val SettingsPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 24.dp, bottom = 12.dp)
 private const val DISABLED_ALPHA = 0.38f
+private val LockSize = 20.dp
+private val CheckingStroke = 2.dp
 
 /**
  * The list of the basic set shows three rows and a half, then scrolls by itself (plan T-033): the sheet stays low
@@ -84,15 +94,17 @@ private val WaveBars = listOf(6, 14, 10, 20, 8, 16, 12, 6, 18, 10)
  * project in the order they were added, the line of the recording while one runs, the card that leads to the settings
  * once the microphone was refused for good, and "Music", "Record" ("Stop" while recording) and "Effects". The whole
  * body scrolls with the sheet when it is higher than the room it has. After "Effects" the basic set of effects shows
- * in place of the project's sounds (plan T-033).
+ * in place of the project's sounds (plan T-033). Under the sounds, "Effect packs" (design `sound-locked`, plan T-034);
+ * the list of a pack shows in place of the sounds as the basic set does.
  */
 @Composable
 internal fun SoundSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions, packUnlock: SoundPackUnlock) {
     val effects = state.effects
     if (effects != null) {
-        EffectsPanelBody(effects, actions)
+        EffectsPanelBody(state, effects, actions, packUnlock)
     } else {
         state.project.sounds.forEachIndexed { index, sound -> SoundRow(state.project, sound, index) }
+        EffectPacks(state, actions, packUnlock)
     }
     state.recording?.let { recording ->
         KeepScreenOn()
@@ -337,8 +349,16 @@ private fun MicSettingsCard(onOpen: () -> Unit) {
  * the set loads, its rows once ready, or the line of the error and "Try again".
  */
 @Composable
-private fun EffectsPanelBody(panel: EffectsPanel, actions: EditorSheetActions) {
+private fun EffectsPanelBody(
+    state: EditorUiState.Ready,
+    panel: EffectsPanel,
+    actions: EditorSheetActions,
+    unlock: SoundPackUnlock,
+) {
     val colors = MaterialTheme.colorScheme
+    val pack = state.openPack
+    // A tap in the list of a pack, or its "Try again", goes through the gate of the pack (plan T-034).
+    val gate = pack?.let { packGate(it, state, actions, unlock) }
     Column(
         modifier = Modifier.fillMaxWidth().testTag(EditorTestTags.EFFECTS_PANEL),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -356,7 +376,7 @@ private fun EffectsPanelBody(panel: EffectsPanel, actions: EditorSheetActions) {
                 )
             }
             Text(
-                text = stringResource(R.string.editor_effects_title),
+                text = stringResource(pack?.title ?: R.string.editor_effects_title),
                 color = colors.onSurface,
                 style = MaterialTheme.typography.titleSmall,
             )
@@ -376,27 +396,43 @@ private fun EffectsPanelBody(panel: EffectsPanel, actions: EditorSheetActions) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                panel.effects.forEach { effect -> EffectRow(effect) { actions.onEffectPicked(effect.id) } }
+                panel.effects.forEach { effect ->
+                    EffectRow(effect, gate ?: { actions.onEffectPicked(effect.id) })
+                }
             }
-            EffectsPanel.Failed -> EffectsError(actions.onEffectsRetry)
+            EffectsPanel.Failed -> LoadError(
+                text = stringResource(R.string.editor_effects_error),
+                tag = EditorTestTags.EFFECTS_ERROR,
+                retryTag = EditorTestTags.EFFECTS_RETRY,
+                onRetry = gate ?: actions.onEffectsRetry,
+            )
         }
     }
 }
 
-/** The set could not be loaded: one line and "Try again", its colors set as on the card of the settings. */
+/**
+ * A set could not be loaded: one line and "Try again", its colors set as on the card of the settings. The basic set
+ * and the packs (plan T-034) say it the same way; [tag] is the line's, [retryTag] the button's.
+ */
 @Composable
-private fun EffectsError(onRetry: () -> Unit) {
+private fun LoadError(
+    text: String,
+    tag: String,
+    retryTag: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(
-            text = stringResource(R.string.editor_effects_error),
-            modifier = Modifier.testTag(EditorTestTags.EFFECTS_ERROR),
+            text = text,
+            modifier = Modifier.testTag(tag),
             color = colors.onSurface,
             style = MaterialTheme.typography.bodyMedium,
         )
         Button(
             onClick = onRetry,
-            modifier = Modifier.heightIn(min = ButtonHeight).testTag(EditorTestTags.EFFECTS_RETRY),
+            modifier = Modifier.heightIn(min = ButtonHeight).testTag(retryTag),
             shape = RoundedCornerShape(ButtonCorner),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
@@ -444,3 +480,157 @@ private fun EffectRow(effect: BasicEffect, onClick: () -> Unit) {
         }
     }
 }
+
+/**
+ * What a tap on the way into [pack] does (plan T-034, section 3.1): null when the packs are open or the placement is
+ * off (the caller goes on), [EditorSheetActions.onLockedPackClick] when a tap asks for the ad, and nothing while the
+ * gate is not known yet (R-08: never free by guess). Every way into a pack goes through here: its row, an effect of
+ * its list and "Try again" of that list, so the end of the 24 hours while the list shows leads to the invite.
+ */
+internal fun packGate(
+    pack: EffectPack,
+    state: EditorUiState.Ready,
+    actions: EditorSheetActions,
+    unlock: SoundPackUnlock,
+): (() -> Unit)? = when {
+    state.packsUnlocked || unlock.adRequired == false -> null
+    unlock.adRequired == true -> {
+        { actions.onLockedPackClick(pack) }
+    }
+    else -> {
+        {}
+    }
+}
+
+/**
+ * "Effect packs" under the project's sounds (design/context/EditorScreen_sound-locked_light.md): the two packs, a lock
+ * on each while a tap asks for the ad, and under them the invite or the line of the error of the latest tap. While
+ * recording or copying a sound the rows fade and take no tap (plan T-034, question 10): an ad would stop the
+ * recording. The card and the line come into sight by themselves: on a low screen they open under its edge.
+ */
+@Composable
+private fun EffectPacks(state: EditorUiState.Ready, actions: EditorSheetActions, unlock: SoundPackUnlock) {
+    val colors = MaterialTheme.colorScheme
+    val busy = state.recording != null || state.soundBusy
+    val locked = !state.packsUnlocked && unlock.adRequired == true
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Text(
+            text = stringResource(R.string.editor_packs_title),
+            color = colors.onSurface,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        EffectPack.entries.forEach { pack ->
+            PackRow(
+                pack = pack,
+                locked = locked,
+                checking = state.packOffer == PackOffer(pack, PackOfferStep.CHECKING),
+                enabled = !busy,
+                onClick = packGate(pack, state, actions, unlock) ?: { actions.onPackClick(pack) },
+            )
+        }
+        val offer = state.packOffer
+        if (offer != null && locked && !busy) {
+            when (offer.step) {
+                PackOfferStep.INVITE -> RewardedInvite(
+                    title = stringResource(R.string.editor_packs_invite_title),
+                    body = stringResource(R.string.editor_packs_invite_body),
+                    tag = EditorTestTags.PACKS_INVITE,
+                    watchTag = EditorTestTags.PACKS_WATCH,
+                    onWatch = unlock.start,
+                    modifier = Modifier.comesIntoSight(),
+                )
+                PackOfferStep.UNAVAILABLE -> LoadError(
+                    text = stringResource(R.string.editor_packs_error),
+                    tag = EditorTestTags.PACKS_ERROR,
+                    retryTag = EditorTestTags.PACKS_RETRY,
+                    onRetry = { actions.onLockedPackClick(offer.pack) },
+                    modifier = Modifier.comesIntoSight(),
+                )
+                PackOfferStep.CHECKING -> Unit
+            }
+        }
+    }
+}
+
+/**
+ * One pack: the icon of music, its name over what it holds, and the lock while [locked]; the small circle in place of
+ * the lock while [checking]. Read "Locked" while locked; faded and off unless [enabled].
+ */
+@Composable
+private fun PackRow(pack: EffectPack, locked: Boolean, checking: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val lockedText = stringResource(R.string.editor_brush_locked)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = SoundRowHeight)
+            .testTag(EditorTestTags.packRow(pack.id))
+            // Before the background: a row turned off fades whole, as the buttons of the sheet.
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
+            .clip(RoundedCornerShape(SoundRowCorner))
+            .background(colors.surfaceContainer)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(if (locked) Modifier.semantics { stateDescription = lockedText } else Modifier)
+            .padding(horizontal = SoundRowHorizontalPadding, vertical = SoundRowVerticalPadding),
+        horizontalArrangement = Arrangement.spacedBy(SoundRowGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_editor_library_music),
+            contentDescription = null,
+            modifier = Modifier.size(SoundIconSize),
+            tint = colors.onSurfaceVariant,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SoundTextGap)) {
+            Text(
+                text = stringResource(pack.title),
+                color = colors.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(pack.about),
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        when {
+            checking -> CircularProgressIndicator(
+                modifier = Modifier.size(LockSize).testTag(EditorTestTags.PACKS_CHECKING),
+                color = colors.onSurfaceVariant,
+                strokeWidth = CheckingStroke,
+            )
+            locked -> Icon(
+                painter = painterResource(R.drawable.ic_editor_lock),
+                contentDescription = null,
+                modifier = Modifier.size(LockSize).testTag(EditorTestTags.packLock(pack.id)),
+                tint = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Scrolls the sheet once, when this first shows, so it is wholly on the screen. */
+@Composable
+private fun Modifier.comesIntoSight(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(requester) { requester.bringIntoView() }
+    return bringIntoViewRequester(requester)
+}
+
+@get:StringRes
+private val EffectPack.title: Int
+    get() = when (this) {
+        EffectPack.CARTOON -> R.string.editor_pack_cartoon
+        EffectPack.AMBIENCE -> R.string.editor_pack_ambience
+    }
+
+@get:StringRes
+private val EffectPack.about: Int
+    get() = when (this) {
+        EffectPack.CARTOON -> R.string.editor_pack_cartoon_about
+        EffectPack.AMBIENCE -> R.string.editor_pack_ambience_about
+    }

@@ -931,11 +931,33 @@ private fun RowScope.BrushTile(kind: BrushKind, selected: Boolean, locked: Boole
  */
 @Composable
 private fun ProBrushInvite(onWatch: () -> Unit) {
+    RewardedInvite(
+        title = stringResource(R.string.editor_pro_title),
+        body = stringResource(R.string.editor_pro_body),
+        tag = EditorTestTags.PRO_INVITE,
+        watchTag = EditorTestTags.PRO_WATCH,
+        onWatch = onWatch,
+    )
+}
+
+/**
+ * The card of a rewarded offer (component `RewardedInvite` of the designs `brush-locked` and `sound-locked`): the
+ * open lock, [title] over [body], and "Watch ad", which [onWatch].
+ */
+@Composable
+internal fun RewardedInvite(
+    title: String,
+    body: String,
+    tag: String,
+    watchTag: String,
+    onWatch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .testTag(EditorTestTags.PRO_INVITE)
+            .testTag(tag)
             .clip(RoundedCornerShape(InviteCorner))
             .background(colors.primaryContainer)
             .padding(horizontal = InviteHorizontalPadding, vertical = InviteVerticalPadding),
@@ -950,19 +972,19 @@ private fun ProBrushInvite(onWatch: () -> Unit) {
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(InviteTextGap)) {
             Text(
-                text = stringResource(R.string.editor_pro_title),
+                text = title,
                 color = colors.onPrimaryContainer,
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                text = stringResource(R.string.editor_pro_body),
+                text = body,
                 color = colors.onPrimaryContainer,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         Button(
             onClick = onWatch,
-            modifier = Modifier.heightIn(min = TouchTarget).testTag(EditorTestTags.PRO_WATCH),
+            modifier = Modifier.heightIn(min = TouchTarget).testTag(watchTag),
             shape = RoundedCornerShape(WatchCorner),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
             contentPadding = PaddingValues(
