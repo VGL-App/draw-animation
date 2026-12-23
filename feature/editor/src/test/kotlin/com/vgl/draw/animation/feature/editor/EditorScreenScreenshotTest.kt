@@ -30,6 +30,7 @@ import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.feature.editor.data.BasicEffect
+import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
 import com.vgl.draw.animation.feature.editor.drawing.FrameContent
@@ -350,6 +351,60 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /**
+     * The design `sound-locked` (plan T-034): "Lofi beat.mp3" and "Boing", the two packs locked, and the invite after
+     * a tap on "Cartoon".
+     */
+    @Test
+    fun soundLocked_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound-locked_light.png") {
+            SoundScreen(
+                darkTheme = false,
+                statusBar = DesignStatusBar,
+                sounds = listOf(sampleMusic(), sampleEffect()),
+                packOffer = PackOffer(EffectPack.CARTOON, PackOfferStep.INVITE),
+            )
+        }
+    }
+
+    @Test
+    fun soundLocked_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound-locked_dark.png") {
+            SoundScreen(
+                darkTheme = true,
+                statusBar = DesignStatusBar,
+                sounds = listOf(sampleMusic(), sampleEffect()),
+                packOffer = PackOffer(EffectPack.CARTOON, PackOfferStep.INVITE),
+            )
+        }
+    }
+
+    /** The low frame with four sounds and the invite: the sheet scrolled so the card shows whole. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun soundLocked_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound-locked_small.png") {
+            SoundScreen(
+                darkTheme = false,
+                sounds = designSounds() + sampleVoice(20, 2_000L, n = 2),
+                packOffer = PackOffer(EffectPack.CARTOON, PackOfferStep.INVITE),
+            )
+        }
+    }
+
+    /** The packs are not on R2 yet (plan T-034, question 2): the line and "Try again", no ad. No design image. */
+    @Test
+    fun soundPacksError_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_sound-packs-error_light.png") {
+            SoundScreen(
+                darkTheme = false,
+                statusBar = DesignStatusBar,
+                sounds = listOf(sampleMusic(), sampleEffect()),
+                packOffer = PackOffer(EffectPack.CARTOON, PackOfferStep.UNAVAILABLE),
+            )
+        }
+    }
+
     /** The ten effects of src/test/resources/sounds/basic/v1/index.json. */
     private fun tenEffects(): List<BasicEffect> = listOf(
         BasicEffect("boing", "Boing", "m4a", 620L),
@@ -372,6 +427,7 @@ class EditorScreenScreenshotTest {
         recording: VoiceRecording? = null,
         showMicSettings: Boolean = false,
         effects: EffectsPanel? = null,
+        packOffer: PackOffer? = null,
     ) {
         OnionScreen(
             darkTheme = darkTheme,
@@ -381,6 +437,7 @@ class EditorScreenScreenshotTest {
             recording = recording,
             showMicSettings = showMicSettings,
             effects = effects,
+            packOffer = packOffer,
         )
     }
 
@@ -463,6 +520,7 @@ class EditorScreenScreenshotTest {
         recording: VoiceRecording? = null,
         showMicSettings: Boolean = false,
         effects: EffectsPanel? = null,
+        packOffer: PackOffer? = null,
     ) {
         val frame = remember {
             sampleFrameContent().also { frame ->
@@ -486,6 +544,7 @@ class EditorScreenScreenshotTest {
             recording = recording,
             showMicSettings = showMicSettings,
             effects = effects,
+            packOffer = packOffer,
         )
     }
 
@@ -899,6 +958,7 @@ class EditorScreenScreenshotTest {
         showMicSettings: Boolean = false,
         effects: EffectsPanel? = null,
         playback: PlaybackUi? = null,
+        packOffer: PackOffer? = null,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -928,6 +988,7 @@ class EditorScreenScreenshotTest {
                         showMicSettings = showMicSettings,
                         effects = effects,
                         playback = playback,
+                        packOffer = packOffer,
                     ),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
@@ -941,6 +1002,8 @@ class EditorScreenScreenshotTest {
                     proBrushUnlock = { _, _ -> ProBrushUnlock(adRequired = true, start = {}) },
                     // So does the one of layers 6 to 10: the "Layers" sheet shows the whole line of the design.
                     layerUnlock = { _, _ -> LayerUnlock(adRequired = true, start = {}) },
+                    // And the one of the effect packs: the "Sound" sheet shows the packs locked (plan T-034).
+                    soundPackUnlock = { _, _ -> SoundPackUnlock(adRequired = true, start = {}) },
                 )
             }
         }

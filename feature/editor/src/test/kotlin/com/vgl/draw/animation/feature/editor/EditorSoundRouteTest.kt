@@ -45,6 +45,16 @@ class EditorSoundRouteTest {
     private val launchers = FakeSoundLaunchers()
     private lateinit var viewModel: EditorViewModel
 
+    /**
+     * The rewarded ad of the effect packs (plan T-034): null keeps the real one, with no controller (no ad, open at
+     * once); a value stands for the gate of :core:ads. [packUnlockedSeen] is every `unlocked` the route gave it,
+     * [packGrant] what it gave to call once the ad is watched; "Watch ad" only counts ([packStarts]).
+     */
+    private var packGate: Boolean? = null
+    private val packUnlockedSeen = mutableListOf<Boolean>()
+    private var packGrant: ((Boolean) -> Unit)? = null
+    private var packStarts = 0
+
     @Composable
     private fun Content() {
         AppTheme(darkTheme = false) {
@@ -66,6 +76,16 @@ class EditorSoundRouteTest {
                 onDisabled = {},
                 onExport = {},
                 viewModel = model,
+                soundPackUnlock = { unlocked, onGranted ->
+                    val gate = packGate
+                    if (gate == null) {
+                        rememberSoundPackUnlock(unlocked, onGranted)
+                    } else {
+                        packUnlockedSeen += unlocked
+                        packGrant = onGranted
+                        SoundPackUnlock(gate) { packStarts++ }
+                    }
+                },
                 soundLaunchers = { callbacks ->
                     launchers.callbacks = callbacks
                     launchers
@@ -247,6 +267,93 @@ class EditorSoundRouteTest {
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
         assertFalse(exists(EditorTestTags.SOUND_MUSIC))
+    }
+
+    /** Before T-055 the packs are not on R2: a tap shows the line and "Try again", never "Watch ad". */
+    @Test
+    fun lockedPack_filesMissing_errorNoAd_retryInvites() {
+        packGate = true
+        effectLibrary.packsProblem = EffectSetFailure.MISSING
+        showSheet()
+        tap(EditorTestTags.packRow("cartoon"))
+        composeRule.waitUntil(WAIT_MILLIS) { exists(EditorTestTags.PACKS_ERROR) }
+        assertTrue(hasText("Effect packs could not be loaded."))
+        assertFalse(exists(EditorTestTags.PACKS_WATCH))
+
+        effectLibrary.packsProblem = null
+        tap(EditorTestTags.PACKS_RETRY)
+        composeRule.waitUntil(WAIT_MILLIS) { exists(EditorTestTags.PACKS_INVITE) }
+        assertEquals(0, packStarts)
+        assertTrue(repository.packUnlockWrites.isEmpty())
+    }
+
+    @Test
+    fun lockedPack_watchAd_opensThePack_addsItsEffect() {
+        packGate = true
+        showSheet()
+        assertTrue(
+            composeRule.onAllNodesWithTag(EditorTestTags.packLock("cartoon"), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
+        tap(EditorTestTags.packRow("cartoon"))
+        composeRule.waitUntil(WAIT_MILLIS) { exists(EditorTestTags.PACKS_INVITE) }
+        tap(EditorTestTags.PACKS_WATCH)
+        assertEquals(1, packStarts)
+        // No reward yet (the ad closed early, KB-14, criterion 4): the card stays, nothing is kept.
+        assertTrue(exists(EditorTestTags.PACKS_INVITE))
+        assertTrue(repository.packUnlockWrites.isEmpty())
+
+        composeRule.runOnIdle { checkNotNull(packGrant).invoke(true) }
+        composeRule.waitUntil(WAIT_MILLIS) { exists(EditorTestTags.effectRow("honk")) }
+        assertEquals(1, repository.packUnlockWrites.size)
+        assertFalse(exists(EditorTestTags.PACKS_INVITE))
+        tap(EditorTestTags.effectRow("honk"))
+        composeRule.waitUntil(WAIT_MILLIS) { repository.addedSounds.size == 1 }
+        assertEquals("cartoon", repository.addedSounds.single().first.effectSource?.packId)
+        waitForText("Honk")
+    }
+
+    /**
+     * "Watch ad" of the packs, then the app goes to the background and back with no reward (the ad never came, or was
+     * closed early): the card and the locks stay, nothing is kept (as the pro brushes of T-023).
+     */
+    @Test
+    fun packWatch_background_noGrant_nothingChanges() {
+        packGate = true
+        showSheet()
+        tap(EditorTestTags.packRow("cartoon"))
+        composeRule.waitUntil(WAIT_MILLIS) { exists(EditorTestTags.PACKS_INVITE) }
+        tap(EditorTestTags.PACKS_WATCH)
+        assertEquals(1, packStarts)
+
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+
+        assertTrue(exists(EditorTestTags.PACKS_INVITE))
+        assertTrue(
+            composeRule.onAllNodesWithTag(EditorTestTags.packLock("cartoon"), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertFalse(exists(EditorTestTags.EFFECTS_PANEL))
+        assertTrue(repository.packUnlockWrites.isEmpty())
+        assertEquals(false, packUnlockedSeen.last())
+    }
+
+    /** The route gives the packs their own state: the reward of the pro brushes does not open them. */
+    @Test
+    fun soundPackUnlock_getsPacksUnlocked_notBrushes() {
+        packGate = true
+        showSheet()
+        assertEquals(false, packUnlockedSeen.last())
+
+        composeRule.runOnIdle { viewModel.onProBrushesGranted(true) }
+        composeRule.waitForIdle()
+        assertEquals(false, packUnlockedSeen.last())
+
+        composeRule.runOnIdle { checkNotNull(packGrant).invoke(true) }
+        composeRule.waitForIdle()
+        assertEquals(true, packUnlockedSeen.last())
     }
 
     private companion object {

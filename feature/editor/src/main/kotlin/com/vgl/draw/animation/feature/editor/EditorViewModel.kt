@@ -25,6 +25,7 @@ import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.feature.editor.data.BASIC_EFFECTS_PACK
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.data.EffectSetResult
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
@@ -168,11 +169,55 @@ class EditorViewModel @Inject constructor(
      * end, so the locks come back while the screen is open. The wall clock is read again after each wait: a timer does
      * not follow the wall clock. Nothing waits while nobody collects; collected again, it starts from the clock.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     private val proOpen: Flow<Boolean> =
-        combine(repository.brushPackUnlockedAt.onEach { proKeptAt = it }, proUnlockedInSession) { kept, session ->
-            proMark(kept, session)
-        }.distinctUntilChanged()
+        openFor24Hours(repository.brushPackUnlockedAt.onEach { proKeptAt = it }, proUnlockedInSession)
+
+    /**
+     * When the effect packs were opened by a reward in this opening (plan T-034), as [proUnlockedInSession]: a write
+     * that failed still leaves them open until the screen is left.
+     */
+    private val packsUnlockedInSession = MutableStateFlow<Long?>(null)
+
+    /** The time of the effect packs read last from the device, while the screen is collected. */
+    private var packsKeptAt: Long? = null
+
+    /** Whether the effect packs are open, worked out as [proOpen] on their own time (spec editor, KB-14). */
+    private val packsOpen: Flow<Boolean> =
+        openFor24Hours(repository.soundPacksUnlockedAt.onEach { packsKeptAt = it }, packsUnlockedInSession)
+
+    // `pressureOn`, `proUnlocked` and `packsUnlocked` of a Ready state held here are placeholders too: [uiState]
+    // fills them.
+    val uiState: StateFlow<EditorUiState> =
+        combine(
+            state,
+            featureFlags.enabled(FeatureFlag.EXPORT),
+            repository.stylusPressureDefault,
+            repository.brushPressure,
+            combine(pressureInSession, proOpen, packsOpen, ::Triple),
+        ) { current, exportEnabled, stylusDefault, kept, (inSession, proUnlocked, packsUnlocked) ->
+            if (current is EditorUiState.Ready) {
+                val kind = current.brush.kind
+                current.copy(
+                    exportEnabled = exportEnabled,
+                    pressureOn = inSession[kind] ?: kept[kind] ?: stylusDefault,
+                    proUnlocked = proUnlocked,
+                    packsUnlocked = packsUnlocked,
+                )
+            } else {
+                current
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), EditorUiState.Loading)
+
+    /**
+     * Whether something opened for 24 hours is open: the time [kept] on the device, or the one of a reward
+     * [inSession], which wins ([proMark]). Worked out again when the time changes and once more when its 24 hours end;
+     * the wall clock is read again after each wait, as a timer does not follow it. Nothing waits while nobody
+     * collects; collected again, it starts from the clock. Used by the pro brushes and the effect packs.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun openFor24Hours(kept: Flow<Long?>, inSession: StateFlow<Long?>): Flow<Boolean> =
+        combine(kept, inSession) { keptAt, sessionAt -> proMark(keptAt, sessionAt) }
+            .distinctUntilChanged()
             .transformLatest { at ->
                 while (true) {
                     val now = repository.nowMillis()
@@ -182,27 +227,6 @@ class EditorViewModel @Inject constructor(
                     delay(at + PRO_UNLOCK_MILLIS - now)
                 }
             }.distinctUntilChanged()
-
-    // `pressureOn` and `proUnlocked` of a Ready state held here are placeholders too: [uiState] fills them.
-    val uiState: StateFlow<EditorUiState> =
-        combine(
-            state,
-            featureFlags.enabled(FeatureFlag.EXPORT),
-            repository.stylusPressureDefault,
-            repository.brushPressure,
-            combine(pressureInSession, proOpen, ::Pair),
-        ) { current, exportEnabled, stylusDefault, kept, (inSession, proUnlocked) ->
-            if (current is EditorUiState.Ready) {
-                val kind = current.brush.kind
-                current.copy(
-                    exportEnabled = exportEnabled,
-                    pressureOn = inSession[kind] ?: kept[kind] ?: stylusDefault,
-                    proUnlocked = proUnlocked,
-                )
-            } else {
-                current
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), EditorUiState.Loading)
 
     private val effectChannel = Channel<EditorEffect>(Channel.BUFFERED)
     val effects: Flow<EditorEffect> = effectChannel.receiveAsFlow()
@@ -228,6 +252,9 @@ class EditorViewModel @Inject constructor(
 
     /** The play button tapped while frames were still changing: waits for them, then plays ([onPlayClick]). */
     private var playWaitJob: Job? = null
+
+    /** The check of the effect packs after a tap on a locked one, while one runs (plan T-034). */
+    private var packOfferJob: Job? = null
 
     /** Draws the onion skin of the open frame ([loadOnion]); a new one cancels the one before. */
     private var onionJob: Job? = null
@@ -2054,22 +2081,27 @@ class EditorViewModel @Inject constructor(
      */
     fun onEffectsClick() {
         val current = state.value as? EditorUiState.Ready ?: return
-        if (current.effects == EffectsPanel.Loading || current.effects is EffectsPanel.Ready) return
+        // On the list of a pack, "Effects" shows the basic set (plan T-034).
+        val basicShown = current.openPack == null
+        if (basicShown && (current.effects == EffectsPanel.Loading || current.effects is EffectsPanel.Ready)) return
+        packOfferJob?.cancel()
+        packOfferJob = null
+        state.update { if (it is EditorUiState.Ready) it.copy(packOffer = null) else it }
         loadEffects()
     }
 
-    /** "Try again" of the panel of effects. */
+    /** "Try again" of the panel of effects: the set shown, the basic one or a pack (plan T-034). */
     fun onEffectsRetry() {
         val current = state.value as? EditorUiState.Ready ?: return
         if (current.effects != EffectsPanel.Failed) return
-        loadEffects()
+        loadEffects(current.openPack)
     }
 
     /** The back button of the panel: the project's sounds show again; a set still loading is dropped. */
     fun onEffectsBack() {
         effectsJob?.cancel()
         effectsJob = null
-        state.update { if (it is EditorUiState.Ready) it.copy(effects = null) else it }
+        state.update { if (it is EditorUiState.Ready) it.copy(effects = null, openPack = null) else it }
     }
 
     /**
@@ -2110,33 +2142,113 @@ class EditorViewModel @Inject constructor(
                     fileExtension = effect.fileExtension,
                     startFrameId = SoundPlacement.reattachFrame(start, framesAtTap, frames),
                     durationMillis = effect.durationMillis,
-                    effectSource = EffectSource(packId = BASIC_EFFECTS_PACK, soundId = effect.id),
+                    effectSource = EffectSource(packId = effect.packId, soundId = effect.id),
                 )
                 if (addSound(clip, bytes)) {
-                    state.update { if (it is EditorUiState.Ready) it.copy(effects = null) else it }
+                    state.update { if (it is EditorUiState.Ready) it.copy(effects = null, openPack = null) else it }
                 }
             }
             setSoundBusy(false)
         }
     }
 
-    /** Loads the basic set; the result is dropped when the sheet closed or the panel went back meanwhile. */
-    private fun loadEffects() {
+    /**
+     * A tap on [pack] while a tap asks for the ad (spec editor, KB-14; plan T-034, section 3.1), also "Try again" of
+     * the line of the error and a tap in the list of a pack whose 24 hours ended. The index of every pack is checked
+     * first (from the device, or from R2): the invite shows only when every pack can be used, the line of the error
+     * otherwise. A list open closes. Nothing while recording or while a sound is copied: an ad over the screen would
+     * stop the recording. A later tap drops the check of the one before.
+     */
+    fun onLockedPackClick(pack: EffectPack) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.sheet != EditorSheet.SOUND || current.recording != null || current.soundBusy) return
         effectsJob?.cancel()
-        state.update { if (it is EditorUiState.Ready) it.copy(effects = EffectsPanel.Loading) else it }
+        effectsJob = null
+        packOfferJob?.cancel()
+        val checking = PackOffer(pack, PackOfferStep.CHECKING)
+        state.update {
+            if (it is EditorUiState.Ready) it.copy(effects = null, openPack = null, packOffer = checking) else it
+        }
+        logger.info(LOG_TAG, "Sound: pack ${pack.id} locked")
+        packOfferJob = viewModelScope.launch {
+            val failure = soundSource.packsFailure()
+            if (failure != null) logger.warn(LOG_TAG, "Sound: effect packs $failure")
+            val step = if (failure == null) PackOfferStep.INVITE else PackOfferStep.UNAVAILABLE
+            state.update {
+                // Only the latest check, while its sheet is still open.
+                val latest = it is EditorUiState.Ready && it.packOffer == checking
+                if (latest) (it as EditorUiState.Ready).copy(packOffer = PackOffer(pack, step)) else it
+            }
+        }
+    }
+
+    /** A tap on [pack] once the packs are open, or with the placement off (MC-05): its list loads in the sheet. */
+    fun onPackClick(pack: EffectPack) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.sheet != EditorSheet.SOUND || current.recording != null || current.soundBusy) return
+        packOfferJob?.cancel()
+        packOfferJob = null
+        state.update { if (it is EditorUiState.Ready) it.copy(packOffer = null) else it }
+        loadEffects(pack)
+    }
+
+    /**
+     * The rewarded ad of the effect packs granted (spec editor, KB-14); [adWatched] when an ad was watched for it, the
+     * only case counted. Every pack opens for 24 hours from now, and the list of the pack tapped shows while its sheet
+     * is open. A grant while the packs are open writes no new time and counts nothing. The time is written on
+     * [workScope]: the reward may reach a view model whose screen was left while the ad loaded (plan T-034).
+     */
+    fun onSoundPacksGranted(adWatched: Boolean) {
+        val now = repository.nowMillis()
+        val alreadyOpen = proBrushesOpen(proMark(packsKeptAt, packsUnlockedInSession.value), now)
+        if (!alreadyOpen) packsUnlockedInSession.value = now
+        val offer = (state.value as? EditorUiState.Ready)?.packOffer
+        if (offer != null) {
+            packOfferJob?.cancel()
+            packOfferJob = null
+            state.update { if (it is EditorUiState.Ready) it.copy(packOffer = null) else it }
+            loadEffects(offer.pack)
+        }
+        if (alreadyOpen) {
+            logger.info(LOG_TAG, "Effect packs already unlocked")
+            return
+        }
+        if (adWatched) analytics.log(AnalyticsEvent(EVENT_SOUND_PACK_UNLOCK_REWARDED))
+        logger.info(LOG_TAG, "Effect packs unlocked, ad watched: $adWatched")
+        workScope.launch {
+            try {
+                repository.setSoundPacksUnlockedAt(now)
+            } catch (e: IOException) {
+                // Not the message: it may hold a path.
+                logger.warn(LOG_TAG, "Effect packs: not saved: ${e.javaClass.simpleName}")
+                effectChannel.trySend(EditorEffect.SettingNotSaved)
+            }
+        }
+    }
+
+    /**
+     * Loads [pack], the basic set when null; the result is dropped when the sheet closed, the panel went back or
+     * another set was asked for meanwhile.
+     */
+    private fun loadEffects(pack: EffectPack? = null) {
+        effectsJob?.cancel()
+        state.update {
+            if (it is EditorUiState.Ready) it.copy(effects = EffectsPanel.Loading, openPack = pack) else it
+        }
         effectsJob = viewModelScope.launch {
-            val result = soundSource.basicSet()
+            val result = if (pack == null) soundSource.basicSet() else soundSource.packSet(pack)
             val panel = when (result) {
                 is EffectSetResult.Ready -> EffectsPanel.Ready(result.effects)
                 is EffectSetResult.Unavailable -> {
-                    logger.warn(LOG_TAG, "Sound: effects ${result.reason}")
+                    logger.warn(LOG_TAG, "Sound: effects ${pack?.id ?: BASIC_EFFECTS_PACK} ${result.reason}")
                     EffectsPanel.Failed
                 }
             }
             state.update {
                 val loading = it is EditorUiState.Ready &&
                     it.sheet == EditorSheet.SOUND &&
-                    it.effects == EffectsPanel.Loading
+                    it.effects == EffectsPanel.Loading &&
+                    it.openPack == pack
                 if (loading) (it as EditorUiState.Ready).copy(effects = panel) else it
             }
         }
@@ -2411,11 +2523,20 @@ class EditorViewModel @Inject constructor(
         if (before.sheet == sheet) return
         // The voice being recorded is kept when its sheet closes (plan T-032); the card of the settings goes with it,
         // and so does the panel of effects, a set still loading dropped (plan T-033).
+        // The effect packs too: the list of a pack, the invite and a check still running (plan T-034).
         if (before.sheet == EditorSheet.SOUND) {
             onStopRecording()
             effectsJob?.cancel()
             effectsJob = null
-            state.update { if (it is EditorUiState.Ready) it.copy(showMicSettings = false, effects = null) else it }
+            packOfferJob?.cancel()
+            packOfferJob = null
+            state.update {
+                if (it is EditorUiState.Ready) {
+                    it.copy(showMicSettings = false, effects = null, openPack = null, packOffer = null)
+                } else {
+                    it
+                }
+            }
         }
         val current = state.value as? EditorUiState.Ready ?: return
         savedState[KEY_SHEET] = sheet?.name
@@ -2992,6 +3113,9 @@ class EditorViewModel @Inject constructor(
 
         /** Written when an ad was watched and opened layers 6 to 10 of a project (spec editor, section 6). */
         const val EVENT_LAYER_UNLOCK_REWARDED = "layer_unlock_rewarded"
+
+        /** Written when an ad was watched and opened the effect packs (spec editor, section 6; plan T-034). */
+        const val EVENT_SOUND_PACK_UNLOCK_REWARDED = "sound_pack_unlock_rewarded"
         const val KEY_PRO_PENDING = "proPending"
         const val KEY_PRO_INVITE = "proInvite"
 

@@ -1,5 +1,5 @@
 ticket: T-024
-criterion: Chạm lại công cụ tô đang chọn thì bảng "Fill" mở với "Close gaps" ở "Medium · 4 px", dòng giải thích, "Tolerance" 20% và công tắc "Fill under lines"; Back đóng bảng mà không rời màn vẽ; chạm canvas với công cụ tô thì màn vẽ vẫn mở, nút hoàn tác dùng được (một bước tô). T-026: menu "thêm" có sáu dòng; bật "Ruler" thì menu đóng, chip "Ruler on · tap to turn off" hiện, chạm chip thì tắt; bật "Symmetry" thì chip "Symmetry on · tap to turn off" hiện, chạm chip thì tắt. T-030: bấm thêm khung thì bộ đếm thành "2 / 2", bấm nhân bản khung thì "3 / 3", không có "Coming soon" (ảnh `frames`); hoàn tác thì "2 / 2", làm lại thì "3 / 3". T-035: bấm phát thì hoạt hình phát (ảnh `playing`, chụp không đọc cây giao diện vì màn hình đổi liên tục); Back của máy dừng phát mà không rời màn vẽ: thanh công cụ hiện lại, không còn chip "Loop", nút là "Play"
+criterion: Chạm lại công cụ tô đang chọn thì bảng "Fill" mở với "Close gaps" ở "Medium · 4 px", dòng giải thích, "Tolerance" 20% và công tắc "Fill under lines"; Back đóng bảng mà không rời màn vẽ; chạm canvas với công cụ tô thì màn vẽ vẫn mở, nút hoàn tác dùng được (một bước tô). T-026: menu "thêm" có sáu dòng; bật "Ruler" thì menu đóng, chip "Ruler on · tap to turn off" hiện, chạm chip thì tắt; bật "Symmetry" thì chip "Symmetry on · tap to turn off" hiện, chạm chip thì tắt. T-030: bấm thêm khung thì bộ đếm thành "2 / 2", bấm nhân bản khung thì "3 / 3", không có "Coming soon" (ảnh `frames`); hoàn tác thì "2 / 2", làm lại thì "3 / 3". T-035: bấm phát thì hoạt hình phát (ảnh `playing`, chụp không đọc cây giao diện vì màn hình đổi liên tục); Back của máy dừng phát mà không rời màn vẽ: thanh công cụ hiện lại, không còn chip "Loop", nút là "Play". T-034: bảng "Sound" có mục "Effect packs" với hai dòng gói, không có thẻ mời hay dòng lỗi tự hiện, ba nút "Music", "Record", "Effects" vẫn hiện (ảnh `packs-locked`); chạm gói đầu thì hiện dòng lỗi (trước khi gói có trên R2) hay thẻ mời (sau đó), không có "Coming soon" (ảnh `packs-tapped`); Back đóng bảng
 timeout: 290
 # Same entry as T-011: through onboarding to a new project.
 fresh
@@ -91,3 +91,28 @@ wait id=editor_toolbar 10
 expect_no id=editor_loop
 expect desc="Play"
 expect id=editor_canvas
+# T-034: the "Sound" sheet shows "Effect packs" with two packs and no card of its own. Staging turns every placement
+# on, so the packs are locked; a tap checks R2 first: until T-055 puts the packs there the line of the error shows,
+# afterwards the invite. No ad is started here: "Watch ad" and the reward are checked by hand on a device.
+tap id=editor_more
+wait id=editor_more_menu 10
+scroll id=editor_more_menu 1
+wait id=editor_sound 10
+tap id=editor_sound
+wait id=editor_sheet 10
+wait str=editor_packs_title 10
+count idp=editor_pack_row_ 2
+expect_no id=editor_packs_invite
+expect_no id=editor_packs_error
+expect id=editor_sound_music
+expect id=editor_sound_record
+expect id=editor_sound_effects
+shot packs-locked
+# The rows' tags are built in code (EditorTestTags.packRow): the first is "Cartoon".
+tap idp=editor_pack_row_ index=1
+wait id=editor_packs_error | id=editor_packs_invite 30
+expect_no text="Coming soon"
+shot packs-tapped
+back
+wait id=editor_canvas 10
+expect_no id=editor_sheet
