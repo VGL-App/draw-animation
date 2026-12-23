@@ -5,7 +5,7 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-13, KB-14]
 owner: Nhật
-status: backlog
+status: on-staging
 risk: medium
 size: M
 depends_on: []
