@@ -1,16 +1,16 @@
 ---
 ticket: T-035
 title: Phát thử
-status: draft                # draft | approved | stopped | done
+status: approved  # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 16.4M        # trung vị cỡ M của scripts/token-usage.py estimate (29 task); phạm vi thật gần cỡ L (mục 8, câu 9)
 blocking_points: [analytics] # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật  # người duyệt
+cross_reviewer: Nhật  # bắt buộc khi risk_level là high
+approved_at: 2026-12-23
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -313,8 +313,8 @@ Ghi ảnh chuẩn (ba ảnh mới của mục 3.2): `./gradlew :feature:editor:r
 
 ## 9. Quyết định duyệt
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tên, nếu rủi ro cao>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt cả đợt 20261222-01 ngày 2026-12-23, trong phiên. AI ghi theo lời Nhật, nguyên văn: "Duyệt.", trả lời câu hỏi của AI: "Anh có duyệt đợt 20261222-01 (T-067, T-035 cỡ L rủi ro cao, T-034 cỡ M, duyệt chéo T-035 và T-034) không, hay muốn em tóm tắt các câu hỏi ở mục 8 của ba plan trước?" Trước câu hỏi đó AI đã nói danh sách để `start: auto`, merge là phiên chạy ngay. Người duyệt không trả lời riêng từng câu ở mục 8 và không yêu cầu đổi gì, nên plan được duyệt như đã viết: mọi câu theo đề xuất của AI, gồm `MediaPlayer` (câu 5), không xin audio focus (câu 11) và lượt rewarded bắt đầu trước khi phát vẫn có thể hiện (câu 13). Ticket đổi sang cỡ L, rủi ro high.
 
 ## 10. Nhật ký thực hiện

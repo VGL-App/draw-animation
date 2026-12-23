@@ -1,16 +1,16 @@
 ---
 ticket: T-034
 title: Gói hiệu ứng âm thanh mở bằng quảng cáo có thưởng
-status: draft                # draft | approved | stopped | done
+status: approved  # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 16.4M        # trung vị cỡ M của scripts/token-usage.py estimate (29 task); ticket ghi S nhưng phạm vi thật cỡ M (câu hỏi 11)
 blocking_points: [ads, analytics, r2]   # điểm chặn 1, 4, 8
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật  # người duyệt
+cross_reviewer: Nhật  # bắt buộc khi risk_level là high
+approved_at: 2026-12-23
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -412,8 +412,8 @@ Kết quả trên nhánh thử ở mục 4.1.
 
 ## 9. Quyết định duyệt
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt cả đợt 20261222-01 ngày 2026-12-23, trong phiên. AI ghi theo lời Nhật, nguyên văn: "Duyệt.", trả lời câu hỏi của AI: "Anh có duyệt đợt 20261222-01 (T-067, T-035 cỡ L rủi ro cao, T-034 cỡ M, duyệt chéo T-035 và T-034) không, hay muốn em tóm tắt các câu hỏi ở mục 8 của ba plan trước?" Trước câu hỏi đó AI đã nói danh sách để `start: auto`, merge là phiên chạy ngay. Người duyệt không trả lời riêng từng câu ở mục 8 và không yêu cầu đổi gì, nên plan được duyệt như đã viết: mọi câu theo đề xuất của AI, gồm mục "Effect packs" luôn hiện theo spec (câu 1), chỉ kiểm chỉ mục trước khi mời xem quảng cáo và không phát hành production trước khi T-055 xong (câu 2). Ticket đổi sang cỡ M.
 
 ## 10. Nhật ký thực hiện

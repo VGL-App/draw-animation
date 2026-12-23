@@ -1,16 +1,16 @@
 ---
 ticket: T-067
 title: Gói cọ nâng cao giữ mốc mở khi thưởng tới sau lúc rời màn vẽ
-status: draft
+status: approved
 version: 1
 risk_score: 6
 risk_level: medium
 token_estimate: 6.4M
 blocking_points: []
 run_order:
-reviewer:
+reviewer: Nhật
 cross_reviewer:
-approved_at:
+approved_at: 2026-12-23
 lane:
 ---
 
@@ -181,8 +181,8 @@ Ghi chú ngoài phạm vi: `onExtraLayersGranted` (mở layer 6 tới 10 bằng 
 
 ## 9. Quyết định duyệt
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật
+- **Ghi chú:** Duyệt cả đợt 20261222-01 ngày 2026-12-23, trong phiên. AI ghi theo lời Nhật, nguyên văn: "Duyệt.", trả lời câu hỏi của AI: "Anh có duyệt đợt 20261222-01 (T-067, T-035 cỡ L rủi ro cao, T-034 cỡ M, duyệt chéo T-035 và T-034) không, hay muốn em tóm tắt các câu hỏi ở mục 8 của ba plan trước?" Trước câu hỏi đó AI đã nói danh sách để `start: auto`, merge là phiên chạy ngay. Người duyệt không trả lời riêng từng câu ở mục 8 và không yêu cầu đổi gì, nên plan được duyệt như đã viết: mọi câu theo đề xuất của AI. Không sửa trường hợp thưởng tới hai màn trong một lượt (câu 2).
 
 ## 10. Nhật ký thực hiện

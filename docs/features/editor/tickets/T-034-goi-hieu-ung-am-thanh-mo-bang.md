@@ -5,9 +5,9 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-14]
 owner: Nhật
-status: planned
+status: approved
 risk: high
-size: S
+size: M
 depends_on: [T-007, T-033]
 sprint:
 plan: features/editor/plans/T-034-goi-hieu-ung-am-thanh.md
