@@ -226,6 +226,9 @@ class EditorViewModel @Inject constructor(
     private var playback: EditorPlayback? = null
     private var playJob: Job? = null
 
+    /** The play button tapped while frames were still changing: waits for them, then plays ([onPlayClick]). */
+    private var playWaitJob: Job? = null
+
     /** Draws the onion skin of the open frame ([loadOnion]); a new one cancels the one before. */
     private var onionJob: Job? = null
 
@@ -1039,7 +1042,8 @@ class EditorViewModel @Inject constructor(
 
     /**
      * The play button (spec editor, KB-10; plan T-035): plays the animation from the open frame (from the first when
-     * the open one is the last), or stops it when it plays.
+     * the open one is the last), or stops it when it plays. A copy, paste, undo or redo still running is waited for, so
+     * the frames played are the ones it leaves; what stops playback, and a second tap, ends that wait too.
      */
     fun onPlayClick() {
         val current = state.value as? EditorUiState.Ready ?: return
@@ -1048,7 +1052,21 @@ class EditorViewModel @Inject constructor(
             stopPlayback()
             return
         }
-        startPlayback()
+        if (playWaitJob?.isActive == true) {
+            stopPlayback()
+            return
+        }
+        if (historyJob?.isActive != true) {
+            startPlayback()
+            return
+        }
+        playWaitJob = viewModelScope.launch {
+            while (true) {
+                val running = historyJob?.takeIf { it.isActive } ?: break
+                running.join()
+            }
+            startPlayback()
+        }
     }
 
     /** Stops the animation playing, from Back of the device; the frame shown then becomes the open one. */
@@ -1130,8 +1148,13 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    /** Stops the animation if it plays; the frame shown becomes the open one. False when it did not play. */
+    /**
+     * Stops the animation if it plays; the frame shown becomes the open one. False when it did not play. A playback
+     * waiting for the frames to change never starts.
+     */
     private fun stopPlayback(): Boolean {
+        playWaitJob?.cancel()
+        playWaitJob = null
         if (playback == null) return false
         endPlayback(shownPlaybackFrame() ?: return false, failed = false)
         return true
