@@ -1,7 +1,7 @@
 ---
 ticket: T-034
 title: Gói hiệu ứng âm thanh mở bằng quảng cáo có thưởng
-status: approved  # draft | approved | stopped | done
+status: done  # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -417,3 +417,25 @@ Kết quả trên nhánh thử ở mục 4.1.
 - **Ghi chú:** Duyệt cả đợt 20261222-01 ngày 2026-12-23, trong phiên. AI ghi theo lời Nhật, nguyên văn: "Duyệt.", trả lời câu hỏi của AI: "Anh có duyệt đợt 20261222-01 (T-067, T-035 cỡ L rủi ro cao, T-034 cỡ M, duyệt chéo T-035 và T-034) không, hay muốn em tóm tắt các câu hỏi ở mục 8 của ba plan trước?" Trước câu hỏi đó AI đã nói danh sách để `start: auto`, merge là phiên chạy ngay. Người duyệt không trả lời riêng từng câu ở mục 8 và không yêu cầu đổi gì, nên plan được duyệt như đã viết: mọi câu theo đề xuất của AI, gồm mục "Effect packs" luôn hiện theo spec (câu 1), chỉ kiểm chỉ mục trước khi mời xem quảng cáo và không phát hành production trước khi T-055 xong (câu 2). Ticket đổi sang cỡ M.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261222-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #138, commit merge `81b2457`, 2026-12-23 07:00 UTC).
+- **Nhánh, PR:** `claude/T-034-goi-hieu-ung-am-thanh`, PR #138. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:**
+  - Phiên con làm bước 3 tới 5 trong worktree riêng, lấy code từ nhánh thử `94da8d6` theo mục 3.1: test và khung rỗng `b14d27c`; code, chín ảnh chuẩn, ảnh so sánh, kịch bản, chú thích `required-assets.txt` `fa79532`.
+  - Xung đột với T-067, T-035 gộp theo mục 6. Thêm một chỗ ngoài dự kiến: `DefaultSoundEffectLibrary.kt`, vì `ktlintFormat` đã ngắt dòng thân rỗng của `packSet` ở commit test; bỏ thân rỗng, lấy thân thật. Phần T-035 sửa sau rà soát còn nguyên.
+  - Chín ảnh của mục 3.2 tự ghi trên Linux; không ảnh nào khác đổi, `brush-locked*` và `sound-effects*` qua với ảnh cũ. `design-compare.sh` trùng số của plan.
+  - `device-scenario.py check` trên `T-024-to-mau.txt` qua; giữ `timeout: 290`.
+- **Test viết trước:** 43 test mới, 43 đỏ đúng lý do trên khung rỗng. Test JVM mọi module lúc đó: chỉ 43 test này đỏ. Bốn screenshot test mới không so ảnh ở lần đó.
+- **Đột biến:** cả năm của mục 4 đều làm đúng các test nêu tên đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 5 ghi chú, chưa sửa: xem báo cáo phiên, mục Cần người kiểm tra.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên `fa79532`: "Test JVM: 4560 test, 0 lỗi. Ảnh screenshot: 246", "Cổng chất lượng: QUA".
+  - `pr-check` 51267802896 xanh, một vòng.
+  - `main-guard`: 51271419668 xanh (guard, ui-test).
+- **Lệch so với plan:**
+  - Không có tệp ngoài mục 3.2. `EditorSoundPacksTest.newViewModel()` thêm `FakeSoundPlayer()` (mục 6).
+  - Tệp test đổi sau commit test: không có, chỉ thêm và ghi lại ảnh chuẩn.
+- **Việc còn lại:** T-055 đưa hai gói lên R2 theo luật ở mục 6. Không phát hành production trước đó.
+- **Cần người xem:** chín ảnh chuẩn; ba bước máy thật của mục 4, sau T-055.

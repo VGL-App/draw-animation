@@ -1,7 +1,7 @@
 ---
 ticket: T-035
 title: Phát thử
-status: approved  # draft | approved | stopped | done
+status: done  # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -318,3 +318,27 @@ Ghi ảnh chuẩn (ba ảnh mới của mục 3.2): `./gradlew :feature:editor:r
 - **Ghi chú:** Duyệt cả đợt 20261222-01 ngày 2026-12-23, trong phiên. AI ghi theo lời Nhật, nguyên văn: "Duyệt.", trả lời câu hỏi của AI: "Anh có duyệt đợt 20261222-01 (T-067, T-035 cỡ L rủi ro cao, T-034 cỡ M, duyệt chéo T-035 và T-034) không, hay muốn em tóm tắt các câu hỏi ở mục 8 của ba plan trước?" Trước câu hỏi đó AI đã nói danh sách để `start: auto`, merge là phiên chạy ngay. Người duyệt không trả lời riêng từng câu ở mục 8 và không yêu cầu đổi gì, nên plan được duyệt như đã viết: mọi câu theo đề xuất của AI, gồm `MediaPlayer` (câu 5), không xin audio focus (câu 11) và lượt rewarded bắt đầu trước khi phát vẫn có thể hiện (câu 13). Ticket đổi sang cỡ L, rủi ro high.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261222-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #137, commit merge `5f89d0a`, 2026-12-23 06:14 UTC).
+- **Nhánh, PR:** `claude/T-035-phat-thu`, PR #137. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:**
+  - Phiên con làm bước 3 tới 5 trong worktree riêng, lấy code từ nhánh thử `9d789cf` theo mục 3.1: test và khung rỗng `5315091`; code, kịch bản, ảnh `ef34152`. Áp sạch lên bản đã có T-067, không xung đột.
+  - Phiên chính sửa theo rà soát: test `51898e0`, code `7b30b3a`.
+  - Ba ảnh chuẩn `EditorScreen_playing_*` tự ghi trên Linux; không ảnh có sẵn nào đổi. `design-compare.sh`: sáng 2.0%, tối 7.8%.
+  - `device-scenario.py check` trên `T-024-to-mau.txt` qua; giữ `timeout: 290`.
+- **Test viết trước:** 67 test mới và 2 test viết lại. Test JVM mọi module trên khung rỗng: 67 đỏ, đều là test mới, đúng lý do. Qua ngay: `notPlaying_playButton_noLoopChip` (đối chứng) và `EditorRouteTest.comingSoon_showsMessage`, như plan nêu.
+- **Đột biến:** bỏ `ensureActive()` sau `open()`, không dừng khi `changingConfigurations`, `KEPT_SHOWN = 2`: test tương ứng của mục 4.1 đều đỏ.
+- **Rà soát độc lập:** vòng 1: 0 chặn, 1 nên sửa, 9 ghi chú. Rà soát lại phần sửa: 0 chặn, 0 nên sửa, 2 ghi chú.
+  - Đã sửa (ADR-0032/L9): bấm phát khi nhân bản, dán, hoàn tác hay làm lại còn chạy dở thì phát bản dự án cũ và khi dừng mở sai khung. Nay lần phát chờ việc đó xong; thao tác dừng phát nào cũng hủy lần chờ. Test `playWhileDuplicating_playsTheNewFrames_stopOpensTheFrameShown`, `playWaitingForFrames_stoppedMeanwhile_neverPlays`, đỏ trên code cũ.
+  - Ghi chú chưa sửa: xem báo cáo phiên, mục Cần người kiểm tra.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên `7b30b3a`: "Test JVM: 4513 test, 0 lỗi. Ảnh screenshot: 242", "Cổng chất lượng: QUA".
+  - `pr-check` 51260209261 xanh, một vòng.
+  - `main-guard`: 51263799644 xanh (guard, ui-test).
+- **Lệch so với plan:**
+  - Không có tệp ngoài mục 3.2. `EditorProBrushesTest.storedViewModel()` của T-067 thêm `FakeSoundPlayer()` (mục 6).
+  - Test cũ viết lại đúng câu ở mục 3.5: `EditorRouteTest.comingSoon_showsMessage` (ADR-0031, đối chứng đỏ), `notBuiltControls_callComingSoon` thành `timelineControls_neverCallComingSoon`.
+  - Tệp test đổi sau commit test: chỉ `51898e0`, thêm hai test và trường `frames` của `FakeEditorRepository.PlaybackOpen`. Không đổi câu khẳng định nào.
+- **Cần người xem:** ba ảnh chuẩn mới; hai bước máy thật (nhịp 95%, âm thanh khớp khung).

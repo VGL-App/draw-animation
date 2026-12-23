@@ -324,3 +324,23 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan, ý về hai yêu cầu chồng nhau: test phải giữ thao tác đầu chưa xong (bản giả có `hold`, `release`), và mục 4 ghi một lần đột biến bỏ điều kiện chặn thì test đỏ.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-031. Rà soát độc lập chạy cùng lúc với `check.sh` trên worktree riêng rút ngắn mỗi task
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261222-01, T-035 (PR #137), T-034 (PR #138).
+- **Chuyện gì:** phiên chính không chờ phiên con báo xong. Ngay khi có commit code, phiên chính mở rà soát độc lập trên một worktree riêng ở đúng commit đó, trong lúc phiên con chạy đột biến và `check.sh` ở worktree của task. Phiên rà soát chỉ đọc, không chạy Gradle, nên không tranh bộ nhớ (L-023). Kết quả rà soát có trước khi `check.sh` xong, và phần sửa đã soạn sẵn.
+- **Bằng chứng:** T-035: rà soát xong 05:27, `check.sh` xong 05:37 UTC; T-034: 06:24 và 06:38 UTC (Dòng thời gian của báo cáo phiên). Rà soát vẫn tìm ra một điểm nên sửa thật (L-032).
+- **Đề xuất:** `docs/auto-run.md`, bước 6 và mục Giao bước 3 đến 5 cho phiên con: cho mở rà soát khi có commit code, với ba điều kiện: worktree riêng ở commit đó (worktree của task có thể đang bị đột biến), không chạy Gradle, và code đổi sau đó thì rà soát lại phần đổi.
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-032. Plan của một hành động mới không xét việc nền của thao tác trước còn đang chạy
+
+- **Trạng thái:** proposed. **Loại:** plan. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261222-01, T-035 (PR #137); gần với L-030.
+- **Chuyện gì:** nút phát của T-035 đọc dự án ngay lúc bấm. Nhân bản, dán, hoàn tác, làm lại chạy nền và có thể chưa xong. Khi đó app phát bản dự án cũ, và lúc dừng mở khung theo chỉ số của bản cũ trong dự án đã đổi, nên nét vẽ tiếp có thể vào nhầm khung. Plan đã qua ba vòng rà soát và có test cho hai lần phát chồng nhau, nhưng không có test cho phát chồng lên thao tác khác. Rà soát độc lập của phiên tìm ra bằng cách đọc code.
+- **Bằng chứng:** test `EditorPlaybackTest.playWhileDuplicating_playsTheNewFrames_stopOpensTheFrameShown` và `playWaitingForFrames_stoppedMeanwhile_neverPlays` đỏ trên `ef34152` (code của plan), qua trên `7b30b3a`.
+- **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: hành động mới đọc trạng thái để làm việc dài thì mục 4 liệt kê các việc nền còn có thể đổi trạng thái đó (ở màn vẽ: `historyJob`, `packJobs`, chép âm thanh), nói chờ, hủy hay chấp nhận từng việc, và mỗi việc phải chờ có một test giữ việc đó chưa xong.
+- **Áp dụng:**
+- **Kiểm chứng:**
