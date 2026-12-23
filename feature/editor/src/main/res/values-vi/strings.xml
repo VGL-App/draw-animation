@@ -201,4 +201,16 @@
     <string name="editor_packs_invite_title">Mọi gói hiệu ứng</string>
     <string name="editor_packs_invite_body">Xem một quảng cáo để dùng mọi gói hiệu ứng trong 24 giờ. Nhạc và giọng ghi âm của bạn vẫn miễn phí.</string>
     <string name="editor_packs_error">Chưa tải được gói hiệu ứng.</string>
+    <string name="editor_sheet_reference">Lớp vẽ theo</string>
+    <string name="editor_reference_show">Hiện lớp vẽ theo</string>
+    <string name="editor_reference_hint">Vẽ theo ảnh hoặc video. Lớp này không có trong file xuất.</string>
+    <string name="editor_reference_remove">Bỏ lớp vẽ theo</string>
+    <string name="editor_reference_importing">Đang nhập…</string>
+    <string name="editor_reference_importing_count">Đang nhập… %1$d / %2$d khung</string>
+    <string name="editor_reference_cancel">Hủy nhập</string>
+    <string name="editor_reference_not_usable">Không dùng được ảnh hoặc video này.</string>
+    <string name="editor_reference_no_space">Bộ nhớ máy đã đầy. Hãy giải phóng bộ nhớ để nhập.</string>
+    <string name="editor_reference_failed">Chưa nhập được. Hãy thử lại.</string>
+    <string name="editor_reference_not_removed">Chưa bỏ được lớp vẽ theo.</string>
+    <string name="editor_reference_no_picker">Không mở được trình chọn ảnh.</string>
 </resources>

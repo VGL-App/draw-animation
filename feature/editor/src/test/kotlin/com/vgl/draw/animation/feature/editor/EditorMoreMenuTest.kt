@@ -66,6 +66,7 @@ class EditorMoreMenuTest {
     private val symmetryToggles = mutableListOf<Boolean>()
     private var comingSoon = 0
     private var soundOpens = 0
+    private var imports = 0
 
     private val rows = listOf(
         EditorTestTags.EYEDROPPER,
@@ -97,6 +98,7 @@ class EditorMoreMenuTest {
                             onSymmetryToggle = { symmetryToggles += it },
                             onMoreComingSoon = { comingSoon++ },
                             onSoundOpen = { soundOpens++ },
+                            onImportClick = { imports++ },
                         ),
                     )
                 }
@@ -215,19 +217,16 @@ class EditorMoreMenuTest {
     @Test
     fun moreMenu_unbuiltRows_callComingSoon() {
         show()
-        for ((index, tag) in listOf(
-            EditorTestTags.IMPORT,
-            EditorTestTags.REPLAY_TOUR,
-        ).withIndex()) {
-            composeRule.onNodeWithTag(tag).performClick()
-            composeRule.waitForIdle()
-            assertEquals("after $tag", index + 1, comingSoon)
-        }
-        // "Sound" opens its sheet now (plan T-032), not "Coming soon".
+        composeRule.onNodeWithTag(EditorTestTags.REPLAY_TOUR).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, comingSoon)
+        // "Sound" opens its sheet now (plan T-032), "Import" the photo picker (plan T-036), not "Coming soon".
         composeRule.onNodeWithTag(EditorTestTags.SOUND).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.IMPORT).performClick()
         composeRule.waitForIdle()
         assertEquals(1, soundOpens)
-        assertEquals(2, comingSoon)
+        assertEquals(1, imports)
+        assertEquals(1, comingSoon)
         assertTrue("no switch turned", rulerToggles.isEmpty() && symmetryToggles.isEmpty())
     }
 

@@ -1,10 +1,14 @@
 package com.vgl.draw.animation.feature.editor.di
 
+import com.vgl.draw.animation.feature.editor.data.AndroidReferenceReader
 import com.vgl.draw.animation.feature.editor.data.AndroidSoundPlayer
 import com.vgl.draw.animation.feature.editor.data.AndroidSoundSource
 import com.vgl.draw.animation.feature.editor.data.AndroidVoiceRecorder
 import com.vgl.draw.animation.feature.editor.data.DefaultEditorRepository
+import com.vgl.draw.animation.feature.editor.data.DefaultReferenceStore
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.ReferenceReader
+import com.vgl.draw.animation.feature.editor.data.ReferenceStore
 import com.vgl.draw.animation.feature.editor.data.SoundPlayer
 import com.vgl.draw.animation.feature.editor.data.SoundSource
 import com.vgl.draw.animation.feature.editor.data.VoiceRecorder
@@ -21,6 +25,12 @@ internal abstract class EditorModule {
 
     @Binds
     abstract fun bindSoundSource(impl: AndroidSoundSource): SoundSource
+
+    @Binds
+    abstract fun bindReferenceStore(impl: DefaultReferenceStore): ReferenceStore
+
+    @Binds
+    abstract fun bindReferenceReader(impl: AndroidReferenceReader): ReferenceReader
 
     // Not a singleton: each view model has its own recorder, alive as long as it (plan T-032).
     @Binds

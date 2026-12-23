@@ -25,6 +25,8 @@ import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.ProjectKind
+import com.vgl.draw.animation.core.project.model.ReferenceLayer
+import com.vgl.draw.animation.core.project.model.ReferenceType
 import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.SoundClipId
@@ -40,6 +42,7 @@ import com.vgl.draw.animation.feature.editor.data.EffectSetResult
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.PlaybackFrames
 import com.vgl.draw.animation.feature.editor.data.RecordedVoice
+import com.vgl.draw.animation.feature.editor.data.ReferenceImport
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.data.SoundEffectLibrary
 import com.vgl.draw.animation.feature.editor.data.SoundPlayer
@@ -58,6 +61,7 @@ import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.TextSpec
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -667,6 +671,96 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         onionSaves += settings
         if (saveOnionOutcome == SaveOutcome.SAVED) project = project?.copy(onionSkin = settings)
         return saveOnionOutcome
+    }
+
+    /**
+     * The reference layer (plan T-036). [imports] lists the uri and the rate of every [importReference], as soon as it
+     * is called. After [holdImport] each call tells [importProgress], then waits for [releaseImport] of its own number
+     * (from 0); that wait can be cancelled: such a call is listed in [importsCancelled] and adds nothing. It ends with
+     * [importResult]; an `Added` one keeps the layer in [project], as the next opening reads it. [removals] counts
+     * [removeReference], which ends with [removeReferenceOutcome]; [referenceSaves] lists [saveReference].
+     * [referenceReads] lists the images read; [referenceImageOf] makes them, and [holdReferenceImage] makes each wait
+     * for [releaseReferenceImage] of its number, also when its caller was cancelled, as a read that cannot be stopped.
+     */
+    val imports = mutableListOf<Pair<String, Int>>()
+    val importsCancelled = mutableListOf<Int>()
+    var importProgress: Pair<Int, Int>? = null
+    var importResult: ReferenceImport =
+        ReferenceImport.Added(ReferenceLayer(ReferenceType.IMAGE, "jpg", frameCount = 1))
+    private var holdingImport = false
+    private val importGates = mutableMapOf<Int, CompletableDeferred<Unit>>()
+    var removals = 0
+        private set
+    var removeReferenceOutcome = SaveOutcome.SAVED
+
+    /** [removeReference] waits for it, and can be cancelled meanwhile: nothing is removed then. */
+    var removeReferenceGate: CompletableDeferred<Unit>? = null
+    val referenceSaves = mutableListOf<ReferenceLayer>()
+    var saveReferenceOutcome = SaveOutcome.SAVED
+    val referenceReads = mutableListOf<Int>()
+    var referenceImageOf: (Int) -> Bitmap? = { Bitmap.createBitmap(1 + it, 1, Bitmap.Config.ARGB_8888) }
+    private var holdingReferenceImage = false
+    private val referenceImageGates = mutableMapOf<Int, CompletableDeferred<Unit>>()
+
+    fun holdImport() {
+        holdingImport = true
+    }
+
+    fun releaseImport(call: Int) {
+        importGates.getOrPut(call) { CompletableDeferred() }.complete(Unit)
+    }
+
+    fun holdReferenceImage() {
+        holdingReferenceImage = true
+    }
+
+    fun releaseReferenceImage(call: Int) {
+        referenceImageGates.getOrPut(call) { CompletableDeferred() }.complete(Unit)
+    }
+
+    override suspend fun importReference(
+        id: ProjectId,
+        uri: String,
+        fps: Int,
+        onProgress: (done: Int, total: Int) -> Unit,
+    ): ReferenceImport {
+        val call = imports.size
+        imports += uri to fps
+        importProgress?.let { (done, total) -> onProgress(done, total) }
+        if (holdingImport) {
+            try {
+                importGates.getOrPut(call) { CompletableDeferred() }.await()
+            } catch (e: CancellationException) {
+                importsCancelled += call
+                throw e
+            }
+        }
+        return importResult.also {
+            if (it is ReferenceImport.Added) project = project?.copy(reference = it.reference)
+        }
+    }
+
+    override suspend fun removeReference(id: ProjectId): SaveOutcome {
+        removals++
+        removeReferenceGate?.await()
+        if (removeReferenceOutcome == SaveOutcome.SAVED) project = project?.copy(reference = null)
+        return removeReferenceOutcome
+    }
+
+    override suspend fun saveReference(id: ProjectId, reference: ReferenceLayer): SaveOutcome {
+        referenceSaves += reference
+        if (saveReferenceOutcome == SaveOutcome.SAVED) project = project?.copy(reference = reference)
+        return saveReferenceOutcome
+    }
+
+    override suspend fun referenceImage(id: ProjectId, reference: ReferenceLayer, index: Int): Bitmap? {
+        val call = referenceReads.size
+        referenceReads += index
+        if (holdingReferenceImage) {
+            val gate = referenceImageGates.getOrPut(call) { CompletableDeferred() }
+            withContext(NonCancellable) { gate.await() }
+        }
+        return referenceImageOf(index)
     }
 
     /**
