@@ -29,6 +29,8 @@ Công cụ camera ảo theo từng khung; bảng "Camera" (Zoom, Rotate, Camera 
 
 - Không có.
 
+**Ghi chú từ plan T-035 (mục 6):** phát thử của T-035 vẽ khung qua `StorePlaybackFrames` không theo camera; plan của ticket này đổi nó sang vẽ theo `cameraAt` để phát thử khớp camera.
+
 ## Rủi ro sơ bộ
 
 Kỹ thuật mới (tiêu chí E).

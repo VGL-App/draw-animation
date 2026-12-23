@@ -308,6 +308,9 @@ Ghi ảnh chuẩn (ba ảnh mới của mục 3.2): `./gradlew :feature:editor:r
 12. **Độ trễ khởi âm và khung đầu:** `play` gọi `seekTo(from, SEEK_CLOSEST)` rồi `start()` ngay; lần tua chạy không đồng bộ, nên âm phát giữa chừng (bắt đầu từ khung đang mở, hay âm khởi muộn vì khung trễ) có thể kêu vài chục mili giây từ chỗ cũ rồi mới nhảy tới chỗ đúng; âm bắt đầu từ 0 không bị (đã ở 0 sau `prepare` hay `stopAll`). Mỗi lần bấm phát đọc lại toàn bộ byte âm thanh và `prepare()` lại mọi âm (nhạc tới 32 MB), khung đầu chờ âm tải xong nên bấm phát với nhạc lớn có thể chậm khoảng vài trăm mili giây.
    - Đề xuất của AI: chấp nhận trong ticket này, kiểm ở bước máy thật của mục 4 (nghe chỗ nối khi phát từ khung 13, đo thời gian từ lúc bấm tới khung đầu với nhạc dài); lệch nghe được thì sửa trong ticket sau bằng cách gọi `start()` trong `setOnSeekCompleteListener` khi `from > 0`, và giữ bộ phát đã tải giữa các lần phát khi danh sách âm không đổi (nhả khi rời màn hay âm đổi).
 
+13. **Quảng cáo có thưởng bắt đầu trước khi phát (rà soát trước khi duyệt):** lượt rewarded đã bắt đầu vẫn chạy tiếp sau khi người dùng đóng hộp thoại (`RewardedAction.kt` khoảng dòng 109, `AdsController.kt` khoảng dòng 1547; cùng tiền đề với T-067). Người dùng bấm "Watch ad" của cọ hay layer, đóng hộp thoại trong 5 giây chờ, rồi bấm phát: quảng cáo có thể hiện đè lúc đang phát. `ON_STOP` của activity dừng phát ngay khi quảng cáo phủ màn, nên phát thử không chạy dưới quảng cáo, nhưng câu của KB-10 là "không quảng cáo nào hiện lên". Test của plan không phủ trường hợp này.
+   - Đề xuất của AI: chấp nhận trong ticket này, vì người dùng đã tự bấm xem quảng cáo trước khi phát và phát dừng ngay khi quảng cáo hiện; không sửa `:core:ads` ở đây (chạm điểm chặn 7). Muốn chặn hẳn thì mở ticket riêng cho `:core:ads` (huỷ lượt đang chờ khi màn bắt đầu phát).
+
 ## 9. Quyết định duyệt
 
 - **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
