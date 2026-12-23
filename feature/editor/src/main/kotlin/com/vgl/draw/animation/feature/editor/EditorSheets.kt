@@ -80,9 +80,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -541,7 +543,50 @@ private fun OnionSheetBody(onion: OnionSkinSettings, actions: EditorSheetActions
  */
 @Composable
 private fun ReferenceSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
-    // Shell
+    val colors = MaterialTheme.colorScheme
+    val progress = state.referenceImport
+    val reference = state.project.reference
+    if (progress != null) {
+        val text = if (progress.total > 1) {
+            stringResource(R.string.editor_reference_importing_count, progress.done, progress.total)
+        } else {
+            stringResource(R.string.editor_reference_importing)
+        }
+        Text(
+            text = text,
+            modifier = Modifier
+                .testTag(EditorTestTags.REFERENCE_PROGRESS)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            color = colors.onSurface,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        ReferenceButton(
+            stringResource(R.string.editor_reference_cancel),
+            actions.onReferenceCancel,
+            EditorTestTags.REFERENCE_CANCEL,
+        )
+    } else if (reference != null) {
+        EditorSlider(
+            label = stringResource(R.string.editor_slider_opacity),
+            valueText = stringResource(R.string.editor_percent, reference.opacityPercent),
+            value = reference.opacityPercent.coerceIn(ToolLimits.percents),
+            range = ToolLimits.percents,
+            onChange = { actions.onReferenceChange(it, reference.visible) },
+            tag = EditorTestTags.REFERENCE_OPACITY,
+        )
+        SwitchRow(
+            text = stringResource(R.string.editor_reference_show),
+            checked = reference.visible,
+            onChange = { actions.onReferenceChange(reference.opacityPercent, it) },
+            tag = EditorTestTags.REFERENCE_SHOW,
+            supporting = stringResource(R.string.editor_reference_hint),
+        )
+        ReferenceButton(
+            stringResource(R.string.editor_reference_remove),
+            actions.onReferenceRemove,
+            EditorTestTags.REFERENCE_REMOVE,
+        )
+    }
 }
 
 @Composable
@@ -1497,7 +1542,7 @@ internal fun MoreMenu(state: EditorUiState.Ready, actions: EditorSheetActions, m
             title = stringResource(R.string.editor_import),
             subtitle = stringResource(R.string.editor_import_hint),
             tag = EditorTestTags.IMPORT,
-            onClick = actions.onMoreComingSoon,
+            onClick = actions.onImportClick,
         )
         MenuRow(
             icon = R.drawable.ic_editor_music_note,

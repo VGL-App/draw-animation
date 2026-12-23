@@ -39,7 +39,11 @@ internal class AndroidReferenceReader @Inject constructor(
         uri: String,
         fps: Int,
         onImage: suspend (index: Int, total: Int, jpeg: ByteArray) -> Unit,
-    ): ReferenceMedia? = withContext(Dispatchers.IO) { null }
+    ): ReferenceMedia? = withContext(Dispatchers.IO) {
+        val source = Uri.parse(uri)
+        val video = usable { context.contentResolver.getType(source) }.orEmpty().startsWith("video/")
+        if (video) readVideo(source, fps, onImage) else readPhoto(source, onImage)
+    }
 
     private suspend fun readPhoto(
         source: Uri,
@@ -192,16 +196,33 @@ internal data class Turn(val degrees: Int, val mirror: Boolean) {
 }
 
 /** The eight EXIF orientations; any other value keeps the photo as it is. */
-internal fun turnOf(orientation: Int): Turn = Turn.NONE
+internal fun turnOf(orientation: Int): Turn = when (orientation) {
+    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Turn(0, true)
+    ExifInterface.ORIENTATION_ROTATE_180 -> Turn(180, false)
+    ExifInterface.ORIENTATION_FLIP_VERTICAL -> Turn(180, true)
+    ExifInterface.ORIENTATION_TRANSPOSE -> Turn(270, true)
+    ExifInterface.ORIENTATION_ROTATE_90 -> Turn(90, false)
+    ExifInterface.ORIENTATION_TRANSVERSE -> Turn(90, true)
+    ExifInterface.ORIENTATION_ROTATE_270 -> Turn(270, false)
+    else -> Turn.NONE
+}
 
 /** The longest side of a photo, and of an image of a video, kept in the project (plan T-036, section 3.1). */
 internal const val PHOTO_MAX_SIDE = 1920
 internal const val VIDEO_MAX_SIDE = 1280
 
 /** The largest power of two that leaves the long side at least [PHOTO_MAX_SIDE]: less than twice it is decoded. */
-internal fun referenceSample(width: Int, height: Int): Int = 0
+internal fun referenceSample(width: Int, height: Int): Int {
+    var sample = 1
+    while (max(width, height) / (sample * 2) >= PHOTO_MAX_SIDE) sample *= 2
+    return sample
+}
 
 /** How many images a video [millis] long gives: one a beat begun, over its first ten seconds; 0 without a duration. */
-internal fun referenceImageCount(millis: Long, fps: Int): Int = -1
+internal fun referenceImageCount(millis: Long, fps: Int): Int {
+    if (millis <= 0) return 0
+    val kept = millis.coerceAtMost(ReferenceStore.MAX_VIDEO_SECONDS * MILLIS_PER_SECOND)
+    return ((kept * fps + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND).toInt()
+}
 
 private const val MILLIS_PER_SECOND = 1_000L

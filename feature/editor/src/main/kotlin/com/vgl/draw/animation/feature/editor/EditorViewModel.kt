@@ -29,6 +29,7 @@ import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.data.EffectSetResult
 import com.vgl.draw.animation.feature.editor.data.MusicFile
+import com.vgl.draw.animation.feature.editor.data.ReferenceImport
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.data.SoundPlayer
 import com.vgl.draw.animation.feature.editor.data.SoundSource
@@ -44,6 +45,7 @@ import com.vgl.draw.animation.feature.editor.drawing.GroupStep
 import com.vgl.draw.animation.feature.editor.drawing.HoldRange
 import com.vgl.draw.animation.feature.editor.drawing.PatchStep
 import com.vgl.draw.animation.feature.editor.drawing.PlaybackTimeline
+import com.vgl.draw.animation.feature.editor.drawing.ReferencePlacement
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.SelectionChange
 import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
@@ -87,6 +89,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -402,7 +405,8 @@ class EditorViewModel @Inject constructor(
             // "Hold frame" needs frames selected, which are not kept: it does not come back (plan T-031).
             val sheet = EditorSheet.entries.firstOrNull { it.name == savedState.get<String>(KEY_SHEET) }
                 ?.takeIf { it != EditorSheet.HOLD }
-            // An import does not survive the app being stopped: its sheet has nothing to show (plan T-036).
+                // An import does not survive the app being stopped: its sheet has nothing to show (plan T-036).
+                ?.takeIf { it != EditorSheet.REFERENCE || project.reference != null }
             val invite = savedState.get<Boolean>(KEY_PRO_INVITE) == true
             val savedLayer = savedState.get<String>(KEY_LAYER)
             val activeLayer = project.layers.firstOrNull { it.id.value == savedLayer } ?: project.layers.last()
@@ -1951,7 +1955,13 @@ class EditorViewModel @Inject constructor(
      * "Reference" sheet instead while the project has a reference layer or one is being copied.
      */
     fun onImportClick() {
-        // Shell
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.project.reference != null || current.referenceImport != null) {
+            onSheetOpen(EditorSheet.REFERENCE)
+            return
+        }
+        setSheet(null)
+        effectChannel.trySend(EditorEffect.PickReference)
     }
 
     /**
@@ -1961,12 +1971,55 @@ class EditorViewModel @Inject constructor(
      * stays. The system may have stopped the app behind the picker: the answer then waits for the project.
      */
     fun onReferencePicked(uri: String?) {
-        // Shell
+        if (uri == null) return
+        if (state.value == EditorUiState.Loading) {
+            pendingReference = uri
+            return
+        }
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.project.reference != null || current.referenceImport != null) return
+        state.value = current.copy(referenceImport = ReferenceProgress())
+        onSheetOpen(EditorSheet.REFERENCE)
+        val id = current.project.id
+        val fps = current.project.frameRate.fps
+        logger.info(LOG_TAG, "Reference: import fps=$fps")
+        importJob = viewModelScope.launch {
+            val job = currentCoroutineContext().job
+            val result = repository.importReference(id, uri, fps) { done, total ->
+                // From the thread that reads; an import given up no longer tells anything.
+                state.update {
+                    if (it is EditorUiState.Ready && it.referenceImport != null && job.isActive) {
+                        it.copy(referenceImport = ReferenceProgress(done, total))
+                    } else {
+                        it
+                    }
+                }
+            }
+            ensureActive()
+            when (result) {
+                is ReferenceImport.Added -> {
+                    logger.info(
+                        LOG_TAG,
+                        "Reference: added type=${result.reference.type} images=${result.reference.frameCount}",
+                    )
+                    updateReference(result.reference)
+                }
+                is ReferenceImport.Failed -> {
+                    logger.warn(LOG_TAG, "Reference: ${result.reason}")
+                    endReferenceImport()
+                    effectChannel.trySend(EditorEffect.ReferenceFailed(result.reason))
+                }
+            }
+        }
     }
 
     /** "Cancel import": the copy stops, its files go, the sheet closes. */
     fun onReferenceCancel() {
-        // Shell
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.referenceImport == null) return
+        importJob?.cancel()
+        logger.info(LOG_TAG, "Reference: import cancelled")
+        endReferenceImport()
     }
 
     private fun endReferenceImport() {
@@ -1976,7 +2029,14 @@ class EditorViewModel @Inject constructor(
 
     /** "Opacity" or "Show reference": shown at once, written by the next round, not a step of the history. */
     fun onReferenceChange(opacityPercent: Int, visible: Boolean) {
-        // Shell
+        val current = state.value as? EditorUiState.Ready ?: return
+        val before = current.project.reference ?: return
+        val reference = before.copy(opacityPercent = opacityPercent.coerceIn(ToolLimits.percents), visible = visible)
+        if (reference == before) return
+        referenceStale = true
+        updateReference(reference)
+        markUnsaved()
+        logger.info(LOG_TAG, "Reference: opacity=${reference.opacityPercent} visible=${reference.visible}")
     }
 
     /**
@@ -1984,7 +2044,25 @@ class EditorViewModel @Inject constructor(
      * not a step of the history. When the project cannot be written, the layer comes back and the screen says so.
      */
     fun onReferenceRemove() {
-        // Shell
+        val current = state.value as? EditorUiState.Ready ?: return
+        val removed = current.project.reference ?: return
+        val changeNotSaved = referenceStale
+        referenceStale = false
+        updateReference(null)
+        setSheet(null)
+        logger.info(LOG_TAG, "Reference: removed")
+        workScope.launch {
+            val outcome = repository.removeReference(current.project.id)
+            if (outcome == SaveOutcome.SAVED || outcome == SaveOutcome.GONE) return@launch
+            logger.warn(LOG_TAG, "Reference: not removed $outcome")
+            // Not over an import begun meanwhile: it finds the layer still there and fails by itself.
+            updateReference(removed)
+            if (changeNotSaved) {
+                referenceStale = true
+                markUnsaved()
+            }
+            effectChannel.trySend(EditorEffect.ReferenceNotRemoved)
+        }
     }
 
     private fun updateReference(reference: ReferenceLayer?) {
@@ -2003,7 +2081,34 @@ class EditorViewModel @Inject constructor(
      * under every frame). One image is in memory: a layer hidden, or a video that is over, has none.
      */
     private fun loadReference() {
-        // Shell
+        referenceJob?.cancel()
+        referenceJob = null
+        val current = state.value as? EditorUiState.Ready ?: return
+        val project = current.project
+        val reference = project.reference
+        val index = reference?.takeIf { it.visible }
+            ?.let { ReferencePlacement.imageIndex(it, project.frames, current.frameIndex) }
+        if (reference != null && index != null && index == referenceIndex && current.referenceImage != null) return
+        referenceIndex = null
+        state.update { if (it is EditorUiState.Ready) it.copy(referenceImage = null) else it }
+        if (reference == null || index == null) return
+        referenceJob = viewModelScope.launch {
+            val image = try {
+                repository.referenceImage(project.id, reference, index)
+            } catch (e: IOException) {
+                ensureActive()
+                logger.warn(LOG_TAG, "Reference: not read ${e.javaClass.simpleName}")
+                null
+            } catch (e: OutOfMemoryError) {
+                ensureActive()
+                logger.warn(LOG_TAG, "Reference: not read ${e.javaClass.simpleName}")
+                null
+            }
+            // A read that could not be stopped may come back after another frame.
+            ensureActive()
+            referenceIndex = index
+            state.update { if (it is EditorUiState.Ready) it.copy(referenceImage = image) else it }
+        }
     }
 
     /** "Replay tour" of the menu: the menu closes, "Coming soon" shows. */
@@ -2989,7 +3094,29 @@ class EditorViewModel @Inject constructor(
     }
 
     /** Writes the opacity and the switch of the reference layer, as [saveFrameRateOf] the frame rate (plan T-036). */
-    private suspend fun saveReferenceOf(id: ProjectId, trigger: SaveTrigger, roundFailed: Boolean): SaveOutcome? = null
+    private suspend fun saveReferenceOf(id: ProjectId, trigger: SaveTrigger, roundFailed: Boolean): SaveOutcome? {
+        if (!referenceStale || projectGone) return null
+        referenceStale = false
+        val reference = (state.value as? EditorUiState.Ready)?.project?.reference ?: return null
+        val outcome = repository.saveReference(id, reference)
+        when (outcome) {
+            SaveOutcome.SAVED -> logger.info(LOG_TAG, "Save: reference ok trigger=${trigger.name}")
+            SaveOutcome.NO_SPACE, SaveOutcome.FAILED -> {
+                referenceStale = true
+                if (roundFailed) {
+                    logger.warn(LOG_TAG, "Save: REFERENCE_${outcome.name} trigger=${trigger.name}")
+                } else {
+                    onFailed(outcome, "REFERENCE_${outcome.name}", trigger)
+                }
+            }
+            SaveOutcome.GONE -> {
+                projectGone = true
+                logger.warn(LOG_TAG, "Save: GONE trigger=${trigger.name}")
+                effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
+            }
+        }
+        return outcome
+    }
 
     private fun onSaveOutcome(
         outcome: SaveOutcome,
@@ -3036,7 +3163,7 @@ class EditorViewModel @Inject constructor(
     private fun updateSaveStatus() {
         val frame = (state.value as? EditorUiState.Ready)?.frame
         val inMemory = editedCells.isNotEmpty() || packJobs.isNotEmpty() || unpackedFrames.isNotEmpty()
-        val settingsStale = layersStale || onionStale || framesStale || frameRateStale
+        val settingsStale = layersStale || onionStale || framesStale || frameRateStale || referenceStale
         val unsaved = inMemory || settingsStale || frame?.cells?.any { it.edited } == true
         val status = when {
             projectGone || lastSaveFailed -> SaveStatus.FAILED
