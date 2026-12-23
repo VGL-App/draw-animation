@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-15]
 owner: Nhật
-status: backlog
+status: planned
 risk: medium
 size: M
 depends_on: [T-031]
 sprint:
-plan:
+plan: features/editor/plans/T-037-camera-ao.md
 auto_run:
 created: 2026-11-22
 ---
