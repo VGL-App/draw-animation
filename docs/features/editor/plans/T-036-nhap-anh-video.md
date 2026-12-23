@@ -1,16 +1,16 @@
 ---
 ticket: T-036
 title: Nhập ảnh, video để vẽ theo
-status: draft                # draft | approved | stopped | done
+status: approved  # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 16.0M        # trung vị cỡ M của scripts/token-usage.py estimate (30 task)
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật  # người duyệt
+cross_reviewer: Nhật  # bắt buộc khi risk_level là high
+approved_at: 2026-12-23
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -291,8 +291,8 @@ Ngoài các test ở bảng trên, `DefaultReferenceStoreTest.import_cancelledWh
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt bản `640e273` ngày 2026-12-23, trong phiên. AI ghi theo lời Nhật, nguyên văn: "Duyệt.", trả lời câu hỏi của AI: "Anh có duyệt plan T-036 ở bản `640e273` với cả 10 đề xuất trên, gồm duyệt chéo cho mức Cao và đổi rủi ro của ticket từ `low` sang `high`, để em ghi quyết định vào plan và ticket rồi merge PR #140 vào `main` không?" Mười câu ở mục 8 theo đề xuất của AI. Ngay trước câu hỏi đó AI đã nói phần sửa sau lần rà soát thứ hai chưa được rà soát lại.
 
 ## 10. Nhật ký thực hiện

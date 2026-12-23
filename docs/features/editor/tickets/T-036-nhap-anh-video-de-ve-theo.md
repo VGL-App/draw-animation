@@ -5,8 +5,8 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-12]
 owner: Nhật
-status: planned
-risk: low
+status: approved
+risk: high
 size: M
 depends_on: [T-026]
 sprint:
