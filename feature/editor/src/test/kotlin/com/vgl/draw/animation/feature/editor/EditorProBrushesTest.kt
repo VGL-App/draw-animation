@@ -2,6 +2,10 @@ package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Color
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.logging.LogLevel
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
@@ -15,6 +19,7 @@ import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import com.vgl.draw.animation.feature.editor.drawing.pro
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -419,6 +424,110 @@ class EditorProBrushesTest {
             assertTrue(viewModel.ready().proUnlocked)
         }
         assertEquals(1, repository.unlockWrites.size)
+    }
+
+    /**
+     * A view model in a [ViewModelStore], as navigation holds it: clearing the store clears it, as leaving the screen
+     * does (plan T-067). Its state is collected as the screen does, until [cancelCollection] or the end of the test.
+     */
+    private class Stored(val viewModel: EditorViewModel, val store: ViewModelStore, val collection: Job)
+
+    private fun TestScope.storedViewModel(): Stored {
+        val store = ViewModelStore()
+        val factory = viewModelFactory {
+            initializer {
+                EditorViewModel(handle(), repository, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
+            }
+        }
+        val viewModel = ViewModelProvider.create(store, factory)[EditorViewModel::class]
+        val collection =
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        return Stored(viewModel, store, collection)
+    }
+
+    /** "Watch ad" tapped, the dialog closed, the screen left; the reward comes after (plan T-067, FB-20261222-01). */
+    private fun TestScope.leftBeforeReward(): EditorViewModel {
+        val left = storedViewModel()
+        assertFalse(left.viewModel.ready().proUnlocked)
+        left.viewModel.onLockedBrushClick(BrushKind.GLOW)
+        left.collection.cancel()
+        left.store.clear()
+        return left.viewModel
+    }
+
+    @Test
+    fun grantAfterScreenLeft_timeKept_nextOpeningUnlocked() = proTest {
+        repository.now = 5_000_000
+        val left = leftBeforeReward()
+        // Control: leaving the screen writes no time by itself.
+        assertTrue(repository.unlockWrites.isEmpty())
+
+        left.onProBrushesGranted(true)
+        runCurrent()
+        assertEquals(listOf(5_000_000L), repository.unlockWrites)
+        assertEquals(1, rewardEvents().size)
+
+        // The editor opened again on the same device: the pack is open, from the time of the reward.
+        repository.now = 5_000_000 + PRO_UNLOCK_MILLIS - 1
+        val (again, _) = newViewModel()
+        assertTrue(again.ready().proUnlocked)
+    }
+
+    @Test
+    fun grantAfterScreenLeft_nextScreenAlreadyOpen_unlocks() = proTest {
+        repository.now = 1_000
+        val left = leftBeforeReward()
+        // The user went back to the editor while the ad was on its way.
+        val (next, _) = newViewModel()
+        assertFalse(next.ready().proUnlocked)
+
+        left.onProBrushesGranted(true)
+        runCurrent()
+        assertTrue("the next screen sees the pack open", next.ready().proUnlocked)
+        assertEquals(1, repository.unlockWrites.size)
+    }
+
+    @Test
+    fun grantWithoutAdAfterScreenLeft_timeKept_noEvent() = proTest {
+        // :core:ads grants with no ad after two tries without one (AllowAfter(2)), also once the screen is left.
+        repository.now = 2_000
+        val left = leftBeforeReward()
+
+        left.onProBrushesGranted(false)
+        runCurrent()
+        assertEquals(listOf(2_000L), repository.unlockWrites)
+        assertTrue(rewardEvents().isEmpty())
+    }
+
+    @Test
+    fun screenLeftDuringWrite_writeFinishes() = proTest {
+        repository.now = 1_000
+        repository.holdUnlockWrite()
+        val opened = storedViewModel()
+        opened.viewModel.onProBrushesGranted(true)
+        // Control: the write has begun and waits.
+        assertEquals(1, repository.unlockWritesStarted)
+        assertTrue(repository.unlockWrites.isEmpty())
+
+        opened.collection.cancel()
+        opened.store.clear()
+        repository.releaseUnlockWrite()
+        runCurrent()
+        assertEquals(listOf(1_000L), repository.unlockWrites)
+    }
+
+    @Test
+    fun grantAfterScreenLeft_writeFails_logged() = proTest {
+        repository.now = 1_000
+        repository.failUnlockWrite = true
+        val left = leftBeforeReward()
+
+        left.onProBrushesGranted(true)
+        runCurrent()
+        assertEquals(1, repository.unlockWritesStarted)
+        val warnings = logger.entries.filter { it.level == LogLevel.WARN }.map { it.message }
+        assertTrue("warnings: $warnings", warnings.any { "Pro brushes: not saved" in it && "IOException" in it })
+        assertTrue("warnings: $warnings", warnings.none { "cannot write" in it })
     }
 
     /** A value of the saved state [newViewModel] gave this view model. */
