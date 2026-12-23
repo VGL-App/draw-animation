@@ -31,6 +31,8 @@ Ticket xử lý các kịch bản sau trong `features/editor/spec.md`:
 | KB-12, tiêu chí 3 | Video được chia theo tốc độ khung của dự án, hiện theo từng khung; dài hơn 10 giây thì chỉ lấy 10 giây đầu | Ảnh thứ `n` lấy ở `n × 1000 / fps` ms, tối đa `10 × fps` ảnh (120 ở 12 fps, 300 ở 30 fps). Khung của dự án hiện ảnh ở nhịp bắt đầu của nó, tính cả giữ khung. Video dài hơn dự án thì phần dư vẫn giữ, hiện khi thêm khung; ngắn hơn thì các khung sau không có ảnh (câu hỏi 3) |
 | KB-12, tiêu chí 4 | Lớp này hiện mờ, có công tắc ẩn hiện, không có trong file xuất | Vẽ với `opacityPercent`; tắt "Show reference" thì không vẽ. File xuất và ảnh thu nhỏ đi qua `StoreFrameRenderer`, vốn không đọc lớp này. Phát thử không hiện (câu hỏi 1) |
 | KB-12, tiêu chí 5 | Vừa chọn xong, hoặc chọn lại mục nhập khi đã có lớp vẽ theo, thì bảng "Reference" mở với "Opacity" 40%, "Show reference", "Remove reference"; bấm bỏ thì lớp này mất, nét vẽ không đổi | Bảng mở ngay khi bộ chọn trả kết quả; trong lúc nhập, bảng hiện tiến độ và nút hủy (câu hỏi 4). Muốn thay ảnh khác thì bỏ lớp cũ trước |
+| KB-12, tiêu chí 6 | Đóng bộ chọn mà không chọn gì thì màn vẽ không đổi | Kết quả null: không nhập, không mở bảng |
+| KB-12, trường hợp đặc biệt | File không đọc được thì báo lỗi ngắn trên màn vẽ, dự án không đổi | Thông báo ngắn, bảng đóng, tệp đã ghi bị xóa, `project.json` như cũ |
 
 Thiết kế tham chiếu: `features/editor/design/README.md`, các ảnh trong `design/screens/`: `EditorScreen_reference_light.png`, `EditorScreen_reference_dark.png` (số liệu ở `design/context/` cùng tên).
 
@@ -40,10 +42,13 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thi�
 
 ### 3.1. Cách làm
 
-**Cách lấy code từ nhánh thử.** Code và test đủ của plan nằm ở nhánh `trial/T-036-nhap-anh-video` trên GitHub, tách từ `origin/main` ở `169a9d6`, hai commit: test và khung rỗng (`e42ce2e`), code cùng ảnh chuẩn (`f71004f`). Mục mô tả bên dưới là nghĩa của code đó; lệch nhau thì dừng và báo.
+**Cách lấy code từ nhánh thử.** Code và test đủ của plan nằm ở nhánh `trial/T-036-nhap-anh-video` trên GitHub, tách từ `origin/main` ở `169a9d6`, ba commit: test và khung rỗng (`e42ce2e`), code cùng ảnh chuẩn (`f71004f`), một dòng sửa cùng bốn test thêm theo rà soát lại (`d4bebcc`). Mục mô tả bên dưới là nghĩa của code đó; lệch nhau thì dừng và báo.
 
-1. `git fetch origin +refs/heads/trial/T-036-nhap-anh-video:refs/remotes/origin/trial/T-036-nhap-anh-video`, rồi `git rev-parse origin/trial/T-036-nhap-anh-video` phải là `f71004fc26f3ba9f5796fe27b6cc2409468bdb91`. Khác thì dừng và báo, không chép. Không đọc `FETCH_HEAD`, vì lần fetch khác ghi đè nó.
-2. **Commit test:** với mỗi tệp của `git diff --name-only 169a9d6 e42ce2e`: tệp mới thì `git show e42ce2e:<tệp> > <tệp>` (tạo thư mục trước); tệp đã có thì `git diff 169a9d6 e42ce2e -- <tệp> | git apply --3way`. Chạy lệnh ở mục 4.1: đúng 46 test đỏ đã liệt kê ở đó, không lỗi biên dịch.
+1. `git fetch origin +refs/heads/trial/T-036-nhap-anh-video:refs/remotes/origin/trial/T-036-nhap-anh-video`, rồi `git rev-parse origin/trial/T-036-nhap-anh-video` phải là `d4bebcc1c9c0aba48cd1f4750570d23d3a64c97e`. Khác thì dừng và báo, không chép. Không đọc `FETCH_HEAD`, vì lần fetch khác ghi đè nó.
+2. **Commit test:** test lấy bản cuối ở đầu nhánh thử, phần main lấy khung rỗng.
+   - Test: với mỗi tệp của `git diff --name-only 169a9d6 origin/trial/T-036-nhap-anh-video -- feature/editor/src/test/kotlin`, áp `git diff 169a9d6 origin/trial/T-036-nhap-anh-video -- <tệp> | git apply --3way`.
+   - Main và chuỗi: với mỗi tệp của `git diff --name-only 169a9d6 e42ce2e -- feature/editor/src/main`, áp `git diff 169a9d6 e42ce2e -- <tệp> | git apply --3way`.
+   - Chạy lệnh ở mục 4.1: đúng 50 test đỏ, phân bổ như ở đó, không lỗi biên dịch.
 3. **Commit code:** với mỗi tệp của `git diff --name-only e42ce2e origin/trial/T-036-nhap-anh-video -- feature/editor/src/main`: `git diff e42ce2e origin/trial/T-036-nhap-anh-video -- <tệp> | git apply --3way`. Xung đột thì giữ phần đã có trên nhánh chính và phần của nhánh thử, không giữ thân rỗng của khung.
 4. Ảnh chuẩn và `design/review/` phiên tự sinh theo mục 4, không chép từ nhánh thử.
 
@@ -61,7 +66,7 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thi�
 **Kho.** `data/ReferenceStore.kt` (giao diện: `importReference`, `removeReference`, `saveReference`, `referenceImage`; `ReferenceImport.Added`/`Failed`, `ReferenceFailure`) và `data/DefaultReferenceStore.kt`. `EditorRepository` kế thừa `ReferenceStore`, `DefaultEditorRepository` ủy quyền cho nó (như `AndroidSoundSource` với `SoundEffectLibrary` ở T-033), nên hàm dựng của `EditorViewModel` không đổi và hơn 20 tệp test dựng ViewModel không phải sửa.
 
 - Nhập: ghi từng tệp `reference/<số>.jpg` trước, `project.json` sau cùng. Lỗi, hủy hay rời màn thì xóa các tệp đã ghi trong `NonCancellable`, dự án như cũ. Đoạn ghi `project.json` cũng nằm trong `NonCancellable`, để không có lúc `project.json` trỏ tới tệp vừa bị xóa. Ghi `project.json` xong mà việc nhập đã bị hủy (kiểm `Job` của lời gọi, không phải `NonCancellable`) thì ngay trong khối `NonCancellable` đó ghi lại `reference = null` rồi xóa tệp. Ghi lại cũng lỗi thì giữ tệp, vì `project.json` còn nhắc tới chúng: lần mở dự án sau, lớp hiện ra và bỏ được từ bảng. Giữa lần kiểm này và lúc ViewModel nhận `Added` không có điểm treo nào khác. Thiếu bước này thì hủy đúng lúc ghi để lại lớp trên đĩa mà màn hình coi như không có, và mọi lần nhập sau trong màn bị từ chối.
-- App bị hệ thống dừng giữa lúc nhập: các tệp đã ghi còn lại nhưng `project.json` không nhắc tới; lần đọc bỏ qua, lần nhập sau ghi đè từ số 0, tệp dư mất khi xóa dự án. Sao lưu và nhân bản không lấy chúng.
+- App bị hệ thống dừng giữa lúc nhập: các tệp đã ghi còn lại nhưng `project.json` không nhắc tới; lần đọc bỏ qua, lần nhập sau ghi đè từ số 0, tệp dư (có thể tới hàng chục MB với video) mất khi xóa dự án (câu hỏi 10). Sao lưu và nhân bản không lấy chúng.
 - Khóa `referenceLock` theo dự án giữ suốt một lần nhập hay một lần bỏ, chung cho mọi đối tượng trong app: lần nhập của màn vừa rời dọn xong tệp rồi lần nhập của màn mở lại mới ghi. Khóa này khác `projectJsonLock` (chỉ giữ lúc đọc và ghi `project.json`), nên nét vẽ vẫn tự lưu trong lúc nhập.
 - Dự án đã có lớp vẽ theo thì từ chối nhập: tên tệp cố định, ghi đè dở dang sẽ trộn hai video.
 - Bỏ: ghi `project.json` trước, xóa tệp sau. Đổi độ mờ hay công tắc: chỉ ghi hai trường đó, và không ghi gì khi lớp đã bị bỏ.
@@ -76,9 +81,9 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thi�
 - `onImportClick()`: đóng menu và mở bộ chọn, hoặc mở bảng khi đã có lớp hay đang nhập.
 - `onReferencePicked(uri)`: null thì không làm gì; dự án còn đang mở thì giữ lại rồi nhập khi mở xong (như `pendingMusic`, cho trường hợp hệ thống dừng app sau bộ chọn); đang nhập hay đã có lớp thì bỏ qua. Chạy trên `viewModelScope`, nên rời màn là hủy; xoay máy hay ra nền thì vẫn chạy tiếp.
 - Trong lúc nhập, mọi thao tác khác (nét vẽ, `historyJob`, `packJobs`, thêm khung, tự lưu, phát thử) chạy bình thường: việc nhập không giữ khóa nào của chúng và chỉ cập nhật `project.reference` của trạng thái mới nhất. Tốc độ khung lấy lúc bắt đầu nhập; đổi tốc độ sau đó không chia lại video (câu hỏi 3). Đóng bảng không hủy; mở lại từ menu thì thấy tiến độ.
-- `onReferenceCancel()`: hủy, đóng bảng. `onReferenceChange(opacity, visible)`: đổi ngay, đánh dấu `referenceStale`, vòng tự lưu ghi qua `saveReferenceOf` như tốc độ khung. `onReferenceRemove()`: mất ngay trên màn, ghi trên `workScope`; ghi không được thì hiện lại lớp, đánh dấu lại `referenceStale` nếu trước đó còn thay đổi chưa lưu, và báo.
+- `onReferenceCancel()`: hủy, đóng bảng. `onReferenceChange(opacity, visible)`: đổi ngay, đánh dấu `referenceStale` (tính vào `updateSaveStatus()`, để màn không báo đã lưu khi chưa ghi), vòng tự lưu ghi qua `saveReferenceOf` như tốc độ khung. `onReferenceRemove()`: mất ngay trên màn, ghi trên `workScope`; ghi không được thì hiện lại lớp, đánh dấu lại `referenceStale` nếu trước đó còn thay đổi chưa lưu, và báo.
 - Không bước nào trong số này vào lịch sử hoàn tác, như âm thanh và onion skin (câu hỏi 5).
-- `loadReference()` gọi cạnh `loadOnion()` ở nơi khung mở hay danh sách khung đổi: hủy lần đọc trước, bỏ kết quả về muộn (`ensureActive()` sau khi đọc), giữ nguyên ảnh khi cùng số ảnh (ảnh chụp không đọc lại ở mỗi khung), nhả ảnh khi ẩn. Trong bộ nhớ chỉ có một ảnh, tối đa khoảng 8 MB với ảnh 9:16.
+- `loadReference()` gọi cạnh `loadOnion()` ở nơi khung mở hay danh sách khung đổi: hủy lần đọc trước, bỏ kết quả về muộn (`ensureActive()` sau khi đọc), giữ nguyên ảnh khi cùng số ảnh (ảnh chụp không đọc lại ở mỗi khung), nhả ảnh khi ẩn. Trong bộ nhớ chỉ có một ảnh, tối đa khoảng 8 MB với ảnh 9:16, 15 MB với ảnh vuông.
 - Hút màu và tô màu không thấy lớp này, như onion skin.
 - `referenceShown` là nơi duy nhất quyết định vẽ hay không: có lớp, đang bật, đã đọc ảnh, không phát thử.
 - Khôi phục sau khi hệ thống dừng app: bảng "Reference" chỉ mở lại khi dự án có lớp vẽ theo; độ mờ, công tắc và ảnh đọc từ dự án.
@@ -129,7 +134,7 @@ Chuỗi mới, cùng tên ở `values` và `values-vi`:
 | Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorReferenceTest.kt` | Test ViewModel và hàm thuần |
 | Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorReferenceSheetTest.kt` | Test bảng, canvas, bộ chọn |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/Fakes.kt` | Phần `ReferenceStore` của `FakeEditorRepository` |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultEditorRepositoryTest.kt` | Chỉ phần dựng: tham số `references` ở bốn chỗ |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultEditorRepositoryTest.kt` | Chỉ phần dựng: tham số `references` ở bốn chỗ; hai bản giả thành `internal` để `DefaultReferenceStoreTest` dùng |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorMoreMenuTest.kt` | Mục 3.5 |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorRouteTest.kt` | Mục 3.5; hai test mới; bộ chọn giả |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorScreenScreenshotTest.kt` | Bốn screenshot test |
@@ -174,7 +179,8 @@ Khi T-038 làm xong "Replay tour", menu không còn dòng nào chưa làm; plan 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
 | KB-12, tiêu chí 1: bộ chọn mở, không hỏi quyền | Compose UI test | `EditorReferenceSheetTest.picker_isThePhotoPicker_forPhotosAndVideos_asksNoPermission`: intent là `MediaStore.ACTION_PICK_IMAGES`, không có `type`, `lastRequestedPermission` là null. `picker_holdsAdsAroundIt_alsoWhenNoneOpens`: thứ tự hold, launch, release, kết quả; không mở được thì hold, launch, release, unavailable |
-| KB-12, tiêu chí 1 và 5: menu tới bảng | Compose UI test | `EditorRouteTest.import_picked_opensSheet_remove_closesIt`; `EditorReferenceTest.import_noReference_opensPicker_withOne_opensSheet`, `picker_closed_changesNothing` |
+| KB-12, tiêu chí 1 và 5: menu tới bảng | Compose UI test | `EditorRouteTest.import_picked_opensSheet_remove_closesIt`; `EditorReferenceTest.import_noReference_opensPicker_withOne_opensSheet` |
+| KB-12, tiêu chí 6: đóng bộ chọn | Unit test | `EditorReferenceTest.picker_closed_changesNothing` |
 | KB-12, tiêu chí 2: ảnh dưới layer | Compose UI test | `EditorReferenceSheetTest.canvas_showsItFaint_underTheLayers_onlyWhereItIs`: đỏ 40% trên trắng là (255, 153, 153); ngoài ảnh là trắng; có layer đè thì là màu layer |
 | KB-12, tiêu chí 2: đọc ảnh | Unit test | `AndroidReferenceReaderTest.photo_oneImage_longSide1920`, `photo_small_notEnlarged_transparentIsWhite`, `turn_ofEveryOrientation`, `sample_neverUnderTheKeptSide`, `notAnImage_isNull_withoutTheAddressInTheLog` |
 | KB-12, tiêu chí 3: chia video, 10 giây | Unit test | `AndroidReferenceReaderTest.video_oneImageABeat_atTheirTimes` (250 ms ở 12 fps là 3 ảnh đúng mốc), `imageCount_tenSecondsAtMost` (60 giây là 120 ảnh ở 12 fps, 300 ở 30 fps), `video_frameMissing_keepsTheOneBefore_noFirstFrame_isNull` |
@@ -183,7 +189,7 @@ Khi T-038 làm xong "Replay tour", menu không còn dòng nào chưa làm; plan 
 | KB-12, tiêu chí 4: không có trong file xuất, có trong sao lưu | Test có sẵn của `:core:project` | `StoreFrameRendererTest`, `ReferencedFilesTest`, `DefaultProjectBackupTest` |
 | KB-12, tiêu chí 5: bảng | Compose UI test | `EditorReferenceSheetTest.sheet_controlsReport`, `sheet_removeButton_atTheDesignsPlace` (nút cao 48 dp, cách trái 24 dp, bảng cao 290 ± 8 dp) |
 | KB-12, tiêu chí 5: bỏ lớp, nét không đổi | Unit test | `EditorReferenceTest.remove_layerGoes_strokesStay_failureBringsItBack`; `DefaultReferenceStoreTest.remove_projectFirst_thenFiles_failureKeepsBoth`. Trong test đầu, đổi độ mờ thành 70% ngay trước khi bỏ: sau lần bỏ lỗi thì vòng lưu ghi 70% |
-| Nhập lỗi thì dự án như cũ, có thông báo | Unit test, Compose UI test | `DefaultReferenceStoreTest.import_filesFirst_projectLast_withProgress`, `import_notUsable_afterSomeImages_leavesNothing`, `import_diskFull_orJsonNotWritten_leavesNothing`, `import_whenOneIsThere_changesNothing`; `EditorReferenceTest.importFails_saysWhy_sheetCloses`; `EditorRouteTest.importFails_showsMessage` |
+| KB-12, trường hợp đặc biệt: nhập lỗi thì dự án như cũ, có thông báo | Unit test, Compose UI test | `DefaultReferenceStoreTest.import_filesFirst_projectLast_withProgress`, `import_notUsable_afterSomeImages_leavesNothing`, `import_diskFull_orJsonNotWritten_leavesNothing`, `import_whenOneIsThere_changesNothing`; `EditorReferenceTest.importFails_saysWhy_sheetCloses`; `EditorRouteTest.importFails_showsMessage` |
 | Hai lần nhập chồng nhau trong một màn, và thao tác khác khi đang nhập | Unit test | `EditorReferenceTest.importRunning_secondPickDropped_drawingGoesOn`: giữ lần đầu chưa xong (kiểm tiến độ 3/12 trước), lần hai không tới kho; vẽ nét, thêm khung, hoàn tác rồi mới thả lần đầu: lớp được thêm, nét còn, 48 khung. Đột biến: bỏ điều kiện `referenceImport != null` ở `onReferencePicked` thì test đỏ |
 | Lần nhập của màn vừa rời và của màn mở lại | Unit test | `DefaultReferenceStoreTest.import_cancelled_deletesItsFiles_beforeTheNextOneWrites`: hai kho trên một dự án, lần đầu đã ghi hai ảnh và đứng chờ, lần hai chưa đọc; hủy lần đầu thì ba ảnh đều của lần hai. Đột biến: thay `referenceLock(id)` bằng khóa riêng mỗi lần thì test đỏ |
 | Ảnh của khung cũ về muộn | Unit test | `EditorReferenceTest.lateImageOfAnotherFrame_isDropped`. Đột biến: bỏ `ensureActive()` sau khi đọc thì test đỏ |
@@ -196,9 +202,13 @@ Khi T-038 làm xong "Replay tour", menu không còn dòng nào chưa làm; plan 
 | Khung đứng trước đổi thì ảnh của khung mở đổi | Unit test | `EditorReferenceTest.holdOrDeleteBeforeTheOpenFrame_changesItsImage`: mở khung 2, giữ khung 1 thành 2×, ảnh đọc từ số 1 sang số 2; hoàn tác thì về số 1; xóa khung 1 thì về số 0. Đột biến: bỏ `loadReference()` ở nhánh giữ nguyên khung của `applyFrames` thì đỏ |
 | Ảnh không đọc được, hết bộ nhớ | Unit test | `EditorReferenceTest.imageUnreadable_orNoMemory_nothingShown_screenGoesOn`: kho giả ném `IOException`, rồi `OutOfMemoryError`; đối chứng: lần đọc sau thì ảnh hiện |
 | Lưu độ mờ không thành thì thử lại | Unit test | `EditorReferenceTest.referenceNotSaved_triedAgainNextRound`: `saveReferenceOutcome` lỗi ở vòng đầu, vòng sau ghi đúng 70% |
+| Chưa ghi độ mờ thì không báo đã lưu | Unit test | `EditorReferenceTest.opacityNotSaved_undoOfTheOnlyStroke_staysUnsaved`. Đột biến: bỏ `referenceStale` khỏi `updateSaveStatus()` thì đỏ |
+| Bỏ lớp: mất ngay trên màn, rời màn vẫn bỏ xong | Unit test | `EditorReferenceTest.remove_goneAtOnce_finishedAfterTheScreenIsLeft`: chặn lần ghi, rời màn rồi mới thả. Đột biến: đổi `workScope` thành `viewModelScope` thì đỏ |
+| Hai kho ghi cùng `project.json` | Unit test | `DefaultReferenceStoreTest.frameRateSaved_whileTheLayerIsWritten_bothStay`: hai kho thật, tốc độ khung lưu lúc lớp vẽ theo đang ghi, cả hai còn. Đột biến: khóa riêng cho `DefaultReferenceStore` thì đỏ |
+| Video lớn thu về 1280 px | Unit test | `AndroidReferenceReaderTest.video_larger_longSide1280` (3840 × 2160). Đột biến: bỏ giới hạn `VIDEO_MAX_SIDE` khi hỏi khung thì đỏ |
 | Video hỏng | Unit test | `AndroidReferenceReaderTest.video_noDuration_orUnreadable_isNull` (không có độ dài; `setDataSource` ném lỗi); `video_releaseFails_keepsTheResult` |
 | Xoay EXIF trên điểm ảnh | Unit test | `AndroidReferenceReaderTest.photo_turnedByExif_pixelsInPlace`: ảnh hai màu, hướng 6 và 5, so màu ở bốn góc |
-| Giải mã video thật, tốc độ, xoay | Kiểm tra thủ công (máy thật: khác, bộ giải mã video của máy; Robolectric chỉ trả khung giả) | Bản staging, dự án 12 fps: quay dọc một video hơn 10 giây bằng máy, nhập; ghi thời gian từ lúc chọn tới lúc xong. Khung 1, 13, 25 phải khớp giây 0, 1, 2 của video, đúng chiều, màu không cháy (thử thêm một video HDR nếu máy quay được). Nhập lại, bấm "Cancel import" giữa chừng, rồi nhập lần nữa. Nhập rồi bấm Back khi đang chạy, mở lại dự án: không có lớp vẽ theo |
+| Giải mã video thật, tốc độ, xoay | Kiểm tra thủ công (máy thật: khác, bộ giải mã video của máy; Robolectric chỉ trả khung giả) | Bản staging, dự án 12 fps: quay dọc một video hơn 10 giây bằng máy, nhập; ghi thời gian từ lúc chọn tới lúc xong. Khung 1, 13, 25 phải khớp giây 0, 1, 2 của video, đúng chiều, màu không cháy (thử thêm một video HDR nếu máy quay được). Lật nhanh qua các khung: ảnh nền có nháy trắng không. Nhập lại, bấm "Cancel import" giữa chừng, rồi nhập lần nữa. Nhập rồi bấm Back khi đang chạy, mở lại dự án: không có lớp vẽ theo |
 | Bộ chọn thật, ảnh chụp dọc | Kiểm tra thủ công (máy thật: khác, giao diện bộ chọn tùy bản Android và hãng) | Mở "Import": bộ chọn có cả ảnh và video, không hộp hỏi quyền. Chọn ảnh chụp dọc: ảnh đứng thẳng. Làm trên một máy Android 13 trở lên và một máy cũ hơn nếu có. Xuất dự án: file xuất không có ảnh |
 | So ảnh với thiết kế | Kiểm tra thủ công (người: xem ảnh chuẩn) | Xem hai ảnh `_compare.png` |
 
@@ -214,13 +224,14 @@ Ngoài các test ở bảng trên, `DefaultReferenceStoreTest.import_cancelledWh
 
 - **Đã chạy thử:** 2026-12-23, code và test đủ theo mục 3.1, 3.2, 4 trên `origin/main` 169a9d6, nhánh `trial/T-036-nhap-anh-video` (mục 3.1), máy macOS. Gồm cả phần thêm sau rà soát độc lập. Dùng đúng các API của plan: `PickVisualMedia`, `MediaMetadataRetriever.getScaledFrameAtTime`, `BitmapFactory`, kho dự án giả.
 - **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorReference*' --tests '*ReferenceReaderTest' --tests '*ReferenceStoreTest' --tests '*EditorMoreMenuTest' --tests '*EditorRouteTest' --max-workers=2`.
-- **Đỏ trên khung rỗng** (`e42ce2e`): 108 test, 46 đỏ: `EditorReferenceTest` 18 trên 19, `AndroidReferenceReaderTest` 10 trên 12, `DefaultReferenceStoreTest` 9 trên 9, `EditorReferenceSheetTest` 6 trên 6, `EditorMoreMenuTest.moreMenu_unbuiltRows_callComingSoon`, `EditorRouteTest.import_picked_opensSheet_remove_closesIt` và `importFails_showsMessage`. Ba test mới qua sẵn vì chúng kiểm "không có gì xảy ra": `picker_closed_changesNothing`, `notAnImage_isNull_withoutTheAddressInTheLog`, `video_noDuration_orUnreadable_isNull`.
-- **Qua với code** (`f71004f`): mọi test của lệnh trên qua: `AndroidReferenceReaderTest` 12, `DefaultReferenceStoreTest` 9, `EditorReferenceTest` 19, `EditorReferenceSheetTest` 6, `EditorMoreMenuTest` 17, `EditorRouteTest` 45.
+- **Đỏ trên khung rỗng** (main của `e42ce2e`, test của `d4bebcc`): 112 test, 50 đỏ: `EditorReferenceTest` 20 trên 21, `AndroidReferenceReaderTest` 11 trên 13, `DefaultReferenceStoreTest` 10 trên 10, `EditorReferenceSheetTest` 6 trên 6, `EditorMoreMenuTest.moreMenu_unbuiltRows_callComingSoon`, `EditorRouteTest.import_picked_opensSheet_remove_closesIt` và `importFails_showsMessage`. Ba test mới qua sẵn vì chúng kiểm "không có gì xảy ra": `picker_closed_changesNothing`, `notAnImage_isNull_withoutTheAddressInTheLog`, `video_noDuration_orUnreadable_isNull`.
+- **Qua với code** (`d4bebcc`): mọi test của lệnh trên qua: `AndroidReferenceReaderTest` 13, `DefaultReferenceStoreTest` 10, `EditorReferenceTest` 21, `EditorReferenceSheetTest` 6, `EditorMoreMenuTest` 17, `EditorRouteTest` 45.
 - **Lỗi của rà soát, tái hiện trước khi sửa:** trên code thử cũ, `import_cancelledWhileProjectIsWritten_leavesNothing_nextOneWorks`, `video_releaseFails_keepsTheResult` và `remove_layerGoes_strokesStay_failureBringsItBack` (câu mới về độ mờ) đỏ; sửa xong thì qua. Các test còn lại thêm sau rà soát qua ngay, vì code cũ đã đúng ở đó.
 - **Đột biến:** ba đột biến của lần thử đầu (mục 4) làm đỏ đúng test của chúng. Năm đột biến thêm, mỗi cái làm đỏ đúng một test: bỏ bước ghi lại, xóa tệp dù ghi lại lỗi, không bắt lỗi của `release()`, không đánh dấu lại `referenceStale`, bỏ `loadReference()` trong `applyFrames`.
+- **Rà soát lại:** `opacityNotSaved_undoOfTheOnlyStroke_staysUnsaved` đỏ trên `f71004f`, qua khi `updateSaveStatus()` tính cả `referenceStale`. Ba test kia qua ngay, và ba đột biến của chúng (mục 4: `viewModelScope`, khóa riêng, bỏ giới hạn 1280 px) mỗi cái làm đỏ đúng một test.
 - **Ảnh chuẩn:** ghi bốn ảnh, không ảnh nào khác đổi. Đã mở cả bốn ảnh: bảng khớp thiết kế, ở khung thấp dòng giải thích xuống hai dòng và nút "Remove reference" hiện trọn.
-- **`scripts/check.sh`:** qua trên code thử đầy đủ ("Cổng chất lượng: QUA", mã thoát 0), khoảng 9 phút; gồm ktlint, lint, mọi unit test và so ảnh chuẩn của mọi module.
-  Tổng 4612 test, 0 lỗi (`:feature:editor` 1169).
+- **`scripts/check.sh`:** qua trên code thử đầy đủ ("Cổng chất lượng: QUA", mã thoát 0), khoảng 11 phút; gồm ktlint, lint, mọi unit test và so ảnh chuẩn của mọi module.
+  Tổng 4616 test, 0 lỗi (`:feature:editor` 1173), trên `d4bebcc`.
 - **`scripts/design-compare.sh editor`:** `EditorScreen_reference_light` lệch 9,6%, `EditorScreen_reference_dark` 12,2%, `summary.md` chỉ đổi hai dòng `reference`. Lệch nhiều hơn các ảnh khác vì canvas có màu bị dịch lên khi không có dải quảng cáo; thiết kế còn tô xanh quả bóng và không đánh dấu công cụ đang chọn. Bảng cao hơn thiết kế khoảng 6 dp, vì `SwitchRow` dùng chung cao tối thiểu 48 dp (vùng chạm) còn thiết kế vẽ 42 dp; giữ như các bảng khác.
 - **Chưa chứng minh được:** Robolectric trả khung giả, nên chưa biết tốc độ, chiều xoay và màu của video thật, và chưa đo dung lượng ảnh; nhánh API 26 (`getFrameAtTime`) chưa có test vì test chạy ở API 35.
 
@@ -255,13 +266,13 @@ Ngoài các test ở bảng trên, `DefaultReferenceStoreTest.import_cancelledWh
 2. **Ảnh khác tỷ lệ canvas thì đặt thế nào?** Thiết kế chỉ vẽ ảnh cùng tỷ lệ.
    - Đề xuất của AI: hiện trọn ảnh ở giữa, chừa khoảng trống, để người vẽ thấy đủ thứ cần vẽ theo. Cách kia là phủ kín rồi cắt giữa như nền "Photo".
 3. **Video và số khung của dự án:** dài hơn, ngắn hơn, hay đổi tốc độ khung sau khi nhập thì sao?
-   - Đề xuất của AI: không tự thêm khung; phần dư giữ lại và hiện khi thêm khung; hết video thì khung sau không có ảnh; đổi tốc độ khung thì mỗi nhịp vẫn giữ ảnh cũ, muốn chia lại thì bỏ rồi nhập lại. Chia lại tự động cần giữ video gốc trong dự án và thêm trường vào lược đồ (điểm chặn 7 và 9).
+   - Đề xuất của AI: không tự thêm khung; phần dư giữ lại và hiện khi thêm khung; hết video thì khung sau không có ảnh; đổi tốc độ khung thì mỗi nhịp vẫn giữ ảnh cũ (nhập ở 12 fps rồi đổi sang 24 fps thì video nền chạy nhanh gấp đôi), muốn chia lại thì bỏ rồi nhập lại. Chia lại tự động cần giữ video gốc trong dự án và thêm trường vào lược đồ (điểm chặn 7 và 9).
 4. **Trạng thái đang nhập chưa có trong thiết kế.** Video 120 tới 300 khung có thể mất nhiều giây.
    - Đề xuất của AI: bảng "Reference" mở ngay, hiện "Importing… 34 / 120 frames" và nút "Cancel import" cùng kiểu nút viền; đóng bảng thì việc nhập vẫn chạy, rời màn thì hủy. Ảnh mẫu là `EditorScreen_reference-importing_light.png` của mục 4.
 5. **Hoàn tác có gồm nhập, bỏ lớp vẽ theo không?** KB-11 không liệt kê.
    - Đề xuất của AI: không, như âm thanh và onion skin; bỏ nhầm thì nhập lại.
 6. **Tốc độ lấy khung video chưa đo trên máy thật.** `OPTION_CLOSEST` tua lại từ khung khóa cho mỗi ảnh, nên có thể chậm.
-   - Đề xuất của AI: chấp nhận cho ticket này vì có tiến độ và nút hủy; dev đo ở bước máy thật. Quá 30 giây cho video 1080p dài 10 giây ở 12 fps thì mở ticket giải mã tuần tự bằng `MediaCodec`.
+   - Đề xuất của AI: chấp nhận cho ticket này vì có tiến độ và nút hủy; dev đo ở bước máy thật. Quá 30 giây cho video 1080p dài 10 giây ở 12 fps thì mở ticket giải mã tuần tự bằng `MediaCodec`; chậm thì không chặn phát hành, vì hủy được và không treo màn. Dev đo trên máy Redmi đang dùng để thử, Android 15.
 7. **Tách ticket?** Phần video là nguồn của gần hết rủi ro C và E; chỉ làm ảnh thì khoảng 6 điểm, mức Trung bình.
    - Đề xuất của AI: giữ một ticket, vì phần video chỉ thêm khoảng 60 dòng trong bộ đọc, còn kho và bảng dùng chung. Muốn hạ mức rủi ro thì tách "video" thành ticket sau; khi đó bộ chọn dùng `ImageOnly`.
 8. **Phần xoay ảnh theo EXIF bị lặp** với `PhotoPreparer` của `:feature:projects`.
@@ -269,8 +280,12 @@ Ngoài các test ở bảng trên, `DefaultReferenceStoreTest.import_cancelledWh
 
 9. **Phiên tự chạy lấy code từ nhánh thử hay viết lại từ đầu?** Code đủ đã có trên GitHub (mục 3.1).
    - Đề xuất của AI: lấy từ nhánh thử theo mục 3.1, như T-034 và T-035, vì đúng code đó đã qua `scripts/check.sh` và rà soát.
+10. **Dung lượng và tệp dư:** ảnh giữ cạnh dài tối đa 1920 px (JPEG 90), ảnh của video 1280 px (JPEG 80), nên một video 10 giây thêm khoảng 12 tới 60 MB vào dự án và vào file sao lưu `.frameloop` (ước tính, chưa đo). App bị hệ thống dừng giữa lúc nhập thì các ảnh đã chép nằm lại tới khi xóa dự án.
+   - Đề xuất của AI: chấp nhận cả hai; bước máy thật ghi lại dung lượng thật. Dọn tệp dư khi mở dự án thì làm ở ticket sau nếu đo thấy đáng.
 
 **Rà soát độc lập (2026-12-23, trên `be53c34`):** 1 chặn, 5 nên sửa, 6 ghi chú; các lỗi hành vi tìm ra bằng đọc code, chưa tái hiện. Đã sửa cả plan lẫn code thử: hủy đúng lúc ghi `project.json` (điểm chặn); đủ chuỗi tiếng Việt; bỏ lớp lỗi thì giữ thay đổi độ mờ; test cho khung đứng trước; test các nhánh lỗi; lỗi khi đóng bộ đọc video. Ghi chú còn lại: ticket ghi `risk: low` trong khi plan ở mức Cao, người duyệt đổi khi duyệt; nhánh API 26 chỉ kiểm được trên máy Android 8.0, có máy thì nhập một video ở bước máy thật.
+
+**Rà soát lại (2026-12-23, plan `90faec6`, code `f71004f`):** 0 chặn, 5 nên sửa, 8 ghi chú. Đã sửa cả năm: trạng thái lưu thiếu `referenceStale` (lỗi thật, tái hiện bằng test trước khi sửa); test cho khóa chung của hai kho; test bỏ lớp khi rời màn; test video lớn; hai tiêu chí KB-12 thiếu trong mục 2. Ghi chú còn lại, chấp nhận: khung lẻ của video lỗi thì dùng lại ảnh trước, không giới hạn số lần; hủy đúng lúc ghi mà ghi lại cũng lỗi thì phải mở lại dự án mới nhập tiếp được.
 
 ## 9. Quyết định duyệt
 
