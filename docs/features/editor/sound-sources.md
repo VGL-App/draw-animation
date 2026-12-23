@@ -2,7 +2,7 @@
 
 Bộ cơ bản (10 âm), gói "Cartoon" (24 âm) và "Ambience" (16 âm). Mọi file gốc ở OpenGameArt, trang của file ghi giấy phép **CC0 1.0**; AI đọc giấy phép trên trang ngày 2026-12-23, người trong nhóm tải file bằng tay. CC0 không đòi ghi tên tác giả; bảng này giữ lại để tra nguồn.
 
-Các file đã được cắt ngắn, chỉnh độ to và nén AAC (`.m4a`), không dùng nguyên bản gốc. Chỉ mục đưa lên R2 có bản sao ở `feature/editor/src/test/resources/r2/sounds/<bộ>/v1/index.json`, được `UploadedSoundIndexesTest` giải mã bằng `BasicEffectsFormat`. Đổi file đã đưa lên thì dùng thư mục phiên bản mới (`v2/`), theo luật ở ticket T-055.
+Các file đã được cắt ngắn, chỉnh độ to và nén AAC (`.m4a`), không dùng nguyên bản gốc. Nhật đã nghe và đồng ý cả bộ ngày 2026-12-23. Chỉ mục đưa lên R2 có bản sao ở `feature/editor/src/test/resources/r2/sounds/<bộ>/v1/index.json`, được `UploadedSoundIndexesTest` giải mã bằng `BasicEffectsFormat`. Đổi file đã đưa lên thì dùng thư mục phiên bản mới (`v2/`), theo luật ở ticket T-055.
 
 ## `sounds/basic/v1/`
 
