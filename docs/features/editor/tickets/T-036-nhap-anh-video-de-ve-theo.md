@@ -29,6 +29,8 @@ Photo Picker (không quyền); video chia theo tốc độ khung, tối đa 10 g
 
 - Không có.
 
+**Ghi chú cho plan (từ plan T-035, đợt 20261222-01):** dòng "Import" của menu "thêm" đang báo "Coming soon"; khi làm thật dòng này, mục 3.5 của plan xử lý `EditorRouteTest.comingSoon_showsMessage` (T-035 chuyển câu này sang dòng "Import") và `EditorMoreMenuTest.moreMenu_unbuiltRows_callComingSoon`.
+
 ## Rủi ro sơ bộ
 
 Đọc video lần đầu (tiêu chí E).

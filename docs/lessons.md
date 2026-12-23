@@ -292,7 +292,7 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:**
   - `scripts/cloud-setup.sh` đặt `LANG=C.UTF-8` cho môi trường cloud, hoặc `scripts/tests/run.sh` tự đặt `LC_ALL=C.UTF-8` ở đầu.
   - Thêm một dòng vào bảng tra lỗi (`docs/ops/failure-playbook.md`), để phiên sau không sửa test.
-- **Áp dụng:**
+- **Áp dụng:** issue `from-app` VGL-Studio/app-project-template#619 (2026-12-22). App chưa sửa `scripts/tests/run.sh` (script của dự án mẫu); lời giao cho agent và phiên con ghi chạy test script với `LC_ALL=C.UTF-8`.
 - **Kiểm chứng:**
 
 ### L-028. Phiên con commit test và code cùng lúc, lịch sử không cho thấy lần chạy đỏ
@@ -302,7 +302,7 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Chuyện gì:** phiên con của T-030 chạy test trên khung rỗng, chép code, chạy `check.sh`, rồi mới tạo commit test (08:36:02) và commit code (08:36:58), cách nhau 56 giây. Lịch sử git không cho thấy test đã đỏ trước khi có code, nên rà soát độc lập ghi đây là điểm không kiểm được. Phiên chính phải chạy lại các lớp test mới trên commit test (66/72 đỏ đúng lý do).
 - **Bằng chứng:** commit `a5cada7` và `f7c4d4e`; ghi chú 3 của rà soát T-030. Với T-031, lời giao thêm câu "commit test và khung rỗng chỉ sau lần chạy đỏ": commit test `49d29af` lúc 09:20, commit code `a3fbf65` lúc 09:33.
 - **Đề xuất:** `docs/auto-run.md`, mục Giao bước 3 đến 5 cho phiên con, phần giao việc chung: thêm "commit test và khung rỗng ngay sau lần chạy đỏ, trước khi viết hay chép code của bước 4".
-- **Áp dụng:**
+- **Áp dụng:** issue `from-app` VGL-Studio/app-project-template#620 (2026-12-22). Lời giao của đợt 20261222-01 cho agent soạn plan có câu commit test ngay sau lần đỏ; `docs/auto-run.md` là tệp của dự án mẫu, app chưa sửa.
 - **Kiểm chứng:**
 
 ### L-029. `check.sh` đầu phiên hết bộ nhớ dù chạy một mình trên máy cloud 16 GB
