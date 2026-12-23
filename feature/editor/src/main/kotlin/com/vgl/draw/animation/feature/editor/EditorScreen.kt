@@ -52,6 +52,7 @@ import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.feature.editor.data.ReferenceFailure
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
@@ -103,6 +104,8 @@ internal fun EditorRoute(
         { unlocked, onGranted -> rememberSoundPackUnlock(unlocked, onGranted) },
     soundLaunchers: @Composable (EditorSoundCallbacks) -> EditorSoundLaunchers =
         { callbacks -> rememberEditorSoundLaunchers(callbacks) },
+    referencePicker: @Composable (onPicked: (String?) -> Unit, onUnavailable: () -> Unit) -> () -> Unit =
+        { onPicked, onUnavailable -> rememberReferencePicker(onPicked, onUnavailable) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -150,6 +153,19 @@ internal fun EditorRoute(
         ),
     )
     val sound by rememberUpdatedState(currentSound)
+    // The reference layer (plan T-036): the photo picker, and what an import that failed says.
+    val noPhotoPicker by rememberUpdatedState(stringResource(R.string.editor_reference_no_picker))
+    val referenceNotRemoved by rememberUpdatedState(stringResource(R.string.editor_reference_not_removed))
+    val referenceMessages by rememberUpdatedState(
+        mapOf(
+            ReferenceFailure.NOT_USABLE to stringResource(R.string.editor_reference_not_usable),
+            ReferenceFailure.NO_SPACE to stringResource(R.string.editor_reference_no_space),
+            ReferenceFailure.SAVE_FAILED to stringResource(R.string.editor_reference_failed),
+        ),
+    )
+    val pickReference by rememberUpdatedState(
+        referencePicker(viewModel::onReferencePicked) { show(noPhotoPicker) },
+    )
     ResizeForKeyboardWhileShown()
     // Reads the fonts for "Done" of the "Text" sheet: the view model holds no Context.
     val context = LocalContext.current
@@ -202,6 +218,9 @@ internal fun EditorRoute(
                 EditorEffect.MicNeeded -> show(micNeeded)
                 is EditorEffect.SoundFailed -> show(soundMessages.getValue(effect.reason))
                 EditorEffect.PlaybackFailed -> show(playbackFailed)
+                EditorEffect.PickReference -> pickReference()
+                is EditorEffect.ReferenceFailed -> show(referenceMessages.getValue(effect.reason))
+                EditorEffect.ReferenceNotRemoved -> show(referenceNotRemoved)
             }
         }
     }
@@ -290,6 +309,10 @@ internal fun EditorRoute(
             onLockedPackClick = viewModel::onLockedPackClick,
             onPackClick = viewModel::onPackClick,
             onSoundPacksGranted = viewModel::onSoundPacksGranted,
+            onImportClick = viewModel::onImportClick,
+            onReferenceChange = viewModel::onReferenceChange,
+            onReferenceRemove = viewModel::onReferenceRemove,
+            onReferenceCancel = viewModel::onReferenceCancel,
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
@@ -746,6 +769,13 @@ object EditorTestTags {
     const val ONION_BEFORE_COLOR = "editor_onion_before_color"
     const val ONION_AFTER_COLOR = "editor_onion_after_color"
     const val ONION_LOOP = "editor_onion_loop"
+
+    /** The "Reference" sheet, and its two parts while a photo or video is copied (plan T-036). */
+    const val REFERENCE_OPACITY = "editor_reference_opacity"
+    const val REFERENCE_SHOW = "editor_reference_show"
+    const val REFERENCE_REMOVE = "editor_reference_remove"
+    const val REFERENCE_PROGRESS = "editor_reference_progress"
+    const val REFERENCE_CANCEL = "editor_reference_cancel"
 
     /** The line under the rates of the "Frame rate" sheet (plan T-031). */
     const val FRAME_RATE_DURATION = "editor_fps_duration"

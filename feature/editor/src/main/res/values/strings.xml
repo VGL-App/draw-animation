@@ -238,4 +238,17 @@
     <string name="editor_packs_invite_title">All effect packs</string>
     <string name="editor_packs_invite_body">Watch one ad to use every effect pack for 24 hours. Your music and voice stay free.</string>
     <string name="editor_packs_error">Effect packs could not be loaded.</string>
+    <!-- The "Reference" sheet (plan T-036): a photo or video to trace over -->
+    <string name="editor_sheet_reference">Reference</string>
+    <string name="editor_reference_show">Show reference</string>
+    <string name="editor_reference_hint">Trace over a photo or video. It is not exported.</string>
+    <string name="editor_reference_remove">Remove reference</string>
+    <string name="editor_reference_importing">Importing…</string>
+    <string name="editor_reference_importing_count">Importing… %1$d / %2$d frames</string>
+    <string name="editor_reference_cancel">Cancel import</string>
+    <string name="editor_reference_not_usable">This photo or video can\'t be used.</string>
+    <string name="editor_reference_no_space">Storage is full. Free up space to import.</string>
+    <string name="editor_reference_failed">Couldn\'t import. Try again.</string>
+    <string name="editor_reference_not_removed">Couldn\'t remove the reference.</string>
+    <string name="editor_reference_no_picker">Couldn\'t open the photo picker.</string>
 </resources>

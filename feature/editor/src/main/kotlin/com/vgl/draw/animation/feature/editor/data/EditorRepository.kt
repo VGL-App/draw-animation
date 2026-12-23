@@ -23,9 +23,11 @@ import kotlinx.coroutines.flow.Flow
  * `ProjectRepository.saveCells`, which checks that the project is still there.
  *
  * It also packs the pixels the steps of the history keep ([PatchCodec]; spec editor, KB-11): in memory only, never
- * into a project.
+ * into a project. The reference layer to trace over is its [ReferenceStore] part (spec editor, KB-12; plan T-036).
  */
-interface EditorRepository : PatchCodec {
+interface EditorRepository :
+    PatchCodec,
+    ReferenceStore {
     /** The project, or null when it cannot be opened: missing, unreadable, or saved by a newer version of the app. */
     suspend fun open(id: ProjectId): Project?
 

@@ -2,9 +2,11 @@ package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
+import android.graphics.Shader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.vgl.draw.animation.core.ads.RewardedAdDialogCard
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.Project
+import com.vgl.draw.animation.core.project.model.ReferenceLayer
+import com.vgl.draw.animation.core.project.model.ReferenceType
 import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.feature.editor.data.BasicEffect
 import com.vgl.draw.animation.feature.editor.data.EffectPack
@@ -510,10 +514,76 @@ class EditorScreenScreenshotTest {
         )
     }
 
+    /**
+     * The "Reference" sheet of the design (plan T-036): 40 %, shown; the photo of the design (sky, sun, hill) under
+     * the ball of frame 12 and its onion skin.
+     */
+    @Test
+    fun reference_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_reference_light.png") {
+            ReferenceScreen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun reference_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_reference_dark.png") {
+            ReferenceScreen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame: "Remove reference" whole. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun reference_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_reference_small.png") {
+            ReferenceScreen(darkTheme = false)
+        }
+    }
+
+    /** A video being copied (plan T-036, question 4): no design image has it. */
+    @Test
+    fun referenceImporting_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_reference-importing_light.png") {
+            Screen(
+                darkTheme = false,
+                statusBar = DesignStatusBar,
+                frame = remember { sampleFrameContent() },
+                sheet = EditorSheet.REFERENCE,
+                referenceImport = ReferenceProgress(34, 120),
+            )
+        }
+    }
+
+    @Composable
+    private fun ReferenceScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        OnionScreen(
+            darkTheme = darkTheme,
+            statusBar = statusBar,
+            sheet = EditorSheet.REFERENCE,
+            project = sampleProject().copy(reference = ReferenceLayer(ReferenceType.IMAGE, "jpg", frameCount = 1)),
+            referenceImage = remember { designPhoto() },
+        )
+    }
+
+    /** "Reference photo (40%)" of design/context/EditorScreen_reference_light.md, 288 x 512 dp of the canvas. */
+    private fun designPhoto(): Bitmap = Bitmap.createBitmap(288, 512, Bitmap.Config.ARGB_8888).also {
+        val canvas = Canvas(it)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(0f, 0f, 0f, 512f, DESIGN_SKY, DESIGN_HORIZON, Shader.TileMode.CLAMP)
+        canvas.drawPaint(paint)
+        paint.shader = null
+        paint.color = DESIGN_HILL
+        canvas.drawOval(-60f, 380f, 360f, 600f, paint)
+        paint.color = DESIGN_SUN
+        canvas.drawOval(190f, 60f, 260f, 130f, paint)
+    }
+
     @Composable
     private fun OnionScreen(
         darkTheme: Boolean,
         statusBar: Dp = 0.dp,
+        referenceImage: Bitmap? = null,
         sheet: EditorSheet = EditorSheet.ONION,
         project: Project = sampleProject(),
         frameSelection: FrameSelection? = null,
@@ -539,6 +609,7 @@ class EditorScreenScreenshotTest {
             frame = frame,
             sheet = sheet,
             onion = onion,
+            referenceImage = referenceImage,
             project = project,
             frameSelection = frameSelection,
             recording = recording,
@@ -959,6 +1030,8 @@ class EditorScreenScreenshotTest {
         effects: EffectsPanel? = null,
         playback: PlaybackUi? = null,
         packOffer: PackOffer? = null,
+        referenceImage: Bitmap? = null,
+        referenceImport: ReferenceProgress? = null,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -989,6 +1062,8 @@ class EditorScreenScreenshotTest {
                         effects = effects,
                         playback = playback,
                         packOffer = packOffer,
+                        referenceImage = referenceImage,
+                        referenceImport = referenceImport,
                     ),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
@@ -1068,6 +1143,12 @@ class EditorScreenScreenshotTest {
         const val DESIGN_BALL_RADIUS = 105f
         const val DESIGN_BALL_LINE = 15f
         const val DESIGN_INK = 0xFF1A1C22.toInt()
+
+        /** The photo of design/context/EditorScreen_reference_light.md; the sky is read off the image (no number). */
+        const val DESIGN_HILL = 0xFF5C854D.toInt()
+        const val DESIGN_SUN = 0xFFFAD166.toInt()
+        const val DESIGN_SKY = 0xFF8FB9E6.toInt()
+        const val DESIGN_HORIZON = 0xFFE5EAD8.toInt()
 
         /**
          * "Onion previous" and "Onion next" of design/context/EditorScreen_onion-settings_light.md: the same ball, its

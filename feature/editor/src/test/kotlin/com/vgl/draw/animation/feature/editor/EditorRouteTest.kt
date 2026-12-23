@@ -40,6 +40,8 @@ import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.feature.editor.data.ReferenceFailure
+import com.vgl.draw.animation.feature.editor.data.ReferenceImport
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
@@ -94,6 +96,10 @@ class EditorRouteTest {
     private var layerStarts = 0
     private var layerGrant: ((Boolean) -> Unit)? = null
 
+    /** The photo picker of the test (plan T-036): how often it opened, and where its answer goes. */
+    private var referencePicks = 0
+    private var referencePicked: ((String?) -> Unit)? = null
+
     @Composable
     private fun Content() {
         AppTheme(darkTheme = false) {
@@ -134,6 +140,11 @@ class EditorRouteTest {
                         layerUnlock = { unlocked, onGranted ->
                             layerGrant = onGranted
                             layerFake ?: rememberLayerUnlock(unlocked, onGranted)
+                        },
+                        referencePicker = { onPicked, _ ->
+                            referencePicked = onPicked
+                            val pick: () -> Unit = { referencePicks++ }
+                            pick
                         },
                     )
                 }
@@ -290,11 +301,39 @@ class EditorRouteTest {
     @Test
     fun comingSoon_showsMessage() {
         show()
-        // Play works now (plan T-035): "Import" of the menu of "more" is a control not built yet.
+        // "Import" works now (plan T-036): "Replay tour" of the menu of "more" is a control not built yet.
         composeRule.onNodeWithTag(EditorTestTags.MORE).performClick()
         composeRule.waitForIdle()
         assertMessageAfter("Coming soon") {
-            composeRule.onNodeWithTag(EditorTestTags.IMPORT).performClick()
+            composeRule.onNodeWithTag(EditorTestTags.REPLAY_TOUR).performClick()
+        }
+    }
+
+    /** The whole way on the real view model (plan T-036): the menu, the picker, the sheet, "Remove reference". */
+    @Test
+    fun import_picked_opensSheet_remove_closesIt() {
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.MORE).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.IMPORT).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, referencePicks)
+        composeRule.runOnIdle { checkNotNull(referencePicked)("content://t/1") }
+        composeRule.waitForIdle()
+        assertTrue("the sheet opened", exists(EditorTestTags.REFERENCE_REMOVE))
+        assertTrue("40 %", hasText("40%"))
+        composeRule.onNodeWithTag(EditorTestTags.REFERENCE_REMOVE).performClick()
+        composeRule.waitForIdle()
+        assertTrue("no sheet", !exists(EditorTestTags.SHEET))
+        assertEquals(1, repository.removals)
+    }
+
+    @Test
+    fun importFails_showsMessage() {
+        repository.importResult = ReferenceImport.Failed(ReferenceFailure.NOT_USABLE)
+        show()
+        assertMessageAfter("This photo or video can't be used.") {
+            checkNotNull(referencePicked)("content://t/1")
         }
     }
 

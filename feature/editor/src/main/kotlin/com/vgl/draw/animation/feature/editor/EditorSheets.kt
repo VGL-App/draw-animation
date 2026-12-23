@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.PointF
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,6 +46,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -183,6 +185,11 @@ private const val HIDDEN_LAYER_ALPHA = 0.4f
 // Numbers of design/context/EditorScreen_onion-settings_*.md that have no Spacing token.
 private val OnionColorGap = 12.dp
 
+// Numbers of design/context/EditorScreen_reference_*.md that have no Spacing token.
+private val ReferenceButtonCorner = 14.dp
+private val ReferenceButtonBorder = 1.dp
+private val ReferenceButtonStart = 20.dp
+
 /** Half of what the 48 dp touch target of a swatch adds to its 36 dp. */
 private val SwatchInset = 6.dp
 private val MenuWidth = 296.dp
@@ -258,6 +265,10 @@ class EditorSheetActions(
     val onLockedPackClick: (EffectPack) -> Unit = {},
     val onPackClick: (EffectPack) -> Unit = {},
     val onSoundPacksGranted: (Boolean) -> Unit = {},
+    val onImportClick: () -> Unit = {},
+    val onReferenceChange: (opacityPercent: Int, visible: Boolean) -> Unit = { _, _ -> },
+    val onReferenceRemove: () -> Unit = {},
+    val onReferenceCancel: () -> Unit = {},
 )
 
 @get:StringRes
@@ -384,6 +395,13 @@ internal fun EditorSheetHost(
         // The list of the project's sounds and the three buttons (plan T-032).
         EditorSheet.SOUND -> SheetFrame(stringResource(R.string.editor_sound), actions.onDismiss, modifier) {
             SoundSheetBody(state, actions, packUnlock)
+        }
+        EditorSheet.REFERENCE -> SheetFrame(
+            stringResource(R.string.editor_sheet_reference),
+            actions.onDismiss,
+            modifier,
+        ) {
+            ReferenceSheetBody(state, actions)
         }
         EditorSheet.MORE, null -> Unit
     }
@@ -514,6 +532,31 @@ private fun OnionSheetBody(onion: OnionSkinSettings, actions: EditorSheetActions
         onChange = { actions.onOnionChange(onion.copy(loop = it)) },
         tag = EditorTestTags.ONION_LOOP,
     )
+}
+
+/**
+ * "Opacity", "Show reference" and "Remove reference" (design/context/EditorScreen_reference_light.md; spec editor,
+ * KB-12). While a photo or video is being copied, how far it is and "Cancel import" show instead (plan T-036, question
+ * 4).
+ */
+@Composable
+private fun ReferenceSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
+    // Shell
+}
+
+@Composable
+private fun ReferenceButton(text: String, onClick: () -> Unit, tag: String) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.height(TouchTarget).testTag(tag),
+        shape = RoundedCornerShape(ReferenceButtonCorner),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
+        border = BorderStroke(ReferenceButtonBorder, colors.outline),
+        contentPadding = PaddingValues(start = ReferenceButtonStart, end = Spacing.lg),
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
 }
 
 /** A color of the onion skin as the design draws it: a 28 dp disc in a 36 dp ring. It only shows; the text says it. */

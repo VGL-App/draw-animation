@@ -10,6 +10,7 @@ import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.feature.editor.data.BasicEffect
 import com.vgl.draw.animation.feature.editor.data.EffectPack
+import com.vgl.draw.animation.feature.editor.data.ReferenceFailure
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushSpec
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
@@ -108,7 +109,18 @@ sealed interface EditorUiState {
         val packsUnlocked: Boolean = false,
         // What the latest tap on a locked pack led to, while the "Sound" sheet is open.
         val packOffer: PackOffer? = null,
+        // The image of the reference layer under the open frame, once read (spec editor, KB-12; plan T-036).
+        val referenceImage: Bitmap? = null,
+        // The photo or video being copied into the project, null when none is.
+        val referenceImport: ReferenceProgress? = null,
     ) : EditorUiState {
+        /**
+         * Whether the canvas draws [referenceImage] under the frame: the only place that decides it, never while the
+         * animation plays (plan T-036, question 1).
+         */
+        val referenceShown: Boolean
+            get() = project.reference?.visible == true && referenceImage != null && playback == null
+
         /**
          * Whether the canvas draws [onion] under the frame: the only place that decides it (spec editor, KB-8), never
          * while the animation plays (plan T-035).
@@ -246,7 +258,19 @@ sealed interface EditorEffect {
 
     /** The frames could not be read or drawn for playback: it stopped (plan T-035). */
     data object PlaybackFailed : EditorEffect
+
+    /** "Import photo or video": the system photo picker opens (spec editor, KB-12). */
+    data object PickReference : EditorEffect
+
+    /** The photo or video was not imported: nothing changed in the project. */
+    data class ReferenceFailed(val reason: ReferenceFailure) : EditorEffect
+
+    /** The reference layer could not be removed: it shows again. */
+    data object ReferenceNotRemoved : EditorEffect
 }
+
+/** The import of a photo or video: [done] of [total] images written, [total] 0 until it is known (plan T-036). */
+data class ReferenceProgress(val done: Int = 0, val total: Int = 0)
 
 /** Why a sound was not added (plan T-032). */
 enum class SoundFailure {

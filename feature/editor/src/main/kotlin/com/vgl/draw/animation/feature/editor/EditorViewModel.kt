@@ -19,6 +19,7 @@ import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.ReferenceLayer
 import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.SoundClipId
 import com.vgl.draw.animation.core.project.model.SoundType
@@ -100,6 +101,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -242,6 +244,19 @@ class EditorViewModel @Inject constructor(
 
     /** The music picked while the project was still opening: added once it is open ([onMusicPicked]). */
     private var pendingMusic: String? = null
+
+    /** The same for a photo or video to trace over ([onReferencePicked], plan T-036). */
+    private var pendingReference: String? = null
+
+    /** The photo or video being copied; cancelled with the screen, its files are then deleted (plan T-036). */
+    private var importJob: Job? = null
+
+    /** Reads the image of the reference layer for the open frame ([loadReference]), and which one is shown. */
+    private var referenceJob: Job? = null
+    private var referenceIndex: Int? = null
+
+    /** The opacity or the switch of the reference layer changed since `project.json` last got them (plan T-036). */
+    private var referenceStale = false
 
     /** The loading of the basic set of effects, while one runs (plan T-033). */
     private var effectsJob: Job? = null
@@ -387,6 +402,7 @@ class EditorViewModel @Inject constructor(
             // "Hold frame" needs frames selected, which are not kept: it does not come back (plan T-031).
             val sheet = EditorSheet.entries.firstOrNull { it.name == savedState.get<String>(KEY_SHEET) }
                 ?.takeIf { it != EditorSheet.HOLD }
+            // An import does not survive the app being stopped: its sheet has nothing to show (plan T-036).
             val invite = savedState.get<Boolean>(KEY_PRO_INVITE) == true
             val savedLayer = savedState.get<String>(KEY_LAYER)
             val activeLayer = project.layers.firstOrNull { it.id.value == savedLayer } ?: project.layers.last()
@@ -415,6 +431,11 @@ class EditorViewModel @Inject constructor(
             pendingMusic?.let { uri ->
                 pendingMusic = null
                 onMusicPicked(uri)
+            }
+            loadReference()
+            pendingReference?.let { uri ->
+                pendingReference = null
+                onReferencePicked(uri)
             }
         }
     }
@@ -738,6 +759,7 @@ class EditorViewModel @Inject constructor(
             if (current.selection != null) logger.info(LOG_TAG, "Select: ended")
             state.value = changed.copy(frameIndex = index, selection = null, onion = null)
             loadOnion()
+            loadReference()
         } else {
             goToFrame(changed, index)
         }
@@ -755,6 +777,7 @@ class EditorViewModel @Inject constructor(
         state.value = current.copy(frameIndex = index, frame = null, selection = null, onion = null)
         showFrame(current.project, index)
         loadOnion()
+        loadReference()
     }
 
     /**
@@ -1923,7 +1946,67 @@ class EditorViewModel @Inject constructor(
         state.update { if (it is EditorUiState.Ready && it.ruler != null) it.copy(ruler = ruler) else it }
     }
 
-    /** "Import photo or video" or "Replay tour" of the menu: the menu closes, "Coming soon" shows. */
+    /**
+     * "Import photo or video" of the menu (spec editor, KB-12; plan T-036): the system photo picker opens; the
+     * "Reference" sheet instead while the project has a reference layer or one is being copied.
+     */
+    fun onImportClick() {
+        // Shell
+    }
+
+    /**
+     * The picker gave [uri], null when it was closed: the photo or video is copied into the project, at once, not as
+     * a step of the history (plan T-036, question 5), while the "Reference" sheet shows how far it is. One at a time:
+     * another answer meanwhile is dropped. Leaving the screen or [onReferenceCancel] stops it, and nothing of it
+     * stays. The system may have stopped the app behind the picker: the answer then waits for the project.
+     */
+    fun onReferencePicked(uri: String?) {
+        // Shell
+    }
+
+    /** "Cancel import": the copy stops, its files go, the sheet closes. */
+    fun onReferenceCancel() {
+        // Shell
+    }
+
+    private fun endReferenceImport() {
+        state.update { if (it is EditorUiState.Ready) it.copy(referenceImport = null) else it }
+        if ((state.value as? EditorUiState.Ready)?.sheet == EditorSheet.REFERENCE) setSheet(null)
+    }
+
+    /** "Opacity" or "Show reference": shown at once, written by the next round, not a step of the history. */
+    fun onReferenceChange(opacityPercent: Int, visible: Boolean) {
+        // Shell
+    }
+
+    /**
+     * "Remove reference": gone from the screen at once, then from the project, also when the screen is left meanwhile;
+     * not a step of the history. When the project cannot be written, the layer comes back and the screen says so.
+     */
+    fun onReferenceRemove() {
+        // Shell
+    }
+
+    private fun updateReference(reference: ReferenceLayer?) {
+        state.update {
+            if (it is EditorUiState.Ready) {
+                it.copy(project = it.project.copy(reference = reference), referenceImport = null)
+            } else {
+                it
+            }
+        }
+        loadReference()
+    }
+
+    /**
+     * Reads the image of the reference layer for the open frame; the one shown stays when it is the same (a photo is
+     * under every frame). One image is in memory: a layer hidden, or a video that is over, has none.
+     */
+    private fun loadReference() {
+        // Shell
+    }
+
+    /** "Replay tour" of the menu: the menu closes, "Coming soon" shows. */
     fun onMoreComingSoon() {
         if (state.value !is EditorUiState.Ready) return
         setSheet(null)
@@ -2758,7 +2841,10 @@ class EditorViewModel @Inject constructor(
         val settingsFailed = !cellsOk || !layersWritten || !framesWritten || !onionOk
         val rateOutcome = saveFrameRateOf(current.project.id, trigger, roundFailed = settingsFailed)
         val rateOk = rateOutcome == null || rateOutcome == SaveOutcome.SAVED
-        val layersOk = layersWritten && framesWritten && onionOk && rateOk
+        // The opacity and the switch of the reference layer (plan T-036), the same way.
+        val referenceOutcome = saveReferenceOf(current.project.id, trigger, roundFailed = settingsFailed || !rateOk)
+        val referenceOk = referenceOutcome == null || referenceOutcome == SaveOutcome.SAVED
+        val layersOk = layersWritten && framesWritten && onionOk && rateOk && referenceOk
         // Strokes left out of the write are a failed save too, unless the write already failed (plan T-061).
         if ((copyFailed || notPacked) && cellsOk && layersOk) {
             onFailed(SaveOutcome.FAILED, if (copyFailed) "NO_MEMORY" else "NOT_PACKED", trigger)
@@ -2901,6 +2987,9 @@ class EditorViewModel @Inject constructor(
         }
         return outcome
     }
+
+    /** Writes the opacity and the switch of the reference layer, as [saveFrameRateOf] the frame rate (plan T-036). */
+    private suspend fun saveReferenceOf(id: ProjectId, trigger: SaveTrigger, roundFailed: Boolean): SaveOutcome? = null
 
     private fun onSaveOutcome(
         outcome: SaveOutcome,
