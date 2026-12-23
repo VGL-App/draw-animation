@@ -184,7 +184,17 @@ Test có phát thử phải dừng phát trước khi khẳng định: câu kh�
 
 ### 4.1. Chạy thử
 
-Chạy thử: chưa chạy xong (`scripts/check.sh` đang chạy; kết quả ghi ở lần đẩy sau).
+Không bắt buộc (E dưới 2), vẫn chạy thử để đo trước:
+
+- **Đã chạy thử:** 2026-12-23, code và test đủ theo mục 3.1, 3.2, 4 trên `origin/main` c096ac1, trong phiên cloud (Linux). Code chưa có trên GitHub (câu hỏi 7).
+- **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorCamera*' --tests '*CameraEditTest' --tests '*FrameContentTest' --tests '*EditorRouteTest' --tests '*EditorShapeTextTest' --tests '*EditorToolsTest' --tests '*DefaultEditorRepositoryTest' --max-workers=2`.
+- **Đỏ trên khung rỗng**, trước khi sửa theo rà soát: 26 đỏ trên 155 test của các lớp đó (chưa có `FrameContentTest`), đều là test mới hay test viết lại ở mục 3.5. Chỉ `tap_setsNothing` qua sẵn, vì nó kiểm "không có gì xảy ra". Các test thêm sau rà soát (`limits_turned_...`, `reset_firstKeyOfTheProject_...`, `twoFingerTap_setsNothing`, `touchTakenAway_cancels`, `viewZoomedBefore_...`, `zoomSlider_...`, `draw_camera_...`) chưa chạy trên khung rỗng: phiên làm task chạy ở bước 3; `twoFingerTap_setsNothing` cũng sẽ qua sẵn.
+- **Qua với code đã sửa:** mọi test của các lớp trên qua.
+- **Đột biến**, năm hành vi, mỗi cái làm đỏ đúng một test: bỏ ngưỡng của hai ngón (`twoFingerTap_setsNothing`), ghi khi hệ thống lấy chạm (`touchTakenAway_cancels`), chặn độ lia không theo góc xoay (`limits_turned_...`), bỏ `afterHistory` (`editDuringDuplicate_...`), đóng bảng không ghi (`sheetClosedDuringEdit_keepsIt`).
+- **Ảnh chuẩn:** ghi ba ảnh `camera`. Đã mở cả ba ảnh: bảng khớp thiết kế, ở khung thấp mọi điều khiển hiện trọn.
+- **`scripts/design-compare.sh editor`:** `EditorScreen_camera_light` lệch 3,9%, `EditorScreen_camera_dark` 6,8%. Lệch chủ yếu vì không có dải quảng cáo và vì canvas hiện cảnh ở 120%, còn thiết kế vẽ cảnh ở 100%.
+- **`scripts/check.sh`:** qua trên code đã sửa ("Test JVM: 4652 test, 0 lỗi. Ảnh screenshot: 253", "Cổng chất lượng: QUA", mã thoát 0), khoảng 14 phút trong phiên cloud.
+- **Chưa chứng minh được:** cảm giác và độ mượt khi dùng hai ngón trên máy thật.
 
 ## 5. Chấm rủi ro
 
@@ -231,7 +241,7 @@ Chạy thử: chưa chạy xong (`scripts/check.sh` đang chạy; kết quả gh
 8. **Chỉ đặt một điểm ở khung N thì cảnh nhảy tại N.** Luật của T-004: mọi khung trước điểm đầu tiên ở gốc. Muốn cảnh chuyển động dần từ khung 1 thì phải đặt một điểm ở khung 1; bấm "Reset camera" ở đó là đủ.
    - Đề xuất của AI: giữ luật này và không tự ghi điểm ở khung 1, vì đôi khi người dùng muốn cắt cảnh. Nếu dev thử thấy khó hiểu thì thêm lời nhắc ở ticket sau.
 
-**Rà soát độc lập (2026-12-23, plan `e6abb17`, code thử trước khi sửa):** 1 chặn (mục 4.1 chưa có kết quả), 7 nên sửa, 6 ghi chú; tìm ra bằng đọc code. Đã sửa cả bảy trong plan và code thử, kèm test: chạm hai ngón tạo điểm đặt; giới hạn độ lia sai khi cảnh xoay; hệ thống lấy chạm hai ngón mà vẫn ghi; "Reset camera" khi chưa có điểm nào; hệ quả của câu hỏi 1; hai lời hứa chưa có test; chữ "canvas" trong bản tiếng Việt. Đã sửa bốn ghi chú (độ lia khi kéo thanh trượt, thước và trục đối xứng, câu về "Coming soon", test của `FrameContent.draw`) và chuyển log camera sang mức `debug`. Còn lại, chấp nhận: đóng bảng bằng Back khi một ngón đang lia trên canvas thì thành hai bước hoàn tác. **Phần sửa sau rà soát chưa được rà soát lại.**
+**Rà soát độc lập (2026-12-23, plan `e6abb17`, code thử trước khi sửa):** 1 chặn (mục 4.1 chưa có kết quả, nay đã điền), 7 nên sửa, 6 ghi chú; tìm ra bằng đọc code. Đã sửa cả bảy trong plan và code thử, kèm test: chạm hai ngón tạo điểm đặt; giới hạn độ lia sai khi cảnh xoay; hệ thống lấy chạm hai ngón mà vẫn ghi; "Reset camera" khi chưa có điểm nào; hệ quả của câu hỏi 1; hai lời hứa chưa có test; chữ "canvas" trong bản tiếng Việt. Đã sửa bốn ghi chú (độ lia khi kéo thanh trượt, thước và trục đối xứng, câu về "Coming soon", test của `FrameContent.draw`) và chuyển log camera sang mức `debug`. Còn lại, chấp nhận: đóng bảng bằng Back khi một ngón đang lia trên canvas thì thành hai bước hoàn tác. **Phần sửa sau rà soát chưa được rà soát lại.**
 
 ## 9. Quyết định duyệt
 
