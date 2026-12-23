@@ -56,7 +56,16 @@ class EditorSelectionTest {
     private fun TestScope.newViewModel(): Pair<EditorViewModel, List<EditorEffect>> {
         val savedState = SavedStateHandle(mapOf("projectId" to SAMPLE_PROJECT_ID.value))
         val viewModel =
-            EditorViewModel(savedState, repository, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
+            EditorViewModel(
+                savedState,
+                repository,
+                flags,
+                analytics,
+                logger,
+                FakeSoundSource(),
+                FakeVoiceRecorder(),
+                FakeSoundPlayer(),
+            )
         val effects = mutableListOf<EditorEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.toList(effects) }

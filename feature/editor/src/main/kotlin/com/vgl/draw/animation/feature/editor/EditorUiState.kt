@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.vgl.draw.animation.core.project.model.FrameId
@@ -62,6 +63,9 @@ sealed interface EditorUiState {
      * while a sound is being copied into the project, when "Music" and "Record" do nothing. [effects] is the list of
      * the basic set of effects that "Effects" shows in place of the project's sounds, null while they show (plan
      * T-033).
+     *
+     * [playback] is the animation playing (spec editor, KB-10; plan T-035), null when it does not play. [frameIndex]
+     * stays the frame open for drawing while it plays; [shownFrameIndex] is the one the timeline shows.
      */
     data class Ready(
         val project: Project,
@@ -96,12 +100,16 @@ sealed interface EditorUiState {
         val showMicSettings: Boolean = false,
         val soundBusy: Boolean = false,
         val effects: EffectsPanel? = null,
+        val playback: PlaybackUi? = null,
     ) : EditorUiState {
         /**
-         * Whether the canvas draws [onion] under the frame: the only place that decides it (spec editor, KB-8). T-035
-         * adds "not while playing" here.
+         * Whether the canvas draws [onion] under the frame: the only place that decides it (spec editor, KB-8), never
+         * while the animation plays (plan T-035).
          */
-        val onionShown: Boolean get() = project.onionSkin.enabled && onion != null
+        val onionShown: Boolean get() = project.onionSkin.enabled && onion != null && playback == null
+
+        /** The frame the timeline shows: the one playing while the animation plays, the open one otherwise. */
+        val shownFrameIndex: Int get() = playback?.frameIndex ?: frameIndex
 
         /**
          * The strokes a stroke of the finger becomes on a canvas [width] pixels wide: put on the edge of the [ruler]
@@ -228,6 +236,9 @@ sealed interface EditorEffect {
 
     /** A sound could not be added: nothing changed in the project. */
     data class SoundFailed(val reason: SoundFailure) : EditorEffect
+
+    /** The frames could not be read or drawn for playback: it stopped (plan T-035). */
+    data object PlaybackFailed : EditorEffect
 }
 
 /** Why a sound was not added (plan T-032). */
@@ -283,3 +294,9 @@ sealed interface EffectsPanel {
  * began the range on. [kept] are the frames selected before that long press: a range adds to them, never drops them.
  */
 data class FrameSelection(val ids: Set<FrameId>, val anchor: FrameId, val kept: Set<FrameId> = emptySet())
+
+/**
+ * The animation playing (spec editor, KB-10; plan T-035): frame [frameIndex] shows, drawn in [image] (null until the
+ * first frame is drawn: the canvas shows the open frame meanwhile); [loop] is the "Loop" chip.
+ */
+data class PlaybackUi(val frameIndex: Int, val image: Bitmap?, val loop: Boolean)

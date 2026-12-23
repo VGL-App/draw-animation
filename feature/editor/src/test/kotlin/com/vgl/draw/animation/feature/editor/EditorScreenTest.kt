@@ -73,6 +73,7 @@ class EditorScreenTest {
     private var backClicks = 0
     private var retryClicks = 0
     private var comingSoonCalls = 0
+    private var playCalls = 0
     private var exportCalls = 0
     private var undoCalls = 0
     private var redoCalls = 0
@@ -106,6 +107,7 @@ class EditorScreenTest {
                             onRedo = { redoCalls++ },
                             onToolAgain = { toolAgain += it },
                             sheetActions = EditorSheetActions(onSheetOpen = { sheets += it }),
+                            timelineActions = EditorTimelineActions(onPlay = { playCalls++ }),
                         )
                     }
                 }
@@ -506,17 +508,15 @@ class EditorScreenTest {
     }
 
     @Test
-    fun notBuiltControls_callComingSoon() {
+    fun timelineControls_neverCallComingSoon() {
         show()
-        // "Add frame" and "Duplicate frame" work now (plan T-030):
-        // EditorTimelineSelectionTest.addAndDuplicate_callTheirCallbacks_notComingSoon.
-        val notBuilt = listOf(EditorTestTags.PLAY)
-        assertEquals(1, notBuilt.size)
-        notBuilt.forEachIndexed { index, tag ->
-            composeRule.onNodeWithTag(tag).performClick()
-            composeRule.waitForIdle()
-            assertEquals("calls after $tag", index + 1, comingSoonCalls)
-        }
+        // Every button of the timeline works now: "Add frame" and "Duplicate frame" (plan T-030,
+        // EditorTimelineSelectionTest.addAndDuplicate_callTheirCallbacks_notComingSoon), and play (plan T-035,
+        // EditorPlaybackScreenTest): play plays, it does not say "Coming soon".
+        composeRule.onNodeWithTag(EditorTestTags.PLAY).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, playCalls)
+        assertEquals(0, comingSoonCalls)
         // "More", the swatch, the size and the opacity open their sheet or menu now (T-060), the onion chip its
         // sheet (T-029) and the frame rate chip its own (T-031): they do not say "Coming soon"
         // (EditorEraserColorSheetsTest.optionsColumn_opensSheets_showsColor, moreButton_opensClosesAndCancels,
@@ -531,13 +531,13 @@ class EditorScreenTest {
         ).forEach { tag ->
             composeRule.onNodeWithTag(tag).performClick()
             composeRule.waitForIdle()
-            assertEquals("calls after $tag", 1, comingSoonCalls)
+            assertEquals("calls after $tag", 0, comingSoonCalls)
         }
         // The tool already chosen is no longer this screen's to answer: it asks the view model, which says "Coming
         // soon" for a tool without sheet (EditorToolsTest, EditorRouteTest.toolAgain_notBuiltTool_showsComingSoon).
         composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.BRUSH)).performClick()
         composeRule.waitForIdle()
-        assertEquals(1, comingSoonCalls)
+        assertEquals(0, comingSoonCalls)
         assertEquals(listOf(EditorTool.BRUSH), toolAgain)
         assertTrue(tools.isEmpty())
         assertTrue(frames.isEmpty())

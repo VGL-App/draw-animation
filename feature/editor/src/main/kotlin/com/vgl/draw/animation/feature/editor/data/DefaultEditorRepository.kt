@@ -26,7 +26,9 @@ import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.BackgroundDecoder
 import com.vgl.draw.animation.core.project.render.BackgroundPalette
+import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
 import com.vgl.draw.animation.core.project.render.FrameBackground
+import com.vgl.draw.animation.core.project.render.FrameComposer
 import com.vgl.draw.animation.core.project.render.ProjectThumbnails
 import com.vgl.draw.animation.core.project.repository.ProjectFailure
 import com.vgl.draw.animation.core.project.repository.ProjectRepository
@@ -46,8 +48,12 @@ import java.io.OutputStream
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -326,6 +332,70 @@ internal class DefaultEditorRepository(
             throw e
         }
         return image
+    }
+
+    override suspend fun openPlayback(
+        project: Project,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+        inMemory: Map<FrameId, FrameContent>,
+    ): PlaybackFrames = withContext(Dispatchers.Default) {
+        val canvas = canvasSize(project.aspectRatio, project.resolution)
+        val sample = PlaybackFrames.sampleSize(max(canvas.width, canvas.height))
+        val width = canvas.width / sample
+        val height = canvas.height / sample
+        StorePlaybackFrames(project, width, height, sample, background(project, width, height), edited, inMemory)
+    }
+
+    /**
+     * [PlaybackFrames] of [openPlayback]: the cells of a frame are decoded at a [sample] of their size, all at once on
+     * [Dispatchers.Default] (5 cells of 540 x 960 are 10 MB), drawn as [FrameComposer] draws them, then recycled. A cell
+     * of a frame in memory is drawn from its image, scaled down, never recycled. No camera: the canvas shows none yet.
+     */
+    private inner class StorePlaybackFrames(
+        private val project: Project,
+        override val width: Int,
+        override val height: Int,
+        private val sample: Int,
+        private val background: FrameBackground,
+        private val edited: Map<FrameId, Map<LayerId, ByteArray>>,
+        private val inMemory: Map<FrameId, FrameContent>,
+    ) : PlaybackFrames {
+        override suspend fun drawInto(target: Bitmap, frameIndex: Int) = withContext(Dispatchers.Default) {
+            val frame = project.frames[frameIndex]
+            val kept = inMemory[frame.id]
+            val shown = project.layers.filter { it.visible }.map { it.id }
+            val decoded = mutableListOf<Bitmap>()
+            try {
+                val cells = coroutineScope {
+                    shown.map { layerId ->
+                        async {
+                            if (kept != null) {
+                                kept.cells.firstOrNull { it.layerId == layerId }?.bitmap
+                            } else {
+                                val bytes = edited[frame.id]?.get(layerId)
+                                    ?: store.readFile(project.id, ProjectFile.Cell(frame.id, layerId))
+                                bytes?.let { decodeSmall(it) }
+                            }
+                        }
+                    }.awaitAll()
+                }
+                if (kept == null) decoded += cells.filterNotNull()
+                FrameComposer.compose(Canvas(target), width, height, background, cells, CAMERA_ORIGIN)
+            } finally {
+                decoded.forEach { it.recycle() }
+            }
+        }
+
+        /** The cell decoded at a [sample] of its size; null, with a warning, when [bytes] are no image. */
+        private fun decodeSmall(bytes: ByteArray): Bitmap? {
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options).also {
+                if (it == null) logger.warn(TAG, "Cell image unreadable")
+            }
+        }
     }
 
     override suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome {

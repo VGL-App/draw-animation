@@ -225,4 +225,9 @@
     <string name="editor_effects_error">Sound effects could not be loaded.</string>
     <string name="editor_effects_retry">Try again</string>
     <string name="editor_effect_length">%1$.1f s</string>
+    <!-- Playback (plan T-035): the status line while it plays, at the frame rate of the project -->
+    <string name="editor_status_playing">Playing · %1$d fps</string>
+    <string name="editor_loop">Loop</string>
+    <string name="editor_stop_playing">Stop</string>
+    <string name="editor_playback_failed">Couldn\'t play the animation.</string>
 </resources>

@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -77,14 +78,15 @@ private const val FRAMES_BEFORE_CURRENT = 3
  * The timeline: the row of buttons (onion chip and frame counter, play, frame rate chip, "Paste frames" once frames
  * were copied, and duplicate) over the row of frames. With [oneRow] both share one row, frames first. While frames
  * are selected ([EditorUiState.Ready.frameSelection]) the bar of the selection takes the place of the row of buttons
- * (plan T-030). Choosing a frame, the onion chip ([onOnionClick]) and [actions] work in this version.
+ * (plan T-030). Choosing a frame, the onion chip ([onOnionClick]) and [actions] work in this version. While the
+ * animation plays ([EditorUiState.Ready.playback]) the "Loop" chip takes the place of the onion chip, play becomes
+ * stop, and the counter and the strip follow the frame playing (plan T-035).
  */
 @Composable
 internal fun EditorTimeline(
     state: EditorUiState.Ready,
     oneRow: Boolean,
     onFrameClick: (Int) -> Unit,
-    onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
     onOnionClick: () -> Unit = {},
     actions: EditorTimelineActions = EditorTimelineActions(),
@@ -97,7 +99,7 @@ internal fun EditorTimeline(
         if (state.frameSelection != null) {
             TimelineSelectionBar(state, actions, controlsModifier)
         } else {
-            TimelineControls(state, onComingSoon, onOnionClick, actions, controlsModifier)
+            TimelineControls(state, onOnionClick, actions, controlsModifier)
         }
     }
     if (oneRow) {
@@ -123,7 +125,6 @@ internal fun EditorTimeline(
 @Composable
 private fun TimelineControls(
     state: EditorUiState.Ready,
-    onComingSoon: () -> Unit,
     onOnionClick: () -> Unit,
     actions: EditorTimelineActions,
     modifier: Modifier = Modifier,
@@ -144,19 +145,37 @@ private fun TimelineControls(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val onion = project.onionSkin
-                // An onion skin that is off looks like a plain chip (plan T-018, question 5).
-                Chip(
-                    tag = EditorTestTags.ONION,
-                    text = stringResource(R.string.editor_onion_chip, onion.framesBefore, onion.framesAfter),
-                    icon = R.drawable.ic_editor_animation,
-                    container = if (onion.enabled) colors.primaryContainer else colors.surfaceContainerHigh,
-                    content = if (onion.enabled) colors.onPrimaryContainer else colors.onSurface,
-                    // Opens the "Onion skin" sheet (plan T-029).
-                    onClick = onOnionClick,
-                )
+                val playback = state.playback
+                if (playback != null) {
+                    // "Loop" off looks like a plain chip, as the onion chip off (plan T-035).
+                    Chip(
+                        tag = EditorTestTags.LOOP,
+                        text = stringResource(R.string.editor_loop),
+                        icon = R.drawable.ic_editor_repeat,
+                        container = if (playback.loop) colors.primaryContainer else colors.surfaceContainerHigh,
+                        content = if (playback.loop) colors.onPrimaryContainer else colors.onSurface,
+                        onClick = actions.onLoopToggle,
+                        toggled = playback.loop,
+                    )
+                } else {
+                    val onion = project.onionSkin
+                    // An onion skin that is off looks like a plain chip (plan T-018, question 5).
+                    Chip(
+                        tag = EditorTestTags.ONION,
+                        text = stringResource(R.string.editor_onion_chip, onion.framesBefore, onion.framesAfter),
+                        icon = R.drawable.ic_editor_animation,
+                        container = if (onion.enabled) colors.primaryContainer else colors.surfaceContainerHigh,
+                        content = if (onion.enabled) colors.onPrimaryContainer else colors.onSurface,
+                        // Opens the "Onion skin" sheet (plan T-029).
+                        onClick = onOnionClick,
+                    )
+                }
                 Text(
-                    text = stringResource(R.string.editor_frame_counter, state.frameIndex + 1, project.frames.size),
+                    text = stringResource(
+                        R.string.editor_frame_counter,
+                        state.shownFrameIndex + 1,
+                        project.frames.size,
+                    ),
                     color = colors.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
@@ -168,12 +187,17 @@ private fun TimelineControls(
                     .testTag(EditorTestTags.PLAY)
                     .clip(CircleShape)
                     .background(colors.primary)
-                    .clickable(role = Role.Button, onClick = onComingSoon),
+                    .clickable(role = Role.Button, onClick = actions.onPlay),
                 contentAlignment = Alignment.Center,
             ) {
+                val playing = state.playback != null
                 Icon(
-                    painter = painterResource(R.drawable.ic_editor_play_arrow),
-                    contentDescription = stringResource(R.string.editor_play),
+                    painter = painterResource(
+                        if (playing) R.drawable.ic_editor_pause else R.drawable.ic_editor_play_arrow,
+                    ),
+                    contentDescription = stringResource(
+                        if (playing) R.string.editor_stop_playing else R.string.editor_play,
+                    ),
                     tint = colors.onPrimary,
                 )
             }
@@ -215,15 +239,32 @@ private fun TimelineControls(
     }
 }
 
-/** A chip of the design inside a touch target 48 dp high. */
+/**
+ * A chip of the design inside a touch target 48 dp high; with [toggled], a switch that is on or off for screen readers
+ * ("Loop", plan T-035).
+ */
 @Composable
-private fun Chip(tag: String, text: String, icon: Int?, container: Color, content: Color, onClick: () -> Unit) {
+private fun Chip(
+    tag: String,
+    text: String,
+    icon: Int?,
+    container: Color,
+    content: Color,
+    onClick: () -> Unit,
+    toggled: Boolean? = null,
+) {
     Box(
         modifier = Modifier
             .height(TouchTarget)
             .widthIn(min = TouchTarget)
             .testTag(tag)
-            .clickable(role = Role.Button, onClick = onClick),
+            .then(
+                if (toggled == null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier.toggleable(value = toggled, role = Role.Switch, onValueChange = { onClick() })
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -273,18 +314,20 @@ private fun TimelineFrames(
         val shown = max(1, ((stripSpace + FrameGap) / (thumbWidth + FrameGap)).toInt())
         // Not rememberLazyListState: it would keep the old position after a rotation, and the current frame could
         // then sit outside the strip.
+        // The frame playing while the animation plays, the open one otherwise (plan T-035).
+        val current = state.shownFrameIndex
         val listState = remember(shown) {
-            LazyListState(max(0, state.frameIndex - minOf(FRAMES_BEFORE_CURRENT, shown - 1)))
+            LazyListState(max(0, current - minOf(FRAMES_BEFORE_CURRENT, shown - 1)))
         }
         // Not on the first composition, which has no layout yet: the strip opens where listState puts it. Only for a
         // current frame wholly out of the strip: a tap on one half shown does not make the strip jump.
-        LaunchedEffect(listState, state.frameIndex, project.frames.size) {
+        LaunchedEffect(listState, current, project.frames.size) {
             val visible = listState.layoutInfo.visibleItemsInfo
             if (visible.isEmpty()) return@LaunchedEffect
-            if (visible.any { it.index == state.frameIndex }) return@LaunchedEffect
+            if (visible.any { it.index == current }) return@LaunchedEffect
             // Before the strip: it becomes the first one shown; after it: the last one.
-            val before = state.frameIndex < visible.first().index
-            listState.scrollToItem(max(0, if (before) state.frameIndex else state.frameIndex - shown + 1))
+            val before = current < visible.first().index
+            listState.scrollToItem(max(0, if (before) current else current - shown + 1))
         }
         val selection = state.frameSelection
         Row(
@@ -303,7 +346,7 @@ private fun TimelineFrames(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items(count = project.frames.size, key = { project.frames[it].id.value }) { index ->
-                    val isCurrent = index == state.frameIndex
+                    val isCurrent = index == current
                     val checked = selection != null && project.frames[index].id in selection.ids
                     val description = stringResource(R.string.editor_frame, index + 1)
                     Box(

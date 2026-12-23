@@ -113,6 +113,7 @@ class EditorRouteTest {
                             logger,
                             FakeSoundSource(),
                             FakeVoiceRecorder(),
+                            FakeSoundPlayer(),
                         )
                     }
                     EditorRoute(
@@ -289,8 +290,11 @@ class EditorRouteTest {
     @Test
     fun comingSoon_showsMessage() {
         show()
+        // Play works now (plan T-035): "Import" of the menu of "more" is a control not built yet.
+        composeRule.onNodeWithTag(EditorTestTags.MORE).performClick()
+        composeRule.waitForIdle()
         assertMessageAfter("Coming soon") {
-            composeRule.onNodeWithTag(EditorTestTags.PLAY).performClick()
+            composeRule.onNodeWithTag(EditorTestTags.IMPORT).performClick()
         }
     }
 
