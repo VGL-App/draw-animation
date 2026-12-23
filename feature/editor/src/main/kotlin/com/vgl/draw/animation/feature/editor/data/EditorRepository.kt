@@ -156,7 +156,16 @@ interface EditorRepository : PatchCodec {
     /** Keeps when the pack of pro brushes was opened. Throws [java.io.IOException] when it cannot be written. */
     suspend fun setBrushPackUnlockedAt(epochMillis: Long)
 
-    /** The wall clock, in milliseconds: what the 24 hours of the pack of pro brushes are counted on. */
+    /**
+     * When the effect packs were last opened, in milliseconds of the wall clock; null when they never were (spec
+     * editor, KB-14; plan T-034). A read that fails gives null, then is tried again.
+     */
+    val soundPacksUnlockedAt: Flow<Long?>
+
+    /** Keeps when the effect packs were opened. Throws [java.io.IOException] when it cannot be written. */
+    suspend fun setSoundPacksUnlockedAt(epochMillis: Long)
+
+    /** The wall clock, in milliseconds: what the 24 hours of the pro brushes and the effect packs are counted on. */
     fun nowMillis(): Long
 }
 

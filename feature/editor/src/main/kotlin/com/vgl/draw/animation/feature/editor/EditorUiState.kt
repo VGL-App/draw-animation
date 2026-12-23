@@ -9,6 +9,7 @@ import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.feature.editor.data.BasicEffect
+import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushSpec
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
@@ -101,6 +102,12 @@ sealed interface EditorUiState {
         val soundBusy: Boolean = false,
         val effects: EffectsPanel? = null,
         val playback: PlaybackUi? = null,
+        // The set [effects] shows: null for the basic set (plan T-034).
+        val openPack: EffectPack? = null,
+        // Whether the effect packs are open, for 24 hours after a reward (spec editor, KB-14).
+        val packsUnlocked: Boolean = false,
+        // What the latest tap on a locked pack led to, while the "Sound" sheet is open.
+        val packOffer: PackOffer? = null,
     ) : EditorUiState {
         /**
          * Whether the canvas draws [onion] under the frame: the only place that decides it (spec editor, KB-8), never
@@ -287,6 +294,23 @@ sealed interface EffectsPanel {
 
     /** The set could not be loaded: the panel offers "Try again"; music and recording still work. */
     data object Failed : EffectsPanel
+}
+
+/**
+ * What a tap on a locked effect pack led to (spec editor, KB-14; plan T-034, section 3.1): [pack] is the one tapped,
+ * the one whose list opens after the reward.
+ */
+data class PackOffer(val pack: EffectPack, val step: PackOfferStep)
+
+enum class PackOfferStep {
+    /** The index of every pack is being loaded, from the device or from R2: no ad is offered yet. */
+    CHECKING,
+
+    /** Every index is there: the invite with "Watch ad" shows. */
+    INVITE,
+
+    /** An index is missing or broken: a line and "Try again", no ad. */
+    UNAVAILABLE,
 }
 
 /**

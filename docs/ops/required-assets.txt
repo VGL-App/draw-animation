@@ -14,3 +14,7 @@ lessons/v1/squash-and-stretch/lesson.zip
 # Basic sound effects (plan T-033): sounds/basic/v1/index.json and one file per effect, named <id>.<ext> as in the
 # index. Uncomment these lines in T-055, after the files are on R2 staging, and add one line per effect file.
 # sounds/basic/v1/index.json
+# Effect packs (plan T-034): the index of each pack, in the format of the basic set, and one file per effect. Put
+# every sound file first and each index last; uncomment these lines in T-055 once both packs are on R2 staging.
+# sounds/cartoon/v1/index.json
+# sounds/ambience/v1/index.json

@@ -978,6 +978,25 @@ class DefaultEditorRepositoryTest {
         assertTrue("key in the file", file.contains("editor_brush_pack_unlocked_at"))
     }
 
+    /** The effect packs keep their own time (plan T-034), not the one of the pro brushes. */
+    @Test
+    fun soundPacksUnlockedAt_readsBackInNewRepository_apartFromBrushes() = runTest {
+        // Control: never opened.
+        assertNull(repository.soundPacksUnlockedAt.first())
+
+        repository.setSoundPacksUnlockedAt(5_678L)
+        assertEquals(5_678L, repository.soundPacksUnlockedAt.first())
+        assertNull("the pro brushes stay closed", repository.brushPackUnlockedAt.first())
+
+        // Another repository over the same file, as after the app was opened again.
+        val again = newRepository()
+        assertEquals(5_678L, again.soundPacksUnlockedAt.first())
+        again.setBrushPackUnlockedAt(1_234L)
+        assertEquals(5_678L, again.soundPacksUnlockedAt.first())
+        val file = preferencesFile.readBytes().decodeToString()
+        assertTrue("key in the file", file.contains("editor_sound_packs_unlocked_at"))
+    }
+
     @Test
     fun nowMillis_isWallClock() {
         assertTrue(abs(repository.nowMillis() - System.currentTimeMillis()) < 5_000)
