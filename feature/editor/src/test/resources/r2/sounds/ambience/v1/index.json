@@ -1,0 +1,101 @@
+{
+  "formatVersion": 1,
+  "sounds": [
+    {
+      "id": "rain",
+      "title": "Rain",
+      "file": "rain.m4a",
+      "durationMillis": 8000
+    },
+    {
+      "id": "rain-thunder",
+      "title": "Rain and thunder",
+      "file": "rain-thunder.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "thunder",
+      "title": "Thunder",
+      "file": "thunder.m4a",
+      "durationMillis": 5265
+    },
+    {
+      "id": "city",
+      "title": "City traffic",
+      "file": "city.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "highway",
+      "title": "Highway",
+      "file": "highway.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "construction",
+      "title": "Construction site",
+      "file": "construction.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "forest",
+      "title": "Forest",
+      "file": "forest.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "birds",
+      "title": "Birds",
+      "file": "birds.m4a",
+      "durationMillis": 6768
+    },
+    {
+      "id": "park",
+      "title": "Park",
+      "file": "park.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "river",
+      "title": "River",
+      "file": "river.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "stream",
+      "title": "Stream",
+      "file": "stream.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "ocean-waves",
+      "title": "Ocean waves",
+      "file": "ocean-waves.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "wind",
+      "title": "Wind",
+      "file": "wind.m4a",
+      "durationMillis": 6635
+    },
+    {
+      "id": "strong-wind",
+      "title": "Strong wind",
+      "file": "strong-wind.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "crickets",
+      "title": "Crickets",
+      "file": "crickets.m4a",
+      "durationMillis": 9000
+    },
+    {
+      "id": "campfire",
+      "title": "Campfire",
+      "file": "campfire.m4a",
+      "durationMillis": 7812
+    }
+  ]
+}

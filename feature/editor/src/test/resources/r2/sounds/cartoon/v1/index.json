@@ -1,0 +1,149 @@
+{
+  "formatVersion": 1,
+  "sounds": [
+    {
+      "id": "spring-boing",
+      "title": "Spring boing",
+      "file": "spring-boing.m4a",
+      "durationMillis": 1235
+    },
+    {
+      "id": "big-spring",
+      "title": "Big spring",
+      "file": "big-spring.m4a",
+      "durationMillis": 1166
+    },
+    {
+      "id": "small-spring",
+      "title": "Small spring",
+      "file": "small-spring.m4a",
+      "durationMillis": 445
+    },
+    {
+      "id": "twang",
+      "title": "Twang",
+      "file": "twang.m4a",
+      "durationMillis": 521
+    },
+    {
+      "id": "wobble",
+      "title": "Wobble",
+      "file": "wobble.m4a",
+      "durationMillis": 734
+    },
+    {
+      "id": "bing",
+      "title": "Bing",
+      "file": "bing.m4a",
+      "durationMillis": 321
+    },
+    {
+      "id": "bung",
+      "title": "Bung",
+      "file": "bung.m4a",
+      "durationMillis": 374
+    },
+    {
+      "id": "bubble-pop",
+      "title": "Bubble pop",
+      "file": "bubble-pop.m4a",
+      "durationMillis": 151
+    },
+    {
+      "id": "double-pop",
+      "title": "Double pop",
+      "file": "double-pop.m4a",
+      "durationMillis": 254
+    },
+    {
+      "id": "plop",
+      "title": "Plop",
+      "file": "plop.m4a",
+      "durationMillis": 217
+    },
+    {
+      "id": "deep-plop",
+      "title": "Deep plop",
+      "file": "deep-plop.m4a",
+      "durationMillis": 202
+    },
+    {
+      "id": "bloop",
+      "title": "Bloop",
+      "file": "bloop.m4a",
+      "durationMillis": 239
+    },
+    {
+      "id": "blung",
+      "title": "Blung",
+      "file": "blung.m4a",
+      "durationMillis": 222
+    },
+    {
+      "id": "plup",
+      "title": "Plup",
+      "file": "plup.m4a",
+      "durationMillis": 198
+    },
+    {
+      "id": "blah",
+      "title": "Blah",
+      "file": "blah.m4a",
+      "durationMillis": 263
+    },
+    {
+      "id": "uah",
+      "title": "Uah",
+      "file": "uah.m4a",
+      "durationMillis": 245
+    },
+    {
+      "id": "booleh",
+      "title": "Booleh",
+      "file": "booleh.m4a",
+      "durationMillis": 290
+    },
+    {
+      "id": "squeak",
+      "title": "Squeak",
+      "file": "squeak.m4a",
+      "durationMillis": 765
+    },
+    {
+      "id": "long-squeak",
+      "title": "Long squeak",
+      "file": "long-squeak.m4a",
+      "durationMillis": 845
+    },
+    {
+      "id": "quick-swish",
+      "title": "Quick swish",
+      "file": "quick-swish.m4a",
+      "durationMillis": 109
+    },
+    {
+      "id": "big-swoosh",
+      "title": "Big swoosh",
+      "file": "big-swoosh.m4a",
+      "durationMillis": 149
+    },
+    {
+      "id": "gong",
+      "title": "Gong",
+      "file": "gong.m4a",
+      "durationMillis": 1424
+    },
+    {
+      "id": "pot-clang",
+      "title": "Pot clang",
+      "file": "pot-clang.m4a",
+      "durationMillis": 253
+    },
+    {
+      "id": "dish-crash",
+      "title": "Dish crash",
+      "file": "dish-crash.m4a",
+      "durationMillis": 764
+    }
+  ]
+}
