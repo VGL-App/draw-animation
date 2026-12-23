@@ -384,6 +384,61 @@ class EditorScreenScreenshotTest {
         )
     }
 
+    /**
+     * Playback of the design (plan T-035): frame 24 of 48 plays at 12 fps, "Loop" on, frame 12 open for drawing; the
+     * frame playing is the ball on the ground of design/context/EditorScreen_playing_light.md, drawn at the size
+     * playback draws a 1080p frame (540 x 960).
+     */
+    @Test
+    fun playing_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_playing_light.png") {
+            PlayingScreen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun playing_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_playing_dark.png") {
+            PlayingScreen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame: the row of the timeline keeps "Loop", the counter, stop, the frame rate and duplicate. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun playing_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_playing_small.png") {
+            PlayingScreen(darkTheme = false)
+        }
+    }
+
+    @Composable
+    private fun PlayingScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        val image = remember {
+            Bitmap.createBitmap(PLAYING_WIDTH, PLAYING_HEIGHT, Bitmap.Config.ARGB_8888).also {
+                val canvas = Canvas(it)
+                canvas.drawColor(android.graphics.Color.WHITE)
+                canvas.scale(PLAYING_WIDTH / 1080f, PLAYING_HEIGHT / 1920f)
+                canvas.drawRect(DesignGround, Paint().apply { color = DESIGN_INK })
+                canvas.drawCircle(
+                    DesignPlayingBall.x,
+                    DesignPlayingBall.y,
+                    DESIGN_PLAYING_RADIUS,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = DESIGN_BALL_LINE
+                        color = DESIGN_INK
+                    },
+                )
+            }
+        }
+        Screen(
+            darkTheme = darkTheme,
+            statusBar = statusBar,
+            playback = PlaybackUi(frameIndex = 23, image = image, loop = true),
+        )
+    }
+
     @Composable
     private fun HoldScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
         val base = sampleProject()
@@ -843,6 +898,7 @@ class EditorScreenScreenshotTest {
         recording: VoiceRecording? = null,
         showMicSettings: Boolean = false,
         effects: EffectsPanel? = null,
+        playback: PlaybackUi? = null,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -871,6 +927,7 @@ class EditorScreenScreenshotTest {
                         micAccess = if (showMicSettings) MicAccess.BLOCKED else MicAccess.UNKNOWN,
                         showMicSettings = showMicSettings,
                         effects = effects,
+                        playback = playback,
                     ),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
@@ -958,6 +1015,17 @@ class EditorScreenScreenshotTest {
 
         /** "Ground stroke" of the same context: 242 x 3 dp from (23, 420) dp of the canvas. */
         val DesignGround = RectF(86.25f, 1575f, 993.75f, 1586.25f)
+
+        /**
+         * "Frame 24 ball" of design/context/EditorScreen_playing_light.md: 60 dp across with a 4 dp line, its middle
+         * at (144, 390) dp of the canvas, on the ground.
+         */
+        val DesignPlayingBall = PointF(540f, 1462.5f)
+        const val DESIGN_PLAYING_RADIUS = 105f
+
+        /** The size playback draws a 1080p frame at (plan T-035). */
+        const val PLAYING_WIDTH = 540
+        const val PLAYING_HEIGHT = 960
         val DesignLasso = listOf(
             PointF(382.5f, 686.25f),
             PointF(697.5f, 686.25f),

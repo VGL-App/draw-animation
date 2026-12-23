@@ -18,6 +18,7 @@ import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import com.vgl.draw.animation.core.project.render.ProjectThumbnails
 import com.vgl.draw.animation.core.project.render.ThumbnailResult
@@ -32,6 +33,7 @@ import com.vgl.draw.animation.core.project.storage.ProjectImport
 import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
 import com.vgl.draw.animation.feature.editor.data.DefaultEditorRepository
+import com.vgl.draw.animation.feature.editor.data.PlaybackFrames
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
@@ -1011,6 +1013,105 @@ class DefaultEditorRepositoryTest {
         assertTrue(repository.stylusPressureDefault.first())
         settings.setStylusPressure(false)
         assertFalse(repository.stylusPressureDefault.first())
+    }
+
+    /** A frame drawn by [PlaybackFrames] into a new image of its size. */
+    private suspend fun PlaybackFrames.frame(index: Int): Bitmap =
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { drawInto(it, index) }
+
+    @Test
+    fun playbackSampleSize_halfFor1080p_wholeFor720p() {
+        assertEquals(2, PlaybackFrames.sampleSize(1920))
+        assertEquals(1, PlaybackFrames.sampleSize(1280))
+        assertEquals(1, PlaybackFrames.sampleSize(1080))
+        assertEquals(4, PlaybackFrames.sampleSize(3840))
+    }
+
+    @Test
+    fun openPlayback_1080p_halfSize_visibleLayersOverBackground() = runTest {
+        // Layer A (bottom) red, layer B (top) blue but hidden; frame 2 has no cell.
+        val project = onionProject()
+        val (a, b) = project.layers.map { it.id }
+        store.files[ProjectFile.Cell(project.frames[0].id, a)] = png(1080, 1920, Color.RED)
+        store.files[ProjectFile.Cell(project.frames[0].id, b)] = png(1080, 1920, Color.BLUE)
+
+        val frames = repository.openPlayback(project, edited = emptyMap(), inMemory = emptyMap())
+        assertEquals(540, frames.width)
+        assertEquals(960, frames.height)
+        assertEquals(Color.RED, frames.frame(0).getPixel(270, 480))
+        assertFalse(ProjectFile.Cell(project.frames[0].id, b) in store.fileReads)
+        assertEquals(ProjectBackgroundColors.WHITE, frames.frame(1).getPixel(270, 480))
+
+        // Control: B shown, it lies over A.
+        val shown = repository.openPlayback(onionProject(bVisible = true), emptyMap(), emptyMap())
+        assertEquals(Color.BLUE, shown.frame(0).getPixel(270, 480))
+    }
+
+    @Test
+    fun openPlayback_720p_wholeSize() = runTest {
+        val project = sampleProject().copy(resolution = Resolution.P720)
+        store.files[ProjectFile.Cell(project.frames[0].id, project.layers.single().id)] = png(720, 1280, Color.RED)
+        val frames = repository.openPlayback(project, emptyMap(), emptyMap())
+        assertEquals(720, frames.width)
+        assertEquals(1280, frames.height)
+        assertEquals(Color.RED, frames.frame(0).getPixel(719, 1279))
+    }
+
+    @Test
+    fun openPlayback_prefersEditedAndInMemory() = runTest {
+        val project = onionProject()
+        val a = project.layers.first().id
+        store.files[ProjectFile.Cell(project.frames[0].id, a)] = png(1080, 1920, Color.RED)
+        store.files[ProjectFile.Cell(project.frames[2].id, a)] = png(1080, 1920, Color.RED)
+        val kept = sampleFrameContent(project, frameIndex = 2).apply {
+            layers.first().bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.BLUE)
+            }
+        }
+
+        val frames = repository.openPlayback(
+            project,
+            edited = mapOf(project.frames[0].id to mapOf(a to png(1080, 1920, Color.GREEN))),
+            inMemory = mapOf(project.frames[2].id to kept),
+        )
+        // The strokes not saved yet, packed, then the frame in memory: the saved cells are not even read.
+        assertEquals(Color.GREEN, frames.frame(0).getPixel(270, 480))
+        assertEquals(Color.BLUE, frames.frame(2).getPixel(270, 480))
+        assertTrue("was ${store.fileReads}", store.fileReads.isEmpty())
+        assertFalse(checkNotNull(kept.layers.first().bitmap).isRecycled)
+    }
+
+    @Test
+    fun openPlayback_photo_readOnce_missingIsWhite() = runTest {
+        val project = sampleProject(background = Background.Photo("jpg"))
+        store.files[ProjectFile.Background("jpg")] = png(400, 300, Color.GREEN)
+        val frames = repository.openPlayback(project, emptyMap(), emptyMap())
+        assertEquals(Color.GREEN, frames.frame(0).getPixel(270, 480))
+        assertEquals(Color.GREEN, frames.frame(1).getPixel(270, 480))
+        assertEquals(1, store.fileReads.count { it is ProjectFile.Background })
+
+        store.files.remove(ProjectFile.Background("jpg"))
+        val missing = repository.openPlayback(project, emptyMap(), emptyMap())
+        assertEquals(ProjectBackgroundColors.WHITE, missing.frame(0).getPixel(270, 480))
+    }
+
+    @Test
+    fun openPlayback_drawsOverWhatTheImageHeld() = runTest {
+        val project = sampleProject()
+        val frames = repository.openPlayback(project, emptyMap(), emptyMap())
+        val image = Bitmap.createBitmap(frames.width, frames.height, Bitmap.Config.ARGB_8888)
+        image.eraseColor(Color.MAGENTA)
+        frames.drawInto(image, 0)
+        assertEquals(ProjectBackgroundColors.WHITE, image.getPixel(10, 10))
+    }
+
+    @Test
+    fun openPlayback_storeFails_throwsIOException() = runTest {
+        val project = sampleProject()
+        val frames = repository.openPlayback(project, emptyMap(), emptyMap())
+        store.failFileReads = true
+        val error = runCatching { frames.frame(0) }.exceptionOrNull()
+        assertTrue("was $error", error is IOException)
     }
 
     /** The mark and "Stylus pressure" in memory; the other settings are not the drawing screen's. */

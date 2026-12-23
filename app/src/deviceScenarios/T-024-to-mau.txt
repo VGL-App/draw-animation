@@ -1,5 +1,5 @@
 ticket: T-024
-criterion: Chạm lại công cụ tô đang chọn thì bảng "Fill" mở với "Close gaps" ở "Medium · 4 px", dòng giải thích, "Tolerance" 20% và công tắc "Fill under lines"; Back đóng bảng mà không rời màn vẽ; chạm canvas với công cụ tô thì màn vẽ vẫn mở, nút hoàn tác dùng được (một bước tô). T-026: menu "thêm" có sáu dòng; bật "Ruler" thì menu đóng, chip "Ruler on · tap to turn off" hiện, chạm chip thì tắt; bật "Symmetry" thì chip "Symmetry on · tap to turn off" hiện, chạm chip thì tắt. T-030: bấm thêm khung thì bộ đếm thành "2 / 2", bấm nhân bản khung thì "3 / 3", không có "Coming soon" (ảnh `frames`); hoàn tác thì "2 / 2", làm lại thì "3 / 3"
+criterion: Chạm lại công cụ tô đang chọn thì bảng "Fill" mở với "Close gaps" ở "Medium · 4 px", dòng giải thích, "Tolerance" 20% và công tắc "Fill under lines"; Back đóng bảng mà không rời màn vẽ; chạm canvas với công cụ tô thì màn vẽ vẫn mở, nút hoàn tác dùng được (một bước tô). T-026: menu "thêm" có sáu dòng; bật "Ruler" thì menu đóng, chip "Ruler on · tap to turn off" hiện, chạm chip thì tắt; bật "Symmetry" thì chip "Symmetry on · tap to turn off" hiện, chạm chip thì tắt. T-030: bấm thêm khung thì bộ đếm thành "2 / 2", bấm nhân bản khung thì "3 / 3", không có "Coming soon" (ảnh `frames`); hoàn tác thì "2 / 2", làm lại thì "3 / 3". T-035: bấm phát thì hoạt hình phát (ảnh `playing`, chụp không đọc cây giao diện vì màn hình đổi liên tục); Back của máy dừng phát mà không rời màn vẽ: thanh công cụ hiện lại, không còn chip "Loop", nút là "Play"
 timeout: 290
 # Same entry as T-011: through onboarding to a new project.
 fresh
@@ -81,3 +81,13 @@ tap id=editor_undo
 wait text="2 / 2" 10
 tap id=editor_redo
 wait text="3 / 3" 10
+# T-035: play, then Back of the device stops it. While it plays the counter and the strip change every 83 ms, so the
+# app is never idle and a dump of the screen fails: nothing is read until it stopped (the screenshot needs no dump).
+# The look while playing, the sounds and the beat are checked on the JVM and by hand on a device (plan T-035, section 4).
+tap id=editor_play
+shot playing
+back
+wait id=editor_toolbar 10
+expect_no id=editor_loop
+expect desc="Play"
+expect id=editor_canvas

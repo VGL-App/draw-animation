@@ -52,7 +52,16 @@ class EditorViewModelTest {
         savedState: SavedStateHandle = newSavedState(),
     ): Pair<EditorViewModel, List<EditorEffect>> {
         val viewModel =
-            EditorViewModel(savedState, repository, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
+            EditorViewModel(
+                savedState,
+                repository,
+                flags,
+                analytics,
+                logger,
+                FakeSoundSource(),
+                FakeVoiceRecorder(),
+                FakeSoundPlayer(),
+            )
         val effects = mutableListOf<EditorEffect>()
         // The state is shared while collected (WhileSubscribed), as the screen does.
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }

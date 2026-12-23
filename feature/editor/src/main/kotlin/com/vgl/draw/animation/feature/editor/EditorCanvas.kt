@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
+import android.graphics.RectF
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -128,12 +129,14 @@ internal fun EditorCanvas(
     // Only the brush and the eraser follow the ruler, so only they move or turn it; with another tool a finger on the
     // ruler does that tool's work. Both draw with one finger: the block already takes the finger.
     val guided = !picking && (state.tool == EditorTool.BRUSH || state.tool == EditorTool.ERASER)
+    // While the animation plays nothing is drawn; pinch and pan still move the view (plan T-035).
+    val playing = state.playback != null
     Box(
         modifier
             .clipToBounds()
             .testTag(EditorTestTags.CANVAS_AREA)
-            // Another frame or tool, or the eyedropper, begins a new block, which drops the stroke under way.
-            .pointerInput(frame, state.tool, picking, canvasSize) {
+            // Another frame or tool, or the eyedropper, or playback, begins a new block: the stroke under way drops.
+            .pointerInput(frame, state.tool, picking, canvasSize, playing) {
                 val box = canvasSize.toSize()
                 val listener = object : CanvasGestureListener {
                     // The drag of the ruler under way: what the finger landed on, where, and the ruler then.
@@ -251,6 +254,7 @@ internal fun EditorCanvas(
                 detectCanvasGestures(
                     drawEnabled =
                     frame != null &&
+                        !playing &&
                         (picking || filling || shaping || texting || selecting || state.strokeSpec() != null),
                     listener,
                 )
@@ -272,6 +276,19 @@ internal fun EditorCanvas(
                 .testTag(EditorTestTags.CANVAS)
                 // Reads the whole state: a new revision of the same frame draws again.
                 .drawBehind {
+                    // The frame playing, once drawn, scaled to the canvas: background, layers, no onion skin (T-035).
+                    val playingImage = state.playback?.image
+                    if (playingImage != null) {
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawBitmap(
+                                playingImage,
+                                null,
+                                RectF(0f, 0f, size.width, size.height),
+                                Paint(Paint.FILTER_BITMAP_FLAG),
+                            )
+                        }
+                        return@drawBehind
+                    }
                     val spec = brush
                     val first = livePoints.firstOrNull()
                     val last = livePoints.lastOrNull()

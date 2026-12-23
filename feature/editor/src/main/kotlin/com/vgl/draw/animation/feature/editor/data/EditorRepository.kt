@@ -95,6 +95,18 @@ interface EditorRepository : PatchCodec {
     ): OnionImages
 
     /**
+     * The frames of [project] as playback shows them (spec editor, KB-10; plan T-035), at the size of
+     * [PlaybackFrames]: a frame of [inMemory] is drawn from there (the open frame, a frame whose strokes are not packed),
+     * a cell of [edited] from its PNG, any other cell from the project; hidden layers are left out. The photo of the
+     * background, if any, is read here once. Throws [java.io.IOException] when it cannot be read.
+     */
+    suspend fun openPlayback(
+        project: Project,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+        inMemory: Map<FrameId, FrameContent>,
+    ): PlaybackFrames
+
+    /**
      * Writes [settings] into `project.json` of project [id]; nothing else of it changes. Never throws.
      * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then.
      */

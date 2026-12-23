@@ -35,9 +35,11 @@ import com.vgl.draw.animation.feature.editor.data.BasicEffect
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.EffectSetResult
 import com.vgl.draw.animation.feature.editor.data.MusicFile
+import com.vgl.draw.animation.feature.editor.data.PlaybackFrames
 import com.vgl.draw.animation.feature.editor.data.RecordedVoice
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.data.SoundEffectLibrary
+import com.vgl.draw.animation.feature.editor.data.SoundPlayer
 import com.vgl.draw.animation.feature.editor.data.SoundSource
 import com.vgl.draw.animation.feature.editor.data.VoiceRecorder
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
@@ -55,6 +57,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -573,6 +576,68 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     }
 
     /**
+     * What one [openPlayback] was given: the layers of [edited] by frame, the frames of [inMemory] and the [frames] of
+     * the project, in order (plan T-035).
+     */
+    data class PlaybackOpen(
+        val edited: Map<FrameId, Set<LayerId>>,
+        val inMemory: Set<FrameId>,
+        val frames: List<FrameId>,
+    )
+
+    /**
+     * Playback (plan T-035): every [openPlayback] is kept in [playbackOpens], as soon as it is called; after
+     * [holdPlaybackOpen] each one waits for [releasePlaybackOpen] of its own number (from 0, in the order of the
+     * calls), also when its caller was cancelled meanwhile, as a read that cannot be stopped. [playbackFails] makes it
+     * throw. The frames are [PLAYBACK_SIZE] square; each draw lists its frame in [playbackDraws], takes
+     * [playbackDrawMillis] of the test's clock and paints the image with [playbackColor] of its frame; a frame of
+     * [playbackDrawFails] throws instead. [onPlaybackDraw] is told the image each draw starts drawing into, by its
+     * `System.identityHashCode`, before it waits.
+     */
+    val playbackOpens = mutableListOf<PlaybackOpen>()
+    val playbackDraws = mutableListOf<Int>()
+    var onPlaybackDraw: (Int) -> Unit = {}
+    var playbackDrawMillis = 0L
+    var playbackFails: Throwable? = null
+    var playbackDrawFails: Set<Int> = emptySet()
+    private var holdingPlayback = false
+    private val playbackGates = mutableMapOf<Int, CompletableDeferred<Unit>>()
+
+    fun holdPlaybackOpen() {
+        holdingPlayback = true
+    }
+
+    fun releasePlaybackOpen(call: Int) {
+        playbackGates.getOrPut(call) { CompletableDeferred() }.complete(Unit)
+    }
+
+    override suspend fun openPlayback(
+        project: Project,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+        inMemory: Map<FrameId, FrameContent>,
+    ): PlaybackFrames {
+        val call = playbackOpens.size
+        playbackOpens += PlaybackOpen(edited.mapValues { it.value.keys }, inMemory.keys, project.frames.map { it.id })
+        if (holdingPlayback) {
+            val gate = playbackGates.getOrPut(call) { CompletableDeferred() }
+            withContext(NonCancellable) { gate.await() }
+        }
+        playbackFails?.let { throw it }
+        return object : PlaybackFrames {
+            override val width: Int = PLAYBACK_SIZE
+            override val height: Int = PLAYBACK_SIZE
+
+            override suspend fun drawInto(target: Bitmap, frameIndex: Int) {
+                playbackDraws += frameIndex
+                onPlaybackDraw(System.identityHashCode(target))
+                if (playbackDrawMillis > 0) delay(playbackDrawMillis)
+                if (frameIndex in playbackDrawFails) throw IOException("unreadable frame")
+                target.eraseColor(playbackColor(frameIndex))
+            }
+        }
+    }
+
+    /**
      * Every [saveOnionSkin] call, in order; not in [calls]. It ends with [saveOnionOutcome]; one that ends
      * [SaveOutcome.SAVED] keeps the settings in [project], as the next opening reads them.
      */
@@ -642,8 +707,64 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
-    private companion object {
-        const val PNG_QUALITY = 100
+    companion object {
+        private const val PNG_QUALITY = 100
+
+        /** The side of a frame of [openPlayback], in pixels. */
+        const val PLAYBACK_SIZE = 4
+
+        /** The color [openPlayback] paints frame [index] with: opaque, its blue holds the index plus one. */
+        fun playbackColor(index: Int): Int = OPAQUE or (index + 1)
+
+        private const val OPAQUE = 0xFF000000.toInt()
+    }
+}
+
+/**
+ * [SoundPlayer] by hand (plan T-035): [elapsedMillis] is [clock], the test's clock. Every call is kept in order in
+ * [events] ("load", "play", "stopAll", "release"); [plays] has each [play] with the time of [clock] then. [load]
+ * answers every clip but those of [unloadable]; between [holdLoad] and [releaseLoad] it waits.
+ */
+class FakeSoundPlayer(private val clock: () -> Long = { 0L }) : SoundPlayer {
+    data class Play(val clipId: SoundClipId, val fromMillis: Long, val atMillis: Long)
+
+    val plays = mutableListOf<Play>()
+    val events = mutableListOf<String>()
+    var unloadable: Set<SoundClipId> = emptySet()
+    var loads = 0
+        private set
+    private var loadGate: CompletableDeferred<Unit>? = null
+
+    fun holdLoad() {
+        loadGate = CompletableDeferred()
+    }
+
+    fun releaseLoad() {
+        val gate = loadGate
+        loadGate = null
+        gate?.complete(Unit)
+    }
+
+    override fun elapsedMillis(): Long = clock()
+
+    override suspend fun load(projectId: ProjectId, clips: List<SoundClip>): Set<SoundClipId> {
+        loads++
+        events += "load"
+        loadGate?.await()
+        return clips.map { it.id }.toSet() - unloadable
+    }
+
+    override fun play(clipId: SoundClipId, fromMillis: Long) {
+        events += "play"
+        plays += Play(clipId, fromMillis, clock())
+    }
+
+    override fun stopAll() {
+        events += "stopAll"
+    }
+
+    override fun release() {
+        events += "release"
     }
 }
 

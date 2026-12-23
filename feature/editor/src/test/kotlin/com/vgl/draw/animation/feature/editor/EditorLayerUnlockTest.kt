@@ -46,7 +46,16 @@ class EditorLayerUnlockTest {
         repo: FakeEditorRepository = repository,
     ): Pair<EditorViewModel, List<EditorEffect>> {
         val viewModel =
-            EditorViewModel(handle(), repo, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
+            EditorViewModel(
+                handle(),
+                repo,
+                flags,
+                analytics,
+                logger,
+                FakeSoundSource(),
+                FakeVoiceRecorder(),
+                FakeSoundPlayer(),
+            )
         val effects = mutableListOf<EditorEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.toList(effects) }
@@ -235,7 +244,16 @@ class EditorLayerUnlockTest {
     @Test
     fun grantWhileNotCollected_unlocksOnReturn() = runTest {
         val viewModel =
-            EditorViewModel(handle(), repository, flags, analytics, logger, FakeSoundSource(), FakeVoiceRecorder())
+            EditorViewModel(
+                handle(),
+                repository,
+                flags,
+                analytics,
+                logger,
+                FakeSoundSource(),
+                FakeVoiceRecorder(),
+                FakeSoundPlayer(),
+            )
         val first = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         assertTrue(viewModel.ready().layerUnlockNeeded)
         first.cancel()

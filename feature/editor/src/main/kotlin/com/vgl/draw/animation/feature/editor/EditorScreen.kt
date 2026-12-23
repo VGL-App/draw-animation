@@ -119,6 +119,7 @@ internal fun EditorRoute(
     val saveGone by rememberUpdatedState(stringResource(R.string.editor_save_gone))
     val settingNotSaved by rememberUpdatedState(stringResource(R.string.editor_setting_not_saved))
     val framesCopyFailed by rememberUpdatedState(stringResource(R.string.editor_frames_copy_failed))
+    val playbackFailed by rememberUpdatedState(stringResource(R.string.editor_playback_failed))
     val currentOnDisabled by rememberUpdatedState(onDisabled)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnExport by rememberUpdatedState(onExport)
@@ -173,6 +174,8 @@ internal fun EditorRoute(
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.effects != null) { viewModel.onEffectsBack() }
     // So does the eyedropper: Back turns it off first.
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.eyedropper == true) { viewModel.onEyedropperCancel() }
+    // Last, so it wins: Back while the animation plays stops it, the screen stays (plan T-035).
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.playback != null) { viewModel.onPlayStop() }
     // On the main thread: Leave and Export navigate from here, after a write that suspended.
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -196,6 +199,7 @@ internal fun EditorRoute(
                 EditorEffect.OpenAppSettings -> sound.openAppSettings()
                 EditorEffect.MicNeeded -> show(micNeeded)
                 is EditorEffect.SoundFailed -> show(soundMessages.getValue(effect.reason))
+                EditorEffect.PlaybackFailed -> show(playbackFailed)
             }
         }
     }
@@ -285,6 +289,8 @@ internal fun EditorRoute(
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
         timelineActions = EditorTimelineActions(
+            onPlay = viewModel::onPlayClick,
+            onLoopToggle = viewModel::onLoopToggle,
             onAddFrame = viewModel::onAddFrame,
             onDuplicateFrame = viewModel::onDuplicateFrame,
             onFramesPaste = viewModel::onFramesPaste,
@@ -323,8 +329,9 @@ private fun ResizeForKeyboardWhileShown() {
 
 /**
  * The drawing screen without state: top bar, work area (canvas, toolbar, options column) and timeline, laid out from
- * the space it is given. [onComingSoon] is called by every control whose ticket is not built yet, and by a tap on the
- * tool already chosen; [onToolClick] by a tap on another tool; [onStroke] when a stroke is done, with the frame it was
+ * the space it is given. [onComingSoon] is for a control whose ticket is not built yet: since play works (plan T-035),
+ * no control of this screen calls it, the ones of the menu of "more" go through the view model; [onToolClick] by a
+ * tap on another tool; [onStroke] when a stroke is done, with the frame it was
  * drawn on; [onExport] by "Export". [onUndo] and [onRedo] are called by the two buttons of the top bar, which are
  * dimmed and take no tap while there is nothing to undo or redo (spec editor, KB-11). [onToolAgain] is called by a
  * tap on the tool already chosen; the open sheet ([EditorUiState.Ready.sheet]) reports through [sheetActions].
@@ -405,7 +412,6 @@ internal fun EditorScreen(
                                 state = uiState,
                                 oneRow = oneRowTimeline,
                                 onFrameClick = onFrameClick,
-                                onComingSoon = onComingSoon,
                                 onOnionClick = { sheetActions.onSheetOpen(EditorSheet.ONION) },
                                 // The frame rate chip and the hold button open their sheet (plan T-031).
                                 actions = timelineActions.copy(
@@ -463,9 +469,15 @@ private fun EditorTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val playback = uiState.playback
                 Text(
-                    // While frames are selected, which ones (plan T-030); the save status otherwise.
-                    text = frameSelectionTitle(uiState) ?: stringResource(
+                    // While it plays, at which rate (plan T-035); while frames are selected, which ones (plan T-030);
+                    // the save status otherwise.
+                    text = if (playback != null) {
+                        stringResource(R.string.editor_status_playing, uiState.project.frameRate.fps)
+                    } else {
+                        frameSelectionTitle(uiState)
+                    } ?: stringResource(
                         when (uiState.saveStatus) {
                             SaveStatus.SAVED -> R.string.editor_status_saved
                             SaveStatus.UNSAVED -> R.string.editor_status_unsaved
@@ -571,6 +583,9 @@ object EditorTestTags {
     const val TIMELINE = "editor_timeline"
     const val ONION = "editor_onion"
     const val PLAY = "editor_play"
+
+    /** The "Loop" chip, in place of the onion chip while the animation plays (plan T-035). */
+    const val LOOP = "editor_loop"
     const val FPS = "editor_fps"
     const val DUPLICATE = "editor_duplicate"
     const val FRAMES = "editor_frames"

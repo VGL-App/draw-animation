@@ -75,6 +75,7 @@ class EditorAutosaveTest {
                     logger,
                     FakeSoundSource(),
                     FakeVoiceRecorder(),
+                    FakeSoundPlayer(),
                 )
             }
         }

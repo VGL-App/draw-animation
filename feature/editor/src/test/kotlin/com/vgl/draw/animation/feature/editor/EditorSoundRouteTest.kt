@@ -57,6 +57,7 @@ class EditorSoundRouteTest {
                     RecordingAppLogger(),
                     source,
                     recorder,
+                    FakeSoundPlayer(),
                 )
             }
             viewModel = model

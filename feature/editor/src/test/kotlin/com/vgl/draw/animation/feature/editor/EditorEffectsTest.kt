@@ -62,6 +62,7 @@ class EditorEffectsTest {
             logger,
             source,
             recorder,
+            FakeSoundPlayer(),
         )
         val effects = mutableListOf<EditorEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
@@ -453,6 +454,7 @@ class EditorEffectsTest {
                     logger,
                     FakeSoundSource(effects = library),
                     recorder,
+                    FakeSoundPlayer(),
                 )
             }
         }
