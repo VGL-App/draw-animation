@@ -185,8 +185,10 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 - **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorReference*' --tests '*ReferenceReaderTest' --tests '*ReferenceStoreTest' --tests '*EditorMoreMenuTest' --tests '*EditorRouteTest' --max-workers=2`, rồi `scripts/check.sh`.
 - **Kết quả:** 100 test qua, 0 lỗi: `AndroidReferenceReaderTest` 9, `DefaultReferenceStoreTest` 7, `EditorReferenceTest` 16, `EditorReferenceSheetTest` 6, `EditorMoreMenuTest` 17, `EditorRouteTest` 45 (hai test cuối đã viết lại theo mục 3.5).
 - **Đột biến:** ba đột biến ghi ở mục 4 làm đỏ đúng ba test của chúng (`importRunning_secondPickDropped_drawingGoesOn`, `import_cancelled_deletesItsFiles_beforeTheNextOneWrites`, `lateImageOfAnotherFrame_isDropped`), 20 test còn lại của hai lớp vẫn qua.
-- **Ảnh chuẩn:** ghi bốn ảnh, không ảnh nào khác đổi. Đã mở ảnh sáng, ảnh khung thấp và ảnh đang nhập: bảng khớp thiết kế, ở khung thấp dòng giải thích xuống hai dòng và nút "Remove reference" hiện trọn. Chưa mở ảnh tối.
-- **`scripts/check.sh`:** Chạy thử: chưa chạy xong (đang chạy khi ghi dòng này).
+- **Ảnh chuẩn:** ghi bốn ảnh, không ảnh nào khác đổi. Đã mở cả bốn ảnh: bảng khớp thiết kế, ở khung thấp dòng giải thích xuống hai dòng và nút "Remove reference" hiện trọn.
+- **`scripts/check.sh`:** qua trên code thử đầy đủ ("Cổng chất lượng: QUA", mã thoát 0), khoảng 11 phút; gồm ktlint, lint, mọi unit test và so ảnh chuẩn của mọi module.
+  Tổng 4604 test, 0 lỗi (`:feature:editor` 1161).
+- **`scripts/design-compare.sh editor`:** `EditorScreen_reference_light` lệch 9,6%, `EditorScreen_reference_dark` 12,2%, `summary.md` chỉ đổi hai dòng `reference`. Lệch nhiều hơn các ảnh khác vì canvas có màu bị dịch lên khi không có dải quảng cáo; thiết kế còn tô xanh quả bóng và không đánh dấu công cụ đang chọn. Bảng cao hơn thiết kế khoảng 6 dp, vì `SwitchRow` dùng chung cao tối thiểu 48 dp (vùng chạm) còn thiết kế vẽ 42 dp; giữ như các bảng khác.
 - **Chưa chứng minh được:** Robolectric trả khung giả, nên chưa biết tốc độ, chiều xoay và màu của video thật, và chưa đo dung lượng ảnh; nhánh API 26 (`getFrameAtTime`) chưa có test vì test chạy ở API 36. Không chạy riêng lần đỏ trên khung rỗng; phiên làm bước đó như thường lệ.
 
 ## 5. Chấm rủi ro
