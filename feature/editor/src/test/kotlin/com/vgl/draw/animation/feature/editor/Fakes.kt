@@ -31,8 +31,11 @@ import com.vgl.draw.animation.core.project.model.SoundClipId
 import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.FrameBackground
+import com.vgl.draw.animation.feature.editor.data.BASIC_EFFECTS_PACK
 import com.vgl.draw.animation.feature.editor.data.BasicEffect
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.EffectPack
+import com.vgl.draw.animation.feature.editor.data.EffectSetFailure
 import com.vgl.draw.animation.feature.editor.data.EffectSetResult
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.PlaybackFrames
@@ -270,6 +273,22 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     fun releaseUnlockWrite() {
         unlockGate?.complete(Unit)
         unlockGate = null
+    }
+
+    /**
+     * The effect packs (plan T-034), as the pro brushes: [packsUnlockedAt] is the time kept on the device,
+     * [packUnlockWrites] every [setSoundPacksUnlockedAt] that worked; while [failPackUnlockWrite] it throws.
+     */
+    val packsUnlockedAt = MutableStateFlow<Long?>(null)
+    var failPackUnlockWrite = false
+    val packUnlockWrites = mutableListOf<Long>()
+
+    override val soundPacksUnlockedAt: Flow<Long?> = packsUnlockedAt
+
+    override suspend fun setSoundPacksUnlockedAt(epochMillis: Long) {
+        if (failPackUnlockWrite) throw IOException("cannot write")
+        packUnlockWrites += epochMillis
+        packsUnlockedAt.value = epochMillis
     }
 
     override fun nowMillis(): Long = now
@@ -1019,6 +1038,60 @@ class FakeSoundEffectLibrary(var answer: EffectSetResult = EffectSetResult.Ready
 
     override suspend fun bytesOf(effect: BasicEffect): ByteArray? {
         bytesGate?.await()
-        return bytes[effect.id]
+        return if (effect.packId == BASIC_EFFECTS_PACK) bytes[effect.id] else packBytes["${effect.packId}/${effect.id}"]
     }
+
+    /**
+     * The effect packs (plan T-034): [packSet] answers [packAnswers] of the pack and lists it in [packLoads];
+     * [packsFailure] answers [packsProblem] and counts its calls in [packChecks]. [holdCheck] makes the next
+     * [packsFailure] wait for the gate it returns, so each check waits for its own; [releaseCheck] opens them all.
+     * [packBytes] are the files of the packs, by `<pack>/<id>`: the same id as in the basic set, other bytes.
+     */
+    val packAnswers = EffectPack.entries.associateWith<EffectPack, EffectSetResult> {
+        EffectSetResult.Ready(samplePackEffects(it))
+    }.toMutableMap()
+    val packLoads = mutableListOf<EffectPack>()
+    var packsProblem: EffectSetFailure? = null
+    var packChecks = 0
+    val packBytes = mutableMapOf<String, ByteArray>(
+        "cartoon/boing" to byteArrayOf(1, 2, 3),
+        "cartoon/honk" to byteArrayOf(4),
+        "ambience/rain" to byteArrayOf(5, 6),
+    )
+    private val checkGates = ArrayDeque<CompletableDeferred<Unit>>()
+    private val heldChecks = mutableListOf<CompletableDeferred<Unit>>()
+
+    override suspend fun packSet(pack: EffectPack): EffectSetResult {
+        packLoads += pack
+        return packAnswers.getValue(pack)
+    }
+
+    override suspend fun packsFailure(): EffectSetFailure? {
+        packChecks++
+        val result = packsProblem
+        checkGates.removeFirstOrNull()?.await()
+        return result
+    }
+
+    fun holdCheck(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also {
+        checkGates += it
+        heldChecks += it
+    }
+
+    fun releaseCheck() {
+        heldChecks.forEach { it.complete(Unit) }
+        heldChecks.clear()
+    }
+}
+
+/** Two effects of [pack]: "Cartoon" has a "boing" of its own, as the basic set (plan T-034, section 3.1). */
+fun samplePackEffects(pack: EffectPack): List<BasicEffect> = when (pack) {
+    EffectPack.CARTOON -> listOf(
+        BasicEffect("boing", "Big boing", "m4a", 800L, packId = "cartoon"),
+        BasicEffect("honk", "Honk", "m4a", 400L, packId = "cartoon"),
+    )
+    EffectPack.AMBIENCE -> listOf(
+        BasicEffect("rain", "Rain", "ogg", 9_000L, packId = "ambience"),
+        BasicEffect("city", "City", "ogg", 8_000L, packId = "ambience"),
+    )
 }

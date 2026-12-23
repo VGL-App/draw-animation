@@ -25,6 +25,7 @@ import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.feature.editor.data.BASIC_EFFECTS_PACK
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.data.EffectSetResult
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
@@ -2120,6 +2121,18 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    /** Skeleton of plan T-034: not built yet. */
+    @Suppress("UNUSED_PARAMETER")
+    fun onLockedPackClick(pack: EffectPack) = Unit
+
+    /** Skeleton of plan T-034: not built yet. */
+    @Suppress("UNUSED_PARAMETER")
+    fun onPackClick(pack: EffectPack) = Unit
+
+    /** Skeleton of plan T-034: not built yet. */
+    @Suppress("UNUSED_PARAMETER")
+    fun onSoundPacksGranted(adWatched: Boolean) = Unit
+
     /** Loads the basic set; the result is dropped when the sheet closed or the panel went back meanwhile. */
     private fun loadEffects() {
         effectsJob?.cancel()
@@ -2992,6 +3005,9 @@ class EditorViewModel @Inject constructor(
 
         /** Written when an ad was watched and opened layers 6 to 10 of a project (spec editor, section 6). */
         const val EVENT_LAYER_UNLOCK_REWARDED = "layer_unlock_rewarded"
+
+        /** Written when an ad was watched and opened the effect packs (spec editor, section 6; plan T-034). */
+        const val EVENT_SOUND_PACK_UNLOCK_REWARDED = "sound_pack_unlock_rewarded"
         const val KEY_PRO_PENDING = "proPending"
         const val KEY_PRO_INVITE = "proInvite"
 

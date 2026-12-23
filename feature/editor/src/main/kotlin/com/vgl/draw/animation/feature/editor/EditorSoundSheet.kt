@@ -87,7 +87,7 @@ private val WaveBars = listOf(6, 14, 10, 20, 8, 16, 12, 6, 18, 10)
  * in place of the project's sounds (plan T-033).
  */
 @Composable
-internal fun SoundSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
+internal fun SoundSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions, packUnlock: SoundPackUnlock) {
     val effects = state.effects
     if (effects != null) {
         EffectsPanelBody(effects, actions)

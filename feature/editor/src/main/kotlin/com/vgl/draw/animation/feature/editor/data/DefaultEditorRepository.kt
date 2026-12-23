@@ -137,6 +137,10 @@ internal class DefaultEditorRepository(
         dataStore.edit { it[BRUSH_PACK_KEY] = epochMillis }
     }
 
+    override val soundPacksUnlockedAt: Flow<Long?> = kotlinx.coroutines.flow.flowOf(null)
+
+    override suspend fun setSoundPacksUnlockedAt(epochMillis: Long) = Unit
+
     override fun nowMillis(): Long = System.currentTimeMillis()
 
     override suspend fun open(id: ProjectId): Project? = (store.read(id) as? ProjectReadResult.Ok)?.project

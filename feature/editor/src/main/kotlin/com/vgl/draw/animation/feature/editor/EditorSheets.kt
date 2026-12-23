@@ -97,6 +97,7 @@ import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
+import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.HoldRange
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
@@ -254,6 +255,9 @@ class EditorSheetActions(
     val onEffectsRetry: () -> Unit = {},
     val onEffectsBack: () -> Unit = {},
     val onEffectPicked: (id: String) -> Unit = {},
+    val onLockedPackClick: (EffectPack) -> Unit = {},
+    val onPackClick: (EffectPack) -> Unit = {},
+    val onSoundPacksGranted: (Boolean) -> Unit = {},
 )
 
 @get:StringRes
@@ -322,6 +326,7 @@ internal fun EditorSheetHost(
     unlock: ProBrushUnlock,
     modifier: Modifier = Modifier,
     layerUnlock: LayerUnlock = LayerUnlock {},
+    packUnlock: SoundPackUnlock = SoundPackUnlock(adRequired = null, start = {}),
 ) {
     when (state.sheet) {
         EditorSheet.BRUSH -> SheetFrame(stringResource(R.string.editor_sheet_brush), actions.onDismiss, modifier) {
@@ -378,7 +383,7 @@ internal fun EditorSheetHost(
         }
         // The list of the project's sounds and the three buttons (plan T-032).
         EditorSheet.SOUND -> SheetFrame(stringResource(R.string.editor_sound), actions.onDismiss, modifier) {
-            SoundSheetBody(state, actions)
+            SoundSheetBody(state, actions, packUnlock)
         }
         EditorSheet.MORE, null -> Unit
     }

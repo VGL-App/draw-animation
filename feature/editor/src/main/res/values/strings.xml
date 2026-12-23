@@ -230,4 +230,12 @@
     <string name="editor_loop">Loop</string>
     <string name="editor_stop_playing">Stop</string>
     <string name="editor_playback_failed">Couldn\'t play the animation.</string>
+    <string name="editor_packs_title">Effect packs</string>
+    <string name="editor_pack_cartoon">Cartoon</string>
+    <string name="editor_pack_cartoon_about">24 sounds · boing, pop, swoosh</string>
+    <string name="editor_pack_ambience">Ambience</string>
+    <string name="editor_pack_ambience_about">16 sounds · rain, city, forest</string>
+    <string name="editor_packs_invite_title">All effect packs</string>
+    <string name="editor_packs_invite_body">Watch one ad to use every effect pack for 24 hours. Your music and voice stay free.</string>
+    <string name="editor_packs_error">Effect packs could not be loaded.</string>
 </resources>

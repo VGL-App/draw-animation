@@ -63,6 +63,11 @@ internal class DefaultSoundEffectLibrary(
         return bytes
     }
 
+    override suspend fun packSet(pack: EffectPack): EffectSetResult =
+        EffectSetResult.Unavailable(EffectSetFailure.OTHER)
+
+    override suspend fun packsFailure(): EffectSetFailure? = EffectSetFailure.OTHER
+
     private suspend fun load(): Loaded {
         val indexPath = "$BASIC_EFFECTS_FOLDER/index.json"
         val indexFile = when (val index = assets.load(AssetPath(indexPath))) {

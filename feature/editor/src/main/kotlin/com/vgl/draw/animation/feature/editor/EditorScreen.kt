@@ -99,6 +99,8 @@ internal fun EditorRoute(
         { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
     layerUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> LayerUnlock =
         { unlocked, onGranted -> rememberLayerUnlock(unlocked, onGranted) },
+    soundPackUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> SoundPackUnlock =
+        { unlocked, onGranted -> rememberSoundPackUnlock(unlocked, onGranted) },
     soundLaunchers: @Composable (EditorSoundCallbacks) -> EditorSoundLaunchers =
         { callbacks -> rememberEditorSoundLaunchers(callbacks) },
 ) {
@@ -285,9 +287,13 @@ internal fun EditorRoute(
             onEffectsRetry = viewModel::onEffectsRetry,
             onEffectsBack = viewModel::onEffectsBack,
             onEffectPicked = viewModel::onEffectPicked,
+            onLockedPackClick = viewModel::onLockedPackClick,
+            onPackClick = viewModel::onPackClick,
+            onSoundPacksGranted = viewModel::onSoundPacksGranted,
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
+        soundPackUnlock = soundPackUnlock,
         timelineActions = EditorTimelineActions(
             onPlay = viewModel::onPlayClick,
             onLoopToggle = viewModel::onLoopToggle,
@@ -365,11 +371,19 @@ internal fun EditorScreen(
     layerUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> LayerUnlock =
         { unlocked, onGranted -> rememberLayerUnlock(unlocked, onGranted) },
     timelineActions: EditorTimelineActions = EditorTimelineActions(),
+    soundPackUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> SoundPackUnlock =
+        { unlocked, onGranted -> rememberSoundPackUnlock(unlocked, onGranted) },
 ) {
     // In the tree as long as the project is open, sheet or not, so a reward that comes after its dialog closed still
     // reaches the view model.
     val ready = uiState as? EditorUiState.Ready
     val proUnlock = if (ready != null) proBrushUnlock(ready.proUnlocked, sheetActions.onProBrushesGranted) else null
+    // The same for the effect packs (plan T-034): a reward after the "Sound" sheet closed still opens them.
+    val packUnlock = if (ready != null) {
+        soundPackUnlock(ready.packsUnlocked, sheetActions.onSoundPacksGranted)
+    } else {
+        null
+    }
     // The same for layers 6 to 10: the reward adds the layer "Add layer" was tapped for (plan T-028).
     val layerUnlocker = if (ready != null) {
         val nextName = stringResource(R.string.editor_layer_default_name, ready.project.layers.size + 1)
@@ -428,6 +442,7 @@ internal fun EditorScreen(
                             unlock = proUnlock,
                             modifier = Modifier.align(Alignment.BottomCenter),
                             layerUnlock = layerUnlocker ?: LayerUnlock {},
+                            packUnlock = packUnlock ?: SoundPackUnlock(adRequired = null, start = {}),
                         )
                     }
                     if (sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter))
@@ -658,6 +673,19 @@ object EditorTestTags {
 
     /** A row of the basic set; [id] is the id of the effect in the index. */
     fun effectRow(id: String): String = "editor_effect_row_$id"
+
+    /** The effect packs of the "Sound" sheet (plan T-034): the invite, its "Watch ad", the circle and the error. */
+    const val PACKS_INVITE = "editor_packs_invite"
+    const val PACKS_WATCH = "editor_packs_watch"
+    const val PACKS_CHECKING = "editor_packs_checking"
+    const val PACKS_ERROR = "editor_packs_error"
+    const val PACKS_RETRY = "editor_packs_retry"
+
+    /** The row of a pack, `editor_pack_row_cartoon`; [id] is [com.vgl.draw.animation.feature.editor.data.EffectPack.id]. */
+    fun packRow(id: String): String = "editor_pack_row_$id"
+
+    /** The lock on the row of a pack; not `editor_pack_row_`, which counts the rows. */
+    fun packLock(id: String): String = "editor_pack_lock_$id"
 
     /** The count, "Add layer" and the line on the free layers of the "Layers" sheet. */
     const val LAYERS_COUNT = "editor_layers_count"

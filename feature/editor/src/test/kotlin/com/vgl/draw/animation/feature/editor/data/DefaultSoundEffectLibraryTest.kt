@@ -182,6 +182,106 @@ class DefaultSoundEffectLibraryTest {
         assertArrayEquals(bytesOf("boing"), library.bytesOf(boing))
     }
 
+    /** "Cartoon" has a "boing" of its own (plan T-034, section 3.1): the pack keeps its file, the basic set its own. */
+    @Test
+    fun packSet_loadsItsOwnFolder_sameIdKeepsItsOwnBytes() = runTest {
+        val assets = servedSet().apply { servePacks(this) }
+        val library = library(assets)
+        val basic = (library.basicSet() as EffectSetResult.Ready).effects.first()
+
+        val cartoon = library.packSet(EffectPack.CARTOON)
+
+        val effects = (cartoon as EffectSetResult.Ready).effects
+        assertEquals(listOf("boing", "honk"), effects.map { it.id })
+        assertTrue(effects.all { it.packId == "cartoon" })
+        assertEquals("basic", basic.packId)
+        val packCalls = assets.calls.drop(11)
+        assertEquals(
+            listOf("sounds/cartoon/v1/index.json", "sounds/cartoon/v1/boing.m4a", "sounds/cartoon/v1/honk.m4a"),
+            packCalls,
+        )
+        assertArrayEquals("cartoon boing".toByteArray(), library.bytesOf(effects.first()))
+        assertArrayEquals(bytesOf("boing"), library.bytesOf(basic))
+        assertTrue(logger.entries.any { it.level == LogLevel.INFO && it.message == "Effect pack cartoon ready: 2" })
+    }
+
+    @Test
+    fun packSet_missing_isUnavailable_thenLoads() = runTest {
+        val assets = FakeRemoteAssets()
+        val library = library(assets)
+
+        assertEquals(EffectSetResult.Unavailable(EffectSetFailure.MISSING), library.packSet(EffectPack.AMBIENCE))
+        assertTrue(logger.entries.any { it.level == LogLevel.WARN && it.message.contains("Effect pack ambience") })
+        val rain = BasicEffect("rain", "Rain", "ogg", 9_000, packId = "ambience")
+        assertNull("nothing before the pack is ready", library.bytesOf(rain))
+
+        servePacks(assets)
+        val ready = library.packSet(EffectPack.AMBIENCE)
+        assertEquals(listOf("rain"), (ready as EffectSetResult.Ready).effects.map { it.id })
+        assertArrayEquals("ambience rain".toByteArray(), library.bytesOf(rain))
+    }
+
+    @Test
+    fun packsFailure_needsEveryIndex_loadsNoSound() = runTest {
+        val assets = FakeRemoteAssets()
+        val library = library(assets)
+        assertEquals(EffectSetFailure.MISSING, library.packsFailure())
+
+        servePacks(assets)
+        assets.results.remove("sounds/ambience/v1/index.json")
+        assertEquals("one pack missing is enough", EffectSetFailure.MISSING, library.packsFailure())
+
+        servePacks(assets)
+        assets.serve(folder.root, "sounds/ambience/v1/index.json", "{\"formatVersion\": 2}")
+        assertEquals("a broken index", EffectSetFailure.BROKEN, library.packsFailure())
+
+        servePacks(assets)
+        val before = assets.calls.size
+        assertNull(library.packsFailure())
+        assertEquals(
+            listOf("sounds/cartoon/v1/index.json", "sounds/ambience/v1/index.json"),
+            assets.calls.drop(before),
+        )
+        assertTrue("no sound file asked", assets.calls.none { it.endsWith(".m4a") || it.endsWith(".ogg") })
+    }
+
+    /** A pack of 5 MB loading on a slow network does not keep the free basic set waiting (KB-14, criterion 6). */
+    @Test
+    fun packLoading_basicSetDoesNotWait() = runTest {
+        val assets = servedSet().apply { servePacks(this) }
+        val gate = CompletableDeferred<AssetResult>()
+        assets.blocks["sounds/cartoon/v1/index.json"] = gate
+        val library = library(assets)
+
+        val pack = async { library.packSet(EffectPack.CARTOON) }
+        testScheduler.advanceUntilIdle()
+        val basic = async { library.basicSet() }
+        testScheduler.advanceUntilIdle()
+
+        assertTrue("the basic set is ready while the pack waits", basic.isCompleted)
+        assertTrue(basic.await() is EffectSetResult.Ready)
+        assertTrue(pack.isActive)
+        gate.complete(AssetResult.Unavailable(AssetFailureReason.NETWORK))
+        assertEquals(EffectSetResult.Unavailable(EffectSetFailure.NETWORK), pack.await())
+    }
+
+    /** "Cartoon": boing and honk (m4a); "Ambience": rain (ogg). */
+    private fun servePacks(assets: FakeRemoteAssets) {
+        assets.serve(folder.root, "sounds/cartoon/v1/index.json", packIndex("boing" to "m4a", "honk" to "m4a"))
+        assets.serve(folder.root, "sounds/cartoon/v1/boing.m4a", "cartoon boing".toByteArray())
+        assets.serve(folder.root, "sounds/cartoon/v1/honk.m4a", "cartoon honk".toByteArray())
+        assets.serve(folder.root, "sounds/ambience/v1/index.json", packIndex("rain" to "ogg"))
+        assets.serve(folder.root, "sounds/ambience/v1/rain.ogg", "ambience rain".toByteArray())
+    }
+
+    private fun packIndex(vararg sounds: Pair<String, String>): String = sounds.joinToString(
+        prefix = "{\"formatVersion\": 1, \"sounds\": [",
+        postfix = "]}",
+    ) { (id, extension) ->
+        "{\"id\": \"$id\", \"title\": \"${id.replaceFirstChar { it.uppercase() }}\", " +
+            "\"file\": \"$id.$extension\", \"durationMillis\": 500}"
+    }
+
     private fun kotlinx.coroutines.test.TestScope.library(assets: RemoteAssets) =
         DefaultSoundEffectLibrary(assets, logger, StandardTestDispatcher(testScheduler))
 

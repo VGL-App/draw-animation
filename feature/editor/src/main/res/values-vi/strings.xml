@@ -193,4 +193,12 @@
     <string name="editor_loop">Lặp lại</string>
     <string name="editor_stop_playing">Dừng</string>
     <string name="editor_playback_failed">Không phát được hoạt hình.</string>
+    <string name="editor_packs_title">Gói hiệu ứng</string>
+    <string name="editor_pack_cartoon">Hoạt hình</string>
+    <string name="editor_pack_cartoon_about">24 âm thanh · boing, pop, swoosh</string>
+    <string name="editor_pack_ambience">Không gian</string>
+    <string name="editor_pack_ambience_about">16 âm thanh · mưa, phố, rừng</string>
+    <string name="editor_packs_invite_title">Mọi gói hiệu ứng</string>
+    <string name="editor_packs_invite_body">Xem một quảng cáo để dùng mọi gói hiệu ứng trong 24 giờ. Nhạc và giọng ghi âm của bạn vẫn miễn phí.</string>
+    <string name="editor_packs_error">Chưa tải được gói hiệu ứng.</string>
 </resources>
