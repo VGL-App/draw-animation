@@ -11,10 +11,58 @@ lessons/v1/bouncing-ball/thumb.webp
 lessons/v1/bouncing-ball/lesson.zip
 lessons/v1/squash-and-stretch/thumb.webp
 lessons/v1/squash-and-stretch/lesson.zip
-# Basic sound effects (plan T-033): sounds/basic/v1/index.json and one file per effect, named <id>.<ext> as in the
-# index. Uncomment these lines in T-055, after the files are on R2 staging, and add one line per effect file.
-# sounds/basic/v1/index.json
-# Effect packs (plan T-034): the index of each pack, in the format of the basic set, and one file per effect. Put
-# every sound file first and each index last; uncomment these lines in T-055 once both packs are on R2 staging.
-# sounds/cartoon/v1/index.json
-# sounds/ambience/v1/index.json
+# Sound effects (T-055; plans T-033 and T-034): the basic set and two packs, as listed in their index.json. A copy of each
+# index is in feature/editor/src/test/resources/r2, the sources in docs/features/editor/sound-sources.md.
+sounds/basic/v1/index.json
+sounds/basic/v1/boing.m4a
+sounds/basic/v1/pop.m4a
+sounds/basic/v1/swoosh.m4a
+sounds/basic/v1/click.m4a
+sounds/basic/v1/ding.m4a
+sounds/basic/v1/thud.m4a
+sounds/basic/v1/splash.m4a
+sounds/basic/v1/door-slam.m4a
+sounds/basic/v1/glass-clink.m4a
+sounds/basic/v1/footsteps.m4a
+sounds/cartoon/v1/index.json
+sounds/cartoon/v1/spring-boing.m4a
+sounds/cartoon/v1/big-spring.m4a
+sounds/cartoon/v1/small-spring.m4a
+sounds/cartoon/v1/twang.m4a
+sounds/cartoon/v1/wobble.m4a
+sounds/cartoon/v1/bing.m4a
+sounds/cartoon/v1/bung.m4a
+sounds/cartoon/v1/bubble-pop.m4a
+sounds/cartoon/v1/double-pop.m4a
+sounds/cartoon/v1/plop.m4a
+sounds/cartoon/v1/deep-plop.m4a
+sounds/cartoon/v1/bloop.m4a
+sounds/cartoon/v1/blung.m4a
+sounds/cartoon/v1/plup.m4a
+sounds/cartoon/v1/blah.m4a
+sounds/cartoon/v1/uah.m4a
+sounds/cartoon/v1/booleh.m4a
+sounds/cartoon/v1/squeak.m4a
+sounds/cartoon/v1/long-squeak.m4a
+sounds/cartoon/v1/quick-swish.m4a
+sounds/cartoon/v1/big-swoosh.m4a
+sounds/cartoon/v1/gong.m4a
+sounds/cartoon/v1/pot-clang.m4a
+sounds/cartoon/v1/dish-crash.m4a
+sounds/ambience/v1/index.json
+sounds/ambience/v1/rain.m4a
+sounds/ambience/v1/rain-thunder.m4a
+sounds/ambience/v1/thunder.m4a
+sounds/ambience/v1/city.m4a
+sounds/ambience/v1/highway.m4a
+sounds/ambience/v1/construction.m4a
+sounds/ambience/v1/forest.m4a
+sounds/ambience/v1/birds.m4a
+sounds/ambience/v1/park.m4a
+sounds/ambience/v1/river.m4a
+sounds/ambience/v1/stream.m4a
+sounds/ambience/v1/ocean-waves.m4a
+sounds/ambience/v1/wind.m4a
+sounds/ambience/v1/strong-wind.m4a
+sounds/ambience/v1/crickets.m4a
+sounds/ambience/v1/campfire.m4a
