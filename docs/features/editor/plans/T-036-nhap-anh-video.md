@@ -40,7 +40,12 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thi�
 
 ### 3.1. Cách làm
 
-Tên lớp và hàm dưới đây lấy từ code đã chạy thử; phiên viết lại theo mô tả này, test trước (mục 4).
+**Cách lấy code từ nhánh thử.** Code và test đủ của plan nằm ở nhánh `trial/T-036-nhap-anh-video` trên GitHub, tách từ `origin/main` ở `169a9d6`, hai commit: test và khung rỗng (`e42ce2e`), code cùng ảnh chuẩn (`f71004f`). Mục mô tả bên dưới là nghĩa của code đó; lệch nhau thì dừng và báo.
+
+1. `git fetch origin +refs/heads/trial/T-036-nhap-anh-video:refs/remotes/origin/trial/T-036-nhap-anh-video`, rồi `git rev-parse origin/trial/T-036-nhap-anh-video` phải là `f71004fc26f3ba9f5796fe27b6cc2409468bdb91`. Khác thì dừng và báo, không chép. Không đọc `FETCH_HEAD`, vì lần fetch khác ghi đè nó.
+2. **Commit test:** với mỗi tệp của `git diff --name-only 169a9d6 e42ce2e`: tệp mới thì `git show e42ce2e:<tệp> > <tệp>` (tạo thư mục trước); tệp đã có thì `git diff 169a9d6 e42ce2e -- <tệp> | git apply --3way`. Chạy lệnh ở mục 4.1: đúng 46 test đỏ đã liệt kê ở đó, không lỗi biên dịch.
+3. **Commit code:** với mỗi tệp của `git diff --name-only e42ce2e origin/trial/T-036-nhap-anh-video -- feature/editor/src/main`: `git diff e42ce2e origin/trial/T-036-nhap-anh-video -- <tệp> | git apply --3way`. Xung đột thì giữ phần đã có trên nhánh chính và phần của nhánh thử, không giữ thân rỗng của khung.
+4. Ảnh chuẩn và `design/review/` phiên tự sinh theo mục 4, không chép từ nhánh thử.
 
 **Đã có sẵn, chỉ dùng:** `Project.reference: ReferenceLayer?` (`type`, `fileExtension`, `frameCount`, `opacityPercent = 40`, `visible = true`), `ProjectFile.ReferenceImage`, `referencedFiles()` (sao lưu `.frameloop` và khôi phục), chép khi nhân bản dự án (`DefaultProjectRepository`), giới hạn 10.000 ảnh và 64 MB mỗi tệp của `BackupFormat`. Tất cả nằm trong định dạng v1 của `project.json`, nên không có dữ liệu cũ phải chuyển.
 
@@ -55,7 +60,7 @@ Tên lớp và hàm dưới đây lấy từ code đã chạy thử; phiên vi�
 
 **Kho.** `data/ReferenceStore.kt` (giao diện: `importReference`, `removeReference`, `saveReference`, `referenceImage`; `ReferenceImport.Added`/`Failed`, `ReferenceFailure`) và `data/DefaultReferenceStore.kt`. `EditorRepository` kế thừa `ReferenceStore`, `DefaultEditorRepository` ủy quyền cho nó (như `AndroidSoundSource` với `SoundEffectLibrary` ở T-033), nên hàm dựng của `EditorViewModel` không đổi và hơn 20 tệp test dựng ViewModel không phải sửa.
 
-- Nhập: ghi từng tệp `reference/<số>.jpg` trước, `project.json` sau cùng. Lỗi, hủy hay rời màn thì xóa các tệp đã ghi trong `NonCancellable`, dự án như cũ. Đoạn ghi `project.json` cũng nằm trong `NonCancellable`, để không có lúc `project.json` trỏ tới tệp vừa bị xóa. Ghi `project.json` xong mà việc nhập đã bị hủy (kiểm `Job` của lời gọi, không phải `NonCancellable`) thì ngay trong khối `NonCancellable` đó ghi lại `reference = null` rồi xóa tệp; giữa lần kiểm này và lúc ViewModel nhận `Added` không có điểm treo nào khác. Thiếu bước này thì hủy đúng lúc ghi để lại lớp trên đĩa mà màn hình coi như không có, và mọi lần nhập sau trong màn bị từ chối.
+- Nhập: ghi từng tệp `reference/<số>.jpg` trước, `project.json` sau cùng. Lỗi, hủy hay rời màn thì xóa các tệp đã ghi trong `NonCancellable`, dự án như cũ. Đoạn ghi `project.json` cũng nằm trong `NonCancellable`, để không có lúc `project.json` trỏ tới tệp vừa bị xóa. Ghi `project.json` xong mà việc nhập đã bị hủy (kiểm `Job` của lời gọi, không phải `NonCancellable`) thì ngay trong khối `NonCancellable` đó ghi lại `reference = null` rồi xóa tệp. Ghi lại cũng lỗi thì giữ tệp, vì `project.json` còn nhắc tới chúng: lần mở dự án sau, lớp hiện ra và bỏ được từ bảng. Giữa lần kiểm này và lúc ViewModel nhận `Added` không có điểm treo nào khác. Thiếu bước này thì hủy đúng lúc ghi để lại lớp trên đĩa mà màn hình coi như không có, và mọi lần nhập sau trong màn bị từ chối.
 - App bị hệ thống dừng giữa lúc nhập: các tệp đã ghi còn lại nhưng `project.json` không nhắc tới; lần đọc bỏ qua, lần nhập sau ghi đè từ số 0, tệp dư mất khi xóa dự án. Sao lưu và nhân bản không lấy chúng.
 - Khóa `referenceLock` theo dự án giữ suốt một lần nhập hay một lần bỏ, chung cho mọi đối tượng trong app: lần nhập của màn vừa rời dọn xong tệp rồi lần nhập của màn mở lại mới ghi. Khóa này khác `projectJsonLock` (chỉ giữ lúc đọc và ghi `project.json`), nên nét vẽ vẫn tự lưu trong lúc nhập.
 - Dự án đã có lớp vẽ theo thì từ chối nhập: tên tệp cố định, ghi đè dở dang sẽ trộn hai video.
@@ -201,19 +206,23 @@ Khi T-038 làm xong "Replay tour", menu không còn dòng nào chưa làm; plan 
 
 Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:editor:testDebugUnitTest --tests '*EditorScreenScreenshotTest.reference*' --rerun`, rồi `git status --short -- '*/src/test/screenshots/*'` chỉ được có bốn ảnh của mục 3.2.
 
+Ngoài các test ở bảng trên, `DefaultReferenceStoreTest.import_cancelledWhileProjectIsWritten_notTakenBack_keepsItsFiles` kiểm nhánh ghi lại cũng lỗi: `project.json` còn nhắc tới lớp thì các tệp ảnh được giữ. Đột biến: vẫn xóa tệp ở nhánh này thì đỏ.
+
 **Ngoại lệ viết test trước:** `ProjectWrites.kt` (chuyển chỗ, test có sẵn của kho giữ hành vi), chuỗi hiển thị, `EditorModule.kt`.
 
 ### 4.1. Chạy thử
 
-- **Đã chạy thử:** 2026-12-23, code và test đủ theo mục 3.1, 3.2 trên `origin/main` 169a9d6, ở worktree tạm, không commit. Dùng đúng các API của plan: `PickVisualMedia`, `MediaMetadataRetriever.getScaledFrameAtTime`, `BitmapFactory`, kho dự án giả.
-- **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorReference*' --tests '*ReferenceReaderTest' --tests '*ReferenceStoreTest' --tests '*EditorMoreMenuTest' --tests '*EditorRouteTest' --max-workers=2`, rồi `scripts/check.sh`.
-- **Kết quả:** 100 test qua, 0 lỗi: `AndroidReferenceReaderTest` 9, `DefaultReferenceStoreTest` 7, `EditorReferenceTest` 16, `EditorReferenceSheetTest` 6, `EditorMoreMenuTest` 17, `EditorRouteTest` 45 (hai test cuối đã viết lại theo mục 3.5).
-- **Đột biến:** ba đột biến ghi ở mục 4 làm đỏ đúng ba test của chúng (`importRunning_secondPickDropped_drawingGoesOn`, `import_cancelled_deletesItsFiles_beforeTheNextOneWrites`, `lateImageOfAnotherFrame_isDropped`), 20 test còn lại của hai lớp vẫn qua.
+- **Đã chạy thử:** 2026-12-23, code và test đủ theo mục 3.1, 3.2, 4 trên `origin/main` 169a9d6, nhánh `trial/T-036-nhap-anh-video` (mục 3.1), máy macOS. Gồm cả phần thêm sau rà soát độc lập. Dùng đúng các API của plan: `PickVisualMedia`, `MediaMetadataRetriever.getScaledFrameAtTime`, `BitmapFactory`, kho dự án giả.
+- **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorReference*' --tests '*ReferenceReaderTest' --tests '*ReferenceStoreTest' --tests '*EditorMoreMenuTest' --tests '*EditorRouteTest' --max-workers=2`.
+- **Đỏ trên khung rỗng** (`e42ce2e`): 108 test, 46 đỏ: `EditorReferenceTest` 18 trên 19, `AndroidReferenceReaderTest` 10 trên 12, `DefaultReferenceStoreTest` 9 trên 9, `EditorReferenceSheetTest` 6 trên 6, `EditorMoreMenuTest.moreMenu_unbuiltRows_callComingSoon`, `EditorRouteTest.import_picked_opensSheet_remove_closesIt` và `importFails_showsMessage`. Ba test mới qua sẵn vì chúng kiểm "không có gì xảy ra": `picker_closed_changesNothing`, `notAnImage_isNull_withoutTheAddressInTheLog`, `video_noDuration_orUnreadable_isNull`.
+- **Qua với code** (`f71004f`): mọi test của lệnh trên qua: `AndroidReferenceReaderTest` 12, `DefaultReferenceStoreTest` 9, `EditorReferenceTest` 19, `EditorReferenceSheetTest` 6, `EditorMoreMenuTest` 17, `EditorRouteTest` 45.
+- **Lỗi của rà soát, tái hiện trước khi sửa:** trên code thử cũ, `import_cancelledWhileProjectIsWritten_leavesNothing_nextOneWorks`, `video_releaseFails_keepsTheResult` và `remove_layerGoes_strokesStay_failureBringsItBack` (câu mới về độ mờ) đỏ; sửa xong thì qua. Các test còn lại thêm sau rà soát qua ngay, vì code cũ đã đúng ở đó.
+- **Đột biến:** ba đột biến của lần thử đầu (mục 4) làm đỏ đúng test của chúng. Năm đột biến thêm, mỗi cái làm đỏ đúng một test: bỏ bước ghi lại, xóa tệp dù ghi lại lỗi, không bắt lỗi của `release()`, không đánh dấu lại `referenceStale`, bỏ `loadReference()` trong `applyFrames`.
 - **Ảnh chuẩn:** ghi bốn ảnh, không ảnh nào khác đổi. Đã mở cả bốn ảnh: bảng khớp thiết kế, ở khung thấp dòng giải thích xuống hai dòng và nút "Remove reference" hiện trọn.
-- **`scripts/check.sh`:** qua trên code thử đầy đủ ("Cổng chất lượng: QUA", mã thoát 0), khoảng 11 phút; gồm ktlint, lint, mọi unit test và so ảnh chuẩn của mọi module.
-  Tổng 4604 test, 0 lỗi (`:feature:editor` 1161).
+- **`scripts/check.sh`:** qua trên code thử đầy đủ ("Cổng chất lượng: QUA", mã thoát 0), khoảng 9 phút; gồm ktlint, lint, mọi unit test và so ảnh chuẩn của mọi module.
+  Tổng 4612 test, 0 lỗi (`:feature:editor` 1169).
 - **`scripts/design-compare.sh editor`:** `EditorScreen_reference_light` lệch 9,6%, `EditorScreen_reference_dark` 12,2%, `summary.md` chỉ đổi hai dòng `reference`. Lệch nhiều hơn các ảnh khác vì canvas có màu bị dịch lên khi không có dải quảng cáo; thiết kế còn tô xanh quả bóng và không đánh dấu công cụ đang chọn. Bảng cao hơn thiết kế khoảng 6 dp, vì `SwitchRow` dùng chung cao tối thiểu 48 dp (vùng chạm) còn thiết kế vẽ 42 dp; giữ như các bảng khác.
-- **Chưa chứng minh được:** Robolectric trả khung giả, nên chưa biết tốc độ, chiều xoay và màu của video thật, và chưa đo dung lượng ảnh; nhánh API 26 (`getFrameAtTime`) chưa có test vì test chạy ở API 35. Phần thêm theo rà soát độc lập (các dòng "Hủy đúng lúc đang ghi" tới "Xoay EXIF" của mục 4, cùng câu tương ứng ở mục 3.1) chưa viết code và chưa chạy thử: code thử còn đúng các lỗi mà rà soát nêu. Không chạy riêng lần đỏ trên khung rỗng; phiên làm bước đó như thường lệ.
+- **Chưa chứng minh được:** Robolectric trả khung giả, nên chưa biết tốc độ, chiều xoay và màu của video thật, và chưa đo dung lượng ảnh; nhánh API 26 (`getFrameAtTime`) chưa có test vì test chạy ở API 35.
 
 ## 5. Chấm rủi ro
 
@@ -258,10 +267,10 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 8. **Phần xoay ảnh theo EXIF bị lặp** với `PhotoPreparer` của `:feature:projects`.
    - Đề xuất của AI: chấp nhận lặp khoảng 15 dòng ở ticket này; chuyển vào một module core là điểm chặn 7, để ticket dọn riêng.
 
-9. **Code thử chưa có trên GitHub.** Phiên tự chạy không được giao đẩy nhánh `trial/*`; code nằm ở tệp `trial-T-036.patch` gửi trong phiên Claude của RUN-20261222-01 (gốc `169a9d6`).
-   - Đề xuất của AI: trong phiên có người theo dõi, áp patch, thêm phần sửa theo rà soát, chạy lại `scripts/check.sh`, đẩy thành nhánh thử rồi thêm cách lấy code vào mục 3.1 trước khi duyệt.
+9. **Phiên tự chạy lấy code từ nhánh thử hay viết lại từ đầu?** Code đủ đã có trên GitHub (mục 3.1).
+   - Đề xuất của AI: lấy từ nhánh thử theo mục 3.1, như T-034 và T-035, vì đúng code đó đã qua `scripts/check.sh` và rà soát.
 
-**Rà soát độc lập (2026-12-23, trên `be53c34`):** 1 chặn, 5 nên sửa, 6 ghi chú; các lỗi hành vi tìm ra bằng đọc code, chưa tái hiện. Đã sửa plan một lần: hủy đúng lúc ghi `project.json` (điểm chặn); đủ chuỗi tiếng Việt; bỏ lớp lỗi thì giữ thay đổi độ mờ; test cho khung đứng trước; test các nhánh lỗi; lỗi khi đóng bộ đọc video. Chưa rà soát lại phần sửa. Ghi chú còn lại: ticket ghi `risk: low` trong khi plan ở mức Cao, người duyệt đổi khi duyệt; nhánh API 26 chỉ kiểm được trên máy Android 8.0, có máy thì nhập một video ở bước máy thật.
+**Rà soát độc lập (2026-12-23, trên `be53c34`):** 1 chặn, 5 nên sửa, 6 ghi chú; các lỗi hành vi tìm ra bằng đọc code, chưa tái hiện. Đã sửa cả plan lẫn code thử: hủy đúng lúc ghi `project.json` (điểm chặn); đủ chuỗi tiếng Việt; bỏ lớp lỗi thì giữ thay đổi độ mờ; test cho khung đứng trước; test các nhánh lỗi; lỗi khi đóng bộ đọc video. Ghi chú còn lại: ticket ghi `risk: low` trong khi plan ở mức Cao, người duyệt đổi khi duyệt; nhánh API 26 chỉ kiểm được trên máy Android 8.0, có máy thì nhập một video ở bước máy thật.
 
 ## 9. Quyết định duyệt
 
