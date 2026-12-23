@@ -308,7 +308,7 @@ Ngoài các test ở bảng trên, `DefaultReferenceStoreTest.import_cancelledWh
 - **Kết quả CI:**
   - `scripts/check.sh` trên `e4e36f6`: "Test JVM: 4619 test, 0 lỗi. Ảnh screenshot: 250", "Cổng chất lượng: QUA".
   - `pr-check` 51374570212 xanh, một vòng.
-  - `main-guard`: @@MG@@.
+  - `main-guard`: 51378268913 xanh (guard, ui-test).
 - **Lệch so với plan:**
   - Không có tệp ngoài mục 3.2. Tệp test không đổi sau commit test.
   - ADR-0032/L5: `ktlintFormat` đổi định dạng khung rỗng ở commit test, không còn trong kết quả cuối.
