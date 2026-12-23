@@ -49,11 +49,13 @@ Tên lớp và hàm dưới đây lấy từ code đã chạy thử; phiên vi�
 - Loại tệp theo `ContentResolver.getType`: `video/*` là video, còn lại coi là ảnh.
 - Ảnh: `BitmapFactory` hai lượt (đo, rồi giải mã với `inSampleSize` lớn nhất còn giữ cạnh dài từ 1920 px, nên bản giải mã lớn nhất dưới 3840 × 3840, khoảng 59 MB), xoay theo EXIF bằng `android.media.ExifInterface` như `PhotoPreparer` của `:feature:projects`, thu cạnh dài về tối đa 1920 px, JPEG 90, vùng trong suốt thành trắng. Phần tính hướng EXIF chép khoảng 15 dòng vì feature không được phụ thuộc feature khác (câu hỏi 8).
 - Video: `MediaMetadataRetriever` của Android (đã dùng để đọc độ dài nhạc ở T-032). Số ảnh là `ceil(min(độ dài, 10 giây) × fps / 1000)`. Mỗi ảnh lấy bằng `getScaledFrameAtTime(µs, OPTION_CLOSEST, cạnh, cạnh)` từ API 27, `getFrameAtTime(µs, OPTION_CLOSEST)` rồi tự thu nhỏ ở API 26; cạnh dài tối đa 1280 px và không lớn hơn video gốc, JPEG 80. `OPTION_CLOSEST` để lấy đúng khung ở mốc đó, không phải khung khóa gần nhất. Khung lẻ không lấy được thì dùng lại ảnh trước; khung đầu không lấy được, không có độ dài, lỗi hay hết bộ nhớ thì là không dùng được.
-- Trước mỗi ảnh gọi `ensureActive()`, nên hủy có hiệu lực sau tối đa một khung. Log chỉ ghi tên lớp lỗi, không ghi địa chỉ hay tên tệp.
+- Trước mỗi ảnh gọi `ensureActive()`. Khi hủy, bảng đóng ngay; việc đọc dừng sau lời gọi hệ thống đang chạy (`setDataSource`, lấy một khung), và lần nhập kế tiếp chờ tới lúc đó.
+- Đọc cỡ video cũng nằm trong phần bắt lỗi. Lỗi khi đóng `MediaMetadataRetriever` (từ API 29 `release()` có thể ném `IOException`) chỉ ghi log, không đổi kết quả và không che việc hủy.
+- Log chỉ ghi tên lớp lỗi, không ghi địa chỉ hay tên tệp.
 
 **Kho.** `data/ReferenceStore.kt` (giao diện: `importReference`, `removeReference`, `saveReference`, `referenceImage`; `ReferenceImport.Added`/`Failed`, `ReferenceFailure`) và `data/DefaultReferenceStore.kt`. `EditorRepository` kế thừa `ReferenceStore`, `DefaultEditorRepository` ủy quyền cho nó (như `AndroidSoundSource` với `SoundEffectLibrary` ở T-033), nên hàm dựng của `EditorViewModel` không đổi và hơn 20 tệp test dựng ViewModel không phải sửa.
 
-- Nhập: ghi từng tệp `reference/<số>.jpg` trước, `project.json` sau cùng. Lỗi, hủy hay rời màn thì xóa các tệp đã ghi trong `NonCancellable`, dự án như cũ. Đoạn ghi `project.json` cũng nằm trong `NonCancellable`, để không có lúc `project.json` trỏ tới tệp vừa bị xóa.
+- Nhập: ghi từng tệp `reference/<số>.jpg` trước, `project.json` sau cùng. Lỗi, hủy hay rời màn thì xóa các tệp đã ghi trong `NonCancellable`, dự án như cũ. Đoạn ghi `project.json` cũng nằm trong `NonCancellable`, để không có lúc `project.json` trỏ tới tệp vừa bị xóa. Ghi `project.json` xong mà việc nhập đã bị hủy (kiểm `Job` của lời gọi, không phải `NonCancellable`) thì ngay trong khối `NonCancellable` đó ghi lại `reference = null` rồi xóa tệp; giữa lần kiểm này và lúc ViewModel nhận `Added` không có điểm treo nào khác. Thiếu bước này thì hủy đúng lúc ghi để lại lớp trên đĩa mà màn hình coi như không có, và mọi lần nhập sau trong màn bị từ chối.
 - App bị hệ thống dừng giữa lúc nhập: các tệp đã ghi còn lại nhưng `project.json` không nhắc tới; lần đọc bỏ qua, lần nhập sau ghi đè từ số 0, tệp dư mất khi xóa dự án. Sao lưu và nhân bản không lấy chúng.
 - Khóa `referenceLock` theo dự án giữ suốt một lần nhập hay một lần bỏ, chung cho mọi đối tượng trong app: lần nhập của màn vừa rời dọn xong tệp rồi lần nhập của màn mở lại mới ghi. Khóa này khác `projectJsonLock` (chỉ giữ lúc đọc và ghi `project.json`), nên nét vẽ vẫn tự lưu trong lúc nhập.
 - Dự án đã có lớp vẽ theo thì từ chối nhập: tên tệp cố định, ghi đè dở dang sẽ trộn hai video.
@@ -69,15 +71,31 @@ Tên lớp và hàm dưới đây lấy từ code đã chạy thử; phiên vi�
 - `onImportClick()`: đóng menu và mở bộ chọn, hoặc mở bảng khi đã có lớp hay đang nhập.
 - `onReferencePicked(uri)`: null thì không làm gì; dự án còn đang mở thì giữ lại rồi nhập khi mở xong (như `pendingMusic`, cho trường hợp hệ thống dừng app sau bộ chọn); đang nhập hay đã có lớp thì bỏ qua. Chạy trên `viewModelScope`, nên rời màn là hủy; xoay máy hay ra nền thì vẫn chạy tiếp.
 - Trong lúc nhập, mọi thao tác khác (nét vẽ, `historyJob`, `packJobs`, thêm khung, tự lưu, phát thử) chạy bình thường: việc nhập không giữ khóa nào của chúng và chỉ cập nhật `project.reference` của trạng thái mới nhất. Tốc độ khung lấy lúc bắt đầu nhập; đổi tốc độ sau đó không chia lại video (câu hỏi 3). Đóng bảng không hủy; mở lại từ menu thì thấy tiến độ.
-- `onReferenceCancel()`: hủy, đóng bảng. `onReferenceChange(opacity, visible)`: đổi ngay, đánh dấu `referenceStale`, vòng tự lưu ghi qua `saveReferenceOf` như tốc độ khung. `onReferenceRemove()`: mất ngay trên màn, ghi trên `workScope`; ghi không được thì hiện lại lớp và báo.
+- `onReferenceCancel()`: hủy, đóng bảng. `onReferenceChange(opacity, visible)`: đổi ngay, đánh dấu `referenceStale`, vòng tự lưu ghi qua `saveReferenceOf` như tốc độ khung. `onReferenceRemove()`: mất ngay trên màn, ghi trên `workScope`; ghi không được thì hiện lại lớp, đánh dấu lại `referenceStale` nếu trước đó còn thay đổi chưa lưu, và báo.
 - Không bước nào trong số này vào lịch sử hoàn tác, như âm thanh và onion skin (câu hỏi 5).
 - `loadReference()` gọi cạnh `loadOnion()` ở nơi khung mở hay danh sách khung đổi: hủy lần đọc trước, bỏ kết quả về muộn (`ensureActive()` sau khi đọc), giữ nguyên ảnh khi cùng số ảnh (ảnh chụp không đọc lại ở mỗi khung), nhả ảnh khi ẩn. Trong bộ nhớ chỉ có một ảnh, tối đa khoảng 8 MB với ảnh 9:16.
+- Hút màu và tô màu không thấy lớp này, như onion skin.
 - `referenceShown` là nơi duy nhất quyết định vẽ hay không: có lớp, đang bật, đã đọc ảnh, không phát thử.
 - Khôi phục sau khi hệ thống dừng app: bảng "Reference" chỉ mở lại khi dự án có lớp vẽ theo; độ mờ, công tắc và ảnh đọc từ dự án.
 
 **Giao diện.** `EditorReferencePicker.kt`: `rememberReferencePicker` bọc `ActivityResultContracts.PickVisualMedia`, chặn quảng cáo tự hiện trước khi mở và thả ở dòng đầu của kết quả, kể cả khi không mở được, như `rememberEditorSoundLaunchers`. `EditorRoute` nhận nó qua tham số `referencePicker` để test trả lời thay hệ thống. `EditorSheets.kt`: `ReferenceSheetBody` dùng lại `SheetFrame`, `EditorSlider`, `SwitchRow`; nút viền cao 48 dp, bo 14 dp, chữ `onSurface`, viền `outline` theo số liệu thiết kế. Khi đang nhập, thân bảng chỉ có dòng "Importing… 34 / 120 frames" và nút "Cancel import".
 
-Chuỗi mới, tiếng Anh và tiếng Việt cùng tên: `editor_sheet_reference` "Reference" ("Lớp vẽ theo"), `editor_reference_show` "Show reference", `editor_reference_hint` "Trace over a photo or video. It is not exported.", `editor_reference_remove` "Remove reference", `editor_reference_importing` "Importing…", `editor_reference_importing_count` "Importing… %1$d / %2$d frames", `editor_reference_cancel` "Cancel import", `editor_reference_not_usable` "This photo or video can't be used.", `editor_reference_no_space` "Storage is full. Free up space to import.", `editor_reference_failed` "Couldn't import. Try again.", `editor_reference_not_removed` "Couldn't remove the reference.", `editor_reference_no_picker` "Couldn't open the photo picker.".
+Chuỗi mới, cùng tên ở `values` và `values-vi`:
+
+| Tên | Tiếng Anh | Tiếng Việt |
+| --- | --- | --- |
+| `editor_sheet_reference` | Reference | Lớp vẽ theo |
+| `editor_reference_show` | Show reference | Hiện lớp vẽ theo |
+| `editor_reference_hint` | Trace over a photo or video. It is not exported. | Vẽ theo ảnh hoặc video. Lớp này không có trong file xuất. |
+| `editor_reference_remove` | Remove reference | Bỏ lớp vẽ theo |
+| `editor_reference_importing` | Importing… | Đang nhập… |
+| `editor_reference_importing_count` | Importing… %1$d / %2$d frames | Đang nhập… %1$d / %2$d khung |
+| `editor_reference_cancel` | Cancel import | Hủy nhập |
+| `editor_reference_not_usable` | This photo or video can't be used. | Không dùng được ảnh hoặc video này. |
+| `editor_reference_no_space` | Storage is full. Free up space to import. | Bộ nhớ máy đã đầy. Hãy giải phóng bộ nhớ để nhập. |
+| `editor_reference_failed` | Couldn't import. Try again. | Chưa nhập được. Hãy thử lại. |
+| `editor_reference_not_removed` | Couldn't remove the reference. | Chưa bỏ được lớp vẽ theo. |
+| `editor_reference_no_picker` | Couldn't open the photo picker. | Không mở được trình chọn ảnh. |
 
 ### 3.2. Danh sách file
 
@@ -159,7 +177,7 @@ Khi T-038 làm xong "Replay tour", menu không còn dòng nào chưa làm; plan 
 | KB-12, tiêu chí 4: mờ, ẩn hiện, được lưu | Unit test | `EditorReferenceTest.opacityAndSwitch_shownAtOnce_savedByTheRound_notUndoable`, `playing_doesNotShowIt`; `DefaultReferenceStoreTest.save_onlyOpacityAndSwitch_neverBringsALayerBack` |
 | KB-12, tiêu chí 4: không có trong file xuất, có trong sao lưu | Test có sẵn của `:core:project` | `StoreFrameRendererTest`, `ReferencedFilesTest`, `DefaultProjectBackupTest` |
 | KB-12, tiêu chí 5: bảng | Compose UI test | `EditorReferenceSheetTest.sheet_controlsReport`, `sheet_removeButton_atTheDesignsPlace` (nút cao 48 dp, cách trái 24 dp, bảng cao 290 ± 8 dp) |
-| KB-12, tiêu chí 5: bỏ lớp, nét không đổi | Unit test | `EditorReferenceTest.remove_layerGoes_strokesStay_failureBringsItBack`; `DefaultReferenceStoreTest.remove_projectFirst_thenFiles_failureKeepsBoth` |
+| KB-12, tiêu chí 5: bỏ lớp, nét không đổi | Unit test | `EditorReferenceTest.remove_layerGoes_strokesStay_failureBringsItBack`; `DefaultReferenceStoreTest.remove_projectFirst_thenFiles_failureKeepsBoth`. Trong test đầu, đổi độ mờ thành 70% ngay trước khi bỏ: sau lần bỏ lỗi thì vòng lưu ghi 70% |
 | Nhập lỗi thì dự án như cũ, có thông báo | Unit test, Compose UI test | `DefaultReferenceStoreTest.import_filesFirst_projectLast_withProgress`, `import_notUsable_afterSomeImages_leavesNothing`, `import_diskFull_orJsonNotWritten_leavesNothing`, `import_whenOneIsThere_changesNothing`; `EditorReferenceTest.importFails_saysWhy_sheetCloses`; `EditorRouteTest.importFails_showsMessage` |
 | Hai lần nhập chồng nhau trong một màn, và thao tác khác khi đang nhập | Unit test | `EditorReferenceTest.importRunning_secondPickDropped_drawingGoesOn`: giữ lần đầu chưa xong (kiểm tiến độ 3/12 trước), lần hai không tới kho; vẽ nét, thêm khung, hoàn tác rồi mới thả lần đầu: lớp được thêm, nét còn, 48 khung. Đột biến: bỏ điều kiện `referenceImport != null` ở `onReferencePicked` thì test đỏ |
 | Lần nhập của màn vừa rời và của màn mở lại | Unit test | `DefaultReferenceStoreTest.import_cancelled_deletesItsFiles_beforeTheNextOneWrites`: hai kho trên một dự án, lần đầu đã ghi hai ảnh và đứng chờ, lần hai chưa đọc; hủy lần đầu thì ba ảnh đều của lần hai. Đột biến: thay `referenceLock(id)` bằng khóa riêng mỗi lần thì test đỏ |
@@ -169,6 +187,12 @@ Khi T-038 làm xong "Replay tour", menu không còn dòng nào chưa làm; plan 
 | Trạng thái đang nhập | Compose UI test, screenshot test | `EditorReferenceSheetTest.sheet_whileImporting_progressAndCancelOnly`; `EditorScreen_reference-importing_light.png` (chữ tĩnh, không vòng quay nên không cần dừng đồng hồ) |
 | Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi` | `EditorScreen_reference_small.png` |
 | Đúng thiết kế | Screenshot test cùng tên với từng ảnh thiết kế, `scripts/design-compare.sh editor` | `EditorScreen_reference_light.png`, `EditorScreen_reference_dark.png`. Ảnh thiết kế của ticket khác (T-018, T-019, T-022, T-023, T-024, T-025, T-026, T-027, T-028, T-029, T-030, T-031, T-032, T-033, T-034, T-035, T-037, T-038, T-039, T-041, T-060, T-062): `EditorScreen_drawing_light`, `EditorScreen_drawing_dark`, `EditorScreen_drawing_light_unfolded`, `EditorScreen_drawing_dark_unfolded`, `EditorScreen_drawing-no-ad_light`, `EditorScreen_drawing-no-ad_dark`, `EditorScreen_brush-locked_light`, `EditorScreen_brush-locked_dark`, `EditorScreen_camera_light`, `EditorScreen_camera_dark`, `EditorScreen_color-picker_light`, `EditorScreen_color-picker_dark`, `EditorScreen_frame-rate_light`, `EditorScreen_frame-rate_dark`, `EditorScreen_hold-frame_light`, `EditorScreen_hold-frame_dark`, `EditorScreen_layer-locked_light`, `EditorScreen_layer-locked_dark`, `EditorScreen_layers_light`, `EditorScreen_layers_dark`, `EditorScreen_lesson-step_light`, `EditorScreen_lesson-step_dark`, `EditorScreen_more-menu_light`, `EditorScreen_more-menu_dark`, `EditorScreen_onion-settings_light`, `EditorScreen_onion-settings_dark`, `EditorScreen_playing_light`, `EditorScreen_playing_dark`, `EditorScreen_ruler_light`, `EditorScreen_ruler_dark`, `EditorScreen_sound_light`, `EditorScreen_sound_dark`, `EditorScreen_sound-locked_light`, `EditorScreen_sound-locked_dark`, `EditorScreen_symmetry_light`, `EditorScreen_symmetry_dark`, `EditorScreen_timeline-multiselect_light`, `EditorScreen_timeline-multiselect_dark`, `EditorScreen_tool-brush_light`, `EditorScreen_tool-brush_dark`, `EditorScreen_tool-eraser_light`, `EditorScreen_tool-eraser_dark`, `EditorScreen_tool-fill_light`, `EditorScreen_tool-fill_dark`, `EditorScreen_tool-select_light`, `EditorScreen_tool-select_dark`, `EditorScreen_tool-shape_light`, `EditorScreen_tool-shape_dark`, `EditorScreen_tool-text_light`, `EditorScreen_tool-text_dark`, `EditorScreen_tour_light`, `EditorScreen_tour_dark` |
+| Hủy đúng lúc đang ghi `project.json` | Unit test | `DefaultReferenceStoreTest.import_cancelledWhileProjectIsWritten_leavesNothing_nextOneWorks`: chặn lần ghi, hủy, thả; `reference` là null, không còn tệp, lần nhập sau là `Added`. Đột biến: bỏ bước ghi lại thì đỏ |
+| Khung đứng trước đổi thì ảnh của khung mở đổi | Unit test | `EditorReferenceTest.holdOrDeleteBeforeTheOpenFrame_changesItsImage`: mở khung 2, giữ khung 1 thành 2×, ảnh đọc từ số 1 sang số 2; hoàn tác thì về số 1; xóa khung 1 thì về số 0. Đột biến: bỏ `loadReference()` ở nhánh giữ nguyên khung của `applyFrames` thì đỏ |
+| Ảnh không đọc được, hết bộ nhớ | Unit test | `EditorReferenceTest.imageUnreadable_orNoMemory_nothingShown_screenGoesOn`: kho giả ném `IOException`, rồi `OutOfMemoryError`; đối chứng: lần đọc sau thì ảnh hiện |
+| Lưu độ mờ không thành thì thử lại | Unit test | `EditorReferenceTest.referenceNotSaved_triedAgainNextRound`: `saveReferenceOutcome` lỗi ở vòng đầu, vòng sau ghi đúng 70% |
+| Video hỏng | Unit test | `AndroidReferenceReaderTest.video_noDuration_orUnreadable_isNull` (không có độ dài; `setDataSource` ném lỗi); `video_releaseFails_keepsTheResult` |
+| Xoay EXIF trên điểm ảnh | Unit test | `AndroidReferenceReaderTest.photo_turnedByExif_pixelsInPlace`: ảnh hai màu, hướng 6 và 5, so màu ở bốn góc |
 | Giải mã video thật, tốc độ, xoay | Kiểm tra thủ công (máy thật: khác, bộ giải mã video của máy; Robolectric chỉ trả khung giả) | Bản staging, dự án 12 fps: quay dọc một video hơn 10 giây bằng máy, nhập; ghi thời gian từ lúc chọn tới lúc xong. Khung 1, 13, 25 phải khớp giây 0, 1, 2 của video, đúng chiều, màu không cháy (thử thêm một video HDR nếu máy quay được). Nhập lại, bấm "Cancel import" giữa chừng, rồi nhập lần nữa. Nhập rồi bấm Back khi đang chạy, mở lại dự án: không có lớp vẽ theo |
 | Bộ chọn thật, ảnh chụp dọc | Kiểm tra thủ công (máy thật: khác, giao diện bộ chọn tùy bản Android và hãng) | Mở "Import": bộ chọn có cả ảnh và video, không hộp hỏi quyền. Chọn ảnh chụp dọc: ảnh đứng thẳng. Làm trên một máy Android 13 trở lên và một máy cũ hơn nếu có. Xuất dự án: file xuất không có ảnh |
 | So ảnh với thiết kế | Kiểm tra thủ công (người: xem ảnh chuẩn) | Xem hai ảnh `_compare.png` |
@@ -189,7 +213,7 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 - **`scripts/check.sh`:** qua trên code thử đầy đủ ("Cổng chất lượng: QUA", mã thoát 0), khoảng 11 phút; gồm ktlint, lint, mọi unit test và so ảnh chuẩn của mọi module.
   Tổng 4604 test, 0 lỗi (`:feature:editor` 1161).
 - **`scripts/design-compare.sh editor`:** `EditorScreen_reference_light` lệch 9,6%, `EditorScreen_reference_dark` 12,2%, `summary.md` chỉ đổi hai dòng `reference`. Lệch nhiều hơn các ảnh khác vì canvas có màu bị dịch lên khi không có dải quảng cáo; thiết kế còn tô xanh quả bóng và không đánh dấu công cụ đang chọn. Bảng cao hơn thiết kế khoảng 6 dp, vì `SwitchRow` dùng chung cao tối thiểu 48 dp (vùng chạm) còn thiết kế vẽ 42 dp; giữ như các bảng khác.
-- **Chưa chứng minh được:** Robolectric trả khung giả, nên chưa biết tốc độ, chiều xoay và màu của video thật, và chưa đo dung lượng ảnh; nhánh API 26 (`getFrameAtTime`) chưa có test vì test chạy ở API 36. Không chạy riêng lần đỏ trên khung rỗng; phiên làm bước đó như thường lệ.
+- **Chưa chứng minh được:** Robolectric trả khung giả, nên chưa biết tốc độ, chiều xoay và màu của video thật, và chưa đo dung lượng ảnh; nhánh API 26 (`getFrameAtTime`) chưa có test vì test chạy ở API 35. Phần thêm theo rà soát độc lập (các dòng "Hủy đúng lúc đang ghi" tới "Xoay EXIF" của mục 4, cùng câu tương ứng ở mục 3.1) chưa viết code và chưa chạy thử: code thử còn đúng các lỗi mà rà soát nêu. Không chạy riêng lần đỏ trên khung rỗng; phiên làm bước đó như thường lệ.
 
 ## 5. Chấm rủi ro
 
@@ -233,6 +257,11 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
    - Đề xuất của AI: giữ một ticket, vì phần video chỉ thêm khoảng 60 dòng trong bộ đọc, còn kho và bảng dùng chung. Muốn hạ mức rủi ro thì tách "video" thành ticket sau; khi đó bộ chọn dùng `ImageOnly`.
 8. **Phần xoay ảnh theo EXIF bị lặp** với `PhotoPreparer` của `:feature:projects`.
    - Đề xuất của AI: chấp nhận lặp khoảng 15 dòng ở ticket này; chuyển vào một module core là điểm chặn 7, để ticket dọn riêng.
+
+9. **Code thử chưa có trên GitHub.** Phiên tự chạy không được giao đẩy nhánh `trial/*`; code nằm ở tệp `trial-T-036.patch` gửi trong phiên Claude của RUN-20261222-01 (gốc `169a9d6`).
+   - Đề xuất của AI: trong phiên có người theo dõi, áp patch, thêm phần sửa theo rà soát, chạy lại `scripts/check.sh`, đẩy thành nhánh thử rồi thêm cách lấy code vào mục 3.1 trước khi duyệt.
+
+**Rà soát độc lập (2026-12-23, trên `be53c34`):** 1 chặn, 5 nên sửa, 6 ghi chú; các lỗi hành vi tìm ra bằng đọc code, chưa tái hiện. Đã sửa plan một lần: hủy đúng lúc ghi `project.json` (điểm chặn); đủ chuỗi tiếng Việt; bỏ lớp lỗi thì giữ thay đổi độ mờ; test cho khung đứng trước; test các nhánh lỗi; lỗi khi đóng bộ đọc video. Chưa rà soát lại phần sửa. Ghi chú còn lại: ticket ghi `risk: low` trong khi plan ở mức Cao, người duyệt đổi khi duyệt; nhánh API 26 chỉ kiểm được trên máy Android 8.0, có máy thì nhập một video ở bước máy thật.
 
 ## 9. Quyết định duyệt
 
