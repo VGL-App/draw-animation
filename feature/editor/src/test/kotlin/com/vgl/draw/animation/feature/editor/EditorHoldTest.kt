@@ -50,6 +50,7 @@ class EditorHoldTest {
             logger,
             FakeSoundSource(),
             FakeVoiceRecorder(),
+            FakeSoundPlayer(),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.collect {} }

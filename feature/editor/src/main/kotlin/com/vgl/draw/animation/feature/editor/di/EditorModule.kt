@@ -1,9 +1,11 @@
 package com.vgl.draw.animation.feature.editor.di
 
+import com.vgl.draw.animation.feature.editor.data.AndroidSoundPlayer
 import com.vgl.draw.animation.feature.editor.data.AndroidSoundSource
 import com.vgl.draw.animation.feature.editor.data.AndroidVoiceRecorder
 import com.vgl.draw.animation.feature.editor.data.DefaultEditorRepository
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.SoundPlayer
 import com.vgl.draw.animation.feature.editor.data.SoundSource
 import com.vgl.draw.animation.feature.editor.data.VoiceRecorder
 import dagger.Binds
@@ -23,4 +25,8 @@ internal abstract class EditorModule {
     // Not a singleton: each view model has its own recorder, alive as long as it (plan T-032).
     @Binds
     abstract fun bindVoiceRecorder(impl: AndroidVoiceRecorder): VoiceRecorder
+
+    // Not a singleton either: each view model has its own player, let go when it is cleared (plan T-035).
+    @Binds
+    abstract fun bindSoundPlayer(impl: AndroidSoundPlayer): SoundPlayer
 }

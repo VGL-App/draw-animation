@@ -328,6 +328,17 @@ internal class DefaultEditorRepository(
         return image
     }
 
+    override suspend fun openPlayback(
+        project: Project,
+        edited: Map<FrameId, Map<LayerId, ByteArray>>,
+        inMemory: Map<FrameId, FrameContent>,
+    ): PlaybackFrames = object : PlaybackFrames {
+        override val width: Int = 1
+        override val height: Int = 1
+
+        override suspend fun drawInto(target: Bitmap, frameIndex: Int) = Unit
+    }
+
     override suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome {
         val result = try {
             projectJsonLock(id).withLock {

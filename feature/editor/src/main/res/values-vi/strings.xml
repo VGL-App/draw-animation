@@ -189,4 +189,8 @@
     <string name="editor_effects_error">Chưa tải được hiệu ứng âm thanh.</string>
     <string name="editor_effects_retry">Thử lại</string>
     <string name="editor_effect_length">%1$.1f giây</string>
+    <string name="editor_status_playing">Đang phát · %1$d fps</string>
+    <string name="editor_loop">Lặp lại</string>
+    <string name="editor_stop_playing">Dừng</string>
+    <string name="editor_playback_failed">Không phát được hoạt hình.</string>
 </resources>

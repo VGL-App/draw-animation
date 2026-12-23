@@ -50,6 +50,7 @@ class EditorFrameRateTest {
             logger,
             FakeSoundSource(),
             FakeVoiceRecorder(),
+            FakeSoundPlayer(),
         )
         val effects = mutableListOf<EditorEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }

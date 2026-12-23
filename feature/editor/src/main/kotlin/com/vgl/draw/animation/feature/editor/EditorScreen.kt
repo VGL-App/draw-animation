@@ -196,6 +196,7 @@ internal fun EditorRoute(
                 EditorEffect.OpenAppSettings -> sound.openAppSettings()
                 EditorEffect.MicNeeded -> show(micNeeded)
                 is EditorEffect.SoundFailed -> show(soundMessages.getValue(effect.reason))
+                EditorEffect.PlaybackFailed -> Unit
             }
         }
     }
@@ -571,6 +572,9 @@ object EditorTestTags {
     const val TIMELINE = "editor_timeline"
     const val ONION = "editor_onion"
     const val PLAY = "editor_play"
+
+    /** The "Loop" chip, in place of the onion chip while the animation plays (plan T-035). */
+    const val LOOP = "editor_loop"
     const val FPS = "editor_fps"
     const val DUPLICATE = "editor_duplicate"
     const val FRAMES = "editor_frames"

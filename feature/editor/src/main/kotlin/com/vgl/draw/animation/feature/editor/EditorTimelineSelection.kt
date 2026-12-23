@@ -61,9 +61,12 @@ private val AutoScrollStep = 12.dp
 /**
  * What the timeline reports besides choosing a frame (spec editor, KB-9): add, duplicate and paste of the row of
  * buttons, and the selection of many frames with its bar. Indexes from 0. [onFpsClick] (the frame rate chip) and
- * [onHoldClick] (the hold button of the bar) open their sheet (plan T-031).
+ * [onHoldClick] (the hold button of the bar) open their sheet (plan T-031). [onPlay] is the play button, which stops
+ * the animation while it plays, and [onLoopToggle] the "Loop" chip shown then (plan T-035).
  */
 data class EditorTimelineActions(
+    val onPlay: () -> Unit = {},
+    val onLoopToggle: () -> Unit = {},
     val onFpsClick: () -> Unit = {},
     val onHoldClick: () -> Unit = {},
     val onAddFrame: () -> Unit = {},

@@ -27,6 +27,7 @@ import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.EffectSetResult
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
+import com.vgl.draw.animation.feature.editor.data.SoundPlayer
 import com.vgl.draw.animation.feature.editor.data.SoundSource
 import com.vgl.draw.animation.feature.editor.data.VoiceRecorder
 import com.vgl.draw.animation.feature.editor.drawing.AddLayerStep
@@ -134,6 +135,7 @@ class EditorViewModel @Inject constructor(
     private val logger: AppLogger,
     private val soundSource: SoundSource,
     private val recorder: VoiceRecorder,
+    private val soundPlayer: SoundPlayer,
 ) : ViewModel() {
     // `exportEnabled` of a Ready state held here is a placeholder: [uiState] fills it from the flag.
     private val state = MutableStateFlow<EditorUiState>(EditorUiState.Loading)
@@ -1017,6 +1019,18 @@ class EditorViewModel @Inject constructor(
             if (!lastSaveFailed && !projectGone) effectChannel.trySend(EditorEffect.Export(current.project.id))
         }
     }
+
+    /**
+     * The play button (spec editor, KB-10; plan T-035): plays the animation from the open frame (from the first when
+     * the open one is the last), or stops it when it plays.
+     */
+    fun onPlayClick() = Unit
+
+    /** Stops the animation playing, from Back of the device; the frame shown then becomes the open one. */
+    fun onPlayStop() = Unit
+
+    /** The "Loop" chip: turns looping on or off, also while it plays. */
+    fun onLoopToggle() = Unit
 
     /** The screen is gone for good, maybe without Back (the shell went elsewhere): what is left is written. */
     override fun onCleared() {
@@ -2744,6 +2758,13 @@ class EditorViewModel @Inject constructor(
         const val EVENT_PROJECT_OPEN = "project_open"
         const val PARAM_FRAME_COUNT = "frame_count"
         const val PARAM_LAYER_COUNT = "layer_count"
+
+        /** Written at each tap on play that starts the animation (spec editor, section 6), with frame_count. */
+        const val EVENT_PLAYBACK_START = "playback_start"
+        const val PARAM_FPS = "fps"
+
+        /** Whether "Loop" is on; on until the user turns it off (plan T-035, question 2). */
+        const val KEY_LOOP = "loop"
 
         /** The name of the field of `EditorDestination`, as navigation writes it into the saved state. */
         const val KEY_PROJECT_ID = "projectId"
