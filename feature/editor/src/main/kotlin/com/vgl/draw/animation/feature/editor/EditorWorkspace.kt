@@ -122,7 +122,8 @@ internal fun Project.backgroundColor(): Color = when (val background = backgroun
  * already chosen; [actions] the cells of the options column, "more", its menu and the eyedropper.
  *
  * The menu of "more" opens beside the toolbar, 6 dp below its top. While it is open, a touch on the rest of the work
- * area (canvas, options column) only closes it; the toolbar still works.
+ * area (canvas, options column) only closes it; the toolbar still works. While the animation plays only the canvas
+ * shows (plan T-035).
  */
 @Composable
 internal fun EditorWorkspace(
@@ -151,6 +152,9 @@ internal fun EditorWorkspace(
             onSelectionDrag = actions.onSelectionDrag,
             onSelectionEnd = actions.onSelectionEnd,
         )
+        // While the animation plays the canvas shows alone, where it was: the toolbar, the options column, the chips
+        // and the bars hide (spec editor, KB-10; plan T-035).
+        if (state.playback != null) return@BoxWithConstraints
         OptionsColumn(
             state = state,
             actions = actions,

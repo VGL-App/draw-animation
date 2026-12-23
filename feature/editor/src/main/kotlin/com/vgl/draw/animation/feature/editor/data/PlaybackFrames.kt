@@ -25,6 +25,10 @@ interface PlaybackFrames {
         const val MIN_LONG_SIDE = 960
 
         /** The reduction cells are decoded with for a canvas whose long side is [longSide]: a power of two. */
-        fun sampleSize(longSide: Int): Int = 1
+        fun sampleSize(longSide: Int): Int {
+            var sample = 1
+            while (longSide / (sample * 2) >= MIN_LONG_SIDE) sample *= 2
+            return sample
+        }
     }
 }

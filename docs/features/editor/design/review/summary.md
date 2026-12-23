@@ -26,8 +26,8 @@
 | EditorScreen_more-menu_light | 6.5% | `EditorScreen_more-menu_light_compare.png` |
 | EditorScreen_onion-settings_dark | 12.3% | `EditorScreen_onion-settings_dark_compare.png` |
 | EditorScreen_onion-settings_light | 7.1% | `EditorScreen_onion-settings_light_compare.png` |
-| EditorScreen_playing_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_playing_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_playing_dark | 7.8% | `EditorScreen_playing_dark_compare.png` |
+| EditorScreen_playing_light | 2.0% | `EditorScreen_playing_light_compare.png` |
 | EditorScreen_reference_dark | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_reference_light | thiếu ảnh chuẩn screenshot | |
 | EditorScreen_ruler_dark | 10.4% | `EditorScreen_ruler_dark_compare.png` |

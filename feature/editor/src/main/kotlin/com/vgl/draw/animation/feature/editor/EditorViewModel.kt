@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.graphics.Bitmap
 import android.graphics.PointF
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -40,6 +41,7 @@ import com.vgl.draw.animation.feature.editor.drawing.FramesStep
 import com.vgl.draw.animation.feature.editor.drawing.GroupStep
 import com.vgl.draw.animation.feature.editor.drawing.HoldRange
 import com.vgl.draw.animation.feature.editor.drawing.PatchStep
+import com.vgl.draw.animation.feature.editor.drawing.PlaybackTimeline
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.SelectionChange
 import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
@@ -220,6 +222,10 @@ class EditorViewModel @Inject constructor(
     /** The loading of the basic set of effects, while one runs (plan T-033). */
     private var effectsJob: Job? = null
 
+    /** The animation playing and its job, while it plays (plan T-035). */
+    private var playback: EditorPlayback? = null
+    private var playJob: Job? = null
+
     /** Draws the onion skin of the open frame ([loadOnion]); a new one cancels the one before. */
     private var onionJob: Job? = null
 
@@ -386,9 +392,10 @@ class EditorViewModel @Inject constructor(
     /**
      * Makes frame [index] (from 0) the current one. The frame left behind goes at once, its strokes are kept. A tap on
      * the current frame does nothing, unless that frame could not be read: then it is read again (a project may have
-     * that one frame only).
+     * that one frame only). While the animation plays, it stops first (plan T-035).
      */
     fun onFrameClick(index: Int) {
+        stopPlayback()
         val current = state.value as? EditorUiState.Ready ?: return
         current.project.frames.getOrNull(index) ?: return
         if (index == current.frameIndex && current.frame != null) return
@@ -415,11 +422,13 @@ class EditorViewModel @Inject constructor(
 
     /** Takes back the latest step of the history (spec editor, KB-11); nothing happens when there is none. */
     fun onUndoClick() {
+        stopPlayback()
         enqueueHistory(undo = true)
     }
 
     /** Does the step just taken back again (spec editor, KB-11); nothing happens when there is none. */
     fun onRedoClick() {
+        stopPlayback()
         enqueueHistory(undo = false)
     }
 
@@ -428,6 +437,7 @@ class EditorViewModel @Inject constructor(
      * the history (KB-11). No limit. Waits for an undo or a redo still running, as a stroke.
      */
     fun onAddFrame() {
+        stopPlayback()
         afterHistory {
             val current = state.value as? EditorUiState.Ready ?: return@afterHistory
             val frames = insertBlank(current.project.frames, current.frameIndex, FrameId.random())
@@ -442,6 +452,7 @@ class EditorViewModel @Inject constructor(
      * The open frame is the one open when the copy is made: tapped twice quickly, the second copies the first copy.
      */
     fun onDuplicateFrame() {
+        stopPlayback()
         duplicate(ids = null)
     }
 
@@ -451,6 +462,7 @@ class EditorViewModel @Inject constructor(
      * them (plan T-030, question 3). The selection of the canvas ends, drawn where it is (plan T-062).
      */
     fun onFrameLongPress(index: Int) {
+        stopPlayback()
         val current = state.value as? EditorUiState.Ready ?: return
         val id = current.project.frames.getOrNull(index)?.id ?: return
         endSelection()
@@ -543,6 +555,7 @@ class EditorViewModel @Inject constructor(
      * the first of them opened, in one step. The copy stays for the next paste.
      */
     fun onFramesPaste() {
+        stopPlayback()
         afterHistory {
             val current = state.value as? EditorUiState.Ready ?: return@afterHistory
             if (copiedFrames.isEmpty()) return@afterHistory
@@ -979,6 +992,8 @@ class EditorViewModel @Inject constructor(
      * recording goes on (plan T-032, review, point 4).
      */
     fun onBackground(changingConfigurations: Boolean = false) {
+        // Playback stops at every stop of the activity, a rotation too: it never plays sound behind the app (T-035).
+        stopPlayback()
         if (!changingConfigurations) onStopRecording()
         requestSave(SaveTrigger.BACKGROUND)
     }
@@ -988,6 +1003,7 @@ class EditorViewModel @Inject constructor(
      * write fails the screen stays and says so; the next Back leaves without saving.
      */
     fun onBackClick() {
+        stopPlayback()
         // While Export waits for its write, Back does nothing: Leave would close the Export screen it opens.
         if (leaving || exporting) return
         if (state.value !is EditorUiState.Ready || projectGone || leaveUnsavedArmed) {
@@ -1009,6 +1025,7 @@ class EditorViewModel @Inject constructor(
 
     /** "Export": what is not saved is written first, then the Export screen opens; not when that write fails. */
     fun onExportClick() {
+        stopPlayback()
         val current = state.value as? EditorUiState.Ready ?: return
         // Only the first of Back and Export waiting for the same write has its effect.
         if (exporting || leaving) return
@@ -1024,16 +1041,126 @@ class EditorViewModel @Inject constructor(
      * The play button (spec editor, KB-10; plan T-035): plays the animation from the open frame (from the first when
      * the open one is the last), or stops it when it plays.
      */
-    fun onPlayClick() = Unit
+    fun onPlayClick() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        // A tap while it plays stops it: never two playbacks at once.
+        if (current.playback != null) {
+            stopPlayback()
+            return
+        }
+        startPlayback()
+    }
 
     /** Stops the animation playing, from Back of the device; the frame shown then becomes the open one. */
-    fun onPlayStop() = Unit
+    fun onPlayStop() {
+        stopPlayback()
+    }
 
     /** The "Loop" chip: turns looping on or off, also while it plays. */
-    fun onLoopToggle() = Unit
+    fun onLoopToggle() {
+        val on = !loopOn
+        savedState[KEY_LOOP] = on
+        playback?.loopChanged(on)
+        state.update { current ->
+            val playing = (current as? EditorUiState.Ready)?.playback ?: return@update current
+            current.copy(playback = playing.copy(loop = on))
+        }
+        logger.info(LOG_TAG, "Play: loop=$on")
+    }
+
+    /** Whether "Loop" is on: on until the user turns it off, kept as long as the screen (plan T-035, question 2). */
+    private val loopOn: Boolean get() = savedState.get<Boolean>(KEY_LOOP) ?: true
+
+    /**
+     * Plays the animation from the open frame (spec editor, KB-10): what the screen held ends first (the menu of "more",
+     * the eyedropper, a selection, drawn where it is). The strokes not saved yet play too: every frame being packed is
+     * waited for, then the cells packed and the frames in memory (the open one, those not packed) are given to the
+     * repository as they are now.
+     */
+    private fun startPlayback() {
+        endSelection()
+        onEyedropperCancel()
+        setSheet(null)
+        val current = state.value as? EditorUiState.Ready ?: return
+        val project = current.project
+        val start = PlaybackTimeline.startIndex(current.frameIndex, project.frames.size)
+        analytics.log(
+            AnalyticsEvent(
+                EVENT_PLAYBACK_START,
+                mapOf(
+                    PARAM_FRAME_COUNT to project.frames.size.toString(),
+                    PARAM_FPS to project.frameRate.fps.toString(),
+                ),
+            ),
+        )
+        logger.info(LOG_TAG, "Play: start frames=${project.frames.size} fps=${project.frameRate.fps}")
+        state.value = current.copy(playback = PlaybackUi(frameIndex = start, image = null, loop = loopOn))
+        lateinit var run: EditorPlayback
+        run = EditorPlayback(
+            project = project,
+            start = start,
+            player = soundPlayer,
+            logger = logger,
+            loop = loopOn,
+            onFrame = { index, image -> if (playback === run) showPlaybackFrame(index, image) },
+            onEnd = { index -> if (playback === run) endPlayback(index, failed = false) },
+            onFailed = { if (playback === run) endPlayback(shownPlaybackFrame() ?: start, failed = true) },
+        )
+        playback = run
+        playJob = viewModelScope.launch {
+            run.run {
+                while (true) {
+                    val packing = packJobs.values.toList()
+                    if (packing.isEmpty()) break
+                    packing.joinAll()
+                }
+                val now = state.value as? EditorUiState.Ready
+                val open = now?.frame?.let { mapOf(it.frameId to it) }.orEmpty()
+                repository.openPlayback(project, editedCells.toMap(), unpackedFrames.toMap() + open)
+            }
+        }
+    }
+
+    private fun shownPlaybackFrame(): Int? = (state.value as? EditorUiState.Ready)?.playback?.frameIndex
+
+    private fun showPlaybackFrame(index: Int, image: Bitmap) {
+        state.update { current ->
+            val playing = (current as? EditorUiState.Ready)?.playback ?: return@update current
+            current.copy(playback = playing.copy(frameIndex = index, image = image))
+        }
+    }
+
+    /** Stops the animation if it plays; the frame shown becomes the open one. False when it did not play. */
+    private fun stopPlayback(): Boolean {
+        if (playback == null) return false
+        endPlayback(shownPlaybackFrame() ?: return false, failed = false)
+        return true
+    }
+
+    /**
+     * Ends playback on frame [index], which opens for drawing with its onion skin; the sounds stop and are let go. The
+     * log gives the frames due and those shown on their beat (KB-10, question 10).
+     */
+    private fun endPlayback(index: Int, failed: Boolean) {
+        val run = playback ?: return
+        playback = null
+        playJob?.cancel()
+        playJob = null
+        soundPlayer.stopAll()
+        soundPlayer.release()
+        logger.info(LOG_TAG, "Play: stopped frames=${run.due} onTime=${run.onTime}")
+        val current = state.value as? EditorUiState.Ready ?: return
+        val stopped = current.copy(playback = null)
+        state.value = stopped
+        if (index != stopped.frameIndex && index in stopped.project.frames.indices) goToFrame(stopped, index)
+        if (failed) effectChannel.trySend(EditorEffect.PlaybackFailed)
+    }
 
     /** The screen is gone for good, maybe without Back (the shell went elsewhere): what is left is written. */
     override fun onCleared() {
+        // Nothing plays behind the screen left (plan T-035).
+        playJob?.cancel()
+        soundPlayer.release()
         // A recording still running has nowhere to go: dropped (plan T-032).
         if ((state.value as? EditorUiState.Ready)?.recording != null) {
             logger.info(LOG_TAG, "Sound: recording dropped")
@@ -1346,6 +1473,7 @@ class EditorViewModel @Inject constructor(
      * "more". The eyedropper goes off. "Hold frame" opens only while frames are selected (plan T-031).
      */
     fun onSheetOpen(sheet: EditorSheet) {
+        stopPlayback()
         val current = state.value as? EditorUiState.Ready ?: return
         if (sheet == EditorSheet.HOLD && current.frameSelection == null) return
         onEyedropperCancel()

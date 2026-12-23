@@ -103,13 +103,13 @@ sealed interface EditorUiState {
         val playback: PlaybackUi? = null,
     ) : EditorUiState {
         /**
-         * Whether the canvas draws [onion] under the frame: the only place that decides it (spec editor, KB-8). T-035
-         * adds "not while playing" here.
+         * Whether the canvas draws [onion] under the frame: the only place that decides it (spec editor, KB-8), never
+         * while the animation plays (plan T-035).
          */
-        val onionShown: Boolean get() = project.onionSkin.enabled && onion != null
+        val onionShown: Boolean get() = project.onionSkin.enabled && onion != null && playback == null
 
         /** The frame the timeline shows: the one playing while the animation plays, the open one otherwise. */
-        val shownFrameIndex: Int get() = frameIndex
+        val shownFrameIndex: Int get() = playback?.frameIndex ?: frameIndex
 
         /**
          * The strokes a stroke of the finger becomes on a canvas [width] pixels wide: put on the edge of the [ruler]
