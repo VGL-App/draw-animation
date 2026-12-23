@@ -40,6 +40,7 @@ import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
 import com.vgl.draw.animation.feature.editor.drawing.CanvasViewport
 import com.vgl.draw.animation.feature.editor.drawing.FloatingSelection
+import com.vgl.draw.animation.feature.editor.drawing.ReferencePlacement
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.RulerHit
 import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
@@ -339,8 +340,14 @@ private fun DrawScope.drawFrame(
     // Under the layers, never into them (plan T-029); only where EditorUiState.Ready.onionShown says so.
     val onion = state.onion?.takeIf { state.onionShown }
     val settings = state.project.onionSkin
-    val underlay: ((android.graphics.Canvas) -> Unit)? = if (onion != null && onionColors != null) {
-        { canvas ->
+    // The reference layer lies under the onion skin (plan T-036).
+    val reference = state.project.reference
+    val referenceImage = state.referenceImage?.takeIf { state.referenceShown }
+    val underlay: (android.graphics.Canvas) -> Unit = { canvas ->
+        if (reference != null && referenceImage != null) {
+            ReferencePlacement.draw(canvas, referenceImage, frame.width, frame.height, reference.opacityPercent)
+        }
+        if (onion != null && onionColors != null) {
             onion.draw(
                 canvas,
                 beforeArgb = settings.beforeColor(onionColors.before),
@@ -348,8 +355,6 @@ private fun DrawScope.drawFrame(
                 opacityPercent = settings.opacityPercent,
             )
         }
-    } else {
-        null
     }
     drawIntoCanvas {
         val canvas = it.nativeCanvas

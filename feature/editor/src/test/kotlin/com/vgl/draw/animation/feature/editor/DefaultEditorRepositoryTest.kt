@@ -90,6 +90,9 @@ class DefaultEditorRepositoryTest {
     private val settings = MemorySettings()
     private val logger = RecordingAppLogger()
 
+    // The reference layer (plan T-036) has its own test: here it only has to be there.
+    private val references = FakeEditorRepository()
+
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -107,7 +110,7 @@ class DefaultEditorRepositoryTest {
         closeDataStore()
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob()).also { dataStoreScope = it }
         val dataStore = PreferenceDataStoreFactory.create(scope = scope) { preferencesFile }
-        return DefaultEditorRepository(store, projects, thumbnails, settings, logger, dataStore)
+        return DefaultEditorRepository(store, projects, thumbnails, settings, logger, dataStore, references)
     }
 
     @After
@@ -350,7 +353,15 @@ class DefaultEditorRepositoryTest {
         val prefs = PreferenceDataStoreFactory.create(scope = backgroundScope) {
             File(tempFolder.newFolder(), "unused.preferences_pb")
         }
-        val failing = DefaultEditorRepository(store, projects, thumbnails, settings, logger, prefs) { _, out ->
+        val failing = DefaultEditorRepository(
+            store,
+            projects,
+            thumbnails,
+            settings,
+            logger,
+            prefs,
+            references,
+        ) { _, out ->
             out.write(byteArrayOf(1, 2, 3))
             false
         }
@@ -644,6 +655,7 @@ class DefaultEditorRepositoryTest {
             PreferenceDataStoreFactory.create(scope = otherScope) {
                 File(tempFolder.newFolder(), "other.preferences_pb")
             },
+            references,
         )
         try {
             repeat(20) { round ->
@@ -1017,7 +1029,7 @@ class DefaultEditorRepositoryTest {
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 error("not used by this test")
         }
-        val reading = DefaultEditorRepository(store, projects, thumbnails, settings, logger, failingOnce)
+        val reading = DefaultEditorRepository(store, projects, thumbnails, settings, logger, failingOnce, references)
 
         // The second read comes after the wait of the retry, in virtual time.
         assertEquals(listOf(null, 1_000L), reading.brushPackUnlockedAt.take(2).toList())
@@ -1134,7 +1146,7 @@ class DefaultEditorRepositoryTest {
     }
 
     /** The mark and "Stylus pressure" in memory; the other settings are not the drawing screen's. */
-    private class MemorySettings : DeviceSettingsRepository {
+    internal class MemorySettings : DeviceSettingsRepository {
         private val mark = MutableStateFlow(false)
         private val stylus = MutableStateFlow(true)
         var marks = 0
@@ -1220,7 +1232,7 @@ class DefaultEditorRepositoryTest {
     }
 
     /** Lists the projects whose thumbnail was asked for. */
-    private class CountingThumbnails : ProjectThumbnails {
+    internal class CountingThumbnails : ProjectThumbnails {
         val updated = mutableListOf<ProjectId>()
 
         override suspend fun update(id: ProjectId): ThumbnailResult {

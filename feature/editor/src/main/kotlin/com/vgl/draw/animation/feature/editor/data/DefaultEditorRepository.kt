@@ -46,7 +46,6 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.math.max
 import kotlin.math.min
@@ -62,7 +61,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -88,8 +86,10 @@ internal class DefaultEditorRepository(
     private val settings: DeviceSettingsRepository,
     private val logger: AppLogger,
     private val dataStore: DataStore<Preferences>,
+    references: ReferenceStore,
     private val compressPng: (Bitmap, OutputStream) -> Boolean,
-) : EditorRepository {
+) : EditorRepository,
+    ReferenceStore by references {
     @Inject constructor(
         store: ProjectStore,
         projects: ProjectRepository,
@@ -97,7 +97,8 @@ internal class DefaultEditorRepository(
         settings: DeviceSettingsRepository,
         logger: AppLogger,
         dataStore: DataStore<Preferences>,
-    ) : this(store, projects, thumbnails, settings, logger, dataStore, PNG_COMPRESS)
+        references: ReferenceStore,
+    ) : this(store, projects, thumbnails, settings, logger, dataStore, references, PNG_COMPRESS)
 
     private val palette = BackgroundPalette.Default
 
@@ -556,29 +557,10 @@ internal class DefaultEditorRepository(
         }
 
     private companion object {
-        /**
-         * One lock per project, held from reading `project.json` to writing it again by every write that changes one
-         * part of it (layers, frames, onion skin, frame rate, sounds), shared by every object of this class: the view
-         * model of a screen left still writes on its own scope while the project opens again with a new view model
-         * and a new repository (not a singleton), and a sound added then is not lost (plan T-032, review, point 2).
-         * `ProjectRepository.saveCells` reads and writes under the lock of `:core:project` and changes only
-         * `updatedAtMillis`, which a write here may set again a moment later.
-         */
-        private val projectJsonLocks = ConcurrentHashMap<ProjectId, Mutex>()
-
-        fun projectJsonLock(id: ProjectId): Mutex = projectJsonLocks.getOrPut(id) { Mutex() }
-
         const val TAG = "Editor"
         const val PNG_QUALITY = 100
         const val MAX_RETRY_DELAY_MILLIS = 30_000L
         const val MAX_RETRY_SHIFT = 5
-        const val MAX_CAUSE_DEPTH = 8
-        val DEVICE_FULL_MARKERS = listOf("ENOSPC", "No space left on device")
-
-        /** Whether [e] or one of its causes says the device is full, by the rule of `:core:project` (internal there). */
-        fun saysDeviceFull(e: IOException): Boolean = generateSequence<Throwable>(e) { it.cause }
-            .take(MAX_CAUSE_DEPTH)
-            .any { error -> DEVICE_FULL_MARKERS.any { it in error.message.orEmpty() } }
 
         /** How a cell or a patch is turned into PNG unless told otherwise; false when it could not be. */
         val PNG_COMPRESS: (Bitmap, OutputStream) -> Boolean = { image, out ->
