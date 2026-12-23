@@ -24,12 +24,11 @@ Công cụ camera ảo theo từng khung; bảng "Camera" (Zoom, Rotate, Camera 
 ## Phạm vi
 
 - Trạng thái `camera`. Khung không có điểm đặt được nội suy theo thời gian giữa hai điểm gần nhất (T-004). "Reset camera" ghi điểm gốc cho khung đó, không xóa điểm đặt; xóa điểm đặt chỉ về gốc khi không còn điểm nào (cách hiểu spec editor KB-15, lời anh Nhật trong phiên 2026-11-22, câu hỏi 3 của plan T-004). Cần sửa phần vẽ khung của `:core:project` thì nâng risk lên cao khi viết plan.
+- Nếu T-035 (phát thử) đã merge: đổi khung phát của nó (`StorePlaybackFrames`, vẽ không theo camera) sang vẽ theo `cameraAt`, để phát thử khớp camera (mục 6 của plan T-035).
 
 **Không bao gồm:**
 
 - Không có.
-
-**Ghi chú từ plan T-035 (mục 6):** phát thử của T-035 vẽ khung qua `StorePlaybackFrames` không theo camera; plan của ticket này đổi nó sang vẽ theo `cameraAt` để phát thử khớp camera.
 
 ## Rủi ro sơ bộ
 
