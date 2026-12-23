@@ -215,7 +215,8 @@ fun readyState(
  *
  * The pack of pro brushes (plan T-023): [unlockedAt] is the time kept on the device, [now] the wall clock a test
  * moves. [unlockWrites] lists every [setBrushPackUnlockedAt] that worked; while [failUnlockWrite] it throws an
- * [IOException] instead.
+ * [IOException] instead. [unlockWritesStarted] counts the calls as soon as they are made; between [holdUnlockWrite]
+ * and [releaseUnlockWrite] every call waits, and a caller cancelled meanwhile writes nothing (plan T-067).
  */
 class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepository {
     val stylusDefault = MutableStateFlow(true)
@@ -242,13 +243,30 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     var now = 0L
     var failUnlockWrite = false
     val unlockWrites = mutableListOf<Long>()
+    var unlockWritesStarted = 0
+        private set
+    private var unlockGate: CompletableDeferred<Unit>? = null
 
     override val brushPackUnlockedAt: Flow<Long?> = unlockedAt
 
     override suspend fun setBrushPackUnlockedAt(epochMillis: Long) {
+        unlockWritesStarted++
+        // A cancelled caller stops here, as a write to the device that is given up (plan T-067).
+        unlockGate?.await()
         if (failUnlockWrite) throw IOException("cannot write")
         unlockWrites += epochMillis
         unlockedAt.value = epochMillis
+    }
+
+    /** From now on every [setBrushPackUnlockedAt] waits for [releaseUnlockWrite] (plan T-067). */
+    fun holdUnlockWrite() {
+        unlockGate = CompletableDeferred()
+    }
+
+    /** Lets every waiting [setBrushPackUnlockedAt] go on; the writes after it no longer wait. */
+    fun releaseUnlockWrite() {
+        unlockGate?.complete(Unit)
+        unlockGate = null
     }
 
     override fun nowMillis(): Long = now

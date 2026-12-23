@@ -226,7 +226,8 @@ class EditorViewModel @Inject constructor(
 
     /**
      * Packing and writing strokes not saved yet: on the main thread like [viewModelScope], but never cancelled, so
-     * strokes being packed or written when the screen goes still reach the project.
+     * strokes being packed or written when the screen goes still reach the project. The time of the pro brushes is
+     * written here too, so a reward that comes after the screen was left is kept (plan T-067).
      */
     private val workScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -1589,7 +1590,9 @@ class EditorViewModel @Inject constructor(
      * The rewarded ad of the pro brushes granted (spec editor, KB-3); [adWatched] when an ad was watched for it, the
      * only case counted. The four pro brushes open for 24 hours from now, and the brush tapped is chosen. A grant while
      * the pack is open writes no new time and counts nothing: one opening, one ad. Taken also before the screen is
-     * ready (a reward after the screen was recreated): the brush waiting is then chosen by [open].
+     * ready (a reward after the screen was recreated): the brush waiting is then chosen by [open]. The time is written
+     * on [workScope]: the reward may come after the screen was left (the dialog closed while the ad was on its way),
+     * and the user who watched the ad still gets the pack on the next opening (plan T-067).
      */
     fun onProBrushesGranted(adWatched: Boolean) {
         val now = repository.nowMillis()
@@ -1608,7 +1611,7 @@ class EditorViewModel @Inject constructor(
         }
         if (adWatched) analytics.log(AnalyticsEvent(EVENT_BRUSH_PACK_UNLOCK_REWARDED))
         logger.info(LOG_TAG, "Pro brushes unlocked, ad watched: $adWatched")
-        viewModelScope.launch {
+        workScope.launch {
             try {
                 repository.setBrushPackUnlockedAt(now)
             } catch (e: IOException) {
