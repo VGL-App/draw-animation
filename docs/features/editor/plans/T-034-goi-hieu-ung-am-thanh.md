@@ -433,6 +433,7 @@ Kết quả trên nhánh thử ở mục 4.1.
 - **Kết quả CI:**
   - `scripts/check.sh` trên `fa79532`: "Test JVM: 4560 test, 0 lỗi. Ảnh screenshot: 246", "Cổng chất lượng: QUA".
   - `pr-check` 51267802896 xanh, một vòng.
+  - `main-guard`: 51271419668 xanh (guard, ui-test).
 - **Lệch so với plan:**
   - Không có tệp ngoài mục 3.2. `EditorSoundPacksTest.newViewModel()` thêm `FakeSoundPlayer()` (mục 6).
   - Tệp test đổi sau commit test: không có, chỉ thêm và ghi lại ảnh chuẩn.

@@ -336,6 +336,7 @@ Ghi ảnh chuẩn (ba ảnh mới của mục 3.2): `./gradlew :feature:editor:r
 - **Kết quả CI:**
   - `scripts/check.sh` trên `7b30b3a`: "Test JVM: 4513 test, 0 lỗi. Ảnh screenshot: 242", "Cổng chất lượng: QUA".
   - `pr-check` 51260209261 xanh, một vòng.
+  - `main-guard`: 51263799644 xanh (guard, ui-test).
 - **Lệch so với plan:**
   - Không có tệp ngoài mục 3.2. `EditorProBrushesTest.storedViewModel()` của T-067 thêm `FakeSoundPlayer()` (mục 6).
   - Test cũ viết lại đúng câu ở mục 3.5: `EditorRouteTest.comingSoon_showsMessage` (ADR-0031, đối chứng đỏ), `notBuiltControls_callComingSoon` thành `timelineControls_neverCallComingSoon`.

@@ -200,5 +200,6 @@ Ghi chú ngoài phạm vi: `onExtraLayersGranted` (mở layer 6 tới 10 bằng 
 - **Kết quả CI:**
   - `scripts/check.sh` trên `4b9f982`: "Test JVM: 4441 test, 0 lỗi. Ảnh screenshot: 239", "Cổng chất lượng: QUA".
   - `pr-check` 51248788835: đỏ hai lần vì `repo.maven.apache.org` trả 429 (PB-09), xanh ở lần chạy thứ ba. Không sửa code.
+  - `main-guard`: 51254662759 xanh (guard, ui-test).
 - **Lệch so với plan:** Không có.
 - **Cần người xem:** bước máy thật với quảng cáo thật ở mục 4.
