@@ -634,4 +634,67 @@ class EditorPlaybackTest {
             assertEquals(0, viewModel.playback().frameIndex)
         }
     }
+
+    @Test
+    fun playWhileDuplicating_playsTheNewFrames_stopOpensTheFrameShown() = runTest {
+        val (viewModel, _) = newViewModel()
+        viewModel.onFrameClick(4)
+        repository.holdReadCells()
+        viewModel.onDuplicateFrame()
+        playing(viewModel) {
+            viewModel.onPlayClick()
+            // Control: the copy is still being made, so nothing plays the frames as they were before it.
+            assertEquals(48, viewModel.ready().project.frames.size)
+            assertTrue(repository.playbackOpens.isEmpty())
+
+            repository.releaseReadCells()
+            runCurrent()
+            val frames = viewModel.ready().project.frames.map { it.id }
+            assertEquals(49, frames.size)
+            assertEquals("the frames played", frames, repository.playbackOpens.single().frames)
+            assertEquals(
+                "49",
+                analytics.events.last {
+                    it.name == EditorViewModel.EVENT_PLAYBACK_START
+                }.params["frame_count"],
+            )
+
+            advance(500)
+            val shown = viewModel.playback().frameIndex
+            assertEquals("the copy opened, then six beats", 11, shown)
+            viewModel.onPlayStop()
+            assertEquals(shown, viewModel.ready().frameIndex)
+            assertEquals(frames[shown].value, savedState.get<String>(EditorViewModel.KEY_FRAME))
+        }
+    }
+
+    @Test
+    fun playWaitingForFrames_stoppedMeanwhile_neverPlays() = runTest {
+        val stops = listOf<Pair<String, EditorViewModel.() -> Unit>>(
+            "the app leaves the front" to { onBackground() },
+            "play tapped again" to { onPlayClick() },
+            "Export" to { onExportClick() },
+            "a frame tapped" to { onFrameClick(7) },
+        )
+        stops.forEach { (name, stop) ->
+            val opens = repository.playbackOpens.size
+            val (viewModel, _) = newViewModel(handle = SavedStateHandle(mapOf("projectId" to SAMPLE_PROJECT_ID.value)))
+            repository.holdReadCells()
+            viewModel.onDuplicateFrame()
+            playing(viewModel) {
+                viewModel.onPlayClick()
+                viewModel.stop()
+                repository.releaseReadCells()
+                advance(1_000)
+                assertEquals("$name: the copy was made", 49, viewModel.ready().project.frames.size)
+                assertNull(name, viewModel.ready().playback)
+                assertEquals(name, opens, repository.playbackOpens.size)
+                assertTrue(name, player.plays.isEmpty())
+
+                // Control: play still works afterwards.
+                viewModel.onPlayClick()
+                assertNotNull("$name: plays again", viewModel.ready().playback)
+            }
+        }
+    }
 }

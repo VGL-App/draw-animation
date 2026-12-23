@@ -575,8 +575,15 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         return onionImages().also { onionAnswers += it }
     }
 
-    /** What one [openPlayback] was given: the layers of [edited] by frame, the frames of [inMemory] (plan T-035). */
-    data class PlaybackOpen(val edited: Map<FrameId, Set<LayerId>>, val inMemory: Set<FrameId>)
+    /**
+     * What one [openPlayback] was given: the layers of [edited] by frame, the frames of [inMemory] and the [frames] of
+     * the project, in order (plan T-035).
+     */
+    data class PlaybackOpen(
+        val edited: Map<FrameId, Set<LayerId>>,
+        val inMemory: Set<FrameId>,
+        val frames: List<FrameId>,
+    )
 
     /**
      * Playback (plan T-035): every [openPlayback] is kept in [playbackOpens], as soon as it is called; after
@@ -610,7 +617,7 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         inMemory: Map<FrameId, FrameContent>,
     ): PlaybackFrames {
         val call = playbackOpens.size
-        playbackOpens += PlaybackOpen(edited.mapValues { it.value.keys }, inMemory.keys)
+        playbackOpens += PlaybackOpen(edited.mapValues { it.value.keys }, inMemory.keys, project.frames.map { it.id })
         if (holdingPlayback) {
             val gate = playbackGates.getOrPut(call) { CompletableDeferred() }
             withContext(NonCancellable) { gate.await() }
