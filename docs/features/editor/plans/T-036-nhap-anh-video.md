@@ -1,7 +1,7 @@
 ---
 ticket: T-036
 title: Nhập ảnh, video để vẽ theo
-status: approved  # draft | approved | stopped | done
+status: done  # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -296,3 +296,21 @@ Ngoài các test ở bảng trên, `DefaultReferenceStoreTest.import_cancelledWh
 - **Ghi chú:** Duyệt bản `640e273` ngày 2026-12-23, trong phiên. AI ghi theo lời Nhật, nguyên văn: "Duyệt.", trả lời câu hỏi của AI: "Anh có duyệt plan T-036 ở bản `640e273` với cả 10 đề xuất trên, gồm duyệt chéo cho mức Cao và đổi rủi ro của ticket từ `low` sang `high`, để em ghi quyết định vào plan và ticket rồi merge PR #140 vào `main` không?" Mười câu ở mục 8 theo đề xuất của AI. Ngay trước câu hỏi đó AI đã nói phần sửa sau lần rà soát thứ hai chưa được rà soát lại.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261223-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #144, commit merge `290e08b`, 2026-12-23 16:11 UTC).
+- **Nhánh, PR:** `claude/T-036-nhap-anh-video`, PR #144. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng, lấy code từ nhánh thử `d4bebcc` theo mục 3.1: test và khung rỗng `688df87`, code `ec16d07`, ảnh chuẩn và ảnh so sánh `e4e36f6`. Áp sạch lên bản đã có T-055. Phần main và test của T-036 trùng nhánh thử.
+- **Test viết trước:** test JVM mọi module trên khung rỗng: 50 đỏ, đúng phân bổ ở mục 4.1, không test nào của module khác đỏ.
+- **Đột biến:** phiên không chạy lại; kết quả ở mục 4.1 là của lần chạy thử trên cùng code.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 6 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
+- **Kết quả CI:**
+  - `scripts/check.sh` trên `e4e36f6`: "Test JVM: 4619 test, 0 lỗi. Ảnh screenshot: 250", "Cổng chất lượng: QUA".
+  - `pr-check` 51374570212 xanh, một vòng.
+  - `main-guard`: 51378268913 xanh (guard, ui-test).
+- **Lệch so với plan:**
+  - Không có tệp ngoài mục 3.2. Tệp test không đổi sau commit test.
+  - ADR-0032/L5: `ktlintFormat` đổi định dạng khung rỗng ở commit test, không còn trong kết quả cuối.
+  - Test cũ viết lại đúng câu ở mục 3.5: `EditorRouteTest.comingSoon_showsMessage`, `EditorMoreMenuTest.moreMenu_unbuiltRows_callComingSoon`.
+- **Cần người xem:** bốn ảnh chuẩn mới; hai bước máy thật (video thật, bộ chọn thật).
