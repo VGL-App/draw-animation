@@ -1,7 +1,7 @@
 ---
 ticket: T-067
 title: Gói cọ nâng cao giữ mốc mở khi thưởng tới sau lúc rời màn vẽ
-status: approved
+status: done
 version: 1
 risk_score: 6
 risk_level: medium
@@ -186,3 +186,19 @@ Ghi chú ngoài phạm vi: `onExtraLayersGranted` (mở layer 6 tới 10 bằng 
 - **Ghi chú:** Duyệt cả đợt 20261222-01 ngày 2026-12-23, trong phiên. AI ghi theo lời Nhật, nguyên văn: "Duyệt.", trả lời câu hỏi của AI: "Anh có duyệt đợt 20261222-01 (T-067, T-035 cỡ L rủi ro cao, T-034 cỡ M, duyệt chéo T-035 và T-034) không, hay muốn em tóm tắt các câu hỏi ở mục 8 của ba plan trước?" Trước câu hỏi đó AI đã nói danh sách để `start: auto`, merge là phiên chạy ngay. Người duyệt không trả lời riêng từng câu ở mục 8 và không yêu cầu đổi gì, nên plan được duyệt như đã viết: mọi câu theo đề xuất của AI. Không sửa trường hợp thưởng tới hai màn trong một lượt (câu 2).
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261222-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #136, commit merge `dc5564c`, 2026-12-23 05:16 UTC).
+- **Nhánh, PR:** `claude/T-067-goi-co-mat-moc`, PR #136. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính tự làm bước 3 tới 5 (task nhỏ). Chép ba tệp từ nhánh thử `fdc8003` theo mục 3.1: test `71a1395`, code `4b9f982`.
+- **Test viết trước:** 5 test mới, 5 đỏ đúng lý do của mục 4 trên code cũ. Test JVM mọi module lúc đó: chỉ 5 test này đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 3 ghi chú, chưa sửa:
+  1. KDoc của `proMark` ("Only this view model writes the time of the pack") không còn đúng hẳn, vì ViewModel của màn đã rời cũng ghi được mốc.
+  2. Rời màn khi chờ quảng cáo, mở lại màn vẽ, chạm "Glow" mà không bấm "Watch ad", rồi thưởng tới ViewModel cũ: gói mở nhưng "Glow" không được chọn, và có thể được chọn muộn sau khi hệ thống khôi phục app. Suy từ code, chưa chạy thử, rất hiếm.
+  3. Máy hết chỗ lưu đúng lúc thưởng tới sau khi rời màn: mốc vẫn mất, chỉ có dòng log. Plan đã chấp nhận.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên `4b9f982`: "Test JVM: 4441 test, 0 lỗi. Ảnh screenshot: 239", "Cổng chất lượng: QUA".
+  - `pr-check` 51248788835: đỏ hai lần vì `repo.maven.apache.org` trả 429 (PB-09), xanh ở lần chạy thứ ba. Không sửa code.
+- **Lệch so với plan:** Không có.
+- **Cần người xem:** bước máy thật với quảng cáo thật ở mục 4.
