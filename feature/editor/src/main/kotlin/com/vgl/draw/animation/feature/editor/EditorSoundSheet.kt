@@ -148,10 +148,10 @@ internal fun SoundSheetBody(state: EditorUiState.Ready, actions: EditorSheetActi
 
 /**
  * Keeps the screen on while in the composition: a screen that turns itself off stops the activity, which would end a
- * recording long before its limit. Needs no permission.
+ * recording long before its limit, and an animation being watched (plan T-068). Needs no permission.
  */
 @Composable
-private fun KeepScreenOn() {
+internal fun KeepScreenOn() {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
