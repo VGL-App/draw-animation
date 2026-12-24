@@ -30,7 +30,7 @@ import com.vgl.draw.animation.core.project.render.BackgroundPalette
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import com.vgl.draw.animation.core.project.render.FrameComposer
 import com.vgl.draw.animation.core.project.render.ProjectThumbnails
-import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
+import com.vgl.draw.animation.core.project.render.cameraAt
 import com.vgl.draw.animation.core.project.repository.ProjectFailure
 import com.vgl.draw.animation.core.project.repository.ProjectRepository
 import com.vgl.draw.animation.core.project.repository.ProjectResult
@@ -392,7 +392,7 @@ internal class DefaultEditorRepository(
                     }.awaitAll()
                 }
                 if (kept == null) decoded += cells.filterNotNull()
-                FrameComposer.compose(Canvas(target), width, height, background, cells, CAMERA_ORIGIN)
+                FrameComposer.compose(Canvas(target), width, height, background, cells, cameraAt(project, frameIndex))
             } finally {
                 decoded.forEach { it.recycle() }
             }
@@ -452,7 +452,16 @@ internal class DefaultEditorRepository(
         }
     }
 
-    override suspend fun saveCamera(id: ProjectId, camera: CameraSettings): SaveOutcome = SaveOutcome.SAVED
+    override suspend fun saveCamera(id: ProjectId, camera: CameraSettings): SaveOutcome = try {
+        projectJsonLock(id).withLock {
+            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+            projects.save(stored.copy(camera = camera)).toSaveOutcome()
+        }
+    } catch (e: IOException) {
+        // Not the message: it may hold a path with the id of the project.
+        logger.warn(TAG, "Camera not saved: ${e.javaClass.simpleName}")
+        SaveOutcome.FAILED
+    }
 
     override suspend fun addSound(id: ProjectId, clip: SoundClip, bytes: ByteArray): SaveOutcome {
         val file = ProjectFile.Sound(clip.id, clip.fileExtension)

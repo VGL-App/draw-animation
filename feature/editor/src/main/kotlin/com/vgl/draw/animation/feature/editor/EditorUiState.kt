@@ -131,7 +131,7 @@ sealed interface EditorUiState {
         val shownCamera: CameraKey
             get() = when {
                 tool != EditorTool.CAMERA || eyedropper || playback != null -> CAMERA_ORIGIN
-                else -> CAMERA_ORIGIN
+                else -> cameraEdit ?: cameraAt(project, frameIndex)
             }
 
         /**
