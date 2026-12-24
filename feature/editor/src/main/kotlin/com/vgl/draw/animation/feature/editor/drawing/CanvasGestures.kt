@@ -19,7 +19,9 @@ internal interface CanvasGestureListener {
     fun onStrokeEnd()
     fun onStrokeCancel()
     fun onTransform(centroid: Offset, pan: Offset, zoom: Float, rotation: Float)
-    fun onTransformEnd()
+
+    /** The two fingers left; [takenAway] when they did not leave by themselves. */
+    fun onTransformEnd(takenAway: Boolean)
 }
 
 /**
@@ -32,13 +34,17 @@ internal suspend fun PointerInputScope.detectCanvasGestures(drawEnabled: Boolean
         val down = awaitFirstDown(requireUnconsumed = false)
         var drawing = drawEnabled
         var transformed = false
+        // Until every finger left by itself: the block may be cancelled at any point.
+        var takenAwayAtEnd = true
         try {
             down.consume()
             if (drawing) listener.onStrokeStart(down.position, pressureOf(down))
+            var anyTakenAway = false
             do {
                 val event = awaitPointerEvent()
                 // An up already consumed here is how Compose reports a touch taken away by the system.
                 val takenAway = event.changes.any { it.changedToUpIgnoreConsumed() && it.isConsumed }
+                anyTakenAway = anyTakenAway || takenAway
                 val pressedCount = event.changes.count { it.pressed }
                 if (drawing && (takenAway || event.changes.size > 1)) {
                     drawing = false
@@ -65,9 +71,10 @@ internal suspend fun PointerInputScope.detectCanvasGestures(drawEnabled: Boolean
                 }
                 event.changes.forEach { it.consume() }
             } while (pressedCount > 0)
+            takenAwayAtEnd = anyTakenAway
         } finally {
             if (drawing) listener.onStrokeCancel()
-            if (transformed) listener.onTransformEnd()
+            if (transformed) listener.onTransformEnd(takenAwayAtEnd)
         }
     }
 }

@@ -104,6 +104,7 @@ import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
+import com.vgl.draw.animation.feature.editor.drawing.CameraLimits
 import com.vgl.draw.animation.feature.editor.drawing.HoldRange
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
@@ -619,6 +620,66 @@ private fun ReferenceButton(text: String, onClick: () -> Unit, tag: String) {
  */
 @Composable
 private fun CameraSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
+    val colors = MaterialTheme.colorScheme
+    val key = state.cameraKey
+    val frameId = state.project.frames[state.frameIndex].id
+    // Where a drag of a slider began: zoomed out and in again in one drag, the scene is back where it was, although a
+    // smaller scene may not go as far.
+    var dragStart by remember(frameId) { mutableStateOf<CameraKey?>(null) }
+    val slide: ((CameraKey) -> CameraKey) -> Unit = { change ->
+        val start = dragStart ?: key.also { dragStart = it }
+        actions.onCameraEdit(frameId, change(start))
+    }
+    val slideEnd = {
+        dragStart = null
+        actions.onCameraEditEnd()
+    }
+    Text(
+        text = stringResource(R.string.editor_camera_hint, state.frameIndex + 1),
+        modifier = Modifier.testTag(EditorTestTags.CAMERA_HINT),
+        color = colors.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    val zoomPercent = (key.zoom * CameraLimits.PERCENT).roundToInt()
+    EditorSlider(
+        label = stringResource(R.string.editor_camera_zoom),
+        valueText = stringResource(R.string.editor_percent, zoomPercent),
+        value = zoomPercent.coerceIn(CameraLimits.zoomPercents),
+        range = CameraLimits.zoomPercents,
+        onChange = { percent -> slide { it.copy(zoom = percent / CameraLimits.PERCENT) } },
+        tag = EditorTestTags.CAMERA_ZOOM,
+        onFinished = slideEnd,
+    )
+    val degrees = key.rotationDegrees.roundToInt()
+    EditorSlider(
+        label = stringResource(R.string.editor_camera_rotate),
+        valueText = stringResource(R.string.editor_degrees, degrees),
+        value = degrees.coerceIn(CameraLimits.degrees),
+        range = CameraLimits.degrees,
+        onChange = { turn -> slide { it.copy(rotationDegrees = turn.toFloat()) } },
+        tag = EditorTestTags.CAMERA_ROTATE,
+        onFinished = slideEnd,
+    )
+    SwitchRow(
+        text = stringResource(R.string.editor_camera_on),
+        checked = state.project.camera.enabled,
+        onChange = actions.onCameraToggle,
+        tag = EditorTestTags.CAMERA_ON,
+        supporting = stringResource(R.string.editor_camera_on_hint),
+    )
+    TextButton(
+        onClick = actions.onCameraReset,
+        modifier = Modifier.height(TouchTarget).testTag(EditorTestTags.CAMERA_RESET),
+        shape = RoundedCornerShape(ReferenceButtonCorner),
+        colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface),
+        contentPadding = PaddingValues(start = ReferenceButtonStart, end = Spacing.lg),
+    ) {
+        Text(
+            text = stringResource(R.string.editor_camera_reset),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+        )
+    }
 }
 
 /** A color of the onion skin as the design draws it: a 28 dp disc in a 36 dp ring. It only shows; the text says it. */
@@ -1149,7 +1210,7 @@ internal fun EditorSlider(
                 )
                 setProgress { target ->
                     change(target.roundToInt())
-                    Unit
+                    currentOnFinished()
                     true
                 }
             }
@@ -1157,15 +1218,15 @@ internal fun EditorSlider(
                 val thumb = ThumbSize.toPx()
                 detectTapGestures {
                     change(valueAt(it.x, size.width.toFloat(), thumb, range))
-                    Unit
+                    currentOnFinished()
                 }
             }
             .pointerInput(range) {
                 val thumb = ThumbSize.toPx()
                 detectHorizontalDragGestures(
                     onDragStart = { change(valueAt(it.x, size.width.toFloat(), thumb, range)) },
-                    onDragEnd = { },
-                    onDragCancel = { },
+                    onDragEnd = { currentOnFinished() },
+                    onDragCancel = { currentOnFinished() },
                 ) { pointer, _ ->
                     pointer.consume()
                     change(valueAt(pointer.position.x, size.width.toFloat(), thumb, range))

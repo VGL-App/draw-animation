@@ -26,6 +26,7 @@ import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.SoundClipId
 import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.core.project.model.canvasSize
+import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
 import com.vgl.draw.animation.feature.editor.data.BASIC_EFFECTS_PACK
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.EffectPack
@@ -997,6 +998,10 @@ class EditorViewModel @Inject constructor(
         if (undo) history.undone() else history.redone()
         val project = step.projectAfter(current.project, undo)
         if (step is FramesStep) {
+            if (project.camera != current.project.camera) {
+                state.value = current.copy(project = current.project.copy(camera = project.camera))
+                cameraStale = true
+            }
             // The frame open before the step, or after it: whatever frame is open now (plan T-030).
             applyFrames(project.frames, step.current(undo))
             logger.debug(LOG_TAG, "${if (undo) "Undo" else "Redo"}: ${step.label}")
@@ -1291,7 +1296,7 @@ class EditorViewModel @Inject constructor(
             EditorTool.FILL -> onSheetOpen(EditorSheet.FILL)
             EditorTool.SHAPE -> onSheetOpen(EditorSheet.SHAPE)
             EditorTool.TEXT -> onSheetOpen(EditorSheet.TEXT)
-            EditorTool.CAMERA -> effectChannel.trySend(EditorEffect.ComingSoon)
+            EditorTool.CAMERA -> onSheetOpen(EditorSheet.CAMERA)
         }
     }
 
@@ -1301,6 +1306,17 @@ class EditorViewModel @Inject constructor(
      * one, another tool, the eyedropper, or while the animation plays.
      */
     fun onCameraEdit(frameId: FrameId, key: CameraKey) {
+        state.update { current ->
+            val editable = current is EditorUiState.Ready &&
+                current.project.frames[current.frameIndex].id == frameId &&
+                current.tool == EditorTool.CAMERA &&
+                !current.eyedropper &&
+                current.playback == null
+            if (!editable) return@update current
+            val project = (current as EditorUiState.Ready).project
+            val canvas = canvasSize(project.aspectRatio, project.resolution)
+            current.copy(cameraEdit = key.limited(canvas.width, canvas.height))
+        }
     }
 
     /**
@@ -1308,14 +1324,24 @@ class EditorViewModel @Inject constructor(
      * of the history (KB-11), and the camera is on: what the user sees while changing it stays (plan T-037, question 1).
      */
     fun onCameraEditEnd() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val key = current.cameraEdit ?: return
+        setCameraKey(current.project.frames[current.frameIndex].id, key, turnOn = true)
     }
 
     /** The finger was taken away: the camera of the frame stays what it was. */
     fun onCameraEditCancel() {
+        state.update { if (it is EditorUiState.Ready) it.copy(cameraEdit = null) else it }
     }
 
-    /** "Reset camera": this frame shows the scene where it was drawn; the keys of the other frames stay. */
+    /**
+     * "Reset camera": a key at the origin on this frame, also when no frame has one, so the scene can start from there
+     * and move to the key of a later frame; the keys of the other frames stay.
+     */
     fun onCameraReset() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val id = current.project.frames[current.frameIndex].id
+        setCameraKey(id, CAMERA_ORIGIN, turnOn = false)
     }
 
     /**
@@ -1330,7 +1356,7 @@ class EditorViewModel @Inject constructor(
         val camera = if (turnOn) CameraSettings(enabled = true) else current.project.camera
         val moved = after != before
         if (moved) {
-            history.push(FramesStep(before, after, id, id, LABEL_CAMERA))
+            history.push(FramesStep(before, after, id, id, LABEL_CAMERA, camera != current.project.camera))
             framesStale = true
         }
         if (camera != current.project.camera) cameraStale = true
@@ -1343,7 +1369,7 @@ class EditorViewModel @Inject constructor(
         )
         if (!moved && camera == current.project.camera) return@afterHistory
         markUnsaved()
-        logger.info(LOG_TAG, "Camera: zoom=${key.zoom} rotate=${key.rotationDegrees} pan=${key.panX},${key.panY}")
+        logger.debug(LOG_TAG, "Camera: zoom=${key.zoom} rotate=${key.rotationDegrees} pan=${key.panX},${key.panY}")
     }
 
     /**
@@ -1351,6 +1377,15 @@ class EditorViewModel @Inject constructor(
      * the project as the onion skin, not a step of the history; the next round writes it.
      */
     fun onCameraToggle(on: Boolean) {
+        val current = state.value as? EditorUiState.Ready ?: return
+        if (current.project.camera.enabled == on) return
+        state.value = current.copy(
+            project = current.project.copy(camera = CameraSettings(enabled = on)),
+            cameraEdit = null,
+        )
+        cameraStale = true
+        markUnsaved()
+        logger.info(LOG_TAG, "Camera: on=$on")
     }
 
     /**

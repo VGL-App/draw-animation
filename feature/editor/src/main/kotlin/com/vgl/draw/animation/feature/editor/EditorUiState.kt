@@ -10,6 +10,7 @@ import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
+import com.vgl.draw.animation.core.project.render.cameraAt
 import com.vgl.draw.animation.feature.editor.data.BasicEffect
 import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.data.ReferenceFailure
@@ -130,7 +131,7 @@ sealed interface EditorUiState {
         val shownCamera: CameraKey
             get() = when {
                 tool != EditorTool.CAMERA || eyedropper || playback != null -> CAMERA_ORIGIN
-                else -> CAMERA_ORIGIN
+                else -> cameraEdit ?: cameraAt(project, frameIndex)
             }
 
         /**
