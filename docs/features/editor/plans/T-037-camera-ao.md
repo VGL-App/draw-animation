@@ -39,6 +39,13 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thi�
 
 ### 3.1. Cách làm
 
+**Cách lấy code từ nhánh thử.** Code và test đủ của plan nằm ở nhánh `trial/T-037-camera-ao` trên GitHub, tách từ `origin/main` ở `c096ac1`, ba commit: test và khung rỗng (`c38af45`), code (`3c55412`), ảnh (`391d130`), đã gồm phần sửa theo hai lần rà soát. Mục mô tả bên dưới là nghĩa của code đó; lệch nhau thì dừng và báo.
+
+1. `git fetch origin +refs/heads/trial/T-037-camera-ao:refs/remotes/origin/trial/T-037-camera-ao`, rồi `git rev-parse origin/trial/T-037-camera-ao` phải là `391d130b4e01e417ded4c484d76592d780cc18e9`. Khác thì dừng và báo, không chép. Không đọc `FETCH_HEAD`.
+2. **Commit test:** với mỗi tệp của `git diff --name-only c096ac1 origin/trial/T-037-camera-ao -- feature/editor/src/test/kotlin`, áp `git diff c096ac1 origin/trial/T-037-camera-ao -- <tệp> | git apply --3way`; main và chuỗi thì với mỗi tệp của `git diff --name-only c096ac1 c38af45 -- feature/editor/src/main`, áp `git diff c096ac1 c38af45 -- <tệp> | git apply --3way`. Chạy test, thấy đỏ như mục 4.1, rồi commit.
+3. **Commit code:** với mỗi tệp của `git diff --name-only c38af45 origin/trial/T-037-camera-ao -- feature/editor/src/main`: `git diff c38af45 origin/trial/T-037-camera-ao -- <tệp> | git apply --3way`. Xung đột thì giữ phần đã có trên nhánh chính và phần của nhánh thử, không giữ thân rỗng của khung.
+4. Không chép ảnh chuẩn và ảnh `_compare.png`: phiên tự ghi theo mục 4.
+
 **Đã có sẵn, chỉ dùng:** `CameraKey` (`panX`, `panY` là phần của bề rộng, cao khung; `zoom`; `rotationDegrees`), `Frame.cameraKey`, `Project.camera: CameraSettings(enabled = false)`, `cameraAt`, `cameraMatrix`, `CAMERA_ORIGIN`, `FrameComposer.compose(..., camera)`. File xuất và ảnh thu nhỏ đã đi qua `StoreFrameRenderer`, vốn đã vẽ theo camera. `EditorRepository.saveFrames` đã ghi điểm đặt cùng danh sách khung; nhân bản, dán khung đã giữ điểm đặt (`copyOf`).
 
 **Phép tính.** `drawing/CameraEdit.kt`, hàm thuần:
@@ -54,6 +61,7 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thi�
 - `onToolAgain(CAMERA)` mở `EditorSheet.CAMERA` (mới).
 - `onCameraEdit(frameId, key)`: hiện ngay, đưa vào giới hạn. Bỏ qua khi khung không còn là khung đang mở, công cụ khác, đang hút màu hay đang phát.
 - `onCameraEditEnd()`: đặt điểm cho khung, thành đúng một bước hoàn tác (`FramesStep`, nhãn `camera`), và bật "Camera on" nếu đang tắt (câu hỏi 1). Chờ hoàn tác, làm lại, nhân bản, dán còn chạy dở bằng `afterHistory`; khung mất trong lúc chờ thì bỏ. Không đi qua `applyFrames`, để khung đang mở, onion skin và lựa chọn trên dòng thời gian không bị dựng lại sau mỗi lần nhấc tay.
+- Lần kéo tự bật công tắc thì bước hoàn tác nhớ điều đó (`FramesStep.turnedCameraOn`): hoàn tác tắt công tắc lại, làm lại thì bật, để phát thử và file xuất đúng như trước lần kéo (KB-11). Công tắc bấm tay vẫn không vào lịch sử; bấm tắt rồi bật giữa chừng mà hoàn tác lần kéo đó thì công tắc vẫn tắt, như trước lần kéo.
 - `onCameraEditCancel()`: hệ thống lấy mất chạm thì camera như cũ. Đổi khung, đổi công cụ, phát hay hút màu giữa lúc kéo thì phần kéo dở mất. Riêng bảng "Camera" đóng khi ngón tay còn trên thanh trượt thì giữ giá trị đang hiện, vì thanh trượt khi đó không báo nhấc tay.
 - `onCameraReset()`: ghi điểm gốc cho khung, một bước hoàn tác, kể cả khi chưa khung nào có điểm: đó là cách đặt chỗ bắt đầu của chuyển động (câu hỏi 8). Chỉ không làm gì khi khung đã có điểm gốc. Không bật công tắc.
 - `onCameraToggle(on)`: đổi ngay, không vào lịch sử, như onion skin và tốc độ khung (câu hỏi 3).
@@ -64,14 +72,14 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thi�
 
 **Kho.** `EditorRepository.saveCamera(id, CameraSettings)` ghi đúng trường `camera` dưới `projectJsonLock`, như `saveFrameRate`. `StorePlaybackFrames` đổi `CAMERA_ORIGIN` thành `cameraAt(project, frameIndex)`. Mỗi khung phát chỉ thêm một phép nhân ma trận lúc vẽ, không thêm lần đọc hay giải mã nào; phần này chạy ngoài luồng chính nên không chạm nguyên nhân nghi ngờ của FB-20261223-01 (âm thanh lúc vòng lại).
 
-**Canvas** (`EditorCanvas.kt`): trong `CanvasGestureListener` có sẵn, khi công cụ là camera và không hút màu:
+**Canvas** (`EditorCanvas.kt`): trong `CanvasGestureListener` có sẵn, khi công cụ là camera, không hút màu và không đang phát (đang phát thì hai ngón vẫn đổi khung nhìn như mọi công cụ, plan T-035):
 
-- Một ngón, sau khi đi quá 8 dp (`TapSlop`), lia cảnh. Hai ngón gọi `movedBy` thay cho `viewport.transformedBy`, sau khi quá 8 dp, 4% phóng hay 3° xoay, nên khung nhìn đứng yên. Chạm một hay hai ngón không tạo điểm đặt. Vị trí ngón đổi qua khung nhìn hiện tại, nên vẫn đúng khi canvas đang được phóng hay xoay từ trước.
+- Một ngón, sau khi đi quá 8 dp (`TapSlop`), lia cảnh. Hai ngón gọi `movedBy` thay cho `viewport.transformedBy`, sau khi quá 8 dp, 4% phóng hay 3° xoay, nên khung nhìn đứng yên. Chạm một hay hai ngón không tạo điểm đặt. Khi hai ngón vượt ngưỡng, phần đã chụm tính quanh điểm giữa hai ngón lúc chạm xuống (`centroid + pan - pinchPan`), không quanh `centroid` của sự kiện đầu, vì ở sự kiện đó chỉ có ngón thứ nhất được tính. Vị trí ngón đổi qua khung nhìn hiện tại, nên vẫn đúng khi canvas đang được phóng hay xoay từ trước.
 - Ngón thứ hai chạm xuống: phần đã lia được dùng tiếp. Nhấc hết tay mới gọi `onCameraEnd` một lần.
 - `CanvasGestureListener.onTransformEnd` nhận thêm `takenAway`: hệ thống lấy mất chạm khi đang dùng hai ngón thì gọi `onCameraCancel`, như với một ngón. Khung nhìn bỏ qua tham số này, giữ hành vi cũ.
 - `FrameContent.draw` thêm tham số `camera` (mặc định gốc) cho ảnh nền, `underlay` và các layer. Onion skin và lớp vẽ theo của T-036 đi cùng cảnh (câu hỏi 4).
 
-**Bảng** (`EditorSheets.kt`): `CameraSheetBody` dùng lại `SheetFrame`, `SwitchRow` và `EditorSlider`. `EditorSlider` thêm `onFinished` (mặc định rỗng), gọi khi chạm, nhấc tay, hủy kéo và khi trình đọc màn hình đặt giá trị; các bảng khác không đổi. Một lần kéo thanh trượt tính từ camera lúc bắt đầu kéo, nên thu nhỏ rồi phóng lại trong một lần kéo không mất độ lia. "Reset camera" là nút chữ cao 48 dp, màu `onSurface`, lề đầu 20 dp.
+**Bảng** (`EditorSheets.kt`): `CameraSheetBody` dùng lại `SheetFrame`, `SwitchRow` và `EditorSlider`. `EditorSlider` thêm `onFinished` (mặc định rỗng), gọi khi chạm, nhấc tay, hủy kéo (chủ ý: trên thanh trượt thì giữ giá trị đang hiện, khác với canvas) và khi trình đọc màn hình đặt giá trị; các bảng khác không đổi. Một lần kéo thanh trượt tính từ camera lúc bắt đầu kéo, nên thu nhỏ rồi phóng lại trong một lần kéo không mất độ lia. "Reset camera" là nút chữ cao 48 dp, màu `onSurface`, lề đầu 20 dp.
 
 Chuỗi mới, cùng tên ở `values` và `values-vi`:
 
@@ -94,6 +102,7 @@ Nghĩa của số: "Zoom" lớn hơn 100% là cảnh to hơn; "Rotate" dương l
 | Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/CameraEdit.kt` | Giới hạn và phép tính của camera |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/FrameContent.kt` | `draw` thêm `camera` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/CanvasGestures.kt` | `onTransformEnd(takenAway)` |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/drawing/FramesStep.kt` | `turnedCameraOn` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/EditorRepository.kt` | `saveCamera`, KDoc của `openPlayback` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/DefaultEditorRepository.kt` | `saveCamera`; khung phát vẽ theo camera |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorUiState.kt` | `cameraEdit`, `cameraKey`, `shownCamera` |
@@ -146,6 +155,8 @@ Không có.
 | Như trên, qua cả màn hình | Như trên | `EditorRouteTest.toolAgain_notBuiltTool_showsComingSoon` | Đổi tên thành `toolAgain_camera_opensItsSheet`. Câu mới: chọn lần đầu không mở bảng, chạm lại thì có nút "Reset camera"; đặt "Zoom" 120 thì hiện "120%" và công tắc bật; bấm "Reset camera" thì hiện "100%" |
 | Phát thử vẽ mọi khung ở gốc | Khung phát vẽ qua `cameraAt` | `DefaultEditorRepositoryTest.openPlayback_*` | Giữ: các dự án của test không bật camera nên vẫn ở gốc |
 | Canvas luôn hiện cả khung, không qua camera | Chỉ công cụ camera hiện qua camera | `FrameContentTest`, `EditorCanvasGestureTest` | Giữ: không test nào ở đó dùng công cụ camera; tham số `camera` mặc định là gốc |
+| Đang phát, công cụ camera: hai ngón đổi khung nhìn | Giữ nguyên | Chưa có test nào cho công cụ camera | Test mới `EditorCameraSheetTest.playing_twoFingersMoveTheView_notTheScene` |
+| `FramesStep` chỉ trả lại danh sách khung | Bước camera đã tự bật công tắc thì trả lại cả công tắc | `FramesStepTest` | Giữ: tham số mới mặc định `false` |
 | Thanh trượt của các bảng | Thêm `onFinished` mặc định rỗng | `EditorSheetsTest` và test của các bảng khác | Giữ |
 
 Sau plan này không công cụ nào còn báo "Coming soon"; dòng "Replay tour" của menu và lần thêm layer quá giới hạn vẫn báo như cũ.
@@ -155,11 +166,11 @@ Sau plan này không công cụ nào còn báo "Coming soon"; dòng "Replay tour
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
 | KB-15, tiêu chí 1: lia, phóng, xoay | Unit test | `CameraEditTest.movedBy_oneFinger_onlyPans`; `movedBy_twoFingers_scenePointStaysUnderThem`: từ camera đã lia, phóng 1.3, xoay 20°, điểm của cảnh dưới (300, 700) tới đúng (340, 760), đo bằng `cameraMatrix`; `limits_zoomTurnAndPan`; `limits_turned_sceneStaysOnTheFrame_cornersReached`: 300% ở 0°, 45°, 90°, -120°, 180°, bốn góc của cảnh kéo được vào giữa khung và không đi quá |
-| KB-15, tiêu chí 1: cử chỉ trên canvas | Compose UI test | `EditorCameraSheetTest.oneFinger_pansTheScene_notTheView`: ô đỏ của cảnh theo ngón tay, canvas đứng yên, không nét nào được vẽ; `twoFingers_zoomAndTurn_goOnFromThePan`: lia rồi chụm trong một lần chạm, 200% và 90°, báo kết thúc một lần; `tap_setsNothing`, `twoFingerTap_setsNothing`; `viewZoomedBefore_andSheetOpen_sceneStillUnderTheFinger`: thu khung nhìn bằng cọ trước, bảng đang mở, cảnh vẫn theo đúng ngón tay |
+| KB-15, tiêu chí 1: cử chỉ trên canvas | Compose UI test | `EditorCameraSheetTest.oneFinger_pansTheScene_notTheView`: ô đỏ của cảnh theo ngón tay, canvas đứng yên, không nét nào được vẽ; `twoFingers_zoomAndTurn_goOnFromThePan`: lia rồi chụm trong một lần chạm, 200% và 90°, báo kết thúc một lần; `twoFingers_noPanBefore_middleStays`: chụm ngay, không lia trước, điểm giữa đứng yên; `playing_twoFingersMoveTheView_notTheScene`; `tap_setsNothing`, `twoFingerTap_setsNothing`; `viewZoomedBefore_andSheetOpen_sceneStillUnderTheFinger`: thu khung nhìn bằng cọ trước, bảng đang mở, cảnh vẫn theo đúng ngón tay |
 | KB-15, tiêu chí 1: không đổi nét | Unit test | `EditorCameraTest.edit_changesNoStroke`: ảnh của layer giống hệt trước và sau |
 | KB-15, tiêu chí 2: phát theo camera | Unit test | `DefaultEditorRepositoryTest.openPlayback_throughTheCamera_offAtTheOrigin`: khung 1 ở 0, khung 3 lia 0,4; khung 2 nằm đúng giữa (0, 108, 216 điểm ảnh); tắt camera thì cả ba ở 0. `EditorCameraTest.playback_getsTheKeys` |
 | KB-15, tiêu chí 2: file xuất theo camera | Test có sẵn của `:core:project` | `StoreFrameRendererTest`, `CameraTimelineTest` |
-| KB-15, tiêu chí 3: tắt, hoàn tác | Unit test | `EditorCameraTest.switchOff_sceneAtOrigin_keysKept_editTurnsItOn`; `edit_shownAtOnce_oneStepAtTheEnd_undoRedo` |
+| KB-15, tiêu chí 3: tắt, hoàn tác | Unit test | `EditorCameraTest.switchOff_sceneAtOrigin_keysKept_editTurnsItOn`; `edit_shownAtOnce_oneStepAtTheEnd_undoRedo`; `undoOfTheEditThatTurnedItOn_turnsItOffAgain_saved` |
 | KB-15, tiêu chí 4: bảng | Compose UI test | `EditorCameraSheetTest.sheet_showsTheFrameAndItsCamera_controlsReport` (chữ "Frame 12 · ...", 120%, 0°); `sheet_atTheDesignsPlace` (bảng cao 402 dp, vị trí hai thanh trượt và nút, sai số 2 dp); `slider_dragged_endsOnce`, `zoomSlider_downAndUpInOneDrag_keepsThePan`; `EditorRouteTest.toolAgain_camera_opensItsSheet` |
 | KB-15, tiêu chí 4: "Reset camera" | Unit test | `EditorCameraTest.reset_originKeyOnThisFrameOnly_undoable`; `reset_firstKeyOfTheProject_moveStartsThere_twiceIsOnce`: khung 1 ở gốc, khung 3 phóng 200% thì khung 2 là 150% |
 | Nét vẽ và màu hút đúng chỗ ngón tay | Unit test, Compose UI test | `EditorCameraTest.otherToolEyedropperPlayback_showNoCamera_editsDropped`; `EditorCameraSheetTest.canvas_throughTheCamera_onlyWithItsTool` (điểm ảnh) |
@@ -186,14 +197,15 @@ Test có phát thử phải dừng phát trước khi khẳng định: câu kh�
 
 Không bắt buộc (E dưới 2), vẫn chạy thử để đo trước:
 
-- **Đã chạy thử:** 2026-12-23, code và test đủ theo mục 3.1, 3.2, 4 trên `origin/main` c096ac1, trong phiên cloud (Linux). Code chưa có trên GitHub (câu hỏi 7).
+- **Đã chạy thử:** 2026-12-23, code và test đủ theo mục 3.1, 3.2, 4 trên `origin/main` c096ac1, trong phiên cloud (Linux). Sửa thêm trên máy dev ngày 2026-12-24 (rà soát lần hai). Code ở nhánh `trial/T-037-camera-ao`, `391d130b4e01e417ded4c484d76592d780cc18e9`.
 - **Lệnh:** `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorCamera*' --tests '*CameraEditTest' --tests '*FrameContentTest' --tests '*EditorRouteTest' --tests '*EditorShapeTextTest' --tests '*EditorToolsTest' --tests '*DefaultEditorRepositoryTest' --max-workers=2`.
 - **Đỏ trên khung rỗng**, trước khi sửa theo rà soát: 26 đỏ trên 155 test của các lớp đó (chưa có `FrameContentTest`), đều là test mới hay test viết lại ở mục 3.5. Chỉ `tap_setsNothing` qua sẵn, vì nó kiểm "không có gì xảy ra". Các test thêm sau rà soát (`limits_turned_...`, `reset_firstKeyOfTheProject_...`, `twoFingerTap_setsNothing`, `touchTakenAway_cancels`, `viewZoomedBefore_...`, `zoomSlider_...`, `draw_camera_...`) chưa chạy trên khung rỗng: phiên làm task chạy ở bước 3; `twoFingerTap_setsNothing` cũng sẽ qua sẵn.
 - **Qua với code đã sửa:** mọi test của các lớp trên qua.
 - **Đột biến**, năm hành vi, mỗi cái làm đỏ đúng một test: bỏ ngưỡng của hai ngón (`twoFingerTap_setsNothing`), ghi khi hệ thống lấy chạm (`touchTakenAway_cancels`), chặn độ lia không theo góc xoay (`limits_turned_...`), bỏ `afterHistory` (`editDuringDuplicate_...`), đóng bảng không ghi (`sheetClosedDuringEdit_keepsIt`).
+- **Sau rà soát lần hai:** ba test mới (`twoFingers_noPanBefore_middleStays`, `playing_twoFingersMoveTheView_notTheScene`, `undoOfTheEditThatTurnedItOn_...`) đỏ trên code trước khi sửa, đúng câu khẳng định của từng lỗi, và qua sau khi sửa. **Đỏ trên khung rỗng của nhánh thử** (`c38af45`, cùng lệnh trên): 173 test, 32 đỏ: `EditorCameraTest` 12, `EditorCameraSheetTest` 10, `CameraEditTest` 5, `DefaultEditorRepositoryTest` 2, `EditorRouteTest`, `EditorShapeTextTest`, `EditorToolsTest` mỗi lớp 1. Bốn test mới qua sẵn: `tap_setsNothing`, `twoFingerTap_setsNothing`, `playing_twoFingersMoveTheView_notTheScene` (khung rỗng chưa có cử chỉ camera) và `draw_camera_movesLayersAndUnderlay` (`FrameContent.draw` của khung đã đủ).
 - **Ảnh chuẩn:** ghi ba ảnh `camera`. Đã mở cả ba ảnh: bảng khớp thiết kế, ở khung thấp mọi điều khiển hiện trọn.
 - **`scripts/design-compare.sh editor`:** `EditorScreen_camera_light` lệch 3,9%, `EditorScreen_camera_dark` 6,8%. Lệch chủ yếu vì không có dải quảng cáo và vì canvas hiện cảnh ở 120%, còn thiết kế vẽ cảnh ở 100%.
-- **`scripts/check.sh`:** qua trên code đã sửa ("Test JVM: 4652 test, 0 lỗi. Ảnh screenshot: 253", "Cổng chất lượng: QUA", mã thoát 0), khoảng 14 phút trong phiên cloud.
+- **`scripts/check.sh`:** qua trên code đã sửa ("Test JVM: 4652 test, 0 lỗi. Ảnh screenshot: 253", "Cổng chất lượng: QUA", mã thoát 0), khoảng 14 phút trong phiên cloud. Chạy lại trên máy dev, macOS: qua trên bản cuối `391d130` ("Test JVM: 4655 test, 0 lỗi. Ảnh screenshot: 253", "Cổng chất lượng: QUA").
 - **Chưa chứng minh được:** cảm giác và độ mượt khi dùng hai ngón trên máy thật.
 
 ## 5. Chấm rủi ro
@@ -206,7 +218,7 @@ Không bắt buộc (E dưới 2), vẫn chạy thử để đo trước:
 | B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đã chốt; còn vài chi tiết AI đề xuất (mục 8) |
 | C. Khả năng kiểm chứng tự động | 1 | Phép tính, cử chỉ, điểm ảnh, lưu có test JVM; cảm giác hai ngón cần máy thật |
 | D. Ảnh hưởng chéo | 2 | T-038 sửa cùng các file |
-| E. Độ mới của kỹ thuật | 1 | Dùng lại cử chỉ canvas và phần vẽ camera đã có |
+| E. Độ mới của kỹ thuật | 1 | Dùng lại cử chỉ canvas và phần vẽ camera đã có từ T-004. Ticket ghi sơ bộ là kỹ thuật mới, nhưng phần mới đó đã làm ở T-004 |
 | **Tổng** | 7 | **Mức: Trung bình** |
 
 ## 6. Ảnh hưởng chéo
@@ -223,7 +235,7 @@ Không bắt buộc (E dưới 2), vẫn chạy thử để đo trước:
 ## 8. Câu hỏi cho người duyệt
 
 1. **"Camera on" đang tắt mà người dùng kéo cảnh thì sao?** Dự án mới mặc định tắt.
-   - Đề xuất của AI: tự bật khi nhấc tay, để thứ vừa đặt có tác dụng. Hoàn tác bỏ điểm đặt nhưng không tắt lại công tắc; không còn điểm nào thì cảnh vẫn ở gốc.
+   - Đề xuất của AI: tự bật khi nhấc tay, để thứ vừa đặt có tác dụng. Hoàn tác thì bỏ điểm đặt và tắt lại công tắc, nên mọi thứ như trước lần kéo.
    - Hệ quả: khung đã có điểm (ví dụ 200%) mà công tắc đang tắt thì canvas hiện 100%; vừa kéo là cảnh nhảy lên 200% rồi mới theo tay, và điểm của các khung khác cũng có hiệu lực lại. Cách kia là khóa cử chỉ và thanh trượt khi tắt, nhưng khi đó dự án mới chọn camera xong kéo không thấy gì.
 2. **Khoảng của thanh trượt chưa có trong spec.**
    - Đề xuất của AI: "Zoom" 50 tới 300%, "Rotate" -180° tới 180°. Hai ngón cũng theo khoảng này: xoay tới 180° thì dừng, không vòng sang -180°, vì nội suy đi thẳng theo số độ và sẽ quay ngược cả vòng.
@@ -232,16 +244,18 @@ Không bắt buộc (E dưới 2), vẫn chạy thử để đo trước:
 4. **Onion skin và lớp vẽ theo có đi cùng camera không?** Plan T-036 để lại câu này cho T-037.
    - Đề xuất của AI: có, khi đang chọn công cụ camera; cả hai vẽ qua camera của khung đang mở nên vẫn khớp nét. File xuất và phát thử không có hai lớp này. Thước và trục đối xứng thì đứng yên, vì chúng là của khung nhìn.
 5. **Đổi sang cọ thì canvas về không camera.**
-   - Đề xuất của AI: đúng như vậy, để nét vẽ nằm đúng dưới ngón tay (đã chốt ở plan T-019). Người dùng xem chuyển động bằng phát thử.
+   - Đề xuất của AI: đúng như vậy, để nét vẽ nằm đúng dưới ngón tay (theo lý do ở plan T-019, vốn để T-037 quyết). Người dùng xem chuyển động bằng phát thử.
 6. **Muốn phóng khung nhìn khi đang chọn công cụ camera thì sao?** Hai ngón đã dùng cho cảnh.
-   - Đề xuất của AI: đổi sang công cụ khác để phóng khung nhìn; khung nhìn đó giữ nguyên khi quay lại camera.
-7. **Phiên tự chạy lấy code từ đâu?** Code thử đã có đủ nhưng chưa có trên GitHub, vì phiên không được giao việc đẩy nhánh `trial/*`.
-   - Đề xuất của AI: dev tải tệp `trial-T-037.patch` của phiên Claude, đẩy thành `trial/T-037-camera-ao`, rồi AI ghi SHA và cách chép vào mục 3.1 trước khi duyệt, như T-036. Không làm thì phiên viết lại từ mục 3.1.
+   - Đề xuất của AI: đổi sang công cụ khác để phóng khung nhìn; khung nhìn đó giữ nguyên khi quay lại camera. Đang phát thử thì hai ngón vẫn phóng khung nhìn.
+7. **Phiên tự chạy lấy code từ đâu?** Đã có: nhánh `trial/T-037-camera-ao` (mục 3.1).
+   - Đề xuất của AI: chép từ nhánh đó như T-036.
 
 8. **Chỉ đặt một điểm ở khung N thì cảnh nhảy tại N.** Luật của T-004: mọi khung trước điểm đầu tiên ở gốc. Muốn cảnh chuyển động dần từ khung 1 thì phải đặt một điểm ở khung 1; bấm "Reset camera" ở đó là đủ.
    - Đề xuất của AI: giữ luật này và không tự ghi điểm ở khung 1, vì đôi khi người dùng muốn cắt cảnh. Nếu dev thử thấy khó hiểu thì thêm lời nhắc ở ticket sau.
 
-**Rà soát độc lập (2026-12-23, plan `e6abb17`, code thử trước khi sửa):** 1 chặn (mục 4.1 chưa có kết quả, nay đã điền), 7 nên sửa, 6 ghi chú; tìm ra bằng đọc code. Đã sửa cả bảy trong plan và code thử, kèm test: chạm hai ngón tạo điểm đặt; giới hạn độ lia sai khi cảnh xoay; hệ thống lấy chạm hai ngón mà vẫn ghi; "Reset camera" khi chưa có điểm nào; hệ quả của câu hỏi 1; hai lời hứa chưa có test; chữ "canvas" trong bản tiếng Việt. Đã sửa bốn ghi chú (độ lia khi kéo thanh trượt, thước và trục đối xứng, câu về "Coming soon", test của `FrameContent.draw`) và chuyển log camera sang mức `debug`. Còn lại, chấp nhận: đóng bảng bằng Back khi một ngón đang lia trên canvas thì thành hai bước hoàn tác. **Phần sửa sau rà soát chưa được rà soát lại.**
+**Rà soát độc lập (2026-12-23, plan `e6abb17`, code thử trước khi sửa):** 1 chặn (mục 4.1 chưa có kết quả, nay đã điền), 7 nên sửa, 6 ghi chú; tìm ra bằng đọc code. Đã sửa cả bảy trong plan và code thử, kèm test: chạm hai ngón tạo điểm đặt; giới hạn độ lia sai khi cảnh xoay; hệ thống lấy chạm hai ngón mà vẫn ghi; "Reset camera" khi chưa có điểm nào; hệ quả của câu hỏi 1; hai lời hứa chưa có test; chữ "canvas" trong bản tiếng Việt. Đã sửa bốn ghi chú (độ lia khi kéo thanh trượt, thước và trục đối xứng, câu về "Coming soon", test của `FrameContent.draw`) và chuyển log camera sang mức `debug`. Còn lại, chấp nhận: đóng bảng bằng Back khi một ngón đang lia trên canvas thì thành hai bước hoàn tác. 
+
+**Rà soát lần hai (2026-12-24, code `72f6b68`):** 0 chặn, 4 nên sửa, 3 ghi chú. Đã sửa trong code thử, kèm test: chụm phóng quanh ngón thứ nhất; hai ngón không đổi khung nhìn khi đang phát; hoàn tác không trả lại công tắc. Đã cập nhật chỗ lấy code và ba ghi chú trong plan. Một agent khác đã đọc lại phần sửa này: ba lỗi đã hết, không sinh lỗi mới; khung rỗng cũ không biên dịch được với test cuối nên nhánh thử đã xếp lại thành ba commit, cùng nội dung.
 
 ## 9. Quyết định duyệt
 
