@@ -180,7 +180,7 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 - **Ảnh chuẩn:** ghi ba ảnh `tour`, đã mở cả ba: thẻ, viền, độ tối khớp thiết kế; ở khung thấp nút "thêm" được cuộn vào và khoanh đúng.
 - **`scripts/design-compare.sh editor`:** `EditorScreen_tour_light` lệch 18,7%, `EditorScreen_tour_dark` 16,9%. Lệch chủ yếu vì chưa có dải quảng cáo: canvas, thanh công cụ và thẻ nằm cao hơn, lớp tối bắt đầu sớm hơn.
 - **Kịch bản:** `scripts/device-scenario.py check` trả mã 0 cho cả bốn tệp; chưa chạy trên emulator.
-- **`scripts/check.sh`:** @@CHECK@@
+- **`scripts/check.sh`:** qua trên bản cuối ("Test JVM: 4689 test, 0 lỗi. Ảnh screenshot: 256", "Cổng chất lượng: QUA"), 13 phút, phiên cloud.
 - **Chưa chứng minh được:** TalkBack trên máy thật; bốn kịch bản trên emulator.
 
 ## 5. Chấm rủi ro
