@@ -437,7 +437,7 @@ internal fun EditorScreen(
     val tour = ready?.tour
     val focus = remember(tour) { tour?.let { TourFocus(it.target) } }
     // Everything under the tour does nothing, also for a screen reader or a keyboard, which no layer over it stops.
-    val covered = false
+    val covered = tour != null
     val areaActions = if (covered) EditorSheetActions() else sheetActions
     val areaTimelineActions = if (covered) EditorTimelineActions() else timelineActions
     Surface(
