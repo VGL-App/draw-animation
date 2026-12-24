@@ -213,4 +213,10 @@
     <string name="editor_reference_failed">Chưa nhập được. Hãy thử lại.</string>
     <string name="editor_reference_not_removed">Chưa bỏ được lớp vẽ theo.</string>
     <string name="editor_reference_no_picker">Không mở được trình chọn ảnh.</string>
+    <string name="editor_camera_hint">Khung %1$d · Kéo trên canvas để lia. Chụm để thu phóng.</string>
+    <string name="editor_camera_zoom">Thu phóng</string>
+    <string name="editor_camera_rotate">Xoay</string>
+    <string name="editor_camera_on">Bật camera</string>
+    <string name="editor_camera_on_hint">Cảnh di chuyển theo camera giữa các khung.</string>
+    <string name="editor_camera_reset">Đặt lại camera</string>
 </resources>

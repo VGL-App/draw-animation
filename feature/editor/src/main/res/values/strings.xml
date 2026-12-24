@@ -251,4 +251,12 @@
     <string name="editor_reference_failed">Couldn\'t import. Try again.</string>
     <string name="editor_reference_not_removed">Couldn\'t remove the reference.</string>
     <string name="editor_reference_no_picker">Couldn\'t open the photo picker.</string>
+    <!-- The "Camera" sheet (plan T-037): the virtual camera of a frame -->
+    <string name="editor_camera_hint">Frame %1$d · Drag on the canvas to pan. Pinch to zoom.</string>
+    <string name="editor_camera_zoom">Zoom</string>
+    <string name="editor_camera_rotate">Rotate</string>
+    <string name="editor_camera_on">Camera on</string>
+    <string name="editor_camera_on_hint">The scene moves as the camera moves between frames.</string>
+    <string name="editor_camera_reset">Reset camera</string>
+    <string name="editor_degrees" translatable="false">%1$d°</string>
 </resources>

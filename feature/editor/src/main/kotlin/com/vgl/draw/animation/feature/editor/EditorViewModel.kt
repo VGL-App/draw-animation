@@ -10,6 +10,8 @@ import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.logging.AppLogger
+import com.vgl.draw.animation.core.project.model.CameraKey
+import com.vgl.draw.animation.core.project.model.CameraSettings
 import com.vgl.draw.animation.core.project.model.EffectSource
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
@@ -24,6 +26,7 @@ import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.SoundClipId
 import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.core.project.model.canvasSize
+import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
 import com.vgl.draw.animation.feature.editor.data.BASIC_EFFECTS_PACK
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.EffectPack
@@ -58,6 +61,7 @@ import com.vgl.draw.animation.feature.editor.drawing.StrokeStep
 import com.vgl.draw.animation.feature.editor.drawing.TextFont
 import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.UndoHistory
+import com.vgl.draw.animation.feature.editor.drawing.canResetCamera
 import com.vgl.draw.animation.feature.editor.drawing.commitEraseAll
 import com.vgl.draw.animation.feature.editor.drawing.commitFill
 import com.vgl.draw.animation.feature.editor.drawing.commitPatch
@@ -71,12 +75,14 @@ import com.vgl.draw.animation.feature.editor.drawing.indexAfterRemove
 import com.vgl.draw.animation.feature.editor.drawing.insertBlank
 import com.vgl.draw.animation.feature.editor.drawing.insertCopies
 import com.vgl.draw.animation.feature.editor.drawing.liftSelection
+import com.vgl.draw.animation.feature.editor.drawing.limited
 import com.vgl.draw.animation.feature.editor.drawing.moveSelection
 import com.vgl.draw.animation.feature.editor.drawing.onionFrames
 import com.vgl.draw.animation.feature.editor.drawing.pro
 import com.vgl.draw.animation.feature.editor.drawing.rangeBetween
 import com.vgl.draw.animation.feature.editor.drawing.removeFrames
 import com.vgl.draw.animation.feature.editor.drawing.shapeBounds
+import com.vgl.draw.animation.feature.editor.drawing.withCameraKey
 import com.vgl.draw.animation.feature.editor.drawing.withHold
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -329,6 +335,9 @@ class EditorViewModel @Inject constructor(
 
     /** The frame rate changed since `project.json` last got it (plan T-031). */
     private var frameRateStale = false
+
+    /** "Camera on" changed since `project.json` last got it; the keys go with the frames (plan T-037). */
+    private var cameraStale = false
 
     /** The frames changed (added, copied, pasted, deleted) since `project.json` last got them (plan T-030). */
     private var framesStale = false
@@ -756,6 +765,7 @@ class EditorViewModel @Inject constructor(
             canUndo = history.canUndo,
             canRedo = history.canRedo,
             revision = current.revision + 1,
+            cameraEdit = null,
         )
         framesStale = true
         val open = current.project.frames.getOrNull(current.frameIndex)?.id
@@ -778,7 +788,13 @@ class EditorViewModel @Inject constructor(
         if (current.selection != null) logger.info(LOG_TAG, "Select: ended")
         keepStrokes(current.frame)
         // The onion skin of the frame left does not show under the new one while that one's is drawn.
-        state.value = current.copy(frameIndex = index, frame = null, selection = null, onion = null)
+        state.value = current.copy(
+            frameIndex = index,
+            frame = null,
+            selection = null,
+            onion = null,
+            cameraEdit = null,
+        )
         showFrame(current.project, index)
         loadOnion()
         loadReference()
@@ -1166,7 +1182,10 @@ class EditorViewModel @Inject constructor(
             ),
         )
         logger.info(LOG_TAG, "Play: start frames=${project.frames.size} fps=${project.frameRate.fps}")
-        state.value = current.copy(playback = PlaybackUi(frameIndex = start, image = null, loop = loopOn))
+        state.value = current.copy(
+            playback = PlaybackUi(frameIndex = start, image = null, loop = loopOn),
+            cameraEdit = null,
+        )
         lateinit var run: EditorPlayback
         run = EditorPlayback(
             project = project,
@@ -1254,7 +1273,7 @@ class EditorViewModel @Inject constructor(
         if (state.value !is EditorUiState.Ready) return
         savedState[KEY_TOOL] = tool.name
         endSelection()
-        state.update { if (it is EditorUiState.Ready) it.copy(tool = tool) else it }
+        state.update { if (it is EditorUiState.Ready) it.copy(tool = tool, cameraEdit = null) else it }
         logger.info(LOG_TAG, "Tool: ${tool.name}")
         setSheet(if (tool == EditorTool.TEXT) EditorSheet.TEXT else null)
         onEyedropperCancel()
@@ -1262,7 +1281,8 @@ class EditorViewModel @Inject constructor(
 
     /**
      * The tool already chosen, tapped again: the brush, the eraser, the fill, the shape and the text tool open their
-     * sheet; the selection tool ends the selection lifted, if any (plan T-062); a tool without one says "Coming soon".
+     * sheet, and so does the camera tool (plan T-037); the selection tool ends the selection lifted, if any (plan
+     * T-062).
      */
     fun onToolAgain(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
@@ -1273,8 +1293,66 @@ class EditorViewModel @Inject constructor(
             EditorTool.FILL -> onSheetOpen(EditorSheet.FILL)
             EditorTool.SHAPE -> onSheetOpen(EditorSheet.SHAPE)
             EditorTool.TEXT -> onSheetOpen(EditorSheet.TEXT)
-            else -> effectChannel.trySend(EditorEffect.ComingSoon)
+            EditorTool.CAMERA -> effectChannel.trySend(EditorEffect.ComingSoon)
         }
+    }
+
+    /**
+     * The camera tool or the "Camera" sheet moves the scene of the open frame to [key] (spec editor, KB-15): shown at
+     * once, brought into [CameraLimits]; [onCameraEditEnd] makes it a step. Dropped for another frame than the open
+     * one, another tool, the eyedropper, or while the animation plays.
+     */
+    fun onCameraEdit(frameId: FrameId, key: CameraKey) {
+    }
+
+    /**
+     * The finger left the canvas or the slider: the camera of the open frame is what [onCameraEdit] showed, as one step
+     * of the history (KB-11), and the camera is on: what the user sees while changing it stays (plan T-037, question 1).
+     */
+    fun onCameraEditEnd() {
+    }
+
+    /** The finger was taken away: the camera of the frame stays what it was. */
+    fun onCameraEditCancel() {
+    }
+
+    /** "Reset camera": this frame shows the scene where it was drawn; the keys of the other frames stay. */
+    fun onCameraReset() {
+    }
+
+    /**
+     * Sets [key] on frame [id] as one step, after an undo, a redo or a change of frames still running; nothing when the
+     * frame is gone by then. The open frame, its onion skin and a selection of frames stay as they are.
+     */
+    private fun setCameraKey(id: FrameId, key: CameraKey, turnOn: Boolean) = afterHistory {
+        val current = state.value as? EditorUiState.Ready ?: return@afterHistory
+        val before = current.project.frames
+        if (before.none { it.id == id }) return@afterHistory
+        val after = withCameraKey(before, id, key)
+        val camera = if (turnOn) CameraSettings(enabled = true) else current.project.camera
+        val moved = after != before
+        if (moved) {
+            history.push(FramesStep(before, after, id, id, LABEL_CAMERA))
+            framesStale = true
+        }
+        if (camera != current.project.camera) cameraStale = true
+        state.value = current.copy(
+            project = current.project.copy(frames = after, camera = camera),
+            canUndo = history.canUndo,
+            canRedo = history.canRedo,
+            // An edit begun while this one waited stays.
+            cameraEdit = current.cameraEdit.takeIf { it != key },
+        )
+        if (!moved && camera == current.project.camera) return@afterHistory
+        markUnsaved()
+        logger.info(LOG_TAG, "Camera: zoom=${key.zoom} rotate=${key.rotationDegrees} pan=${key.panX},${key.panY}")
+    }
+
+    /**
+     * "Camera on" (spec editor, KB-15): off, the scene is where it was drawn in every frame, the keys kept. A setting of
+     * the project as the onion skin, not a step of the history; the next round writes it.
+     */
+    fun onCameraToggle(on: Boolean) {
     }
 
     /**
@@ -1916,7 +1994,7 @@ class EditorViewModel @Inject constructor(
     fun onEyedropperClick() {
         if (state.value !is EditorUiState.Ready) return
         setSheet(null)
-        state.update { if (it is EditorUiState.Ready) it.copy(eyedropper = true) else it }
+        state.update { if (it is EditorUiState.Ready) it.copy(eyedropper = true, cameraEdit = null) else it }
         logger.info(LOG_TAG, "Eyedropper: on")
     }
 
@@ -2709,6 +2787,8 @@ class EditorViewModel @Inject constructor(
     private fun setSheet(sheet: EditorSheet?) {
         val before = state.value as? EditorUiState.Ready ?: return
         if (before.sheet == sheet) return
+        // Closed under the finger, a slider does not tell it left: what it showed is kept (plan T-037).
+        if (before.sheet == EditorSheet.CAMERA) onCameraEditEnd()
         // The voice being recorded is kept when its sheet closes (plan T-032); the card of the settings goes with it,
         // and so does the panel of effects, a set still loading dropped (plan T-033).
         // The effect packs too: the list of a pack, the invite and a check still running (plan T-034).
@@ -2949,7 +3029,14 @@ class EditorViewModel @Inject constructor(
         // The opacity and the switch of the reference layer (plan T-036), the same way.
         val referenceOutcome = saveReferenceOf(current.project.id, trigger, roundFailed = settingsFailed || !rateOk)
         val referenceOk = referenceOutcome == null || referenceOutcome == SaveOutcome.SAVED
-        val layersOk = layersWritten && framesWritten && onionOk && rateOk && referenceOk
+        // "Camera on" (plan T-037), the same way; its keys went with the frames.
+        val cameraOutcome = saveCameraOf(
+            current.project.id,
+            trigger,
+            roundFailed = settingsFailed || !rateOk || !referenceOk,
+        )
+        val cameraOk = cameraOutcome == null || cameraOutcome == SaveOutcome.SAVED
+        val layersOk = layersWritten && framesWritten && onionOk && rateOk && referenceOk && cameraOk
         // Strokes left out of the write are a failed save too, unless the write already failed (plan T-061).
         if ((copyFailed || notPacked) && cellsOk && layersOk) {
             onFailed(SaveOutcome.FAILED, if (copyFailed) "NO_MEMORY" else "NOT_PACKED", trigger)
@@ -3118,6 +3205,34 @@ class EditorViewModel @Inject constructor(
         return outcome
     }
 
+    /** Writes "Camera on", as [saveFrameRateOf] the frame rate; the thumbnail may look different then (plan T-037). */
+    private suspend fun saveCameraOf(id: ProjectId, trigger: SaveTrigger, roundFailed: Boolean): SaveOutcome? {
+        if (!cameraStale || projectGone) return null
+        cameraStale = false
+        val camera = (state.value as? EditorUiState.Ready)?.project?.camera ?: return null
+        val outcome = repository.saveCamera(id, camera)
+        when (outcome) {
+            SaveOutcome.SAVED -> {
+                thumbnailStale = true
+                logger.info(LOG_TAG, "Save: camera ok trigger=${trigger.name}")
+            }
+            SaveOutcome.NO_SPACE, SaveOutcome.FAILED -> {
+                cameraStale = true
+                if (roundFailed) {
+                    logger.warn(LOG_TAG, "Save: CAMERA_${outcome.name} trigger=${trigger.name}")
+                } else {
+                    onFailed(outcome, "CAMERA_${outcome.name}", trigger)
+                }
+            }
+            SaveOutcome.GONE -> {
+                projectGone = true
+                logger.warn(LOG_TAG, "Save: GONE trigger=${trigger.name}")
+                effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
+            }
+        }
+        return outcome
+    }
+
     private fun onSaveOutcome(
         outcome: SaveOutcome,
         cells: Map<FrameId, Map<LayerId, ByteArray>>,
@@ -3163,7 +3278,12 @@ class EditorViewModel @Inject constructor(
     private fun updateSaveStatus() {
         val frame = (state.value as? EditorUiState.Ready)?.frame
         val inMemory = editedCells.isNotEmpty() || packJobs.isNotEmpty() || unpackedFrames.isNotEmpty()
-        val settingsStale = layersStale || onionStale || framesStale || frameRateStale || referenceStale
+        val settingsStale = layersStale ||
+            onionStale ||
+            framesStale ||
+            frameRateStale ||
+            referenceStale ||
+            cameraStale
         val unsaved = inMemory || settingsStale || frame?.cells?.any { it.edited } == true
         val status = when {
             projectGone || lastSaveFailed -> SaveStatus.FAILED
@@ -3302,6 +3422,7 @@ class EditorViewModel @Inject constructor(
         const val LABEL_FRAMES_PASTE = "frames_paste"
         const val LABEL_FRAMES_DELETE = "frames_delete"
         const val LABEL_FRAMES_HOLD = "frames_hold"
+        const val LABEL_CAMERA = "camera"
 
         /** A new text starts this share of the canvas's height from its top, above the "Text" sheet. */
         const val DRAFT_TOP_SHARE = 0.2f
