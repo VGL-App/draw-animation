@@ -344,3 +344,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: hành động mới đọc trạng thái để làm việc dài thì mục 4 liệt kê các việc nền còn có thể đổi trạng thái đó (ở màn vẽ: `historyJob`, `packJobs`, chép âm thanh), nói chờ, hủy hay chấp nhận từng việc, và mỗi việc phải chờ có một test giữ việc đó chưa xong.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-033. Lệnh nền gộp nhiều bước báo mã 0 dù `check.sh` đầu phiên đỏ, phiên làm tiếp như đã qua
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261225-01, kiểm tra đầu phiên; cùng lần chạy với bằng chứng mới của L-029.
+- **Chuyện gì:** phiên chạy `check.sh` ở chế độ nền trong một lệnh kết thúc bằng `tail`, nên công cụ báo lệnh xong với mã 0 dù `check.sh` trả 1. Phiên gộp luôn ba việc vào lệnh kế tiếp: in kết quả, xóa worktree `start-check`, chạy Gradle của task; không việc nào chờ kết quả. Phiên thấy `rc=1` khi đọc tệp kết quả, dừng lượt test của task, dọn daemon rồi chạy lại `check.sh`. Chưa có gì của task được commit hay đẩy, nhưng nhánh chính hỏng thật thì phiên đã làm task trên nền hỏng.
+- **Bằng chứng:** tệp kết quả của lệnh nền ghi `rc=1` lúc 17:42 UTC, trong khi thông báo của công cụ ghi "exit code 0"; mục Kiểm tra đầu phiên của báo cáo phiên.
+- **Đề xuất:** `docs/auto-run.md`, mục Kiểm tra build ở chế độ nền, ý 4: lệnh nền kết thúc bằng mã của chính `check.sh` (`rc=$?; ...; exit $rc`); đọc kết quả trong một lệnh riêng; xóa worktree và Gradle của task chỉ chạy khi mã là 0.
+- **Áp dụng:**
+- **Kiểm chứng:**
