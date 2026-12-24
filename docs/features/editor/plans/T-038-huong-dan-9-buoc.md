@@ -1,16 +1,16 @@
 ---
 ticket: T-038
 title: Hướng dẫn 9 bước trên màn vẽ
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
 token_estimate: 15.5M        # trung vị cỡ M của scripts/token-usage.py estimate (32 task)
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
+reviewer: Nhật               # người duyệt
 cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+approved_at: 2026-12-25
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -242,8 +242,8 @@ Ticket ghi rủi ro sơ bộ `low`; điểm ở đây là mức Trung bình.
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt, với mọi đề xuất ở mục 8 (lời chín bước của bảng ở mục 3.1, câu 2, 3, 4).
+- **Người duyệt:** Nhật, 2026-12-25.
+- **Ghi chú:** AI ghi theo lời Nhật trong phiên, nguyên văn: "Duyệt.", trả lời câu hỏi của AI: "Anh có duyệt plan T-038 với lời chín bước và ba đề xuất ở tin nhắn trước (nút back đóng hướng dẫn và ở lại màn vẽ; chạm chỗ khoanh sáng không làm gì; bước 9 chỉ vẽ viền quanh "Export"), và đồng ý để em ghi lời duyệt rồi merge PR #153 vào `main` khi CI xanh không? Merge plan này chưa làm phiên tự chạy bắt đầu."
 
 ## 10. Nhật ký thực hiện
