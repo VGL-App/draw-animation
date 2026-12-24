@@ -146,6 +146,15 @@ interface EditorRepository :
     /** Remembers that a stroke was drawn on this device; false when that could not be written. */
     suspend fun markFirstStrokeDrawn(): Boolean
 
+    /**
+     * Whether the tour of the drawing screen was finished or skipped on this device (spec editor, KB-17, section 6).
+     * True when that cannot be read: a user who saw it is not stopped again by a read that failed.
+     */
+    suspend fun tourSeen(): Boolean
+
+    /** Remembers that; throws [java.io.IOException] when it cannot be written. */
+    suspend fun markTourSeen()
+
     /** The "Stylus pressure" of the settings: what a brush not set on its own follows (spec editor, KB-2). */
     val stylusPressureDefault: Flow<Boolean>
 

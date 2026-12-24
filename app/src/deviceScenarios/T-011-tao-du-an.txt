@@ -1,5 +1,5 @@
 ticket: T-011
-criterion: Từ danh sách trống bấm "New animation" rồi "Create" thì mở màn vẽ; Back về danh sách có một dự án mới; chạm thẻ mở lại màn vẽ; "Export" mở màn Xuất, đóng thì về màn vẽ; T-020: chạm canvas thì dòng phụ bỏ chữ "saved", "Export" lưu xong trước khi mở màn Xuất, mở lại dự án từ danh sách vẫn "saved"
+criterion: Từ danh sách trống bấm "New animation" rồi "Create" thì mở màn vẽ; T-038: hướng dẫn "1 / 9" hiện lần đầu, "Skip tour" đóng, mở lại thì không hiện; Back về danh sách có một dự án mới; chạm thẻ mở lại màn vẽ; "Export" mở màn Xuất, đóng thì về màn vẽ; T-020: chạm canvas thì dòng phụ bỏ chữ "saved", "Export" lưu xong trước khi mở màn Xuất, mở lại dự án từ danh sách vẫn "saved"
 timeout: 180
 # Same entry as T-009: the first-open app open ad may show over loading, and loading may stop with a retry button.
 fresh
@@ -23,6 +23,13 @@ wait id=new_project_create enabled=true 15
 shot new_project
 tap id=new_project_create
 wait id=editor_canvas 30
+# T-038: the tour covers the drawing screen at the first opening.
+wait id=editor_tour_skip 10
+expect text="1 / 9"
+shot tour
+tap id=editor_tour_skip
+wait id=editor_toolbar 10
+expect_no id=editor_tour
 expect idp=editor_tool_
 shot editor
 device rotate landscape
@@ -63,6 +70,8 @@ wait id=projects_screen 20
 shot list_after_draw
 tap idp=project_card_
 wait id=editor_canvas 20
+# T-038: skipped once, the tour does not come back by itself.
+expect_no id=editor_tour
 expect text="Frame 1 / 1 · saved"
 shot reopened
 back

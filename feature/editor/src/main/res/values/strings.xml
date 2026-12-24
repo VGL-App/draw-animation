@@ -259,4 +259,25 @@
     <string name="editor_camera_on_hint">The scene moves as the camera moves between frames.</string>
     <string name="editor_camera_reset">Reset camera</string>
     <string name="editor_degrees" translatable="false">%1$d°</string>
+    <string name="editor_tour_draw_title">Draw on the canvas</string>
+    <string name="editor_tour_draw_body">Pick a brush on the left, then draw with one finger. Two fingers move and zoom.</string>
+    <string name="editor_tour_color_title">Color and size</string>
+    <string name="editor_tour_color_body">Change the color, size and opacity of your brush here.</string>
+    <string name="editor_tour_layers_title">Work in layers</string>
+    <string name="editor_tour_layers_body">Keep parts of a drawing apart, such as lines and color.</string>
+    <string name="editor_tour_frames_title">Add frames</string>
+    <string name="editor_tour_frames_body">Tap + for a new frame, then draw a small change. Touch and hold a frame to select several.</string>
+    <string name="editor_tour_onion_title">See other frames</string>
+    <string name="editor_tour_onion_body">Turn on onion skin here to see the frames before and after while you draw.</string>
+    <string name="editor_tour_play_title">Play it</string>
+    <string name="editor_tour_play_body">Watch your animation. Tap again to stop.</string>
+    <string name="editor_tour_speed_title">Set the speed</string>
+    <string name="editor_tour_speed_body">A higher number plays your frames faster.</string>
+    <string name="editor_tour_more_title">More tools</string>
+    <string name="editor_tour_more_body">The eyedropper, ruler, symmetry, sounds and photo import are here.</string>
+    <string name="editor_tour_export_title">Export your animation</string>
+    <string name="editor_tour_export_body">Turn your frames into a file to save or share.</string>
+    <string name="editor_tour_skip">Skip tour</string>
+    <string name="editor_tour_next">Next</string>
+    <string name="editor_tour_done">Done</string>
 </resources>

@@ -1044,6 +1044,30 @@ class DefaultEditorRepositoryTest {
         assertTrue("key in the file", file.contains("editor_brush_pack_unlocked_at"))
     }
 
+    /** The mark of the tour (plan T-038; spec editor, section 6): kept on the device. */
+    @Test
+    fun tourSeen_readsBackInNewRepository() = runTest {
+        assertFalse("control: never seen", repository.tourSeen())
+        repository.markTourSeen()
+        assertTrue(repository.tourSeen())
+        assertTrue("after the app was opened again", newRepository().tourSeen())
+        assertTrue("key in the file", preferencesFile.readBytes().decodeToString().contains("editor_tour_seen"))
+    }
+
+    /** A read that fails counts as seen, so nobody is stopped by a tour already done; its kind is logged. */
+    @Test
+    fun tourSeen_readError_countsAsSeen() = runTest {
+        val failing = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow { throw IOException("disk") }
+
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                error("not used by this test")
+        }
+        val reading = DefaultEditorRepository(store, projects, thumbnails, settings, logger, failing, references)
+        assertTrue(reading.tourSeen())
+        assertEquals(listOf("Tour not read: IOException"), warnings().filter { "Tour" in it })
+    }
+
     /** The effect packs keep their own time (plan T-034), not the one of the pro brushes. */
     @Test
     fun soundPacksUnlockedAt_readsBackInNewRepository_apartFromBrushes() = runTest {

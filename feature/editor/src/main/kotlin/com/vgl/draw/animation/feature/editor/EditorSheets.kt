@@ -241,7 +241,9 @@ class EditorSheetActions(
     val onRulerToggle: (Boolean) -> Unit = {},
     val onSymmetryToggle: (Boolean) -> Unit = {},
     val onRulerChange: (Ruler) -> Unit = {},
-    val onMoreComingSoon: () -> Unit = {},
+    val onReplayTour: () -> Unit = {},
+    val onTourNext: () -> Unit = {},
+    val onTourSkip: () -> Unit = {},
     val onLayerAdd: (String) -> Unit = {},
     val onLayerSelect: (LayerId) -> Unit = {},
     val onLayerMove: (LayerId, Int) -> Unit = { _, _ -> },
@@ -1586,8 +1588,8 @@ private fun Swatch(
 
 /**
  * The menu of "more", beside the toolbar (design/context/EditorScreen_more-menu_light.md): a card 296 dp wide with
- * six rows. "Ruler" and "Symmetry" have a switch; "Sound" opens its sheet (plan T-032); "Import" and "Replay tour"
- * say "Coming soon" until their tickets (T-036, T-038). The card scrolls when it is higher than the room it is given.
+ * six rows. "Ruler" and "Symmetry" have a switch; "Sound" opens its sheet (plan T-032), "Import" the photo picker
+ * (plan T-036), "Replay tour" the tour (plan T-038). The card scrolls when it is higher than the room it is given.
  */
 @Composable
 internal fun MoreMenu(state: EditorUiState.Ready, actions: EditorSheetActions, modifier: Modifier = Modifier) {
@@ -1642,7 +1644,7 @@ internal fun MoreMenu(state: EditorUiState.Ready, actions: EditorSheetActions, m
             title = stringResource(R.string.editor_replay_tour),
             subtitle = stringResource(R.string.editor_replay_tour_hint),
             tag = EditorTestTags.REPLAY_TOUR,
-            onClick = actions.onMoreComingSoon,
+            onClick = actions.onReplayTour,
         )
     }
 }

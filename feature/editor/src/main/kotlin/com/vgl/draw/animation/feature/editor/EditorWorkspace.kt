@@ -163,7 +163,8 @@ internal fun EditorWorkspace(
             actions = actions,
             modifier = Modifier
                 .align(BiasAlignment(1f, OPTIONS_VERTICAL_BIAS))
-                .padding(end = Spacing.xs),
+                .padding(end = Spacing.xs)
+                .tourTarget(TourTarget.OPTIONS),
         )
         // Under the layer of the menu: while the menu is open, a tap on a chip only closes it. A sheet at the bottom
         // lies where the chips are, so they wait for it to close.
@@ -203,7 +204,9 @@ internal fun EditorWorkspace(
             horizontalArrangement = Arrangement.spacedBy(MenuGap),
         ) {
             Toolbar(
-                modifier = Modifier.onSizeChanged { toolbarHeight = with(density) { it.height.toDp() } },
+                modifier = Modifier
+                    .tourTarget(TourTarget.TOOLBAR)
+                    .onSizeChanged { toolbarHeight = with(density) { it.height.toDp() } },
                 selected = state.tool,
                 moreSelected = menuOpen || state.eyedropper,
                 onToolClick = onToolClick,
@@ -334,6 +337,7 @@ private fun Toolbar(
         }
         Box(
             modifier = Modifier
+                .tourTarget(TourTarget.MORE)
                 .size(TouchTarget)
                 .testTag(EditorTestTags.MORE)
                 .clickable(role = Role.Button, onClick = onMoreClick),
@@ -420,16 +424,27 @@ private fun OptionsColumn(state: EditorUiState.Ready, actions: EditorSheetAction
         OptionCell(EditorTestTags.OPACITY, stringResource(R.string.editor_opacity), openColor) {
             OptionIcon(R.drawable.ic_editor_opacity)
         }
-        OptionCell(EditorTestTags.LAYERS, stringResource(R.string.editor_layers), toggleLayers) {
+        OptionCell(
+            tag = EditorTestTags.LAYERS,
+            description = stringResource(R.string.editor_layers),
+            onClick = toggleLayers,
+            modifier = Modifier.tourTarget(TourTarget.LAYERS),
+        ) {
             OptionIcon(R.drawable.ic_editor_layers)
         }
     }
 }
 
 @Composable
-private fun OptionCell(tag: String, description: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun OptionCell(
+    tag: String,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(TouchTarget)
             .testTag(tag)
             .clickable(role = Role.Button, onClick = onClick)

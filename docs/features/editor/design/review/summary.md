@@ -52,5 +52,5 @@
 | EditorScreen_tool-shape_light | 5.2% | `EditorScreen_tool-shape_light_compare.png` |
 | EditorScreen_tool-text_dark | 11.4% | `EditorScreen_tool-text_dark_compare.png` |
 | EditorScreen_tool-text_light | 7.8% | `EditorScreen_tool-text_light_compare.png` |
-| EditorScreen_tour_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_tour_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_tour_dark | 16.9% | `EditorScreen_tour_dark_compare.png` |
+| EditorScreen_tour_light | 18.7% | `EditorScreen_tour_light_compare.png` |
