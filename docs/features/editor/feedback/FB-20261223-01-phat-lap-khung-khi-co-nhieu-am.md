@@ -7,7 +7,7 @@ build: 0.1.0-staging.19
 feature: editor
 ticket: T-035
 severity: nang
-status: new
+status: triaged
 created: 2026-12-23
 ---
 
@@ -32,7 +32,7 @@ Log hệ thống của lần vòng lại lúc 21:43:55 (đo ở phía dịch v�
 - Dừng và tua cả 8 bộ phát (`stopAll`): khoảng 13 ms, từ `.118` tới `.131`.
 - Phát lại 5 âm đặt ở khung 1 (`play`): khoảng 240 ms, từ `.143` tới `.383`, có hai quãng chờ hơn 100 ms. Lúc mới bấm phát, cũng 5 âm này chỉ mất khoảng 13 ms.
 
-Nguyên nhân có thể (giả thuyết): lệnh `seekTo(0)` mà `AndroidSoundPlayer.stopAll()` vừa gửi còn chạy dở, nên `seekTo` và `start` trong `AndroidSoundPlayer.play()` ngay sau đó phải chờ, và chúng chạy trên luồng chính. 240 ms chỉ ứng với khoảng 3 khung, trong khi lượt đó mất 6 khung, nên phần còn lại chưa giải thích được.
+Nguyên nhân có thể (giả thuyết, đã bị số đo ngày 2026-12-24 bác, xem mục 4.1 của plan T-068): lệnh `seekTo(0)` mà `AndroidSoundPlayer.stopAll()` vừa gửi còn chạy dở, nên `seekTo` và `start` trong `AndroidSoundPlayer.play()` ngay sau đó phải chờ, và chúng chạy trên luồng chính. 240 ms chỉ ứng với khoảng 3 khung, trong khi lượt đó mất 6 khung, nên phần còn lại chưa giải thích được.
 
 ## Các bước làm lại
 
@@ -58,7 +58,7 @@ Không có. Bằng chứng là log trong [báo cáo TS-20261223-02](../../../tes
 
 <!-- AI đề xuất, chủ feature quyết định. -->
 
-- **Loại:** lỗi so với spec (KB-10) (AI đề xuất)
-- **Xử lý:** chờ chủ feature phân loại
+- **Loại:** lỗi so với spec (KB-10)
+- **Xử lý:** gộp vào T-068. Nhật đồng ý trong phiên ngày 2026-12-24 ("Đồng ý thực hiện tiếp theo đề xuất của AI.")
 - **Lý do:** Hoạt hình ngắn, lặp, có nhiều hiệu ứng là cách dùng thường gặp. Hướng sửa: đưa `play` và `start` của `MediaPlayer` ra khỏi luồng chính, hoặc không gửi `seekTo` hai lần liền cho âm phát lại ngay. Đo lại trên máy trước khi chọn.
-- **Liên kết:** chưa có ticket
+- **Liên kết:** ticket `features/editor/tickets/T-068-phat-thu-muot-khi-nhieu-am.md`
