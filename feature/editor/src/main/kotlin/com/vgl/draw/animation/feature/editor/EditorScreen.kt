@@ -194,6 +194,11 @@ internal fun EditorRoute(
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.eyedropper == true) { viewModel.onEyedropperCancel() }
     // Last, so it wins: Back while the animation plays stops it, the screen stays (plan T-035).
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.playback != null) { viewModel.onPlayStop() }
+    // Playback stops as soon as the screen is left: ON_STOP comes only after the animation to the home screen, and the
+    // sound would go on until then (plan T-068).
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.onPlayStop() }
+    // An animation that loops is watched without a touch (plan T-068).
+    if ((uiState as? EditorUiState.Ready)?.playback != null) KeepScreenOn()
     // On the main thread: Leave and Export navigate from here, after a write that suspended.
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->

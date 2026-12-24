@@ -22,7 +22,7 @@ interface SoundPlayer {
     /** Starts sound [clipId], loaded, from [fromMillis] of its file; nothing when it is not loaded. */
     fun play(clipId: SoundClipId, fromMillis: Long)
 
-    /** Stops every sound playing; the sounds stay loaded. */
+    /** Stops every sound playing, each where it is; the sounds stay loaded. Does not wait for the device (plan T-068). */
     fun stopAll()
 
     /** Stops and lets go of every sound loaded. */

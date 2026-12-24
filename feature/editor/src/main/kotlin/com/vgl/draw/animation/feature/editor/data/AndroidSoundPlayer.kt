@@ -11,10 +11,12 @@ import com.vgl.draw.animation.core.project.model.SoundClipId
 import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.core.project.storage.ProjectStore
 import java.io.IOException
+import java.util.concurrent.Executor
 import javax.inject.Inject
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.withContext
 
 /**
@@ -25,13 +27,23 @@ import kotlinx.coroutines.withContext
  * A load reads and prepares on [Dispatchers.IO] to the end even when its caller is cancelled, then keeps its players
  * only when no [release] or other load came meanwhile: the players of a playback stopped never sound, and never stay
  * held. Logs hold the kind of error only (ADR-0019).
+ *
+ * Every call to a player that is ready goes through [worker], one at a time and in the order asked: a [MediaPlayer]
+ * can hold its caller for more than 100 ms between a seek and a start (measured at a wrap, cause unknown), and the
+ * caller is the main thread, which times the frames (plan T-068).
  */
 internal class AndroidSoundPlayer(
     private val store: ProjectStore,
     private val logger: AppLogger,
+    private val worker: Executor,
     private val newPlayer: () -> MediaPlayer,
 ) : SoundPlayer {
-    @Inject constructor(store: ProjectStore, logger: AppLogger) : this(store, logger, ::MediaPlayer)
+    @Inject constructor(store: ProjectStore, logger: AppLogger) : this(
+        store,
+        logger,
+        Dispatchers.IO.limitedParallelism(1).asExecutor(),
+        ::MediaPlayer,
+    )
 
     private val lock = Any()
 
@@ -41,6 +53,12 @@ internal class AndroidSoundPlayer(
     /** Goes up at each load and release: a load keeps its players only when it is still the latest. */
     private var generation = 0
 
+    /**
+     * Goes up at each stop, load and release; guarded by [lock]. A play still waiting for [worker] when it goes up is
+     * left out: an animation of few frames wraps faster than the device starts its sounds, and they would pile up.
+     */
+    private var turn = 0
+
     override fun elapsedMillis(): Long = SystemClock.uptimeMillis()
 
     override suspend fun load(projectId: ProjectId, clips: List<SoundClip>): Set<SoundClipId> {
@@ -48,36 +66,47 @@ internal class AndroidSoundPlayer(
             letGo()
             ++generation
         }
-        val made = withContext(Dispatchers.IO + NonCancellable) {
-            buildMap { clips.forEach { clip -> prepare(projectId, clip)?.let { put(clip.id, it) } } }
+        return withContext(Dispatchers.IO + NonCancellable) {
+            val made = buildMap { clips.forEach { clip -> prepare(projectId, clip)?.let { put(clip.id, it) } } }
+            val kept = synchronized(lock) {
+                (generation == mine).also { if (it) players = made }
+            }
+            // In here, not after: a caller cancelled meanwhile never comes back from withContext (plan T-068).
+            if (kept) {
+                made.keys
+            } else {
+                made.values.forEach { it.release() }
+                emptySet()
+            }
         }
-        val kept = synchronized(lock) {
-            (generation == mine).also { if (it) players = made }
-        }
-        if (!kept) {
-            made.values.forEach { it.release() }
-            return emptySet()
-        }
-        return made.keys
     }
 
     override fun play(clipId: SoundClipId, fromMillis: Long) {
-        val player = synchronized(lock) { players[clipId] } ?: return
-        try {
-            player.seekTo(fromMillis, MediaPlayer.SEEK_CLOSEST)
-            player.start()
-        } catch (e: IllegalStateException) {
-            logger.warn(TAG, "Sound not played: ${e.javaClass.simpleName}")
+        val (player, mine) = synchronized(lock) { players[clipId]?.let { it to turn } } ?: return
+        worker.execute {
+            if (synchronized(lock) { turn } != mine) return@execute
+            try {
+                player.seekTo(fromMillis, MediaPlayer.SEEK_CLOSEST)
+                player.start()
+            } catch (e: IllegalStateException) {
+                logger.warn(TAG, "Sound not played: ${e.javaClass.simpleName}")
+            }
         }
     }
 
     override fun stopAll() {
-        synchronized(lock) { players.values.toList() }.forEach { player ->
-            try {
-                if (player.isPlaying) player.pause()
-                player.seekTo(0)
-            } catch (e: IllegalStateException) {
-                logger.warn(TAG, "Sound not stopped: ${e.javaClass.simpleName}")
+        val stopped = synchronized(lock) {
+            turn++
+            players.values.toList()
+        }
+        worker.execute {
+            stopped.forEach { player ->
+                try {
+                    // Not rewound: [play] says where to start.
+                    if (player.isPlaying) player.pause()
+                } catch (e: IllegalStateException) {
+                    logger.warn(TAG, "Sound not stopped: ${e.javaClass.simpleName}")
+                }
             }
         }
     }
@@ -91,8 +120,10 @@ internal class AndroidSoundPlayer(
 
     /** Lets go of the players of the latest load; under [lock]. */
     private fun letGo() {
-        players.values.forEach { it.release() }
+        turn++
+        val before = players.values.toList()
         players = emptyMap()
+        if (before.isNotEmpty()) worker.execute { before.forEach { it.release() } }
     }
 
     /** A player ready to play [clip], null when its file is missing, unreadable or no sound the device plays. */

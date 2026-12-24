@@ -1123,7 +1123,7 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    /** Stops the animation playing, from Back of the device; the frame shown then becomes the open one. */
+    /** Stops the animation playing: Back of the device, or the screen paused. The frame shown becomes the open one. */
     fun onPlayStop() {
         stopPlayback()
     }

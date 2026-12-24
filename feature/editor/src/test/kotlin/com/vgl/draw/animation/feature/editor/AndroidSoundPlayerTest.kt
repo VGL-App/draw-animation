@@ -15,6 +15,7 @@ import com.vgl.draw.animation.core.project.storage.ProjectStore
 import com.vgl.draw.animation.feature.editor.data.AndroidSoundPlayer
 import java.io.IOException
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -44,7 +45,7 @@ class AndroidSoundPlayerTest {
     private val store = SoundStore()
     private val logger = RecordingAppLogger()
     private val made = mutableListOf<MediaPlayer>()
-    private val player = AndroidSoundPlayer(store, logger) { MediaPlayer().also { made += it } }
+    private val player = AndroidSoundPlayer(store, logger, { it.run() }) { MediaPlayer().also { made += it } }
 
     private val music = sampleMusic()
     private val voice = sampleVoice()
@@ -106,7 +107,7 @@ class AndroidSoundPlayerTest {
     }
 
     @Test
-    fun stopAll_pausesAndRewinds_playAgainFromStart() = runTest {
+    fun stopAll_pauses_playAgainFromWhereAsked() = runTest {
         put(music, voice)
         player.load(SAMPLE_PROJECT_ID, listOf(music, voice))
         player.play(music.id, 1_000)
@@ -115,12 +116,70 @@ class AndroidSoundPlayerTest {
         ShadowLooper.idleMainLooper()
         val musicPlayer = made.first()
         assertEquals(State.PAUSED, musicPlayer.state())
-        assertEquals(0, shadowOf(musicPlayer).currentPositionRaw)
+        // Not rewound: play says where to start (plan T-068).
+        assertEquals(1_000, shadowOf(musicPlayer).currentPositionRaw)
         // A sound never started stays as it is.
         assertEquals(State.PREPARED, made[1].state())
 
         player.play(music.id, 0)
+        ShadowLooper.idleMainLooper()
         assertEquals(State.STARTED, musicPlayer.state())
+        assertEquals(0, shadowOf(musicPlayer).currentPositionRaw)
+    }
+
+    /** Main times the frames: it never waits for a [MediaPlayer] (plan T-068). */
+    @Test
+    fun playStopRelease_runOnTheWorker_inTheOrderAsked() = runTest {
+        put(music, voice)
+        val queue = ArrayDeque<Runnable>()
+        val queued = AndroidSoundPlayer(store, logger, { queue += it }) { MediaPlayer().also { made += it } }
+        queued.load(SAMPLE_PROJECT_ID, listOf(music, voice))
+        val (musicPlayer, voicePlayer) = made
+        // Nothing touches a player on the thread that asks: each call waits for its turn in the queue.
+        queued.play(music.id, 0)
+        assertEquals(State.PREPARED, musicPlayer.state())
+        queue.removeFirst().run()
+        assertEquals(State.STARTED, musicPlayer.state())
+        queued.stopAll()
+        assertEquals(State.STARTED, musicPlayer.state())
+        queue.removeFirst().run()
+        assertEquals(State.PAUSED, musicPlayer.state())
+        queued.play(voice.id, 0)
+        assertEquals(State.PREPARED, voicePlayer.state())
+        queue.removeFirst().run()
+        assertEquals(State.STARTED, voicePlayer.state())
+        queued.release()
+        assertEquals(State.STARTED, voicePlayer.state())
+        queue.removeFirst().run()
+        assertTrue(made.all { it.state() == State.END })
+        // Asked after the release: nothing is left to play, and nothing is queued.
+        queued.play(music.id, 0)
+        assertTrue(queue.isEmpty())
+    }
+
+    /** An animation of few frames wraps faster than the device starts its sounds: they never pile up (plan T-068). */
+    @Test
+    fun playStillWaiting_whenStoppedOrReleased_isLeftOut() = runTest {
+        put(music, voice)
+        val queue = ArrayDeque<Runnable>()
+        val queued = AndroidSoundPlayer(store, logger, { queue += it }) { MediaPlayer().also { made += it } }
+        queued.load(SAMPLE_PROJECT_ID, listOf(music, voice))
+        val (musicPlayer, voicePlayer) = made
+        queued.play(music.id, 0)
+        queued.stopAll()
+        queued.play(voice.id, 0)
+        queue.removeFirst().run()
+        assertEquals("before the stop", State.PREPARED, musicPlayer.state())
+        queue.removeFirst().run()
+        queue.removeFirst().run()
+        assertEquals("after the stop", State.STARTED, voicePlayer.state())
+
+        queued.play(music.id, 0)
+        queued.release()
+        queue.removeFirst().run()
+        assertEquals("before the release", State.PREPARED, musicPlayer.state())
+        queue.removeFirst().run()
+        assertTrue(made.all { it.state() == State.END })
     }
 
     @Test
@@ -160,6 +219,36 @@ class AndroidSoundPlayerTest {
         assertTrue(made.all { it.state() == State.END })
         player.play(music.id, 0)
         assertTrue(made.all { it.state() == State.END })
+    }
+
+    /** Stop cancels the playback, then lets the sounds go: the caller of the load never comes back (plan T-068). */
+    @Test
+    fun cancelledAndReleasedWhileLoading_letsGoOfWhatItMade() = runTest {
+        put(music)
+        store.gate = CompletableDeferred()
+        val loading = async { player.load(SAMPLE_PROJECT_ID, listOf(music)) }
+        withContext(Dispatchers.Default) { withTimeout(READ_WAIT_MILLIS) { store.readStarted.await() } }
+        loading.cancel()
+        player.release()
+        store.gate?.complete(Unit)
+        loading.join()
+        assertEquals("control: the player was made", 1, made.size)
+        assertEquals(State.END, made.single().state())
+    }
+
+    /** A sound shorter than the animation ended by itself before the wrap: it plays again from where asked. */
+    @Test
+    fun soundEndedByItself_playsAgain() = runTest {
+        put(music)
+        player.load(SAMPLE_PROJECT_ID, listOf(music))
+        player.play(music.id, 0)
+        ShadowLooper.idleMainLooper(SOUND_MILLIS + 1_000L, TimeUnit.MILLISECONDS)
+        assertEquals("control", State.PLAYBACK_COMPLETED, made.single().state())
+        player.stopAll()
+        player.play(music.id, 500)
+        ShadowLooper.idleMainLooper()
+        assertEquals(State.STARTED, made.single().state())
+        assertEquals(500, shadowOf(made.single()).currentPositionRaw)
     }
 
     @Test
