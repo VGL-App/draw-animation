@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** The part of the drawing screen a step of the tour points at; [corner] is the corner of that part. */
 enum class TourTarget(val corner: Dp) {
@@ -94,6 +96,18 @@ enum class TourStep(val target: TourTarget, @StringRes val title: Int, @StringRe
 /** The part of the screen the tour points at now, and where it is in the root once laid out. */
 internal class TourFocus(val target: TourTarget) {
     var bounds by mutableStateOf<Rect?>(null)
+
+    /** True once it was given the time to show: without [visible] by then, it is not on this screen. */
+    var waited by mutableStateOf(false)
+
+    /** Where it shows; null before it is laid out, while it is still scrolled out of view, and when it is not there. */
+    val visible: Rect? get() = bounds?.takeIf { it.width > 0 && it.height > 0 }
+}
+
+/** The step that shows and where. Kept while the place of the next one is not known yet: the card then goes there once. */
+private class TourShown {
+    var step: TourStep? = null
+    var focus: TourFocus? = null
 }
 
 /** Null while no tour shows: [tourTarget] then changes nothing. */
@@ -153,6 +167,9 @@ internal fun coachMarkPlace(
  * The tour over the area under the top bar (design/context/EditorScreen_tour_light.md): dark but for what the step
  * points at, which has a ring, and the card of the step. It takes every touch of the area; the top bar still works.
  * The ring of "Export" lies in the top bar, outside this area: nothing clips it.
+ *
+ * What a step points at tells its place only after it is laid out, a frame later. Until then the step before still shows
+ * (nothing but the dark on the first), so the card does not jump over the middle.
  */
 @Composable
 internal fun EditorTour(
@@ -164,9 +181,22 @@ internal fun EditorTour(
 ) {
     val colors = MaterialTheme.colorScheme
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val target = focus.bounds?.takeIf { it.width > 0 && it.height > 0 }?.translate(-origin)
+    LaunchedEffect(focus) {
+        repeat(PLACE_FRAMES) { withFrameNanos {} }
+        // Laid out but not in view: it is being scrolled there.
+        if (focus.bounds != null) delay(SCROLL_WAIT_MS)
+        focus.waited = true
+    }
+    val shown = remember { TourShown() }
+    if (focus.visible != null || focus.waited) {
+        shown.step = step
+        shown.focus = focus
+    }
+    val shownStep = shown.step
+    val corner = shown.focus?.target?.corner ?: 0.dp
+    val target = shown.focus?.visible?.translate(-origin)
     Layout(
-        content = { CoachMark(step, onNext, onSkip) },
+        content = { if (shownStep != null) CoachMark(shownStep, onNext, onSkip) },
         modifier = modifier
             .testTag(EditorTestTags.TOUR)
             // Screen readers read the card first; what it covers does nothing meanwhile ([EditorScreen]).
@@ -183,7 +213,7 @@ internal fun EditorTour(
                     return@drawBehind
                 }
                 val hole = Path().apply {
-                    addRoundRect(RoundRect(target, CornerRadius(focus.target.corner.toPx())))
+                    addRoundRect(RoundRect(target, CornerRadius(corner.toPx())))
                 }
                 clipPath(hole, ClipOp.Difference) { drawRect(scrim) }
                 val width = RingWidth.toPx()
@@ -192,20 +222,21 @@ internal fun EditorTour(
                     color = colors.primary,
                     topLeft = ring.topLeft,
                     size = Size(ring.width, ring.height),
-                    cornerRadius = CornerRadius((focus.target.corner + RingSpace).toPx() - width / 2),
+                    cornerRadius = CornerRadius((corner + RingSpace).toPx() - width / 2),
                     style = Stroke(width),
                 )
             },
     ) { measurables, constraints ->
         val margin = Spacing.sm.toPx()
         val room = (margin * 2).roundToInt()
-        val card = measurables.single().measure(
+        val card = measurables.singleOrNull()?.measure(
             Constraints(
                 maxWidth = minOf(CardWidth.roundToPx(), (constraints.maxWidth - room).coerceAtLeast(0)),
                 maxHeight = (constraints.maxHeight - room).coerceAtLeast(0),
             ),
         )
         layout(constraints.maxWidth, constraints.maxHeight) {
+            if (card == null) return@layout
             val place = coachMarkPlace(
                 target = target,
                 area = IntSize(constraints.maxWidth, constraints.maxHeight),
@@ -305,6 +336,10 @@ private fun CoachMark(step: TourStep, onNext: () -> Unit, onSkip: () -> Unit) {
 private const val SCRIM_ALPHA = 0.55f
 private const val COUNT_ALPHA = 0.7f
 private const val SKIP_ALPHA = 0.8f
+
+// How long the place of a step is waited for before its card goes to the middle.
+private const val PLACE_FRAMES = 2
+private const val SCROLL_WAIT_MS = 500L
 private val RingWidth = 2.dp
 private val RingSpace = 4.dp
 private val CardWidth = 260.dp

@@ -254,7 +254,7 @@ sealed interface EditorEffect {
     /** Everything is written: the Export screen of [projectId] opens. */
     data class Export(val projectId: ProjectId) : EditorEffect
 
-    /** The tool tapped again has no sheet yet: the screen says "Coming soon". */
+    /** A layer past the tenth is not built yet: the screen says "Coming soon". */
     data object ComingSoon : EditorEffect
 
     /** A setting kept on the device (the pressure switch of a brush) could not be written. */

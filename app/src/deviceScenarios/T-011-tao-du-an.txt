@@ -1,5 +1,5 @@
 ticket: T-011
-criterion: Từ danh sách trống bấm "New animation" rồi "Create" thì mở màn vẽ; Back về danh sách có một dự án mới; chạm thẻ mở lại màn vẽ; "Export" mở màn Xuất, đóng thì về màn vẽ; T-020: chạm canvas thì dòng phụ bỏ chữ "saved", "Export" lưu xong trước khi mở màn Xuất, mở lại dự án từ danh sách vẫn "saved"
+criterion: Từ danh sách trống bấm "New animation" rồi "Create" thì mở màn vẽ; T-038: hướng dẫn "1 / 9" hiện lần đầu, "Skip tour" đóng, mở lại thì không hiện; Back về danh sách có một dự án mới; chạm thẻ mở lại màn vẽ; "Export" mở màn Xuất, đóng thì về màn vẽ; T-020: chạm canvas thì dòng phụ bỏ chữ "saved", "Export" lưu xong trước khi mở màn Xuất, mở lại dự án từ danh sách vẫn "saved"
 timeout: 180
 # Same entry as T-009: the first-open app open ad may show over loading, and loading may stop with a retry button.
 fresh

@@ -6,6 +6,7 @@ import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextEquals
@@ -51,6 +53,7 @@ class EditorTourScreenTest {
     private var skips = 0
     private var under = 0
     private var exports = 0
+    private var ringColor = 0
 
     private fun show(step: TourStep? = TourStep.DRAW, fontScale: Float = 1f, exportEnabled: Boolean = true) {
         uiState.value = readyState(exportEnabled = exportEnabled).copy(tour = step)
@@ -58,6 +61,7 @@ class EditorTourScreenTest {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 AppTheme(darkTheme = false) {
+                    ringColor = MaterialTheme.colorScheme.primary.toArgb()
                     Box(Modifier.fillMaxSize()) {
                         EditorScreen(
                             uiState = uiState.value,
@@ -160,6 +164,47 @@ class EditorTourScreenTest {
         assertEquals(light(before, "top bar"), light(during, "top bar"))
         assertEquals(light(before, "toolbar"), light(during, "toolbar"))
         assertEquals("55 % dark", light(before, "timeline") * 0.45f, light(during, "timeline").toFloat(), 2f)
+    }
+
+    /** Each step rings its own part, 3 dp outside it, and leaves it as bright as before; read from the window drawn. */
+    @Test
+    fun everyStep_ringsItsOwnPart_andLeavesItLight() {
+        show(step = null)
+        val before = window()
+        targets.forEach { (step, tag) ->
+            step(step)
+            val during = window()
+            val target = bounds(tag)
+            val x = target.center.x.toInt()
+            assertEquals("$step: ring", ringColor, during.getPixel(x, (target.top - 9).toInt()))
+            val inside = (target.top + 6).toInt()
+            assertTrue("$step: control, not black", Color.red(before.getPixel(x, inside)) > 60)
+            assertEquals("$step: light", before.getPixel(x, inside), during.getPixel(x, inside))
+        }
+    }
+
+    /** Frame by frame: the card goes from its place to the next one, and is nowhere else in between. */
+    @Test
+    fun nextStep_cardGoesStraightToItsPlace() {
+        show()
+        val places = targets.keys.associateWith {
+            step(it)
+            bounds(EditorTestTags.TOUR_CARD)
+        }
+        step(null)
+        composeRule.mainClock.autoAdvance = false
+        var last: Rect? = null
+        targets.keys.forEach { step ->
+            uiState.value = uiState.value.copy(tour = step)
+            repeat(FRAMES_WATCHED) {
+                composeRule.mainClock.advanceTimeByFrame()
+                val card = composeRule.onAllNodesWithTag(EditorTestTags.TOUR_CARD).fetchSemanticsNodes()
+                    .singleOrNull()?.boundsInWindow
+                assertTrue("$step, frame $it: $card", card == last || card == places.getValue(step))
+            }
+            last = places.getValue(step)
+            assertEquals("$step", last, bounds(EditorTestTags.TOUR_CARD))
+        }
     }
 
     private fun assertEveryStep() {
@@ -304,5 +349,9 @@ class EditorTourScreenTest {
         assertEquals("under the top bar", IntOffset(132, 8), place(Rect(300f, -52f, 396f, -4f)))
         assertEquals("middle", IntOffset(70, 250), place(null))
         assertNull(TourStep.EXPORT.next)
+    }
+
+    private companion object {
+        const val FRAMES_WATCHED = 6
     }
 }
