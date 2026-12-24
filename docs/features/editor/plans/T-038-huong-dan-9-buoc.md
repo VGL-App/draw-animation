@@ -1,7 +1,7 @@
 ---
 ticket: T-038
 title: Hướng dẫn 9 bước trên màn vẽ
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
@@ -247,3 +247,22 @@ Ticket ghi rủi ro sơ bộ `low`; điểm ở đây là mức Trung bình.
 - **Ghi chú:** AI ghi theo lời Nhật trong phiên, nguyên văn: "Duyệt.", trả lời câu hỏi của AI: "Anh có duyệt plan T-038 với lời chín bước và ba đề xuất ở tin nhắn trước (nút back đóng hướng dẫn và ở lại màn vẽ; chạm chỗ khoanh sáng không làm gì; bước 9 chỉ vẽ viền quanh "Export"), và đồng ý để em ghi lời duyệt rồi merge PR #153 vào `main` khi CI xanh không? Merge plan này chưa làm phiên tự chạy bắt đầu."
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261225-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #156, commit merge `a3de185`, 2026-12-24 18:34 UTC).
+- **Nhánh, PR:** `claude/T-038-huong-dan-9-buoc`, PR #156. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng, lấy code từ nhánh thử `39297e2` theo mục 3.1: test và khung rỗng `b48a717`, code và kịch bản `896db6c`, ảnh chuẩn và ảnh so sánh `0325a67`. Áp sạch; code, test và kịch bản trùng nhánh thử, ba ảnh chuẩn trùng từng byte.
+- **Test viết trước:** test JVM mọi module trên khung rỗng: 4691 test, 28 đỏ, đúng phân bổ ở mục 4.1, không test nào của module khác đỏ.
+- **Đột biến:** phiên không chạy lại; kết quả ở mục 4.1 là của lần chạy thử trên cùng code.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 3 ghi chú (một ghi chú về ảnh chưa commit, đã có trong PR). Hai ghi chú còn lại ở báo cáo phiên, mục Cần người kiểm tra.
+- **Kết quả CI:**
+  - `scripts/check.sh`: "Test JVM: 4691 test, 0 lỗi. Ảnh screenshot: 256", "Cổng chất lượng: QUA".
+  - `pr-check` 51642216282 xanh, một vòng.
+  - `main-guard`: @@MG@@.
+- **Lệch so với plan:**
+  - Không có tệp ngoài mục 3.2. Tệp test không đổi sau commit test.
+  - ADR-0032/L5: `ktlintFormat` đổi định dạng `EditorTour.kt` của khung rỗng ở commit test, không còn trong kết quả cuối.
+  - Test cũ viết lại đúng câu ở mục 3.5.
+- **Kịch bản emulator:** @@KB@@
+- **Cần người xem:** lời chín bước bằng hai ngôn ngữ; TalkBack trên máy thật; ảnh chuẩn và hai ảnh so sánh.
