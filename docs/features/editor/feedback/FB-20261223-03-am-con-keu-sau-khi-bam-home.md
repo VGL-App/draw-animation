@@ -7,7 +7,7 @@ build: 0.1.0-staging.19
 feature: editor
 ticket: T-035
 severity: nhe
-status: new
+status: triaged
 created: 2026-12-23
 ---
 
@@ -42,7 +42,7 @@ Không có. Bằng chứng là log trong [báo cáo TS-20261223-02](../../../tes
 
 <!-- AI đề xuất, chủ feature quyết định. -->
 
-- **Loại:** lỗi so với spec (mức nhẹ) (AI đề xuất)
-- **Xử lý:** chờ chủ feature phân loại
+- **Loại:** lỗi so với spec (mức nhẹ)
+- **Xử lý:** gộp vào T-068. Nhật đồng ý trong phiên ngày 2026-12-24 ("Đồng ý thực hiện tiếp theo đề xuất của AI.")
 - **Lý do:** Dừng phát ở `ON_PAUSE` thì im ngay. Cần xem trường hợp nhiều cửa sổ: app vẫn hiện trên màn khi `ON_PAUSE`.
-- **Liên kết:** chưa có ticket
+- **Liên kết:** ticket `features/editor/tickets/T-068-phat-thu-muot-khi-nhieu-am.md`

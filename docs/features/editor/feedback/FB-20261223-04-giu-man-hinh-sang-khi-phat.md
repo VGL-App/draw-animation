@@ -7,7 +7,7 @@ build: 0.1.0-staging.19
 feature: editor
 ticket: T-035
 severity: gop-y
-status: new
+status: triaged
 created: 2026-12-23
 ---
 
@@ -40,7 +40,7 @@ Không có. Bằng chứng là log trong [báo cáo TS-20261223-02](../../../tes
 
 <!-- AI đề xuất, chủ feature quyết định. -->
 
-- **Loại:** góp ý mới (AI đề xuất)
-- **Xử lý:** chờ chủ feature phân loại
+- **Loại:** góp ý mới
+- **Xử lý:** gộp vào T-068. Nhật đồng ý trong phiên ngày 2026-12-24 ("Đồng ý thực hiện tiếp theo đề xuất của AI.")
 - **Lý do:** Sửa nhỏ, có thể gộp cùng FB-20261223-01 và FB-20261223-03 thành một ticket.
-- **Liên kết:** chưa có ticket
+- **Liên kết:** ticket `features/editor/tickets/T-068-phat-thu-muot-khi-nhieu-am.md`
