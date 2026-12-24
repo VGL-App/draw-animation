@@ -151,6 +151,9 @@ internal fun EditorWorkspace(
             onLasso = actions.onLasso,
             onSelectionDrag = actions.onSelectionDrag,
             onSelectionEnd = actions.onSelectionEnd,
+            onCameraEdit = actions.onCameraEdit,
+            onCameraEnd = actions.onCameraEditEnd,
+            onCameraCancel = actions.onCameraEditCancel,
         )
         // While the animation plays the canvas shows alone, where it was: the toolbar, the options column, the chips
         // and the bars hide (spec editor, KB-10; plan T-035).

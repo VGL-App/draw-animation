@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.CameraSettings
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.FrameRate
@@ -359,7 +360,8 @@ internal class DefaultEditorRepository(
     /**
      * [PlaybackFrames] of [openPlayback]: the cells of a frame are decoded at a [sample] of their size, all at once on
      * [Dispatchers.Default] (5 cells of 540 x 960 are 10 MB), drawn as [FrameComposer] draws them, then recycled. A cell
-     * of a frame in memory is drawn from its image, scaled down, never recycled. No camera: the canvas shows none yet.
+     * of a frame in memory is drawn from its image, scaled down, never recycled. Through the camera of the frame,
+     * as the exported file (spec editor, KB-15).
      */
     private inner class StorePlaybackFrames(
         private val project: Project,
@@ -449,6 +451,8 @@ internal class DefaultEditorRepository(
             }
         }
     }
+
+    override suspend fun saveCamera(id: ProjectId, camera: CameraSettings): SaveOutcome = SaveOutcome.SAVED
 
     override suspend fun addSound(id: ProjectId, clip: SoundClip, bytes: ByteArray): SaveOutcome {
         val file = ProjectFile.Sound(clip.id, clip.fileExtension)

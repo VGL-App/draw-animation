@@ -115,9 +115,9 @@ object TextPalette {
 }
 
 /**
- * The sheets of the drawing screen: twelve open from the bottom, the menu of "more" beside the toolbar. [HOLD] only
+ * The sheets of the drawing screen: thirteen open from the bottom, the menu of "more" beside the toolbar. [HOLD] only
  * while frames are selected on the timeline (plan T-031); [SOUND] opens from "Sound" of the menu (plan T-032),
- * [REFERENCE] from "Import" of it (plan T-036).
+ * [REFERENCE] from "Import" of it (plan T-036), [CAMERA] from the camera tool tapped again (plan T-037).
  */
 enum class EditorSheet {
     BRUSH,
@@ -132,6 +132,7 @@ enum class EditorSheet {
     HOLD,
     SOUND,
     REFERENCE,
+    CAMERA,
     MORE,
     ;
 

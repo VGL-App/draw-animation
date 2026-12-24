@@ -29,6 +29,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.vgl.draw.animation.core.ads.RewardedAdDialogCard
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.core.project.model.CameraKey
+import com.vgl.draw.animation.core.project.model.CameraSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ReferenceLayer
 import com.vgl.draw.animation.core.project.model.ReferenceType
@@ -43,6 +45,7 @@ import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
 import com.vgl.draw.animation.feature.editor.drawing.liftSelection
+import com.vgl.draw.animation.feature.editor.drawing.withCameraKey
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -541,6 +544,48 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /** The "Camera" sheet of the design: frame 12 at 120%, 0 degrees (plan T-037). */
+    @Test
+    fun camera_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_camera_light.png") {
+            CameraScreen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun camera_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_camera_dark.png") {
+            CameraScreen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame: the sheet scrolls, the canvas still shows above it. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun camera_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_camera_small.png") {
+            CameraScreen(darkTheme = false)
+        }
+    }
+
+    @Composable
+    private fun CameraScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        val project = sampleProject().let {
+            val id = it.frames[SAMPLE_FRAME_INDEX].id
+            it.copy(
+                camera = CameraSettings(enabled = true),
+                frames = withCameraKey(it.frames, id, CameraKey(0f, 0f, 1.2f, 0f)),
+            )
+        }
+        OnionScreen(
+            darkTheme = darkTheme,
+            statusBar = statusBar,
+            sheet = EditorSheet.CAMERA,
+            project = project,
+            tool = EditorTool.CAMERA,
+        )
+    }
+
     /** A video being copied (plan T-036, question 4): no design image has it. */
     @Test
     fun referenceImporting_light() {
@@ -586,6 +631,7 @@ class EditorScreenScreenshotTest {
         referenceImage: Bitmap? = null,
         sheet: EditorSheet = EditorSheet.ONION,
         project: Project = sampleProject(),
+        tool: EditorTool = EditorTool.BRUSH,
         frameSelection: FrameSelection? = null,
         recording: VoiceRecording? = null,
         showMicSettings: Boolean = false,
@@ -608,6 +654,7 @@ class EditorScreenScreenshotTest {
             statusBar = statusBar,
             frame = frame,
             sheet = sheet,
+            tool = tool,
             onion = onion,
             referenceImage = referenceImage,
             project = project,

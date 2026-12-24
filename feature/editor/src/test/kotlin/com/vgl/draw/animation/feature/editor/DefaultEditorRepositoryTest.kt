@@ -2,7 +2,9 @@ package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -14,6 +16,8 @@ import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.logging.LogLevel
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.CameraKey
+import com.vgl.draw.animation.core.project.model.CameraSettings
 import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
@@ -440,6 +444,56 @@ class DefaultEditorRepositoryTest {
         projects.throws = true
         assertEquals(SaveOutcome.FAILED, repository.saveFrameRate(SAMPLE_PROJECT_ID, FrameRate.FPS_6))
         assertEquals(listOf("Frame rate not saved: IOException"), warnings())
+    }
+
+    @Test
+    fun saveCamera_writesOnlySwitch_failuresMapped() = runTest {
+        val project = sampleProject(layerCount = 2)
+        store.result = ProjectReadResult.Ok(project)
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+        assertEquals(SaveOutcome.SAVED, repository.saveCamera(SAMPLE_PROJECT_ID, CameraSettings(enabled = true)))
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        assertEquals(project.copy(camera = CameraSettings(enabled = true)), reread)
+
+        projects.failure = ProjectFailure.NO_SPACE
+        assertEquals(SaveOutcome.NO_SPACE, repository.saveCamera(SAMPLE_PROJECT_ID, CameraSettings()))
+        projects.failure = null
+        projects.throws = true
+        assertEquals(SaveOutcome.FAILED, repository.saveCamera(SAMPLE_PROJECT_ID, CameraSettings()))
+        assertEquals(listOf("Camera not saved: IOException"), warnings())
+        store.result = ProjectReadResult.NotFound
+        assertEquals(SaveOutcome.GONE, repository.saveCamera(SAMPLE_PROJECT_ID, CameraSettings()))
+    }
+
+    /**
+     * Frames 1 and 3 have a key, frame 2 is between: its scene is half way (spec editor, KB-15, criterion 2). Every
+     * cell is red on its left half, so the edge of the red says where the scene is.
+     */
+    @Test
+    fun openPlayback_throughTheCamera_offAtTheOrigin() = runTest {
+        val plain = sampleProject(frameCount = 3)
+        val project = plain.copy(
+            camera = CameraSettings(enabled = true),
+            frames = plain.frames.mapIndexed { i, frame ->
+                when (i) {
+                    0 -> frame.copy(cameraKey = CameraKey(0f, 0f, 1f, 0f))
+                    2 -> frame.copy(cameraKey = CameraKey(0.4f, 0f, 1f, 0f))
+                    else -> frame
+                }
+            },
+        )
+        val half = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+        Canvas(half).drawRect(0f, 0f, 540f, 1920f, Paint().apply { color = Color.RED })
+        val bytes = ByteArrayOutputStream().also { half.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        project.frames.forEach { store.files[ProjectFile.Cell(it.id, project.layers.single().id)] = bytes }
+
+        suspend fun redFrom(shown: Project, index: Int): Int {
+            val image = repository.openPlayback(shown, emptyMap(), emptyMap()).frame(index)
+            return (0 until image.width).first { image.getPixel(it, 480) == Color.RED }
+        }
+        assertEquals(listOf(0, 108, 216), listOf(0, 1, 2).map { redFrom(project, it) })
+        val off = project.copy(camera = CameraSettings(enabled = false))
+        assertEquals(listOf(0, 0, 0), listOf(0, 1, 2).map { redFrom(off, it) })
     }
 
     @Test

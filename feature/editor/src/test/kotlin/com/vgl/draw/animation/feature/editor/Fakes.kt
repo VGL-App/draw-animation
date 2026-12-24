@@ -776,6 +776,16 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         return saveFrameRateOutcome
     }
 
+    /** Every [saveCamera] call, in order; not in [calls]. As [saveFrameRate], with [saveCameraOutcome] (plan T-037). */
+    val cameraSaves = mutableListOf<CameraSettings>()
+    var saveCameraOutcome = SaveOutcome.SAVED
+
+    override suspend fun saveCamera(id: ProjectId, camera: CameraSettings): SaveOutcome {
+        cameraSaves += camera
+        if (saveCameraOutcome == SaveOutcome.SAVED) project = project?.copy(camera = camera)
+        return saveCameraOutcome
+    }
+
     /**
      * Every [addSound] call, in order, also in [calls] as "sound" (plan T-032). It ends with the first of
      * [addSoundOutcomes], then [SaveOutcome.SAVED] once that queue is empty; SAVED adds the clip to [project], as the
