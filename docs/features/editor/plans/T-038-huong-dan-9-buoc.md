@@ -3,7 +3,7 @@ ticket: T-038
 title: Hướng dẫn 9 bước trên màn vẽ
 status: draft                # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
-risk_score: 7                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
+risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
 token_estimate: 15.5M        # trung vị cỡ M của scripts/token-usage.py estimate (32 task)
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
@@ -47,7 +47,7 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thi�
 | 2 | Cột bên phải | Color and size. Change the color, size and opacity of your brush here. | Màu và cỡ. Đổi màu, cỡ và độ đậm của cọ ở đây. |
 | 3 | Ô layer | Work in layers. Keep parts of a drawing apart, such as lines and color. | Vẽ theo lớp. Tách riêng từng phần của bức vẽ, ví dụ nét và màu. |
 | 4 | Hàng khung và nút "+" | Add frames. Tap + for a new frame, then draw a small change. Touch and hold a frame to select several. | Thêm khung. Chạm + để thêm khung mới rồi vẽ khác đi một chút. Nhấn giữ một khung để chọn nhiều khung. |
-| 5 | Chip onion skin | See the frames around. The frames before and after show through, so each drawing lines up. | Xem khung trước và sau. Khung trước và khung sau hiện mờ bên dưới, để các hình vẽ khớp nhau. |
+| 5 | Chip onion skin | See other frames. Turn on onion skin here to see the frames before and after while you draw. | Xem khung trước và sau. Bật onion skin ở đây để thấy mờ khung trước và khung sau khi vẽ. |
 | 6 | Nút phát | Play it. Watch your animation. Tap again to stop. | Phát thử. Xem hoạt hình của bạn. Chạm lần nữa để dừng. |
 | 7 | Chip tốc độ | Set the speed. A higher number plays your frames faster. | Chỉnh tốc độ. Số càng lớn, các khung phát càng nhanh. |
 | 8 | Nút "thêm" | More tools. The eyedropper, ruler, symmetry, sounds and photo import are here. | Thêm công cụ. Hút màu, thước, đối xứng, âm thanh và nhập ảnh nằm ở đây. |
@@ -61,7 +61,7 @@ Nút: "Skip tour", "Next", "Done" (tiếng Việt "Bỏ qua", "Tiếp", "Xong").
 
 - `open()` gọi `tourAtOpen(project)`: bước đang dở trong `SavedStateHandle` (khóa `tour`) nếu có; không thì bước 1 khi dự án là dự án thường (`project.isUserProject`) và máy chưa xem. Có hướng dẫn thì không bảng nào mở lại dưới nó.
 - `onTourNext()` sang bước sau, sau bước 9 thì kết thúc. `onTourSkip()` kết thúc ngay.
-- Kết thúc: đóng, rồi ghi dấu "đã xem" trong `workScope`, để rời màn ngay sau đó vẫn ghi xong. Ghi lỗi (`IOException`) thì chỉ ghi log: lần mở này không hiện lại (biến `tourSeen`), lần mở sau hiện thêm một lần. Rời màn hay tắt app giữa chừng mà chưa bấm gì thì chưa tính là đã xem.
+- Kết thúc: đóng, rồi ghi dấu "đã xem" trong `workScope`, để rời màn ngay sau đó vẫn ghi xong. Ghi lỗi (`IOException`) thì chỉ ghi log: lần mở này không hiện lại, kể cả khi hệ thống dừng app rồi mở lại (khóa `tourEnded` trong `SavedStateHandle`), lần mở sau hiện thêm một lần. Rời màn hay tắt app giữa chừng mà chưa bấm gì thì chưa tính là đã xem.
 - `onReplayTour()` thay `onMoreComingSoon()`: dừng phát, kết thúc vùng chọn và phần chọn khung, đóng menu, hiện bước 1.
 - Log: "Tour: replay", "Tour: finished", "Tour: skipped at <n>"; không thêm sự kiện phân tích (spec mục 6 không có).
 
@@ -72,10 +72,10 @@ Nút: "Skip tour", "Next", "Done" (tiếng Việt "Bỏ qua", "Tiếp", "Xong").
 **Lớp phủ** (`EditorTour`), nằm trong `Box` ngay dưới thanh tiêu đề của `EditorScreen`:
 
 - Lớp tối `scrim` 55%, khoét đúng chỗ khoanh; viền `primary` 2 dp, mép ngoài cách 4 dp. Bước 9 nằm ở thanh tiêu đề: thanh không bị tối, chỉ có viền quanh "Export".
-- Nhận mọi chạm trong vùng của nó, kể cả trong chỗ khoanh, nên không vẽ hay bấm nhầm. Thanh tiêu đề vẫn dùng được.
-- `coachMarkPlace` (hàm thuần) đặt thẻ: bên phải chỗ khoanh, không đủ chỗ thì bên trái, rồi phía trên; chỗ khoanh ở thanh tiêu đề thì ngay dưới thanh; không có chỗ khoanh (cờ Export tắt) thì giữa vùng. Luôn cách mép 8 dp.
+- Nhận mọi chạm trong vùng của nó, kể cả trong chỗ khoanh, nên không vẽ hay bấm nhầm. Trình đọc màn hình và bàn phím không đi qua lớp này, nên `EditorScreen` còn thay mọi hành động của màn vẽ và dòng thời gian bằng hàm rỗng khi hướng dẫn hiện. Thanh tiêu đề vẫn dùng được.
+- `coachMarkPlace` (hàm thuần) đặt thẻ: bên phải chỗ khoanh, không đủ bề ngang thì bên trái; không đủ chiều cao thì phía trên; cả hai đều không vừa (máy nằm ngang) thì ở bên cạnh và dời lên, vẫn không che chỗ khoanh; chỗ khoanh ở thanh tiêu đề thì ngay dưới thanh; không có chỗ khoanh (cờ Export tắt) thì giữa vùng. Luôn cách mép 8 dp.
 - Thẻ rộng 260 dp, `inverseSurface`, bo 14 dp. Màn quá thấp hay chữ lớn thì phần chữ cuộn, hai nút luôn hiện.
-- Trình đọc màn hình: phần chữ là vùng thông báo, tiêu đề là heading.
+- Trình đọc màn hình: thẻ được đọc trước phần nó che, phần chữ là vùng thông báo, tiêu đề là heading.
 
 **Nút back của máy:** một `BackHandler` đăng ký sau các cái khác, gọi `onTourSkip()`.
 
@@ -154,18 +154,18 @@ Sau plan này `EditorEffect.ComingSoon` chỉ còn một chỗ dùng (thêm laye
 | KB-17, tiêu chí 1: tự hiện lần đầu, 9 bước | Unit test | `EditorTourTest.firstOpen_nineSteps_thenClosed_neverAgain`: đủ chín bước đúng thứ tự, chỉ ghi dấu ở cuối; `seen_orLesson_noTour`: đối chứng dự án thường có hiện, bài học và máy đã xem thì không |
 | KB-17, tiêu chí 1: thẻ | Compose UI test | `EditorTourScreenTest.firstStep_countTitleText_nextAndSkipReport`; `firstStep_cardAtTheDesignsPlace`: 260 × 194 dp, cách thanh công cụ 12 dp, thấp hơn mép trên 10 dp |
 | KB-17, tiêu chí 1: lớp tối | Compose UI test | `EditorTourScreenTest.scrim_notOnTheTopBar_norOnTheTarget`: điểm ảnh của thanh tiêu đề và chỗ khoanh không đổi, dòng thời gian còn 45% độ sáng |
-| Mọi bước hiện trọn, không che chỗ khoanh | Compose UI test | `EditorTourScreenTest.everyStep_cardInside_offTheTarget`, `everyStep_small` (360 × 640), `everyStep_unfolded`, `landscape_largeFont_buttonsShow` (cỡ chữ 1,5), `exportHidden_lastStepInTheMiddle`, `place_beside_over_under_middle` |
-| Không vẽ hay bấm nhầm khi hướng dẫn hiện | Compose UI test | `EditorTourScreenTest.touches_underTheTour_doNothing_topBarWorks`: đối chứng không có hướng dẫn thì bốn chỗ đều nhận chạm |
+| Mọi bước hiện trọn, không che chỗ khoanh | Compose UI test | `EditorTourScreenTest.everyStep_cardInside_offTheTarget`, `everyStep_small` (360 × 640), `everyStep_unfolded`, `everyStep_landscape` (640 × 360), `everyStep_landscapeLarge` (891 × 411), `exportHidden_lastStepInTheMiddle`, `place_beside_over_under_middle`. `landscape_largeFont_buttonsShow` (cỡ chữ 1,5) chỉ kiểm hai nút hiện trọn |
+| Không vẽ hay bấm nhầm khi hướng dẫn hiện | Compose UI test | `EditorTourScreenTest.touches_underTheTour_doNothing_topBarWorks`: đối chứng không có hướng dẫn thì bốn chỗ đều nhận chạm; `actionsWithoutATouch_underTheTour_doNothing`: chín chỗ, gọi hành động thẳng như trình đọc màn hình |
 | KB-17, tiêu chí 2: bỏ qua ở mọi bước | Unit test | `EditorTourTest.skip_atAnyStep_closesAtOnce_neverAgain` |
 | KB-17, tiêu chí 2: nút back của máy | Compose UI test | `EditorRouteTest.tour_firstOpen_recreate_back_thenReplay`: giữ bước qua xoay máy, back đóng hướng dẫn mà không rời màn, "Replay tour" về bước 1 |
 | KB-17, tiêu chí 3: qua hết thì không hiện lại | Unit test | `EditorTourTest.firstOpen_nineSteps_thenClosed_neverAgain`; `DefaultEditorRepositoryTest.tourSeen_readsBackInNewRepository`, `tourSeen_readError_countsAsSeen` |
 | KB-17, tiêu chí 4: xem lại | Unit test | `EditorTourTest.replay_closesMenu_fromStepOne_noMessage`, `replay_whileFramesSelected_endsTheSelection`; các test ở mục 3.5 |
-| Hệ thống dừng app giữa chừng; ghi dấu lỗi | Unit test | `EditorTourTest.appStopped_comesBackAtItsStep_notAfterTheEnd`, `markFails_closedForThisOpening_kindLogged` |
+| Hệ thống dừng app giữa chừng; ghi dấu lỗi | Unit test | `EditorTourTest.appStopped_comesBackAtItsStep_notAfterTheEnd`, `markFails_closedForThisOpening_kindLogged`, `appStopped_noSheetComesBackUnderTheTour` (đối chứng: không có hướng dẫn thì bảng mở lại), `screenLeftWhileMarking_stillMarked` (rời màn khi dấu còn đang ghi) |
 | Đúng thiết kế | Screenshot test cùng tên với từng ảnh thiết kế, `scripts/design-compare.sh editor` | `EditorScreen_tour_light.png`, `EditorScreen_tour_dark.png`. Ảnh thiết kế của ticket khác (T-018, T-019, T-022, T-023, T-024, T-025, T-026, T-027, T-028, T-029, T-030, T-031, T-032, T-033, T-034, T-035, T-036, T-037, T-039, T-041, T-060, T-062): `EditorScreen_drawing_light`, `EditorScreen_drawing_dark`, `EditorScreen_drawing_light_unfolded`, `EditorScreen_drawing_dark_unfolded`, `EditorScreen_drawing-no-ad_light`, `EditorScreen_drawing-no-ad_dark`, `EditorScreen_brush-locked_light`, `EditorScreen_brush-locked_dark`, `EditorScreen_reference_light`, `EditorScreen_reference_dark`, `EditorScreen_color-picker_light`, `EditorScreen_color-picker_dark`, `EditorScreen_frame-rate_light`, `EditorScreen_frame-rate_dark`, `EditorScreen_hold-frame_light`, `EditorScreen_hold-frame_dark`, `EditorScreen_layer-locked_light`, `EditorScreen_layer-locked_dark`, `EditorScreen_layers_light`, `EditorScreen_layers_dark`, `EditorScreen_lesson-step_light`, `EditorScreen_lesson-step_dark`, `EditorScreen_more-menu_light`, `EditorScreen_more-menu_dark`, `EditorScreen_onion-settings_light`, `EditorScreen_onion-settings_dark`, `EditorScreen_playing_light`, `EditorScreen_playing_dark`, `EditorScreen_ruler_light`, `EditorScreen_ruler_dark`, `EditorScreen_sound_light`, `EditorScreen_sound_dark`, `EditorScreen_sound-locked_light`, `EditorScreen_sound-locked_dark`, `EditorScreen_symmetry_light`, `EditorScreen_symmetry_dark`, `EditorScreen_timeline-multiselect_light`, `EditorScreen_timeline-multiselect_dark`, `EditorScreen_tool-brush_light`, `EditorScreen_tool-brush_dark`, `EditorScreen_tool-eraser_light`, `EditorScreen_tool-eraser_dark`, `EditorScreen_tool-fill_light`, `EditorScreen_tool-fill_dark`, `EditorScreen_tool-select_light`, `EditorScreen_tool-select_dark`, `EditorScreen_tool-shape_light`, `EditorScreen_tool-shape_dark`, `EditorScreen_tool-text_light`, `EditorScreen_tool-text_dark`, `EditorScreen_camera_light`, `EditorScreen_camera_dark` |
 | Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi` | `EditorScreen_tour_small.png`: bước 8, nút "thêm" phải cuộn mới thấy |
 | Hiện ở lần cài mới, không hiện lại | Kiểm tra thủ công (emulator: `app/src/deviceScenarios/T-011-tao-du-an.txt`) | Cài lại, tạo dự án: "1 / 9" hiện, "Skip tour" đóng; rời màn, mở lại dự án thì không hiện |
 | Lời chỉ dẫn dễ hiểu | Kiểm tra thủ công (người: đọc và thử) | Cài mới bản staging, đi qua 9 bước bằng tiếng Anh rồi tiếng Việt; "Replay tour" từ menu |
-| Trình đọc màn hình | Kiểm tra thủ công (máy thật: TalkBack) | Bật TalkBack: bước mới được đọc lên, bấm được "Next" và "Skip tour" |
+| Trình đọc màn hình | Kiểm tra thủ công (máy thật: TalkBack) | Bật TalkBack: bước mới được đọc lên, bấm được "Next" và "Skip tour"; vuốt qua các nút phía sau và bấm đúp thì không có gì xảy ra |
 | So ảnh với thiết kế | Kiểm tra thủ công (người: xem ảnh chuẩn) | Xem hai ảnh `_compare.png` |
 
 Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:editor:testDebugUnitTest --tests '*EditorScreenScreenshotTest.tour*' --rerun`, rồi `git status --short -- '*/src/test/screenshots/*'` chỉ được có ba ảnh của mục 3.2.
@@ -174,7 +174,14 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 
 ### 4.1. Chạy thử
 
-Chạy thử: chưa chạy xong (đang chạy trong phiên RUN-20261224-01).
+- **Đã chạy thử:** 2026-12-24, code, test và kịch bản đủ trên `origin/main` `5fb2243`, trong phiên cloud (Linux), gồm phần sửa theo rà soát. Ba commit chỉ ở máy của phiên: test và khung rỗng, code và kịch bản, ảnh; gửi thành tệp `trial-T-038.patch` (câu hỏi 5).
+- **Đỏ trên khung rỗng:** lệnh `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorTour*' --tests '*EditorRouteTest' --tests '*EditorGuidesTest' --tests '*EditorMoreMenuTest' --tests '*DefaultEditorRepositoryTest' --max-workers=2`: 157 test, 26 đỏ: `EditorTourScreenTest` 13 (cả lớp), `EditorTourTest` 9 (cả lớp), `DefaultEditorRepositoryTest` 2, `EditorRouteTest` 1, `EditorGuidesTest` 1. Qua sẵn: các test của `EditorMoreMenuTest` (khung rỗng đã đổi tên hàm nối) và `EditorRouteTest.comingSoon_showsMessage` (hành vi đó không đổi).
+- **Qua với code:** mọi test trên.
+- **Ảnh chuẩn:** ghi ba ảnh `tour`, đã mở cả ba: thẻ, viền, độ tối khớp thiết kế; ở khung thấp nút "thêm" được cuộn vào và khoanh đúng.
+- **`scripts/design-compare.sh editor`:** `EditorScreen_tour_light` lệch 18,7%, `EditorScreen_tour_dark` 16,9%. Lệch chủ yếu vì chưa có dải quảng cáo: canvas, thanh công cụ và thẻ nằm cao hơn, lớp tối bắt đầu sớm hơn.
+- **Kịch bản:** `scripts/device-scenario.py check` trả mã 0 cho cả bốn tệp; chưa chạy trên emulator.
+- **`scripts/check.sh`:** @@CHECK@@
+- **Chưa chứng minh được:** TalkBack trên máy thật; bốn kịch bản trên emulator.
 
 ## 5. Chấm rủi ro
 
@@ -186,14 +193,14 @@ Chạy thử: chưa chạy xong (đang chạy trong phiên RUN-20261224-01).
 | B. Độ rõ của yêu cầu | 1 | Spec và thiết kế của bước 1 đã chốt; nội dung bước 2 tới 9 do AI đề xuất (câu hỏi 1) |
 | C. Khả năng kiểm chứng tự động | 1 | Mọi tiêu chí có test; lời chỉ dẫn và TalkBack cần người |
 | D. Ảnh hưởng chéo | 2 | T-039 và T-040 sửa cùng các file; bốn kịch bản emulator đổi theo |
-| E. Độ mới của kỹ thuật | 1 | Lớp phủ khoét lỗ và báo vị trí thành phần chưa có trong dự án, nhưng là phép vẽ và API Compose thông dụng, đã chạy thử |
-| **Tổng** | 7 | **Mức: Trung bình** |
+| E. Độ mới của kỹ thuật | 2 | Lớp phủ khoét lỗ và báo vị trí thành phần chưa có trong dự án, nhưng là phép vẽ và API Compose thông dụng; đã chạy thử (mục 4.1) |
+| **Tổng** | 8 | **Mức: Trung bình** |
 
 Ticket ghi rủi ro sơ bộ `low`; điểm ở đây là mức Trung bình.
 
 ## 6. Ảnh hưởng chéo
 
-- File hoặc thành phần dùng chung bị chạm: bốn kịch bản emulator của `:app`. Mọi kịch bản sau này mở màn vẽ sau lệnh `fresh` phải có `tap id=editor_tour_skip`.
+- File hoặc thành phần dùng chung bị chạm: bốn kịch bản emulator của `:app`. Mọi kịch bản sau này mở màn vẽ sau lệnh `fresh` phải có `tap id=editor_tour_skip`. `T-025-hinh-va-chu.txt` dùng 244 trong 290 giây ở phiên RUN-20261224-01; bốn bước mới thêm khoảng 5 tới 8 giây.
 - Task khác trong sprint có thể xung đột: T-039 (chỉ dẫn bài học, dùng cùng kiểu thẻ), T-040 (dải quảng cáo trên lớp tối).
 - Đề xuất thứ tự chạy: T-038 trước T-039 và T-040.
 
@@ -204,9 +211,9 @@ Ticket ghi rủi ro sơ bộ `low`; điểm ở đây là mức Trung bình.
 ## 8. Câu hỏi cho người duyệt
 
 1. **Nội dung chín bước** (bảng ở mục 3.1): spec và thiết kế chỉ có chữ của bước 1.
-   - Đề xuất của AI: dùng bảng đó. Thứ tự theo cách làm một hoạt hình: vẽ, màu, layer, khung, onion skin, phát, tốc độ, công cụ khác, xuất. Lời ngắn, mỗi bước chỉ một chỗ trên màn.
+   - Đề xuất của AI: dùng bảng đó. Thứ tự theo cách làm một hoạt hình: vẽ, màu, layer, khung, onion skin, phát, tốc độ, công cụ khác, xuất. Lời ngắn, mỗi bước chỉ một chỗ trên màn. Onion skin mặc định tắt ở dự án mới, nên bước 5 nói "bật".
 2. **Nút back của máy khi hướng dẫn đang hiện?** Spec không nói.
-   - Đề xuất của AI: như "Skip tour", đóng hướng dẫn và ở lại màn vẽ. Mũi tên quay lại trên thanh tiêu đề thì vẫn rời màn; chưa bấm "Skip tour" thì lần sau hướng dẫn hiện lại.
+   - Đề xuất của AI: như "Skip tour", đóng hướng dẫn và ở lại màn vẽ. Mũi tên quay lại trên thanh tiêu đề thì vẫn rời màn; chưa bấm "Skip tour" thì lần sau hướng dẫn hiện lại. Bấm "Export" ngay ở bước 9 cũng vậy: đóng màn Xuất thì vẫn ở "9 / 9", bấm "Done" mới tính là xong.
 3. **Bấm vào chỗ đang khoanh sáng thì sao?**
    - Đề xuất của AI: không làm gì; chỉ hai nút của thẻ và thanh tiêu đề nhận chạm. Cho bấm thật thì bảng hay phát thử sẽ mở giữa chừng.
 4. **Bước 9 chỉ vào "Export" trên thanh tiêu đề**, mà spec nói lớp tối không phủ thanh này.
@@ -214,7 +221,11 @@ Ticket ghi rủi ro sơ bộ `low`; điểm ở đây là mức Trung bình.
 5. **Phiên tự chạy lấy code từ đâu?** Code thử đủ nằm trong tệp `trial-T-038.patch` mà phiên RUN-20261224-01 gửi trong phiên Claude; phiên không được giao việc đẩy nhánh `trial/*`.
    - Đề xuất của AI: như T-037: dev đẩy tệp đó thành `trial/T-038-huong-dan-9-buoc`, rồi AI ghi SHA và các bước chép vào mục 3.1 trước khi duyệt.
 
-Rà soát độc lập: chưa rà soát.
+**Rà soát độc lập (2026-12-24, trên bản nháp đầu):** 0 chặn, 5 nên sửa, 9 ghi chú; tìm ra bằng đọc code. Đã sửa cả năm trong plan và code thử: thẻ che chỗ khoanh khi máy nằm ngang; lời bước 5 sai vì onion skin mặc định tắt; trình đọc màn hình vẫn bấm được phần bị che; hai lời hứa chưa có test; KDoc sai chỗ. Phần sửa này chưa được rà soát lại. Đã sửa thêm ba ghi chú (dấu "đã kết thúc" giữ qua lần hệ thống dừng app, test bước 4 so cả hàng khung, thời gian kịch bản). Còn lại, chấp nhận:
+
+- xem lại hướng dẫn trên màn thấp khi thanh công cụ đang cuộn xuống: bước 1 không cuộn thanh về đầu, nút cọ có thể khuất;
+- thông báo lưu lỗi (khi bấm mũi tên hay "Export" lúc hướng dẫn hiện) nằm dưới lớp tối;
+- chữ "on the left" sẽ sai ở ngôn ngữ viết từ phải sang trái; app hiện chỉ có tiếng Anh và tiếng Việt.
 
 ## 9. Quyết định duyệt
 
