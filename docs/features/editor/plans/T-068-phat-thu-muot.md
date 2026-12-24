@@ -185,6 +185,6 @@ Không có.
 - **Kết quả CI:**
   - `scripts/check.sh` trên `147cbee`: "Test JVM: 4625 test, 0 lỗi. Ảnh screenshot: 250", "Cổng chất lượng: QUA". Phần test script, chưa qua trên máy macOS lúc chạy thử, qua ở đây.
   - `pr-check` 51522969023 xanh, một vòng.
-  - `main-guard`: @@MG068@@
+  - `main-guard`: 51525870600 xanh (guard, ui-test).
 - **Lệch so với plan:** Không có tệp ngoài mục 3.2, tệp test không đổi sau commit test. Test cũ viết lại đúng câu ở mục 3.5: `AndroidSoundPlayerTest.stopAll_pauses_playAgainFromWhereAsked`.
 - **Cần người xem:** các bước máy thật ở mục 4 (nhịp khung và âm, vòng ngắn, rời màn, màn hình không tắt).
