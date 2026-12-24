@@ -2,8 +2,8 @@
 | --- | --- | --- |
 | EditorScreen_brush-locked_dark | 23.5% | `EditorScreen_brush-locked_dark_compare.png` |
 | EditorScreen_brush-locked_light | 25.0% | `EditorScreen_brush-locked_light_compare.png` |
-| EditorScreen_camera_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_camera_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_camera_dark | 6.8% | `EditorScreen_camera_dark_compare.png` |
+| EditorScreen_camera_light | 3.9% | `EditorScreen_camera_light_compare.png` |
 | EditorScreen_color-picker_dark | 10.0% | `EditorScreen_color-picker_dark_compare.png` |
 | EditorScreen_color-picker_light | 6.0% | `EditorScreen_color-picker_light_compare.png` |
 | EditorScreen_drawing-no-ad_dark | 1.7% | `EditorScreen_drawing-no-ad_dark_compare.png` |
