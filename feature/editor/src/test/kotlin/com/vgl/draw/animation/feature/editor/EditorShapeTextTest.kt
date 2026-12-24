@@ -84,17 +84,19 @@ class EditorShapeTextTest {
     private fun hex(color: Int) = Integer.toHexString(color)
 
     @Test
-    fun toolAgain_shape_opensShapeSheet_cameraStillComingSoon() = runTest {
+    fun toolAgain_shape_opensShapeSheet_cameraOpensItsOwn() = runTest {
         val (viewModel, effects) = newViewModel()
         viewModel.onToolClick(EditorTool.SHAPE)
         assertNull("control: choosing the shape tool opens nothing", viewModel.ready().sheet)
         viewModel.onToolAgain(EditorTool.SHAPE)
         assertEquals(EditorSheet.SHAPE, viewModel.ready().sheet)
         assertTrue(effects.isEmpty())
-        // The selection tool has its own answer since T-062 (EditorSelectionTest); the camera comes with T-037.
+        // The selection tool has its own answer since T-062 (EditorSelectionTest), the camera its sheet since T-037.
         viewModel.onToolClick(EditorTool.CAMERA)
+        assertNull("control: choosing the camera opens nothing", viewModel.ready().sheet)
         viewModel.onToolAgain(EditorTool.CAMERA)
-        assertEquals(listOf(EditorEffect.ComingSoon), effects)
+        assertEquals(EditorSheet.CAMERA, viewModel.ready().sheet)
+        assertTrue(effects.isEmpty())
     }
 
     @Test

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.core.project.model.CameraKey
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
@@ -58,7 +59,9 @@ import com.vgl.draw.animation.feature.editor.drawing.drawShape
 import com.vgl.draw.animation.feature.editor.drawing.drawSymmetryAxis
 import com.vgl.draw.animation.feature.editor.drawing.hit
 import com.vgl.draw.animation.feature.editor.drawing.moved
+import com.vgl.draw.animation.feature.editor.drawing.movedBy
 import com.vgl.draw.animation.feature.editor.drawing.rotated
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
@@ -70,6 +73,10 @@ import kotlin.math.hypot
  *
  * While the eyedropper is on, one finger draws nothing: where it leaves the canvas goes to [onColorPick], in pixels of
  * the canvas of the frame. With the fill tool, where one finger leaves the canvas goes to [onFill], the same way.
+ *
+ * With the camera tool the fingers move the scene, not the view: one pans, two pan, zoom and turn, and the frame shows
+ * through the camera [onCameraEdit] gives back; [onCameraEnd] once they left, [onCameraCancel] when they were taken
+ * away (spec editor, KB-15; plan T-037).
  */
 @Composable
 internal fun EditorCanvas(
@@ -85,6 +92,9 @@ internal fun EditorCanvas(
     onLasso: (FrameId, List<PointF>) -> Unit = { _, _ -> },
     onSelectionDrag: (FrameId, SelectionGrip, PointF, PointF) -> Unit = { _, _, _, _ -> },
     onSelectionEnd: () -> Unit = {},
+    onCameraEdit: (FrameId, CameraKey) -> Unit = { _, _ -> },
+    onCameraEnd: () -> Unit = {},
+    onCameraCancel: () -> Unit = {},
 ) {
     var viewport by rememberSaveable(state.project.id.value, stateSaver = CanvasViewport.Saver) {
         mutableStateOf(CanvasViewport())
@@ -95,6 +105,11 @@ internal fun EditorCanvas(
     val currentOnSelectionEnd by rememberUpdatedState(onSelectionEnd)
     // Read when a finger leaves, not a key of the block: a key that changes would drop the drag under way.
     val selection by rememberUpdatedState(state.selection)
+    val currentOnCameraEdit by rememberUpdatedState(onCameraEdit)
+    val currentOnCameraEnd by rememberUpdatedState(onCameraEnd)
+    val currentOnCameraCancel by rememberUpdatedState(onCameraCancel)
+    // Where a drag of the camera starts from: read when the finger lands, not a key of the block.
+    val cameraKey by rememberUpdatedState(state.cameraKey)
     val currentOnStroke by rememberUpdatedState(onStroke)
     val currentOnColorPick by rememberUpdatedState(onColorPick)
     val currentOnFill by rememberUpdatedState(onFill)
@@ -119,6 +134,10 @@ internal fun EditorCanvas(
     val texting = !picking && state.tool == EditorTool.TEXT
     // The selection tool draws a lasso, or drags the selection lifted (spec editor, KB-5; plan T-062).
     val selecting = !picking && state.tool == EditorTool.SELECT
+    // While the animation plays nothing is drawn; pinch and pan still move the view (plan T-035).
+    val playing = state.playback != null
+    // The camera tool moves the scene; while the animation plays two fingers move the view, as with any tool.
+    val filming = !picking && !playing && state.tool == EditorTool.CAMERA
     val draft by rememberUpdatedState(state.draft)
     // The brush or eraser of the tool chosen; null for a tool that does not draw with one finger.
     val brush by rememberUpdatedState(state.strokeSpec())
@@ -130,8 +149,6 @@ internal fun EditorCanvas(
     // Only the brush and the eraser follow the ruler, so only they move or turn it; with another tool a finger on the
     // ruler does that tool's work. Both draw with one finger: the block already takes the finger.
     val guided = !picking && (state.tool == EditorTool.BRUSH || state.tool == EditorTool.ERASER)
-    // While the animation plays nothing is drawn; pinch and pan still move the view (plan T-035).
-    val playing = state.playback != null
     Box(
         modifier
             .clipToBounds()
@@ -144,6 +161,62 @@ internal fun EditorCanvas(
                     private var rulerHit = RulerHit.NONE
                     private var dragStart: StrokePoint? = null
                     private var rulerAtStart: Ruler? = null
+
+                    // The camera drag under way: the camera so far, where the finger landed and where it is.
+                    private var filmed: CameraKey? = null
+                    private var filmStart: Offset? = null
+                    private var filmLast: Offset? = null
+
+                    // Two fingers that did not move the scene yet: what they did since they landed.
+                    private var pinchPan = Offset.Zero
+                    private var pinchZoom = 1f
+                    private var pinchTurn = 0f
+
+                    /** The scene follows the fingers, whose middle went from [from] by [pan] on screen. */
+                    private fun film(from: Offset, pan: Offset, zoom: Float, rotation: Float) {
+                        if (frame == null) return
+                        val start = onCanvas(from, pressure = 1f) ?: return
+                        val end = onCanvas(from + pan, pressure = 1f) ?: return
+                        val key = (filmed ?: cameraKey).movedBy(
+                            centroid = PointF(start.x, start.y),
+                            pan = PointF(end.x - start.x, end.y - start.y),
+                            zoomBy = zoom,
+                            turnBy = rotation,
+                            width = frame.width,
+                            height = frame.height,
+                        )
+                        filmed = key
+                        currentOnCameraEdit(frame.frameId, key)
+                    }
+
+                    /**
+                     * Two fingers, once they moved, zoomed or turned more than two fingers put down do: a tap of two
+                     * sets no key either. At once when the first finger was already moving the scene.
+                     */
+                    private fun pinch(centroid: Offset, pan: Offset, zoom: Float, rotation: Float) {
+                        if (filmed != null) {
+                            film(centroid, pan, zoom, rotation)
+                            return
+                        }
+                        pinchPan += pan
+                        pinchZoom *= zoom
+                        pinchTurn += rotation
+                        val moved = pinchPan.getDistance() > TapSlop.toPx() ||
+                            abs(pinchZoom - 1f) > PINCH_SLOP_ZOOM ||
+                            abs(pinchTurn) > PINCH_SLOP_DEGREES
+                        // Where their middle was when they landed. Not the centroid of the first event: the second
+                        // finger lands in it, so it is the place of the first finger only.
+                        if (moved) film(centroid + pan - pinchPan, pinchPan, pinchZoom, pinchTurn)
+                    }
+
+                    /** One finger, once it went further than a tap does: a tap sets no key. */
+                    private fun filmTo(position: Offset) {
+                        val start = filmStart ?: return
+                        val last = filmLast
+                        if (last == null && (position - start).getDistance() <= TapSlop.toPx()) return
+                        film(last ?: start, position - (last ?: start), zoom = 1f, rotation = 0f)
+                        filmLast = position
+                    }
 
                     private fun onCanvas(position: Offset, pressure: Float): StrokePoint? {
                         if (frame == null) return null
@@ -168,6 +241,15 @@ internal fun EditorCanvas(
                     }
 
                     override fun onStrokeStart(position: Offset, pressure: Float) {
+                        if (filming) {
+                            filmed = null
+                            filmStart = position
+                            filmLast = null
+                            pinchPan = Offset.Zero
+                            pinchZoom = 1f
+                            pinchTurn = 0f
+                            return
+                        }
                         val point = onCanvas(position, pressure) ?: return
                         val current = ruler
                         val hit = if (current != null && guided && frame != null) {
@@ -187,6 +269,10 @@ internal fun EditorCanvas(
                     }
 
                     override fun onStrokeMove(position: Offset, pressure: Float) {
+                        if (filming) {
+                            filmTo(position)
+                            return
+                        }
                         val start = dragStart
                         val from = rulerAtStart
                         if (start == null || from == null) {
@@ -203,6 +289,10 @@ internal fun EditorCanvas(
                     }
 
                     override fun onStrokeEnd() {
+                        if (filming) {
+                            if (filmed != null) currentOnCameraEnd()
+                            return
+                        }
                         if (dragStart != null) {
                             dragRuler?.let(currentOnRulerChange)
                             endRulerDrag()
@@ -239,24 +329,35 @@ internal fun EditorCanvas(
                     }
 
                     override fun onStrokeCancel() {
+                        // Shown again, from where it was, when it is a second finger that ended the drag of the first.
+                        if (filming && filmed != null) currentOnCameraCancel()
                         livePoints = emptyList()
                         // A second finger, or the touch taken away: the ruler stays where it was.
                         endRulerDrag()
                     }
 
                     override fun onTransform(centroid: Offset, pan: Offset, zoom: Float, rotation: Float) {
-                        viewport = viewport.transformedBy(centroid, pan, zoom, rotation, size.toSize(), box)
+                        if (filming) {
+                            pinch(centroid, pan, zoom, rotation)
+                        } else {
+                            viewport = viewport.transformedBy(centroid, pan, zoom, rotation, size.toSize(), box)
+                        }
                     }
 
-                    override fun onTransformEnd() {
-                        viewport = viewport.settled()
+                    override fun onTransformEnd(takenAway: Boolean) {
+                        when {
+                            !filming -> viewport = viewport.settled()
+                            filmed == null -> Unit
+                            takenAway -> currentOnCameraCancel()
+                            else -> currentOnCameraEnd()
+                        }
                     }
                 }
                 detectCanvasGestures(
                     drawEnabled =
                     frame != null &&
                         !playing &&
-                        (picking || filling || shaping || texting || selecting || state.strokeSpec() != null),
+                        (picking || filling || shaping || texting || selecting || filming || brush != null),
                     listener,
                 )
             },
@@ -397,6 +498,7 @@ private fun DrawScope.drawFrame(
                 eraseAll,
                 mirror = guided?.getOrNull(1),
                 underlay = underlay,
+                camera = state.shownCamera,
             )
         }
         if (floating != null && shown != null) {
@@ -552,6 +654,10 @@ private val SelectionHandle = 10.dp
 private val SelectionHandleLine = 2.dp
 private val HandleSlop = 24.dp
 private val TapSlop = 8.dp
+
+/** How much two fingers put down on the canvas may zoom and turn before they move the scene (plan T-037). */
+private const val PINCH_SLOP_ZOOM = 0.04f
+private const val PINCH_SLOP_DEGREES = 3f
 private const val CORNER_COUNT = 4
 
 // The dashed box of the text being typed (design/context/EditorScreen_tool-text_light.md): 1.5 dp in secondary.

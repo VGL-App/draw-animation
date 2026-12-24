@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.CameraSettings
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.FrameRate
@@ -26,10 +27,10 @@ import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.BackgroundDecoder
 import com.vgl.draw.animation.core.project.render.BackgroundPalette
-import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import com.vgl.draw.animation.core.project.render.FrameComposer
 import com.vgl.draw.animation.core.project.render.ProjectThumbnails
+import com.vgl.draw.animation.core.project.render.cameraAt
 import com.vgl.draw.animation.core.project.repository.ProjectFailure
 import com.vgl.draw.animation.core.project.repository.ProjectRepository
 import com.vgl.draw.animation.core.project.repository.ProjectResult
@@ -359,7 +360,8 @@ internal class DefaultEditorRepository(
     /**
      * [PlaybackFrames] of [openPlayback]: the cells of a frame are decoded at a [sample] of their size, all at once on
      * [Dispatchers.Default] (5 cells of 540 x 960 are 10 MB), drawn as [FrameComposer] draws them, then recycled. A cell
-     * of a frame in memory is drawn from its image, scaled down, never recycled. No camera: the canvas shows none yet.
+     * of a frame in memory is drawn from its image, scaled down, never recycled. Through the camera of the frame,
+     * as the exported file (spec editor, KB-15).
      */
     private inner class StorePlaybackFrames(
         private val project: Project,
@@ -390,7 +392,7 @@ internal class DefaultEditorRepository(
                     }.awaitAll()
                 }
                 if (kept == null) decoded += cells.filterNotNull()
-                FrameComposer.compose(Canvas(target), width, height, background, cells, CAMERA_ORIGIN)
+                FrameComposer.compose(Canvas(target), width, height, background, cells, cameraAt(project, frameIndex))
             } finally {
                 decoded.forEach { it.recycle() }
             }
@@ -448,6 +450,17 @@ internal class DefaultEditorRepository(
                 ProjectFailure.NOT_FOUND, ProjectFailure.UNREADABLE -> SaveOutcome.GONE
             }
         }
+    }
+
+    override suspend fun saveCamera(id: ProjectId, camera: CameraSettings): SaveOutcome = try {
+        projectJsonLock(id).withLock {
+            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+            projects.save(stored.copy(camera = camera)).toSaveOutcome()
+        }
+    } catch (e: IOException) {
+        // Not the message: it may hold a path with the id of the project.
+        logger.warn(TAG, "Camera not saved: ${e.javaClass.simpleName}")
+        SaveOutcome.FAILED
     }
 
     override suspend fun addSound(id: ProjectId, clip: SoundClip, bytes: ByteArray): SaveOutcome {

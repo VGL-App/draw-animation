@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.RectF
+import com.vgl.draw.animation.core.project.model.CameraKey
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import com.vgl.draw.animation.core.project.render.FrameComposer
+import com.vgl.draw.animation.core.project.render.cameraMatrix
 
 /**
  * One layer of the open frame. [bitmap] is null for an empty cell: the image, 8 MB at 1080p, is only made by the first
@@ -40,8 +42,8 @@ class LayerCell(val layerId: LayerId, visible: Boolean, bitmap: Bitmap?) {
  * data class: the images change in place, on the main thread, and two frames are the same only as the same object.
  * The images are never recycled: Compose may still draw the frame left behind once more.
  *
- * The frame shows the whole canvas, never through the virtual camera of the project: a stroke has to land under the
- * finger (plan T-019, section 8).
+ * The frame shows the whole canvas, not through the virtual camera of the project: a stroke has to land under the
+ * finger (plan T-019, section 8). Only [draw] takes a camera, for the camera tool, which draws nothing (plan T-037).
  *
  * The frame also copies the cells drawn on, for saving ([takeEdited]); `copyImage` makes those copies, and a test
  * replaces it with one that fails, as a device short of memory does. [copyArea] copies the part of a cell a stroke is
@@ -128,7 +130,8 @@ class FrameContent(
      * right after it; it is only drawn with [live]. [activeOverlay] draws over the active layer in a layer of the
      * canvas of its own, as the eraser: a selection being dragged puts back what is under it there (plan T-062).
      * [underlay], the onion skin (plan T-029), draws right over the background, under every layer; it never goes into
-     * a cell, so neither saving nor [colorAt] sees it.
+     * a cell, so neither saving nor [colorAt] sees it. Through [camera] go a photo of the background, the underlay and
+     * the layers, as in playback and the exported file; strokes, erasers and overlays only come without one.
      */
     fun draw(
         canvas: Canvas,
@@ -138,6 +141,7 @@ class FrameContent(
         mirror: Stroke? = null,
         activeOverlay: ((Canvas) -> Unit)? = null,
         underlay: ((Canvas) -> Unit)? = null,
+        camera: CameraKey = CAMERA_ORIGIN,
     ) {
         val saved = canvas.save()
         try {
@@ -145,8 +149,13 @@ class FrameContent(
             canvas.clipRect(0, 0, width, height)
             val strokes = if (live == null) emptyList() else listOfNotNull(live, mirror)
             // The background, then the onion skin (plan T-029) under every layer, whichever way they are drawn.
-            compose(canvas, background, emptyList())
-            underlay?.invoke(canvas)
+            compose(canvas, background, emptyList(), camera)
+            if (underlay != null) {
+                val under = canvas.save()
+                canvas.concat(cameraMatrix(camera, width, height))
+                underlay(canvas)
+                canvas.restoreToCount(under)
+            }
             if (live != null && live.brush.erase && eraseAll) {
                 layers.filter { it.visible && it.bitmap != null }.forEach { drawErasing(canvas, it, strokes) }
                 return
@@ -166,10 +175,10 @@ class FrameContent(
                 compose(canvas, background = null, layers.subList(0, activeIndex))
                 drawErasing(canvas, layers[activeIndex], strokes)
             } else {
-                compose(canvas, background = null, layers.subList(0, upTo))
+                compose(canvas, background = null, layers.subList(0, upTo), camera)
                 if (liveShows) strokes.forEach { StrokeRasterizer.draw(canvas, it) }
             }
-            compose(canvas, background = null, layers.subList(upTo, layers.size))
+            compose(canvas, background = null, layers.subList(upTo, layers.size), camera)
         } finally {
             canvas.restoreToCount(saved)
         }
@@ -199,14 +208,19 @@ class FrameContent(
         canvas.restoreToCount(layer)
     }
 
-    private fun compose(canvas: Canvas, background: FrameBackground?, cells: List<LayerCell>) {
+    private fun compose(
+        canvas: Canvas,
+        background: FrameBackground?,
+        cells: List<LayerCell>,
+        camera: CameraKey = CAMERA_ORIGIN,
+    ) {
         FrameComposer.compose(
             canvas = canvas,
             width = width,
             height = height,
             background = background,
             layers = cells.map { cell -> cell.bitmap.takeIf { cell.visible } },
-            camera = CAMERA_ORIGIN,
+            camera = camera,
         )
     }
 

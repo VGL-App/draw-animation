@@ -85,7 +85,7 @@ class EditorToolsTest {
     private fun infos(): List<String> = logger.entries.filter { it.level == LogLevel.INFO }.map { it.message }
 
     @Test
-    fun toolAgain_opensBrushSheet_otherToolsComingSoon() = runTest {
+    fun toolAgain_opensTheSheetOfTheTool() = runTest {
         val (viewModel, effects) = newViewModel()
         assertNull(viewModel.ready().sheet)
 
@@ -101,15 +101,15 @@ class EditorToolsTest {
         viewModel.onToolClick(EditorTool.ERASER)
         assertNull(viewModel.ready().sheet)
 
-        // The eraser opens its own sheet (T-060), the fill tool too (T-024); the camera tool has none yet (T-037).
+        // The eraser opens its own sheet (T-060), the fill tool too (T-024), and the camera tool (T-037).
         viewModel.onToolAgain(EditorTool.ERASER)
         assertEquals(EditorSheet.ERASER, viewModel.ready().sheet)
         assertTrue("Sheet: ERASER" in infos())
         viewModel.onToolClick(EditorTool.CAMERA)
         assertNull(viewModel.ready().sheet)
         viewModel.onToolAgain(EditorTool.CAMERA)
-        assertNull(viewModel.ready().sheet)
-        assertEquals(listOf(EditorEffect.ComingSoon), effects)
+        assertEquals(EditorSheet.CAMERA, viewModel.ready().sheet)
+        assertTrue(effects.isEmpty())
     }
 
     @Test

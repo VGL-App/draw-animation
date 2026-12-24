@@ -1,6 +1,7 @@
 package com.vgl.draw.animation.feature.editor.data
 
 import android.graphics.Bitmap
+import com.vgl.draw.animation.core.project.model.CameraSettings
 import com.vgl.draw.animation.core.project.model.Frame
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.FrameRate
@@ -100,7 +101,8 @@ interface EditorRepository :
      * The frames of [project] as playback shows them (spec editor, KB-10; plan T-035), at the size of
      * [PlaybackFrames]: a frame of [inMemory] is drawn from there (the open frame, a frame whose strokes are not packed),
      * a cell of [edited] from its PNG, any other cell from the project; hidden layers are left out. The photo of the
-     * background, if any, is read here once. Throws [java.io.IOException] when it cannot be read.
+     * background, if any, is read here once. Every frame goes through the camera of the project, as in the exported
+     * file (spec editor, KB-15). Throws [java.io.IOException] when it cannot be read.
      */
     suspend fun openPlayback(
         project: Project,
@@ -119,6 +121,13 @@ interface EditorRepository :
      * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then (plan T-031).
      */
     suspend fun saveFrameRate(id: ProjectId, frameRate: FrameRate): SaveOutcome
+
+    /**
+     * Writes the switch of the camera, [camera], into `project.json` of project [id]; nothing else of it changes: the
+     * keys are in the frames ([saveFrames]). Never throws. [SaveOutcome.GONE] when the project is missing or
+     * unreadable: nothing is written then (plan T-037).
+     */
+    suspend fun saveCamera(id: ProjectId, camera: CameraSettings): SaveOutcome
 
     /**
      * Copies [bytes] to `sounds/<id>.<ext>` of project [id], then adds [clip] to its `project.json`; nothing else of
