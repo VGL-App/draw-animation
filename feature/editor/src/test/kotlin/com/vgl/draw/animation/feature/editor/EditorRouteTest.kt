@@ -604,15 +604,24 @@ class EditorRouteTest {
     }
 
     @Test
-    fun toolAgain_notBuiltTool_showsComingSoon() {
+    fun toolAgain_camera_opensItsSheet() {
         show()
-        // The camera tool has no sheet yet (T-037); the select tool has its bar since T-062.
+        // The camera tool has its sheet since T-037; the select tool has its bar since T-062.
         composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.CAMERA)).performClick()
         composeRule.waitForIdle()
-        assertMessageAfter("Coming soon") {
-            composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.CAMERA)).performClick()
-        }
-        assertTrue("no sheet", !exists(EditorTestTags.SHEET))
+        assertTrue("control: chosen, it opens no sheet", !exists(EditorTestTags.SHEET))
+        composeRule.onNodeWithTag(EditorTestTags.tool(EditorTool.CAMERA)).performClick()
+        composeRule.waitForIdle()
+        assertTrue("the sheet of the camera", exists(EditorTestTags.CAMERA_RESET))
+        // Through the whole screen: the slider sets the key of the open frame, "Reset camera" the origin.
+        composeRule.onNodeWithTag(EditorTestTags.CAMERA_ZOOM)
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(120f) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("120%", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag(EditorTestTags.CAMERA_ON).assertIsOn()
+        composeRule.onNodeWithTag(EditorTestTags.CAMERA_RESET).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("100%", useUnmergedTree = true).assertExists()
     }
 
     /**

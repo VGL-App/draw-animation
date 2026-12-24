@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import com.vgl.draw.animation.core.project.model.CameraKey
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Layer
@@ -103,6 +104,7 @@ import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
+import com.vgl.draw.animation.feature.editor.drawing.CameraLimits
 import com.vgl.draw.animation.feature.editor.drawing.HoldRange
 import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.SelectionGrip
@@ -271,6 +273,11 @@ class EditorSheetActions(
     val onReferenceChange: (opacityPercent: Int, visible: Boolean) -> Unit = { _, _ -> },
     val onReferenceRemove: () -> Unit = {},
     val onReferenceCancel: () -> Unit = {},
+    val onCameraEdit: (FrameId, CameraKey) -> Unit = { _, _ -> },
+    val onCameraEditEnd: () -> Unit = {},
+    val onCameraEditCancel: () -> Unit = {},
+    val onCameraToggle: (Boolean) -> Unit = {},
+    val onCameraReset: () -> Unit = {},
 )
 
 @get:StringRes
@@ -404,6 +411,9 @@ internal fun EditorSheetHost(
             modifier,
         ) {
             ReferenceSheetBody(state, actions)
+        }
+        EditorSheet.CAMERA -> SheetFrame(stringResource(R.string.editor_tool_camera), actions.onDismiss, modifier) {
+            CameraSheetBody(state, actions)
         }
         EditorSheet.MORE, null -> Unit
     }
@@ -601,6 +611,74 @@ private fun ReferenceButton(text: String, onClick: () -> Unit, tag: String) {
         contentPadding = PaddingValues(start = ReferenceButtonStart, end = Spacing.lg),
     ) {
         Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
+/**
+ * "Zoom", "Rotate", "Camera on" and "Reset camera" of the open frame (design/context/EditorScreen_camera_light.md;
+ * spec editor, KB-15). A slider shows the scene move under the finger and sets the camera once the finger leaves it.
+ */
+@Composable
+private fun CameraSheetBody(state: EditorUiState.Ready, actions: EditorSheetActions) {
+    val colors = MaterialTheme.colorScheme
+    val key = state.cameraKey
+    val frameId = state.project.frames[state.frameIndex].id
+    // Where a drag of a slider began: zoomed out and in again in one drag, the scene is back where it was, although a
+    // smaller scene may not go as far.
+    var dragStart by remember(frameId) { mutableStateOf<CameraKey?>(null) }
+    val slide: ((CameraKey) -> CameraKey) -> Unit = { change ->
+        val start = dragStart ?: key.also { dragStart = it }
+        actions.onCameraEdit(frameId, change(start))
+    }
+    val slideEnd = {
+        dragStart = null
+        actions.onCameraEditEnd()
+    }
+    Text(
+        text = stringResource(R.string.editor_camera_hint, state.frameIndex + 1),
+        modifier = Modifier.testTag(EditorTestTags.CAMERA_HINT),
+        color = colors.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    val zoomPercent = (key.zoom * CameraLimits.PERCENT).roundToInt()
+    EditorSlider(
+        label = stringResource(R.string.editor_camera_zoom),
+        valueText = stringResource(R.string.editor_percent, zoomPercent),
+        value = zoomPercent.coerceIn(CameraLimits.zoomPercents),
+        range = CameraLimits.zoomPercents,
+        onChange = { percent -> slide { it.copy(zoom = percent / CameraLimits.PERCENT) } },
+        tag = EditorTestTags.CAMERA_ZOOM,
+        onFinished = slideEnd,
+    )
+    val degrees = key.rotationDegrees.roundToInt()
+    EditorSlider(
+        label = stringResource(R.string.editor_camera_rotate),
+        valueText = stringResource(R.string.editor_degrees, degrees),
+        value = degrees.coerceIn(CameraLimits.degrees),
+        range = CameraLimits.degrees,
+        onChange = { turn -> slide { it.copy(rotationDegrees = turn.toFloat()) } },
+        tag = EditorTestTags.CAMERA_ROTATE,
+        onFinished = slideEnd,
+    )
+    SwitchRow(
+        text = stringResource(R.string.editor_camera_on),
+        checked = state.project.camera.enabled,
+        onChange = actions.onCameraToggle,
+        tag = EditorTestTags.CAMERA_ON,
+        supporting = stringResource(R.string.editor_camera_on_hint),
+    )
+    TextButton(
+        onClick = actions.onCameraReset,
+        modifier = Modifier.height(TouchTarget).testTag(EditorTestTags.CAMERA_RESET),
+        shape = RoundedCornerShape(ReferenceButtonCorner),
+        colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface),
+        contentPadding = PaddingValues(start = ReferenceButtonStart, end = Spacing.lg),
+    ) {
+        Text(
+            text = stringResource(R.string.editor_camera_reset),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1106,9 +1184,11 @@ internal fun EditorSlider(
     range: IntRange,
     onChange: (Int) -> Unit,
     tag: String,
+    onFinished: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val currentOnChange by rememberUpdatedState(onChange)
+    val currentOnFinished by rememberUpdatedState(onFinished)
     val currentValue by rememberUpdatedState(value)
     val span = (range.last - range.first).coerceAtLeast(1)
     val fraction = (value - range.first).toFloat() / span
@@ -1130,17 +1210,23 @@ internal fun EditorSlider(
                 )
                 setProgress { target ->
                     change(target.roundToInt())
+                    currentOnFinished()
                     true
                 }
             }
             .pointerInput(range) {
                 val thumb = ThumbSize.toPx()
-                detectTapGestures { change(valueAt(it.x, size.width.toFloat(), thumb, range)) }
+                detectTapGestures {
+                    change(valueAt(it.x, size.width.toFloat(), thumb, range))
+                    currentOnFinished()
+                }
             }
             .pointerInput(range) {
                 val thumb = ThumbSize.toPx()
                 detectHorizontalDragGestures(
                     onDragStart = { change(valueAt(it.x, size.width.toFloat(), thumb, range)) },
+                    onDragEnd = { currentOnFinished() },
+                    onDragCancel = { currentOnFinished() },
                 ) { pointer, _ ->
                     pointer.consume()
                     change(valueAt(pointer.position.x, size.width.toFloat(), thumb, range))

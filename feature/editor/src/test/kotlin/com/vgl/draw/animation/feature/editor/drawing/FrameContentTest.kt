@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.vgl.draw.animation.core.project.model.CameraKey
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.render.FrameBackground
@@ -232,6 +233,27 @@ class FrameContentTest {
         }
         // Control: no onion skin, the background shows there.
         assertPixel("without", Color.WHITE, drawn(frame, top, live = null), 100, 200)
+    }
+
+    /** Through a camera go the layers and what is under them, not a plain background (plan T-037). */
+    @Test
+    fun draw_camera_movesLayersAndUnderlay() {
+        fun corner(argb: Int, left: Float) = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).apply {
+            Canvas(this).drawRect(left, 0f, left + 10f, 10f, android.graphics.Paint().apply { color = argb })
+        }
+        val frame = frame(bottomBitmap = corner(Color.GREEN, 0f))
+        val under = corner(Color.RED, 20f)
+        val image = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+        frame.draw(
+            Canvas(image),
+            top,
+            live = null,
+            underlay = { it.drawBitmap(under, 0f, 0f, null) },
+            camera = CameraKey(panX = 0.5f, panY = 0f, zoom = 1f, rotationDegrees = 0f),
+        )
+        assertPixel("the layer moved", Color.GREEN, image, WIDTH / 2 + 5, 5)
+        assertPixel("the underlay with it", Color.RED, image, WIDTH / 2 + 25, 5)
+        assertPixel("the background everywhere", Color.WHITE, image, 5, 5)
     }
 
     @Test

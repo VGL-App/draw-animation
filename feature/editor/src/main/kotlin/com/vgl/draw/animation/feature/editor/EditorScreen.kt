@@ -318,6 +318,11 @@ internal fun EditorRoute(
             onReferenceChange = viewModel::onReferenceChange,
             onReferenceRemove = viewModel::onReferenceRemove,
             onReferenceCancel = viewModel::onReferenceCancel,
+            onCameraEdit = viewModel::onCameraEdit,
+            onCameraEditEnd = viewModel::onCameraEditEnd,
+            onCameraEditCancel = viewModel::onCameraEditCancel,
+            onCameraToggle = viewModel::onCameraToggle,
+            onCameraReset = viewModel::onCameraReset,
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
@@ -781,6 +786,13 @@ object EditorTestTags {
     const val REFERENCE_REMOVE = "editor_reference_remove"
     const val REFERENCE_PROGRESS = "editor_reference_progress"
     const val REFERENCE_CANCEL = "editor_reference_cancel"
+
+    /** The "Camera" sheet (plan T-037). */
+    const val CAMERA_HINT = "editor_camera_hint"
+    const val CAMERA_ZOOM = "editor_camera_zoom"
+    const val CAMERA_ROTATE = "editor_camera_rotate"
+    const val CAMERA_ON = "editor_camera_on"
+    const val CAMERA_RESET = "editor_camera_reset"
 
     /** The line under the rates of the "Frame rate" sheet (plan T-031). */
     const val FRAME_RATE_DURATION = "editor_fps_duration"

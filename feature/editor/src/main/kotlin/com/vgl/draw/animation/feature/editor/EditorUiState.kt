@@ -3,11 +3,14 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import com.vgl.draw.animation.core.project.model.CameraKey
 import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.canvasSize
+import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
+import com.vgl.draw.animation.core.project.render.cameraAt
 import com.vgl.draw.animation.feature.editor.data.BasicEffect
 import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.data.ReferenceFailure
@@ -20,6 +23,7 @@ import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.ShapeSpec
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.TextSpec
+import com.vgl.draw.animation.feature.editor.drawing.cameraWhenOn
 import com.vgl.draw.animation.feature.editor.drawing.mirrored
 import com.vgl.draw.animation.feature.editor.drawing.snap
 
@@ -113,7 +117,23 @@ sealed interface EditorUiState {
         val referenceImage: Bitmap? = null,
         // The photo or video being copied into the project, null when none is.
         val referenceImport: ReferenceProgress? = null,
+        // The camera of the open frame while a finger or a slider changes it, not a step yet (plan T-037).
+        val cameraEdit: CameraKey? = null,
     ) : EditorUiState {
+        /** The camera of the open frame on the "Camera" sheet, also while the camera is off (spec editor, KB-15). */
+        val cameraKey: CameraKey get() = cameraEdit ?: cameraWhenOn(project, frameIndex)
+
+        /**
+         * The camera the canvas draws the frame through: the frame's own while the camera tool is chosen, none for any
+         * other tool, whose strokes have to land under the finger, and none for the eyedropper, which reads the color
+         * at that place of the canvas. The only place that decides it (plan T-037).
+         */
+        val shownCamera: CameraKey
+            get() = when {
+                tool != EditorTool.CAMERA || eyedropper || playback != null -> CAMERA_ORIGIN
+                else -> cameraEdit ?: cameraAt(project, frameIndex)
+            }
+
         /**
          * Whether the canvas draws [referenceImage] under the frame: the only place that decides it, never while the
          * animation plays (plan T-036, question 1).
