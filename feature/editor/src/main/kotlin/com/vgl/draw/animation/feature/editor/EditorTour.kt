@@ -102,14 +102,18 @@ internal val LocalTourFocus = compositionLocalOf<TourFocus?> { null }
 /** Marks what a step of the tour points at. While its step shows, it scrolls into view and tells where it is. */
 @Composable
 internal fun Modifier.tourTarget(target: TourTarget): Modifier {
-    return this
+    val focus = LocalTourFocus.current
+    if (focus?.target != target) return this
+    val requester = remember(focus) { BringIntoViewRequester() }
+    LaunchedEffect(focus) { requester.bringIntoView() }
+    return this.bringIntoViewRequester(requester).onGloballyPositioned { focus.bounds = it.boundsInRoot() }
 }
 
 /**
  * Where the card goes, in the area of [area] under the top bar: beside [target] when it fits there, over it when not,
  * beside it and moved up when it fits neither way; at the top when the target is above the area (the top bar); in the
- * middle without a target. Always [margin] inside the
- * area. [gap] is kept from the target, [drop] is how far below the top of the target a card beside it starts.
+ * middle without a target. Always [margin] inside the area. [gap] is kept from the target, [drop] is how far below the
+ * top of the target a card beside it starts.
  */
 internal fun coachMarkPlace(
     target: Rect?,
@@ -119,7 +123,30 @@ internal fun coachMarkPlace(
     drop: Float,
     margin: Float,
 ): IntOffset {
-    return IntOffset.Zero
+    val centered = Offset((area.width - card.width) / 2f, (area.height - card.height) / 2f)
+    val place = if (target == null) {
+        centered
+    } else {
+        val besideX = when {
+            target.right + gap + card.width + margin <= area.width -> target.right + gap
+            target.left - gap - card.width - margin >= 0 -> target.left - gap - card.width
+            else -> null
+        }
+        val besideFits = target.top + drop + card.height + margin <= area.height
+        val over = Offset(target.center.x - card.width / 2f, target.top - gap - card.height)
+        when {
+            target.bottom <= 0 -> Offset(over.x, margin)
+            besideX != null && besideFits -> Offset(besideX, target.top + drop)
+            over.y >= margin -> over
+            // Neither fits whole (a phone on its side): beside, moved up into the area, still off the target.
+            besideX != null -> Offset(besideX, target.top + drop)
+            else -> over
+        }
+    }
+    return IntOffset(
+        place.x.coerceIn(margin, maxOf(margin, area.width - card.width - margin)).roundToInt(),
+        place.y.coerceIn(margin, maxOf(margin, area.height - card.height - margin)).roundToInt(),
+    )
 }
 
 /**
@@ -135,7 +162,61 @@ internal fun EditorTour(
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Nothing yet.
+    val colors = MaterialTheme.colorScheme
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val target = focus.bounds?.takeIf { it.width > 0 && it.height > 0 }?.translate(-origin)
+    Layout(
+        content = { CoachMark(step, onNext, onSkip) },
+        modifier = modifier
+            .testTag(EditorTestTags.TOUR)
+            // Screen readers read the card first; what it covers does nothing meanwhile ([EditorScreen]).
+            .semantics {
+                isTraversalGroup = true
+                traversalIndex = -1f
+            }
+            .onGloballyPositioned { origin = it.positionInRoot() }
+            .pointerInput(Unit) { detectTapGestures {} }
+            .drawBehind {
+                val scrim = colors.scrim.copy(alpha = SCRIM_ALPHA)
+                if (target == null) {
+                    drawRect(scrim)
+                    return@drawBehind
+                }
+                val hole = Path().apply {
+                    addRoundRect(RoundRect(target, CornerRadius(focus.target.corner.toPx())))
+                }
+                clipPath(hole, ClipOp.Difference) { drawRect(scrim) }
+                val width = RingWidth.toPx()
+                val ring = target.inflate(RingSpace.toPx() - width / 2)
+                drawRoundRect(
+                    color = colors.primary,
+                    topLeft = ring.topLeft,
+                    size = Size(ring.width, ring.height),
+                    cornerRadius = CornerRadius((focus.target.corner + RingSpace).toPx() - width / 2),
+                    style = Stroke(width),
+                )
+            },
+    ) { measurables, constraints ->
+        val margin = Spacing.sm.toPx()
+        val room = (margin * 2).roundToInt()
+        val card = measurables.single().measure(
+            Constraints(
+                maxWidth = minOf(CardWidth.roundToPx(), (constraints.maxWidth - room).coerceAtLeast(0)),
+                maxHeight = (constraints.maxHeight - room).coerceAtLeast(0),
+            ),
+        )
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val place = coachMarkPlace(
+                target = target,
+                area = IntSize(constraints.maxWidth, constraints.maxHeight),
+                card = IntSize(card.width, card.height),
+                gap = CardGap.toPx(),
+                drop = CardDrop.toPx(),
+                margin = margin,
+            )
+            card.place(place)
+        }
+    }
 }
 
 /** The card: "1 / 9", title, text, "Skip tour" and "Next". The text scrolls when the card is too low for it. */

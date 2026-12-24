@@ -513,9 +513,16 @@ internal class DefaultEditorRepository(
 
     override suspend fun markFirstStrokeDrawn(): Boolean = settings.markFirstStrokeDrawn()
 
-    override suspend fun tourSeen(): Boolean = false
+    override suspend fun tourSeen(): Boolean = try {
+        dataStore.data.first()[TOUR_SEEN_KEY] ?: false
+    } catch (e: IOException) {
+        // Not the message: it may hold a path.
+        logger.warn(TAG, "Tour not read: ${e.javaClass.simpleName}")
+        true
+    }
 
     override suspend fun markTourSeen() {
+        dataStore.edit { it[TOUR_SEEN_KEY] = true }
     }
 
     override suspend fun packPatch(image: Bitmap): ByteArray = withContext(Dispatchers.Default) { encode(image) }

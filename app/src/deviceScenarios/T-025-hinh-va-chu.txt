@@ -22,6 +22,11 @@ wait id=new_project_screen 15
 wait id=new_project_create enabled=true 15
 tap id=new_project_create
 wait id=editor_canvas 30
+# T-038: the tour covers the drawing screen at the first opening.
+wait id=editor_tour_skip 10
+tap id=editor_tour_skip
+wait id=editor_toolbar 10
+expect_no id=editor_tour
 # The tools' tags are built in code (EditorTestTags.tool): reached by their description.
 tap desc="Shape"
 tap desc="Shape"
