@@ -1,16 +1,16 @@
 ---
 ticket: T-037
 title: Camera ảo
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 7                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
 token_estimate: 15.7M        # trung vị cỡ M của scripts/token-usage.py estimate (31 task)
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
+reviewer: Nhật               # người duyệt
 cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+approved_at: 2026-12-24
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -261,8 +261,8 @@ Không bắt buộc (E dưới 2), vẫn chạy thử để đo trước:
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Duyệt / Yêu cầu sửa / Từ chối
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, 2026-12-24. AI ghi theo lời Nhật trong phiên, nguyên văn: "Duyệt. Đồng ý triển khai theo đề xuất của AI.", trả lời câu hỏi của AI: "Anh có duyệt plan T-037 với cả 8 đề xuất trên, và đồng ý để em ghi lời duyệt rồi merge PR #146 vào `main` khi CI xanh không?"
+- **Ghi chú:** cả 8 câu hỏi ở mục 8 theo đề xuất của AI.
 
 ## 10. Nhật ký thực hiện
