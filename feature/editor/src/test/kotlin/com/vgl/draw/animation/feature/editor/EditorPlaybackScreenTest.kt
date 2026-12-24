@@ -3,14 +3,17 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -214,6 +217,7 @@ class EditorPlaybackScreenTest {
     private fun showRoute(
         repository: FakeEditorRepository = FakeEditorRepository(),
         player: FakeSoundPlayer = FakeSoundPlayer(),
+        beside: @Composable () -> Unit = {},
     ): Pair<EditorViewModel, () -> Int> {
         var backs = 0
         val viewModel = EditorViewModel(
@@ -228,6 +232,7 @@ class EditorPlaybackScreenTest {
         )
         composeRule.setContent {
             AppTheme(darkTheme = false) {
+                beside()
                 EditorRoute(
                     onBack = { backs++ },
                     onDisabled = {},
@@ -282,6 +287,35 @@ class EditorPlaybackScreenTest {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         composeRule.waitForIdle()
         assertNull("it does not start again by itself", viewModel.ready().playback)
+    }
+
+    /** ON_PAUSE comes at once, ON_STOP only after the animation to the home screen (plan T-068). */
+    @Test
+    fun route_paused_stopsPlaybackAtOnce() {
+        val player = FakeSoundPlayer()
+        val (viewModel, _) = showRoute(player = player)
+        composeRule.onNodeWithTag(EditorTestTags.PLAY).performClick()
+        composeRule.waitForIdle()
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        composeRule.waitForIdle()
+        assertNull(viewModel.ready().playback)
+        assertEquals(listOf("stopAll", "release"), player.events.takeLast(2))
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+        assertNull("it does not start again by itself", viewModel.ready().playback)
+    }
+
+    @Test
+    fun route_keepsTheScreenOn_onlyWhilePlaying() {
+        var view: View? = null
+        showRoute { view = LocalView.current }
+        assertEquals("not playing", false, view?.keepScreenOn)
+        composeRule.onNodeWithTag(EditorTestTags.PLAY).performClick()
+        composeRule.waitForIdle()
+        assertEquals("playing", true, view?.keepScreenOn)
+        composeRule.onNodeWithTag(EditorTestTags.PLAY).performClick()
+        composeRule.waitForIdle()
+        assertEquals("stopped", false, view?.keepScreenOn)
     }
 
     @Test
