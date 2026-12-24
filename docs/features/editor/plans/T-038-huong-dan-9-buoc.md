@@ -259,10 +259,10 @@ Ticket ghi rủi ro sơ bộ `low`; điểm ở đây là mức Trung bình.
 - **Kết quả CI:**
   - `scripts/check.sh`: "Test JVM: 4691 test, 0 lỗi. Ảnh screenshot: 256", "Cổng chất lượng: QUA".
   - `pr-check` 51642216282 xanh, một vòng.
-  - `main-guard`: @@MG@@.
+  - `main-guard`: 51644855255 xanh (guard, ui-test).
 - **Lệch so với plan:**
   - Không có tệp ngoài mục 3.2. Tệp test không đổi sau commit test.
   - ADR-0032/L5: `ktlintFormat` đổi định dạng `EditorTour.kt` của khung rỗng ở commit test, không còn trong kết quả cuối.
   - Test cũ viết lại đúng câu ở mục 3.5.
-- **Kịch bản emulator:** @@KB@@
+- **Kịch bản emulator:** `device-session` 51644900553: 8/8 đạt, gồm bốn tệp plan sửa. Emulator chỉ đi qua bước 1 và "Skip tour".
 - **Cần người xem:** lời chín bước bằng hai ngôn ngữ; TalkBack trên máy thật; ảnh chuẩn và hai ảnh so sánh.
