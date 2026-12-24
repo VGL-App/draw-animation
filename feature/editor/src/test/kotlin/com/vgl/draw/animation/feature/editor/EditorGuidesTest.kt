@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The ruler, symmetry and the rows of the menu of "more" not built yet in [EditorViewModel] (plan T-026, section 4;
+ * The ruler, symmetry and "Replay tour" of the menu of "more" in [EditorViewModel] (plan T-026, section 4;
  * spec editor, KB-5, criteria 5 and 6). A repository in memory; the canvas is 1080 x 1920. NATIVE graphics: strokes
  * are drawn into real bitmaps.
  */
@@ -262,12 +262,14 @@ class EditorGuidesTest {
     }
 
     @Test
-    fun moreComingSoon_closesMenu_emitsEffect() = runTest {
+    fun replayTour_closesMenu_showsFirstStep() = runTest {
         val (viewModel, effects) = newViewModel()
         viewModel.onSheetOpen(EditorSheet.MORE)
-        viewModel.onMoreComingSoon()
+        assertNull("control", viewModel.ready().tour)
+        viewModel.onReplayTour()
         assertNull(viewModel.ready().sheet)
-        assertEquals(listOf(EditorEffect.ComingSoon), effects)
+        assertEquals(TourStep.DRAW, viewModel.ready().tour)
+        assertTrue("no Coming soon", effects.isEmpty())
     }
 
     @Test

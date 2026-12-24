@@ -119,6 +119,8 @@ sealed interface EditorUiState {
         val referenceImport: ReferenceProgress? = null,
         // The camera of the open frame while a finger or a slider changes it, not a step yet (plan T-037).
         val cameraEdit: CameraKey? = null,
+        // The step of the tour that shows, null when none does (spec editor, KB-17; plan T-038).
+        val tour: TourStep? = null,
     ) : EditorUiState {
         /** The camera of the open frame on the "Camera" sheet, also while the camera is off (spec editor, KB-15). */
         val cameraKey: CameraKey get() = cameraEdit ?: cameraWhenOn(project, frameIndex)

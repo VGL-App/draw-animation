@@ -219,4 +219,25 @@
     <string name="editor_camera_on">Bật camera</string>
     <string name="editor_camera_on_hint">Cảnh di chuyển theo camera giữa các khung.</string>
     <string name="editor_camera_reset">Đặt lại camera</string>
+    <string name="editor_tour_draw_title">Vẽ trên tranh</string>
+    <string name="editor_tour_draw_body">Chọn cọ ở bên trái rồi vẽ bằng một ngón. Hai ngón để di chuyển và thu phóng.</string>
+    <string name="editor_tour_color_title">Màu và cỡ</string>
+    <string name="editor_tour_color_body">Đổi màu, cỡ và độ đậm của cọ ở đây.</string>
+    <string name="editor_tour_layers_title">Vẽ theo lớp</string>
+    <string name="editor_tour_layers_body">Tách riêng từng phần của bức vẽ, ví dụ nét và màu.</string>
+    <string name="editor_tour_frames_title">Thêm khung</string>
+    <string name="editor_tour_frames_body">Chạm + để thêm khung mới rồi vẽ khác đi một chút. Nhấn giữ một khung để chọn nhiều khung.</string>
+    <string name="editor_tour_onion_title">Xem khung trước và sau</string>
+    <string name="editor_tour_onion_body">Bật onion skin ở đây để thấy mờ khung trước và khung sau khi vẽ.</string>
+    <string name="editor_tour_play_title">Phát thử</string>
+    <string name="editor_tour_play_body">Xem hoạt hình của bạn. Chạm lần nữa để dừng.</string>
+    <string name="editor_tour_speed_title">Chỉnh tốc độ</string>
+    <string name="editor_tour_speed_body">Số càng lớn, các khung phát càng nhanh.</string>
+    <string name="editor_tour_more_title">Thêm công cụ</string>
+    <string name="editor_tour_more_body">Hút màu, thước, đối xứng, âm thanh và nhập ảnh nằm ở đây.</string>
+    <string name="editor_tour_export_title">Xuất hoạt hình</string>
+    <string name="editor_tour_export_body">Biến các khung thành một tệp để lưu hoặc chia sẻ.</string>
+    <string name="editor_tour_skip">Bỏ qua</string>
+    <string name="editor_tour_next">Tiếp</string>
+    <string name="editor_tour_done">Xong</string>
 </resources>

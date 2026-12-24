@@ -64,7 +64,7 @@ class EditorMoreMenuTest {
 
     private val rulerToggles = mutableListOf<Boolean>()
     private val symmetryToggles = mutableListOf<Boolean>()
-    private var comingSoon = 0
+    private var replays = 0
     private var soundOpens = 0
     private var imports = 0
 
@@ -96,7 +96,7 @@ class EditorMoreMenuTest {
                         sheetActions = EditorSheetActions(
                             onRulerToggle = { rulerToggles += it },
                             onSymmetryToggle = { symmetryToggles += it },
-                            onMoreComingSoon = { comingSoon++ },
+                            onReplayTour = { replays++ },
                             onSoundOpen = { soundOpens++ },
                             onImportClick = { imports++ },
                         ),
@@ -215,18 +215,18 @@ class EditorMoreMenuTest {
     }
 
     @Test
-    fun moreMenu_unbuiltRows_callComingSoon() {
+    fun moreMenu_replaySoundImport_callTheirs() {
         show()
         composeRule.onNodeWithTag(EditorTestTags.REPLAY_TOUR).performClick()
         composeRule.waitForIdle()
-        assertEquals(1, comingSoon)
+        assertEquals(1, replays)
         // "Sound" opens its sheet now (plan T-032), "Import" the photo picker (plan T-036), not "Coming soon".
         composeRule.onNodeWithTag(EditorTestTags.SOUND).performClick()
         composeRule.onNodeWithTag(EditorTestTags.IMPORT).performClick()
         composeRule.waitForIdle()
         assertEquals(1, soundOpens)
         assertEquals(1, imports)
-        assertEquals(1, comingSoon)
+        assertEquals(1, replays)
         assertTrue("no switch turned", rulerToggles.isEmpty() && symmetryToggles.isEmpty())
     }
 
@@ -259,7 +259,7 @@ class EditorMoreMenuTest {
         composeRule.onNodeWithTag(EditorTestTags.SOUND).performClick()
         composeRule.waitForIdle()
         assertEquals(1, soundOpens)
-        assertEquals(0, comingSoon)
+        assertEquals(0, replays)
     }
 
     @Test
@@ -336,7 +336,7 @@ class EditorMoreMenuTest {
         )
         composeRule.onNodeWithTag(EditorTestTags.REPLAY_TOUR).performClick()
         composeRule.waitForIdle()
-        assertEquals(1, comingSoon)
+        assertEquals(1, replays)
     }
 
     @Test
