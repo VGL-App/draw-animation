@@ -11,10 +11,12 @@ import com.vgl.draw.animation.core.project.model.SoundClipId
 import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.core.project.storage.ProjectStore
 import java.io.IOException
+import java.util.concurrent.Executor
 import javax.inject.Inject
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.withContext
 
 /**
@@ -29,9 +31,15 @@ import kotlinx.coroutines.withContext
 internal class AndroidSoundPlayer(
     private val store: ProjectStore,
     private val logger: AppLogger,
+    private val worker: Executor,
     private val newPlayer: () -> MediaPlayer,
 ) : SoundPlayer {
-    @Inject constructor(store: ProjectStore, logger: AppLogger) : this(store, logger, ::MediaPlayer)
+    @Inject constructor(store: ProjectStore, logger: AppLogger) : this(
+        store,
+        logger,
+        Dispatchers.IO.limitedParallelism(1).asExecutor(),
+        ::MediaPlayer,
+    )
 
     private val lock = Any()
 
