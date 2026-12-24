@@ -278,7 +278,7 @@ Không bắt buộc (E dưới 2), vẫn chạy thử để đo trước:
 - **Kết quả CI:**
   - `scripts/check.sh` trên `55cd424`: "Test JVM: 4661 test, 0 lỗi. Ảnh screenshot: 253", "Cổng chất lượng: QUA".
   - `pr-check` 51528772295 xanh, một vòng.
-  - `main-guard`: @@MG037@@
+  - `main-guard`: 51531406797 xanh (guard, ui-test).
 - **Lệch so với plan:**
   - Không có tệp ngoài mục 3.2. Tệp test không đổi sau commit test.
   - ADR-0032/L5: `ktlintFormat` đổi định dạng khung rỗng ở commit test, không còn trong kết quả cuối.
