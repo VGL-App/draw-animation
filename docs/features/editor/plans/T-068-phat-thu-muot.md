@@ -1,16 +1,16 @@
 ---
 ticket: T-068
 title: Phát thử không khựng khi lặp có nhiều âm, im ngay khi rời màn, giữ màn hình sáng
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
 token_estimate: 6.2M         # trung vị cỡ S của scripts/token-usage.py estimate (11 task)
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
+reviewer: Nhật               # người duyệt
 cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+approved_at: 2026-12-24
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -169,8 +169,8 @@ Không có.
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, 2026-12-24. AI ghi theo lời Nhật trong phiên, nguyên văn: "Duyệt. Đồng ý triển khai tiếp theo theo đề xuất của AI.", trả lời câu hỏi của AI: "Anh có duyệt plan T-068 với cả bốn đề xuất trên, và đồng ý để em ghi lời duyệt rồi merge PR #148 vào `main` khi CI xanh không?"
+- **Ghi chú:** cả bốn câu hỏi ở mục 8 theo đề xuất của AI. Độ trễ của âm lúc vòng lại ghi ở FB-20261224-01.
 
 ## 10. Nhật ký thực hiện
