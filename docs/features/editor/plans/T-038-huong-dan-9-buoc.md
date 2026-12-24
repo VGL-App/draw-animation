@@ -39,6 +39,13 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thi�
 
 ### 3.1. Cách làm
 
+**Cách lấy code từ nhánh thử.** Code, test và kịch bản đủ của plan nằm ở nhánh `trial/T-038-huong-dan-9-buoc` trên GitHub, tách từ `origin/main` ở `5fb2243`, bốn commit: test và khung rỗng (`0813bbe`), code và kịch bản (`15af8e0`), ảnh (`f1ff9a4`), phần sửa theo rà soát lần hai (`39297e2`). Mục mô tả bên dưới là nghĩa của code đó; lệch nhau thì dừng và báo.
+
+1. `git fetch origin +refs/heads/trial/T-038-huong-dan-9-buoc:refs/remotes/origin/trial/T-038-huong-dan-9-buoc`, rồi `git rev-parse origin/trial/T-038-huong-dan-9-buoc` phải là `39297e2e6a278d184c6d89cb9cab302159f3a686`. Khác thì dừng và báo, không chép. Không đọc `FETCH_HEAD`.
+2. **Commit test:** với mỗi tệp của `git diff --name-only 5fb2243 origin/trial/T-038-huong-dan-9-buoc -- feature/editor/src/test/kotlin`, áp `git diff 5fb2243 origin/trial/T-038-huong-dan-9-buoc -- <tệp> | git apply --3way`; main và chuỗi thì với mỗi tệp của `git diff --name-only 5fb2243 0813bbe -- feature/editor/src/main`, áp `git diff 5fb2243 0813bbe -- <tệp> | git apply --3way`. Chạy test, thấy đỏ như mục 4.1, rồi commit.
+3. **Commit code:** với mỗi tệp của `git diff --name-only 0813bbe origin/trial/T-038-huong-dan-9-buoc -- feature/editor/src/main app/src/deviceScenarios`: `git diff 0813bbe origin/trial/T-038-huong-dan-9-buoc -- <tệp> | git apply --3way`. Xung đột thì giữ phần đã có trên nhánh chính và phần của nhánh thử, không giữ thân rỗng của khung.
+4. Không chép ảnh chuẩn, ảnh `_compare.png` và `summary.md`: phiên tự ghi theo mục 4.
+
 **Chín bước** (`TourStep`, `TourTarget` trong `EditorTour.kt`), theo thứ tự làm một hoạt hình:
 
 | Bước | Chỗ khoanh | Tiêu đề, lời (tiếng Anh) | Tiếng Việt |
@@ -81,7 +88,7 @@ Nút: "Skip tour", "Next", "Done" (tiếng Việt "Bỏ qua", "Tiếp", "Xong").
 
 **Việc của task sau:** T-040 đặt dải quảng cáo giữa thanh tiêu đề và `Box` này thì lớp tối tự nằm dưới dải. T-039 (bài học) có thể dùng lại thẻ `CoachMark`; hiện nó `private` trong `EditorTour.kt`.
 
-**Phiên tự chạy** viết code theo mục này, đối chiếu với code thử nếu dev đã đẩy thành nhánh (câu hỏi 5).
+**Sang bước không nháy:** chỗ khoanh chỉ biết vị trí sau khi được dựng, trễ một khung hình. Trong lúc đó bước trước vẫn hiện nguyên (bước đầu tiên thì chỉ có lớp tối), rồi thẻ và viền sang thẳng chỗ mới. Sau hai khung hình mà không có chỗ khoanh nào báo vị trí (cờ Export tắt), hay sau thêm 500 ms mà chỗ đó vẫn chưa cuộn vào màn, thì thẻ hiện ở giữa: hướng dẫn không bao giờ kẹt không có nút.
 
 ### 3.2. Danh sách file
 
@@ -155,6 +162,8 @@ Sau plan này `EditorEffect.ComingSoon` chỉ còn một chỗ dùng (thêm laye
 | KB-17, tiêu chí 1: thẻ | Compose UI test | `EditorTourScreenTest.firstStep_countTitleText_nextAndSkipReport`; `firstStep_cardAtTheDesignsPlace`: 260 × 194 dp, cách thanh công cụ 12 dp, thấp hơn mép trên 10 dp |
 | KB-17, tiêu chí 1: lớp tối | Compose UI test | `EditorTourScreenTest.scrim_notOnTheTopBar_norOnTheTarget`: điểm ảnh của thanh tiêu đề và chỗ khoanh không đổi, dòng thời gian còn 45% độ sáng |
 | Mọi bước hiện trọn, không che chỗ khoanh | Compose UI test | `EditorTourScreenTest.everyStep_cardInside_offTheTarget`, `everyStep_small` (360 × 640), `everyStep_unfolded`, `everyStep_landscape` (640 × 360), `everyStep_landscapeLarge` (891 × 411), `exportHidden_lastStepInTheMiddle`, `place_beside_over_under_middle`. `landscape_largeFont_buttonsShow` (cỡ chữ 1,5) chỉ kiểm hai nút hiện trọn |
+| Mỗi bước khoanh đúng chỗ của nó | Compose UI test | `EditorTourScreenTest.everyStep_ringsItsOwnPart_andLeavesItLight`: chín bước, đọc điểm ảnh của viền 3 dp phía trên chỗ khoanh và của phần trong chỗ khoanh, đối chứng với ảnh không có hướng dẫn |
+| Thẻ sang thẳng chỗ mới | Compose UI test | `EditorTourScreenTest.nextStep_cardGoesStraightToItsPlace`: dừng đồng hồ, xem sáu khung hình sau mỗi lần sang bước |
 | Không vẽ hay bấm nhầm khi hướng dẫn hiện | Compose UI test | `EditorTourScreenTest.touches_underTheTour_doNothing_topBarWorks`: đối chứng không có hướng dẫn thì bốn chỗ đều nhận chạm; `actionsWithoutATouch_underTheTour_doNothing`: chín chỗ, gọi hành động thẳng như trình đọc màn hình |
 | KB-17, tiêu chí 2: bỏ qua ở mọi bước | Unit test | `EditorTourTest.skip_atAnyStep_closesAtOnce_neverAgain` |
 | KB-17, tiêu chí 2: nút back của máy | Compose UI test | `EditorRouteTest.tour_firstOpen_recreate_back_thenReplay`: giữ bước qua xoay máy, back đóng hướng dẫn mà không rời màn, "Replay tour" về bước 1 |
@@ -174,13 +183,14 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 
 ### 4.1. Chạy thử
 
-- **Đã chạy thử:** 2026-12-24, code, test và kịch bản đủ trên `origin/main` `5fb2243`, trong phiên cloud (Linux), gồm phần sửa theo rà soát. Ba commit chỉ ở máy của phiên: test và khung rỗng, code và kịch bản, ảnh; gửi thành tệp `trial-T-038.patch` (câu hỏi 5).
-- **Đỏ trên khung rỗng:** lệnh `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorTour*' --tests '*EditorRouteTest' --tests '*EditorGuidesTest' --tests '*EditorMoreMenuTest' --tests '*DefaultEditorRepositoryTest' --max-workers=2`: 157 test, 26 đỏ: `EditorTourScreenTest` 13 (cả lớp), `EditorTourTest` 9 (cả lớp), `DefaultEditorRepositoryTest` 2, `EditorRouteTest` 1, `EditorGuidesTest` 1. Qua sẵn: các test của `EditorMoreMenuTest` (khung rỗng đã đổi tên hàm nối) và `EditorRouteTest.comingSoon_showsMessage` (hành vi đó không đổi).
+- **Đã chạy thử:** 2026-12-24, code, test và kịch bản đủ trên `origin/main` `5fb2243`, trong phiên cloud (Linux), gồm phần sửa theo rà soát. Sửa thêm trên máy dev cùng ngày (rà soát lần hai). Code ở nhánh `trial/T-038-huong-dan-9-buoc`, `39297e2e6a278d184c6d89cb9cab302159f3a686`.
+- **Đỏ trên khung rỗng:** lệnh `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorTour*' --tests '*EditorRouteTest' --tests '*EditorGuidesTest' --tests '*EditorMoreMenuTest' --tests '*DefaultEditorRepositoryTest' --max-workers=2`: 159 test, 28 đỏ (chạy lại trên máy dev với test cuối): `EditorTourScreenTest` 15 (cả lớp), `EditorTourTest` 9 (cả lớp), `DefaultEditorRepositoryTest` 2, `EditorRouteTest` 1, `EditorGuidesTest` 1. Qua sẵn: các test của `EditorMoreMenuTest` (khung rỗng đã đổi tên hàm nối) và `EditorRouteTest.comingSoon_showsMessage` (hành vi đó không đổi).
 - **Qua với code:** mọi test trên.
+- **Đối chứng của hai test mới:** `nextStep_cardGoesStraightToItsPlace` đỏ trên code trước khi sửa (`f1ff9a4`); `everyStep_ringsItsOwnPart_andLeavesItLight` đỏ khi bỏ chỗ khoanh "Export", và đỏ khi đổi chéo chỗ khoanh onion skin với tốc độ.
 - **Ảnh chuẩn:** ghi ba ảnh `tour`, đã mở cả ba: thẻ, viền, độ tối khớp thiết kế; ở khung thấp nút "thêm" được cuộn vào và khoanh đúng.
 - **`scripts/design-compare.sh editor`:** `EditorScreen_tour_light` lệch 18,7%, `EditorScreen_tour_dark` 16,9%. Lệch chủ yếu vì chưa có dải quảng cáo: canvas, thanh công cụ và thẻ nằm cao hơn, lớp tối bắt đầu sớm hơn.
 - **Kịch bản:** `scripts/device-scenario.py check` trả mã 0 cho cả bốn tệp; chưa chạy trên emulator.
-- **`scripts/check.sh`:** qua trên bản cuối ("Test JVM: 4689 test, 0 lỗi. Ảnh screenshot: 256", "Cổng chất lượng: QUA"), 13 phút, phiên cloud.
+- **`scripts/check.sh`:** qua trên bản cuối ("Test JVM: 4689 test, 0 lỗi. Ảnh screenshot: 256", "Cổng chất lượng: QUA"), 13 phút, phiên cloud. Cổng chất lượng của `check.sh` chạy lại trên máy dev, macOS: qua trên bản cuối `39297e2` ("Test JVM: 4691 test, 0 lỗi. Ảnh screenshot: 256").
 - **Chưa chứng minh được:** TalkBack trên máy thật; bốn kịch bản trên emulator.
 
 ## 5. Chấm rủi ro
@@ -218,14 +228,15 @@ Ticket ghi rủi ro sơ bộ `low`; điểm ở đây là mức Trung bình.
    - Đề xuất của AI: không làm gì; chỉ hai nút của thẻ và thanh tiêu đề nhận chạm. Cho bấm thật thì bảng hay phát thử sẽ mở giữa chừng.
 4. **Bước 9 chỉ vào "Export" trên thanh tiêu đề**, mà spec nói lớp tối không phủ thanh này.
    - Đề xuất của AI: giữ thanh sáng, chỉ vẽ viền quanh nút. Cờ Export tắt thì thẻ hiện ở giữa, không khoanh gì.
-5. **Phiên tự chạy lấy code từ đâu?** Code thử đủ nằm trong tệp `trial-T-038.patch` mà phiên RUN-20261224-01 gửi trong phiên Claude; phiên không được giao việc đẩy nhánh `trial/*`.
-   - Đề xuất của AI: như T-037: dev đẩy tệp đó thành `trial/T-038-huong-dan-9-buoc`, rồi AI ghi SHA và các bước chép vào mục 3.1 trước khi duyệt.
+5. **Phiên tự chạy lấy code từ đâu?** Đã xong ngày 2026-12-24: code ở nhánh `trial/T-038-huong-dan-9-buoc`, cách chép ở mục 3.1. Không còn gì phải quyết.
 
-**Rà soát độc lập (2026-12-24, trên bản nháp đầu):** 0 chặn, 5 nên sửa, 9 ghi chú; tìm ra bằng đọc code. Đã sửa cả năm trong plan và code thử: thẻ che chỗ khoanh khi máy nằm ngang; lời bước 5 sai vì onion skin mặc định tắt; trình đọc màn hình vẫn bấm được phần bị che; hai lời hứa chưa có test; KDoc sai chỗ. Phần sửa này chưa được rà soát lại. Đã sửa thêm ba ghi chú (dấu "đã kết thúc" giữ qua lần hệ thống dừng app, test bước 4 so cả hàng khung, thời gian kịch bản). Còn lại, chấp nhận:
+**Rà soát độc lập (2026-12-24, trên bản nháp đầu):** 0 chặn, 5 nên sửa, 9 ghi chú; tìm ra bằng đọc code. Đã sửa cả năm trong plan và code thử: thẻ che chỗ khoanh khi máy nằm ngang; lời bước 5 sai vì onion skin mặc định tắt; trình đọc màn hình vẫn bấm được phần bị che; hai lời hứa chưa có test; KDoc sai chỗ. Phần sửa này chưa được rà soát lại. Đã sửa thêm ba ghi chú (dấu "đã kết thúc" giữ qua lần hệ thống dừng app, test bước 4 so hàng khung (viền không gồm nút "+", nút này nằm ngay cạnh), thời gian kịch bản). Còn lại, chấp nhận:
 
 - xem lại hướng dẫn trên màn thấp khi thanh công cụ đang cuộn xuống: bước 1 không cuộn thanh về đầu, nút cọ có thể khuất;
 - thông báo lưu lỗi (khi bấm mũi tên hay "Export" lúc hướng dẫn hiện) nằm dưới lớp tối;
 - chữ "on the left" sẽ sai ở ngôn ngữ viết từ phải sang trái; app hiện chỉ có tiếng Anh và tiếng Việt.
+
+**Rà soát lần hai (2026-12-24, agent mới, đọc plan và code cuối của phiên cloud):** 0 chặn, 2 nên sửa, 5 ghi chú. Đã sửa cả hai điểm nên sửa: thẻ nháy ra giữa màn một khung hình khi sang bước (test mới đỏ trên code trước khi sửa); không test nào kiểm chỗ khoanh ở bảy trong chín bước. Đã sửa KDoc của `ComingSoon`, dòng `criterion` của `T-011-tao-du-an.txt` và câu về bước 4 ở trên. Lời bước 8 nói "photo import" trong khi menu ghi "Import photo or video": giữ cho ngắn, thuộc câu hỏi 1. Phần sửa đã được rà soát lại: 0 chặn, 0 nên sửa trong code. Hai ghi chú, chấp nhận: trên màn thấp, thẻ và viền của bước 8 có thể trôi theo lúc cuộn, vị trí cuối đúng; nhánh chờ 500 ms chưa có test riêng.
 
 ## 9. Quyết định duyệt
 
