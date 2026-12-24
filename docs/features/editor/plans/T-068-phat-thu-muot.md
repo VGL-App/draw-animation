@@ -1,7 +1,7 @@
 ---
 ticket: T-068
 title: Phát thử không khựng khi lặp có nhiều âm, im ngay khi rời màn, giữ màn hình sáng
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
@@ -174,3 +174,17 @@ Không có.
 - **Ghi chú:** cả bốn câu hỏi ở mục 8 theo đề xuất của AI. Độ trễ của âm lúc vòng lại ghi ở FB-20261224-01.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261224-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #150, commit merge `e24e154`, 2026-12-24 06:22 UTC).
+- **Nhánh, PR:** `claude/T-068-phat-thu-muot`, PR #150. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng, lấy code từ nhánh thử `bd33db8` theo mục 3.1: test và khung rỗng `66d5a22`, code `147cbee`. Áp sạch; kết quả trùng nhánh thử.
+- **Test viết trước:** test JVM mọi module trên khung rỗng: 4625 test, 6 đỏ, đúng sáu test ở mục 4.1, không test nào của module khác đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 4 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
+- **Kết quả CI:**
+  - `scripts/check.sh` trên `147cbee`: "Test JVM: 4625 test, 0 lỗi. Ảnh screenshot: 250", "Cổng chất lượng: QUA". Phần test script, chưa qua trên máy macOS lúc chạy thử, qua ở đây.
+  - `pr-check` 51522969023 xanh, một vòng.
+  - `main-guard`: 51525870600 xanh (guard, ui-test).
+- **Lệch so với plan:** Không có tệp ngoài mục 3.2, tệp test không đổi sau commit test. Test cũ viết lại đúng câu ở mục 3.5: `AndroidSoundPlayerTest.stopAll_pauses_playAgainFromWhereAsked`.
+- **Cần người xem:** các bước máy thật ở mục 4 (nhịp khung và âm, vòng ngắn, rời màn, màn hình không tắt).

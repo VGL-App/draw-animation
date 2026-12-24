@@ -1,7 +1,7 @@
 ---
 ticket: T-037
 title: Camera ảo
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 7                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
@@ -266,3 +266,21 @@ Không bắt buộc (E dưới 2), vẫn chạy thử để đo trước:
 - **Ghi chú:** cả 8 câu hỏi ở mục 8 theo đề xuất của AI.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261224-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #151, commit merge `cfa7250`, 2026-12-24 06:58 UTC).
+- **Nhánh, PR:** `claude/T-037-camera-ao`, PR #151. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng, lấy code từ nhánh thử `391d130` theo mục 3.1: test và khung rỗng `fe58431`, code `9fe1af0`, ảnh chuẩn và ảnh so sánh `55cd424`. Áp sạch lên bản đã có T-068; ngoài 7 tệp của T-068, `feature/editor/src` trùng nhánh thử, ba ảnh chuẩn trùng từng byte.
+- **Test viết trước:** test JVM mọi module trên khung rỗng: 4661 test, 32 đỏ, đúng phân bổ ở mục 4.1, không test nào của module khác đỏ.
+- **Đột biến:** phiên không chạy lại; kết quả ở mục 4.1 là của lần chạy thử trên cùng code.
+- **Rà soát độc lập:** 0 chặn, 1 nên sửa, 3 ghi chú. Điểm nên sửa không sửa vì trái mục 3.1 của plan và một câu của `EditorCameraTest.playback_getsTheKeys`: bấm phát ở công cụ camera thì cảnh về gốc trong lúc chờ khung phát đầu tiên. Phương án ở báo cáo phiên, mục Cần người kiểm tra.
+- **Kết quả CI:**
+  - `scripts/check.sh` trên `55cd424`: "Test JVM: 4661 test, 0 lỗi. Ảnh screenshot: 253", "Cổng chất lượng: QUA".
+  - `pr-check` 51528772295 xanh, một vòng.
+  - `main-guard`: 51531406797 xanh (guard, ui-test).
+- **Lệch so với plan:**
+  - Không có tệp ngoài mục 3.2. Tệp test không đổi sau commit test.
+  - ADR-0032/L5: `ktlintFormat` đổi định dạng khung rỗng ở commit test, không còn trong kết quả cuối.
+  - Test cũ viết lại đúng câu ở mục 3.5: `EditorToolsTest.toolAgain_opensTheSheetOfTheTool`, `EditorShapeTextTest.toolAgain_shape_opensShapeSheet_cameraOpensItsOwn`, `EditorRouteTest.toolAgain_camera_opensItsSheet`.
+- **Cần người xem:** điểm nên sửa ở trên; ba ảnh chuẩn mới; cử chỉ hai ngón và file xuất trên máy thật.
