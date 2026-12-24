@@ -312,6 +312,15 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     var failFrames: Set<Int> = emptySet()
     val editedGiven = mutableMapOf<Int, Map<LayerId, ByteArray>>()
     var firstStrokeDrawn = false
+
+    /** The tour (plan T-038): seen unless a test says not, so it covers no other test. */
+    var tourSeen = true
+    var tourMarkFails = false
+
+    /** While set, [markTourSeen] waits for it. */
+    var tourMarkGate: CompletableDeferred<Unit>? = null
+    var tourMarks = 0
+        private set
     var markSucceeds = true
     var markCalls = 0
         private set
@@ -808,6 +817,15 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     }
 
     override suspend fun firstStrokeDrawn(): Boolean = firstStrokeDrawn
+
+    override suspend fun tourSeen(): Boolean = tourSeen
+
+    override suspend fun markTourSeen() {
+        tourMarkGate?.await()
+        if (tourMarkFails) throw IOException("cannot write")
+        tourMarks++
+        tourSeen = true
+    }
 
     override suspend fun markFirstStrokeDrawn(): Boolean {
         markCalls++

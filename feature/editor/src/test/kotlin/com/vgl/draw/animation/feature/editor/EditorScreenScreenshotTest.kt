@@ -544,6 +544,35 @@ class EditorScreenScreenshotTest {
         }
     }
 
+    /** The first step of the tour of the design (plan T-038). */
+    @Test
+    fun tour_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tour_light.png") {
+            TourScreen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun tour_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tour_dark.png") {
+            TourScreen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame, at the step whose target has to be scrolled into view. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun tour_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_tour_small.png") {
+            TourScreen(darkTheme = false, step = TourStep.MORE)
+        }
+    }
+
+    @Composable
+    private fun TourScreen(darkTheme: Boolean, statusBar: Dp = 0.dp, step: TourStep = TourStep.DRAW) {
+        OnionScreen(darkTheme = darkTheme, statusBar = statusBar, sheet = null, tour = step)
+    }
+
     /** The "Camera" sheet of the design: frame 12 at 120%, 0 degrees (plan T-037). */
     @Test
     fun camera_light() {
@@ -629,7 +658,7 @@ class EditorScreenScreenshotTest {
         darkTheme: Boolean,
         statusBar: Dp = 0.dp,
         referenceImage: Bitmap? = null,
-        sheet: EditorSheet = EditorSheet.ONION,
+        sheet: EditorSheet? = EditorSheet.ONION,
         project: Project = sampleProject(),
         tool: EditorTool = EditorTool.BRUSH,
         frameSelection: FrameSelection? = null,
@@ -637,6 +666,7 @@ class EditorScreenScreenshotTest {
         showMicSettings: Boolean = false,
         effects: EffectsPanel? = null,
         packOffer: PackOffer? = null,
+        tour: TourStep? = null,
     ) {
         val frame = remember {
             sampleFrameContent().also { frame ->
@@ -658,6 +688,7 @@ class EditorScreenScreenshotTest {
             onion = onion,
             referenceImage = referenceImage,
             project = project,
+            tour = tour,
             frameSelection = frameSelection,
             recording = recording,
             showMicSettings = showMicSettings,
@@ -1079,6 +1110,7 @@ class EditorScreenScreenshotTest {
         packOffer: PackOffer? = null,
         referenceImage: Bitmap? = null,
         referenceImport: ReferenceProgress? = null,
+        tour: TourStep? = null,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -1111,6 +1143,7 @@ class EditorScreenScreenshotTest {
                         packOffer = packOffer,
                         referenceImage = referenceImage,
                         referenceImport = referenceImport,
+                        tour = tour,
                     ),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},

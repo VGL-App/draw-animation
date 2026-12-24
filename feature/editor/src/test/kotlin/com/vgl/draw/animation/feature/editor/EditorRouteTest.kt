@@ -300,13 +300,38 @@ class EditorRouteTest {
 
     @Test
     fun comingSoon_showsMessage() {
+        // "Replay tour" works now (plan T-038): an eleventh layer is what still says so.
+        repository.project = sampleLayersProject(extraLayers = 6, extraLayersUnlocked = true)
         show()
-        // "Import" works now (plan T-036): "Replay tour" of the menu of "more" is a control not built yet.
-        composeRule.onNodeWithTag(EditorTestTags.MORE).performClick()
+        composeRule.onNodeWithTag(EditorTestTags.LAYERS).performClick()
         composeRule.waitForIdle()
         assertMessageAfter("Coming soon") {
-            composeRule.onNodeWithTag(EditorTestTags.REPLAY_TOUR).performClick()
+            composeRule.onNodeWithTag(EditorTestTags.LAYER_ADD).performClick()
         }
+    }
+
+    /** The whole way on the real view model (plan T-038): first opening, a rotation, Back, "Replay tour". */
+    @Test
+    fun tour_firstOpen_recreate_back_thenReplay() {
+        repository.tourSeen = false
+        show()
+        composeRule.onNodeWithTag(EditorTestTags.TOUR_NEXT).performClick()
+        composeRule.waitForIdle()
+        assertTrue(hasText("2 / 9"))
+        composeRule.activityRule.scenario.recreate()
+        show()
+        assertTrue("the same step after a rotation", hasText("2 / 9"))
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertTrue("closed", !exists(EditorTestTags.TOUR))
+        assertEquals("the screen stays", 0, backCalls)
+        assertEquals(1, repository.tourMarks)
+        composeRule.onNodeWithTag(EditorTestTags.MORE).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(EditorTestTags.REPLAY_TOUR).performClick()
+        composeRule.waitForIdle()
+        assertTrue("from step 1", hasText("1 / 9"))
+        assertTrue("the menu closed", !exists(EditorTestTags.MORE_MENU))
     }
 
     /** The whole way on the real view model (plan T-036): the menu, the picker, the sheet, "Remove reference". */

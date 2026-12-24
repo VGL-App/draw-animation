@@ -410,11 +410,14 @@ class EditorViewModel @Inject constructor(
                 savedState[KEY_BRUSH] = pending.name
                 savedState.remove<String>(KEY_PRO_PENDING)
             }
+            val tour = tourAtOpen(project)
             // "Hold frame" needs frames selected, which are not kept: it does not come back (plan T-031).
-            val sheet = EditorSheet.entries.firstOrNull { it.name == savedState.get<String>(KEY_SHEET) }
+            val savedSheet = EditorSheet.entries.firstOrNull { it.name == savedState.get<String>(KEY_SHEET) }
                 ?.takeIf { it != EditorSheet.HOLD }
                 // An import does not survive the app being stopped: its sheet has nothing to show (plan T-036).
                 ?.takeIf { it != EditorSheet.REFERENCE || project.reference != null }
+            // Nothing is open under the tour.
+            val sheet = savedSheet.takeIf { tour == null }
             val invite = savedState.get<Boolean>(KEY_PRO_INVITE) == true
             val savedLayer = savedState.get<String>(KEY_LAYER)
             val activeLayer = project.layers.firstOrNull { it.id.value == savedLayer } ?: project.layers.last()
@@ -436,6 +439,7 @@ class EditorViewModel @Inject constructor(
                 draft = if (sheet == EditorSheet.TEXT) savedDraft(project) else null,
                 ruler = savedRuler(project),
                 symmetry = savedState.get<Boolean>(KEY_SYMMETRY_ON) == true,
+                tour = tour,
             )
             logger.info(LOG_TAG, "State: Ready")
             showFrame(project, frameIndex)
@@ -450,6 +454,17 @@ class EditorViewModel @Inject constructor(
                 onReferencePicked(uri)
             }
         }
+    }
+
+    /**
+     * The step the system stopped the app at, else the first one until the tour was seen on this device (spec editor,
+     * KB-17). Never by itself in a lesson, which has its own guide.
+     */
+    private suspend fun tourAtOpen(project: Project): TourStep? {
+        val saved = savedState.get<String>(KEY_TOUR)
+        TourStep.entries.firstOrNull { it.name == saved }?.let { return it }
+        val ended = savedState.get<Boolean>(KEY_TOUR_ENDED) == true
+        return if (!project.isUserProject || ended || repository.tourSeen()) null else TourStep.entries.first()
     }
 
     /**
@@ -2222,11 +2237,49 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    /** "Replay tour" of the menu: the menu closes, "Coming soon" shows. */
-    fun onMoreComingSoon() {
+    /** "Replay tour" of the menu: the menu closes, the tour shows from its first step (spec editor, KB-17). */
+    fun onReplayTour() {
         if (state.value !is EditorUiState.Ready) return
+        stopPlayback()
+        endSelection()
+        onFrameSelectionClose()
         setSheet(null)
-        effectChannel.trySend(EditorEffect.ComingSoon)
+        showTour(TourStep.entries.first())
+        logger.info(LOG_TAG, "Tour: replay")
+    }
+
+    /** "Next": the next step; after the last one the tour ends. */
+    fun onTourNext() {
+        val step = (state.value as? EditorUiState.Ready)?.tour ?: return
+        val next = step.next
+        if (next != null) showTour(next) else endTour("finished")
+    }
+
+    /** "Skip tour", or Back of the device. */
+    fun onTourSkip() {
+        val step = (state.value as? EditorUiState.Ready)?.tour ?: return
+        endTour("skipped at ${step.ordinal + 1}")
+    }
+
+    private fun showTour(step: TourStep?) {
+        savedState[KEY_TOUR] = step?.name
+        state.update { if (it is EditorUiState.Ready) it.copy(tour = step) else it }
+    }
+
+    /** The tour closes and does not show by itself again; not cancelled with the screen, as the user may leave now. */
+    private fun endTour(how: String) {
+        showTour(null)
+        // Also when the write below fails: "Try again", or the app stopped by the system, does not show it again.
+        savedState[KEY_TOUR_ENDED] = true
+        logger.info(LOG_TAG, "Tour: $how")
+        workScope.launch {
+            try {
+                repository.markTourSeen()
+            } catch (e: IOException) {
+                // Not the message: it may hold a path. The tour shows once more at the next opening.
+                logger.warn(LOG_TAG, "Tour: not saved: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     /** "Sound" of the menu: the menu closes, the "Sound" sheet opens (spec editor, KB-13; plan T-032). */
@@ -3438,6 +3491,8 @@ class EditorViewModel @Inject constructor(
         const val KEY_RULER_X = "rulerX"
         const val KEY_RULER_Y = "rulerY"
         const val KEY_RULER_ANGLE = "rulerAngle"
+        const val KEY_TOUR = "tour"
+        const val KEY_TOUR_ENDED = "tourEnded"
         const val KEY_SYMMETRY_ON = "symmetryOn"
 
         /** The names of the steps of a shape and of a text, for the logs. */

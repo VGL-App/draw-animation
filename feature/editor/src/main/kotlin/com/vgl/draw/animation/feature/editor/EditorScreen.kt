@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -194,6 +195,8 @@ internal fun EditorRoute(
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.eyedropper == true) { viewModel.onEyedropperCancel() }
     // Last, so it wins: Back while the animation plays stops it, the screen stays (plan T-035).
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.playback != null) { viewModel.onPlayStop() }
+    // The tour covers everything under the top bar: Back closes it, as "Skip tour" (plan T-038).
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.tour != null) { viewModel.onTourSkip() }
     // Playback stops as soon as the screen is left: ON_STOP comes only after the animation to the home screen, and the
     // sound would go on until then (plan T-068).
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.onPlayStop() }
@@ -276,7 +279,9 @@ internal fun EditorRoute(
             onRulerToggle = viewModel::onRulerToggle,
             onSymmetryToggle = viewModel::onSymmetryToggle,
             onRulerChange = viewModel::onRulerChange,
-            onMoreComingSoon = viewModel::onMoreComingSoon,
+            onReplayTour = viewModel::onReplayTour,
+            onTourNext = viewModel::onTourNext,
+            onTourSkip = viewModel::onTourSkip,
             onLayerAdd = viewModel::onLayerAdd,
             onLayerSelect = viewModel::onLayerSelect,
             onLayerMove = viewModel::onLayerMove,
@@ -428,57 +433,75 @@ internal fun EditorScreen(
     }
     // A sheet at the bottom would hide the messages; the menu of "more" does not.
     val sheetOpen = (uiState as? EditorUiState.Ready)?.sheet?.atBottom == true
+    // The part of the screen the step of the tour points at tells where it is through this (plan T-038).
+    val tour = ready?.tour
+    val focus = remember(tour) { tour?.let { TourFocus(it.target) } }
+    // Everything under the tour does nothing, also for a screen reader or a keyboard, which no layer over it stops.
+    val covered = tour != null
+    val areaActions = if (covered) EditorSheetActions() else sheetActions
+    val areaTimelineActions = if (covered) EditorTimelineActions() else timelineActions
     Surface(
         modifier = modifier.fillMaxSize().testTag(EditorTestTags.SCREEN),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        BoxWithConstraints {
-            val exportWithText = maxWidth >= ExportTextMinWidth
-            val oneRowTimeline = maxWidth >= OneRowTimelineMinWidth && maxHeight < OneRowTimelineMaxHeight
-            Column(Modifier.fillMaxSize()) {
-                EditorTopBar(uiState, exportWithText, onBack, onUndo, onRedo, onExport)
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            when (uiState) {
-                                is EditorUiState.Ready -> EditorWorkspace(
-                                    state = uiState,
-                                    onToolClick = onToolClick,
-                                    onStroke = onStroke,
-                                    modifier = Modifier.fillMaxSize(),
-                                    onToolAgain = onToolAgain,
-                                    actions = sheetActions,
-                                )
-                                EditorUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
-                                EditorUiState.Loading, EditorUiState.Disabled -> Unit
+        CompositionLocalProvider(LocalTourFocus provides focus) {
+            BoxWithConstraints {
+                val exportWithText = maxWidth >= ExportTextMinWidth
+                val oneRowTimeline = maxWidth >= OneRowTimelineMinWidth && maxHeight < OneRowTimelineMaxHeight
+                Column(Modifier.fillMaxSize()) {
+                    EditorTopBar(uiState, exportWithText, onBack, onUndo, onRedo, onExport)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                when (uiState) {
+                                    is EditorUiState.Ready -> EditorWorkspace(
+                                        state = uiState,
+                                        onToolClick = if (covered) ({}) else onToolClick,
+                                        onStroke = if (covered) ({ _, _ -> }) else onStroke,
+                                        modifier = Modifier.fillMaxSize(),
+                                        onToolAgain = if (covered) ({}) else onToolAgain,
+                                        actions = areaActions,
+                                    )
+                                    EditorUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
+                                    EditorUiState.Loading, EditorUiState.Disabled -> Unit
+                                }
+                                if (!sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
                             }
-                            if (!sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+                            if (uiState is EditorUiState.Ready) {
+                                EditorTimeline(
+                                    state = uiState,
+                                    oneRow = oneRowTimeline,
+                                    onFrameClick = if (covered) ({}) else onFrameClick,
+                                    onOnionClick = { areaActions.onSheetOpen(EditorSheet.ONION) },
+                                    // The frame rate chip and the hold button open their sheet (plan T-031).
+                                    actions = areaTimelineActions.copy(
+                                        onFpsClick = { areaActions.onSheetOpen(EditorSheet.FRAME_RATE) },
+                                        onHoldClick = { areaActions.onSheetOpen(EditorSheet.HOLD) },
+                                    ),
+                                )
+                            }
                         }
-                        if (uiState is EditorUiState.Ready) {
-                            EditorTimeline(
+                        if (uiState is EditorUiState.Ready && proUnlock != null) {
+                            EditorSheetHost(
                                 state = uiState,
-                                oneRow = oneRowTimeline,
-                                onFrameClick = onFrameClick,
-                                onOnionClick = { sheetActions.onSheetOpen(EditorSheet.ONION) },
-                                // The frame rate chip and the hold button open their sheet (plan T-031).
-                                actions = timelineActions.copy(
-                                    onFpsClick = { sheetActions.onSheetOpen(EditorSheet.FRAME_RATE) },
-                                    onHoldClick = { sheetActions.onSheetOpen(EditorSheet.HOLD) },
-                                ),
+                                actions = areaActions,
+                                unlock = proUnlock,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                                layerUnlock = layerUnlocker ?: LayerUnlock {},
+                                packUnlock = packUnlock ?: SoundPackUnlock(adRequired = null, start = {}),
+                            )
+                        }
+                        if (sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter))
+                        if (tour != null && focus != null) {
+                            EditorTour(
+                                step = tour,
+                                focus = focus,
+                                onNext = sheetActions.onTourNext,
+                                onSkip = sheetActions.onTourSkip,
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
                     }
-                    if (uiState is EditorUiState.Ready && proUnlock != null) {
-                        EditorSheetHost(
-                            state = uiState,
-                            actions = sheetActions,
-                            unlock = proUnlock,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                            layerUnlock = layerUnlocker ?: LayerUnlock {},
-                            packUnlock = packUnlock ?: SoundPackUnlock(adRequired = null, start = {}),
-                        )
-                    }
-                    if (sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter))
                 }
             }
         }
@@ -555,17 +578,19 @@ private fun EditorTopBar(
             ) {
                 Icon(painterResource(R.drawable.ic_editor_redo), stringResource(R.string.editor_redo))
             }
-            if (uiState.exportEnabled) ExportButton(exportWithText, onExport)
+            if (uiState.exportEnabled) {
+                ExportButton(exportWithText, onExport, Modifier.tourTarget(TourTarget.EXPORT))
+            }
         }
     }
 }
 
 /** "Export" with its icon; the icon alone, described for screen readers, when [withText] is false. */
 @Composable
-private fun ExportButton(withText: Boolean, onClick: () -> Unit) {
+private fun ExportButton(withText: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.editor_export)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .testTag(EditorTestTags.EXPORT)
             .height(TouchTarget)
             .then(if (withText) Modifier else Modifier.size(TouchTarget))
@@ -682,6 +707,11 @@ object EditorTestTags {
     const val IMPORT = "editor_import"
     const val SOUND = "editor_sound"
     const val REPLAY_TOUR = "editor_replay_tour"
+    const val TOUR = "editor_tour"
+    const val TOUR_CARD = "editor_tour_card"
+    const val TOUR_COUNT = "editor_tour_count"
+    const val TOUR_SKIP = "editor_tour_skip"
+    const val TOUR_NEXT = "editor_tour_next"
     const val RULER_CHIP = "editor_ruler_chip"
     const val SYMMETRY_CHIP = "editor_symmetry_chip"
 

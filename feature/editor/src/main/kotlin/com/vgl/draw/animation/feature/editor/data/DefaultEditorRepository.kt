@@ -513,6 +513,18 @@ internal class DefaultEditorRepository(
 
     override suspend fun markFirstStrokeDrawn(): Boolean = settings.markFirstStrokeDrawn()
 
+    override suspend fun tourSeen(): Boolean = try {
+        dataStore.data.first()[TOUR_SEEN_KEY] ?: false
+    } catch (e: IOException) {
+        // Not the message: it may hold a path.
+        logger.warn(TAG, "Tour not read: ${e.javaClass.simpleName}")
+        true
+    }
+
+    override suspend fun markTourSeen() {
+        dataStore.edit { it[TOUR_SEEN_KEY] = true }
+    }
+
     override suspend fun packPatch(image: Bitmap): ByteArray = withContext(Dispatchers.Default) { encode(image) }
 
     override suspend fun unpackPatch(bytes: ByteArray): Bitmap? = withContext(Dispatchers.Default) {
@@ -584,6 +596,9 @@ internal class DefaultEditorRepository(
         fun pressureKey(kind: BrushKind) = booleanPreferencesKey(
             "editor_brush_pressure_" + kind.name.lowercase(Locale.ROOT),
         )
+
+        /** The tour was finished or skipped (plan T-038). */
+        val TOUR_SEEN_KEY = booleanPreferencesKey("editor_tour_seen")
 
         /** When the pack of pro brushes was opened, in milliseconds of the wall clock (plan T-023). */
         val BRUSH_PACK_KEY = longPreferencesKey("editor_brush_pack_unlocked_at")

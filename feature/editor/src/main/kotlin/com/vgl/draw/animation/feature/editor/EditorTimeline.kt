@@ -104,7 +104,7 @@ internal fun EditorTimeline(
     }
     if (oneRow) {
         Row(background.height(OneRowHeight), verticalAlignment = Alignment.CenterVertically) {
-            TimelineFrames(state, onFrameClick, actions, Modifier.weight(1f))
+            TimelineFrames(state, onFrameClick, actions, Modifier.weight(1f).tourTarget(TourTarget.FRAMES))
             controls(Modifier.width(OneRowControlsWidth))
         }
     } else {
@@ -113,7 +113,7 @@ internal fun EditorTimeline(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
             controls(Modifier.fillMaxWidth())
-            TimelineFrames(state, onFrameClick, actions, Modifier.fillMaxWidth())
+            TimelineFrames(state, onFrameClick, actions, Modifier.fillMaxWidth().tourTarget(TourTarget.FRAMES))
         }
     }
 }
@@ -168,6 +168,7 @@ private fun TimelineControls(
                         content = if (onion.enabled) colors.onPrimaryContainer else colors.onSurface,
                         // Opens the "Onion skin" sheet (plan T-029).
                         onClick = onOnionClick,
+                        modifier = Modifier.tourTarget(TourTarget.ONION),
                     )
                 }
                 Text(
@@ -183,6 +184,7 @@ private fun TimelineControls(
             }
             Box(
                 modifier = Modifier
+                    .tourTarget(TourTarget.PLAY)
                     .size(TouchTarget)
                     .testTag(EditorTestTags.PLAY)
                     .clip(CircleShape)
@@ -213,6 +215,7 @@ private fun TimelineControls(
                     content = colors.onSurface,
                     // Opens the "Frame rate" sheet (plan T-031).
                     onClick = actions.onFpsClick,
+                    modifier = Modifier.tourTarget(TourTarget.FPS),
                 )
                 if (state.copiedFrames > 0) {
                     IconButton(
@@ -251,10 +254,11 @@ private fun Chip(
     container: Color,
     content: Color,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     toggled: Boolean? = null,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .height(TouchTarget)
             .widthIn(min = TouchTarget)
             .testTag(tag)
