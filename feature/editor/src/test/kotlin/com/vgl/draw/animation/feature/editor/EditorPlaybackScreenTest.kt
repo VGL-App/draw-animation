@@ -226,7 +226,7 @@ class EditorPlaybackScreenTest {
         show(starting(stopped))
         assertNear("play pressed, no frame yet", RED, canvasCenterColor())
         // The frame playing comes with its camera drawn in: not moved a second time.
-        show(starting(stopped, image(BLUE)))
+        show(starting(stopped, blueInTheMiddle()))
         assertNear("first frame playing", BLUE, canvasCenterColor())
         // Control: with the brush the scene is at the origin, before and after play is pressed.
         val brush = stopped.copy(tool = EditorTool.BRUSH)
@@ -234,6 +234,12 @@ class EditorPlaybackScreenTest {
         assertNear("brush, before play", Color.WHITE, canvasCenterColor())
         show(starting(brush))
         assertNear("brush, play pressed", Color.WHITE, canvasCenterColor())
+    }
+
+    /** A frame playing, blue only around its middle: moved by a camera, the middle of the canvas would be white. */
+    private fun blueInTheMiddle(): Bitmap = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).apply {
+        eraseColor(Color.WHITE)
+        Canvas(this).drawRect(40f, 0f, 60f, 100f, Paint().apply { color = BLUE })
     }
 
     private fun frameWithRedBand(project: Project): FrameContent {

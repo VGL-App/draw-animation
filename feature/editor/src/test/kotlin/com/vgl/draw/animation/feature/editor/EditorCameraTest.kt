@@ -297,7 +297,10 @@ class EditorCameraTest {
         assertEquals(2, repository.cameraSaves.size)
     }
 
-    /** Playback gets the project with its keys, so the repository draws through them (criterion 2). */
+    /**
+     * Playback gets the project with its keys, so the repository draws through them (criterion 2); until its first
+     * frame is drawn the open frame keeps its camera.
+     */
     @Test
     fun playback_getsTheKeys() = runTest {
         val project = sampleProject()
