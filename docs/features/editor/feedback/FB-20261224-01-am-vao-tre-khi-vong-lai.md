@@ -19,6 +19,8 @@ Dự án 48 khung, 12 fps, 8 âm, trong đó 5 âm ở khung 1. Mỗi lần vòn
 
 Các quãng chờ dài nằm giữa lệnh `seekTo` và `start` của cùng một `MediaPlayer`, mỗi quãng khoảng 100 tới 200 ms. Chưa rõ nguyên nhân: bỏ lệnh tua về đầu lúc dừng thì vẫn còn.
 
+Đo lại trên bản 0.1.0-staging.22 ngày 2026-12-25 ([TS-20261225-01](../../../test-sessions/TS-20261225-01.md)): 15 lần vòng lại, 44 tới 310 ms, 4 lần trên 200 ms.
+
 ## Các bước làm lại
 
 1. Dự án khoảng 48 khung có 5 âm ở khung 1, một âm dài hơn cả vòng. Bật "Loop", phát ít nhất 5 vòng.

@@ -297,7 +297,10 @@ class EditorCameraTest {
         assertEquals(2, repository.cameraSaves.size)
     }
 
-    /** Playback gets the project with its keys, so the repository draws through them (criterion 2). */
+    /**
+     * Playback gets the project with its keys, so the repository draws through them (criterion 2); until its first
+     * frame is drawn the open frame keeps its camera.
+     */
     @Test
     fun playback_getsTheKeys() = runTest {
         val project = sampleProject()
@@ -307,12 +310,17 @@ class EditorCameraTest {
         )
         val (viewModel, _) = newViewModel()
         viewModel.film(zoomed)
+        // As on a phone, where the first frame takes a moment to load.
+        repository.holdPlaybackOpen()
         viewModel.onPlayClick()
         // Stopped before anything is checked: a failure while it plays would leave the test running for good.
         val playing = viewModel.ready()
         viewModel.onPlayStop()
+        repository.releasePlaybackOpen(0)
         assertNotNull(playing.playback)
-        assertEquals(CAMERA_ORIGIN, playing.shownCamera)
+        assertNull("no frame playing drawn yet", playing.playback?.image)
+        // The open frame stays through its camera until the first one playing is drawn (FB-20261225-01).
+        assertEquals(zoomed, playing.shownCamera)
         assertEquals(setOf(0, 1), viewModel.keys().keys)
         assertEquals(zoomed, viewModel.ready().shownCamera)
     }

@@ -128,11 +128,13 @@ sealed interface EditorUiState {
         /**
          * The camera the canvas draws the frame through: the frame's own while the camera tool is chosen, none for any
          * other tool, whose strokes have to land under the finger, and none for the eyedropper, which reads the color
-         * at that place of the canvas. The only place that decides it (plan T-037).
+         * at that place of the canvas. Pressing play does not change it: the open frame stays as it was until the first
+         * frame playing is drawn, which comes with its camera drawn in. The only place that decides it (plans T-037,
+         * T-070).
          */
         val shownCamera: CameraKey
             get() = when {
-                tool != EditorTool.CAMERA || eyedropper || playback != null -> CAMERA_ORIGIN
+                tool != EditorTool.CAMERA || eyedropper -> CAMERA_ORIGIN
                 else -> cameraEdit ?: cameraAt(project, frameIndex)
             }
 
