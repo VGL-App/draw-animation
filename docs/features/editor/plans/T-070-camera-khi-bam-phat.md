@@ -1,16 +1,16 @@
 ---
 ticket: T-070
 title: Bấm phát thì cảnh giữ camera của khung đang mở
-status: draft
+status: approved
 version: 1
 risk_score: 1
 risk_level: low
 token_estimate: 6.0M         # trung vị cỡ S của scripts/token-usage.py estimate (12 task)
 blocking_points: []
 run_order:
-reviewer:
+reviewer: Nhật
 cross_reviewer:
-approved_at:
+approved_at: 2026-12-25
 lane: quick
 ---
 
@@ -119,7 +119,9 @@ Không có.
 
 ## 9. Quyết định duyệt
 
-Chưa có.
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật (chủ ticket)
+- **Ghi chú:** Duyệt trong phiên làm nhanh ngày 2026-12-25, lời đồng ý nguyên văn: "Duyệt. Đồng ý triển khai theo các đề xuất của AI." Câu trả lời cho mục 8: đồng ý đề xuất ở câu 1. Đồng ý merge PR khi CI xanh.
 
 ## 10. Nhật ký thực hiện
 
