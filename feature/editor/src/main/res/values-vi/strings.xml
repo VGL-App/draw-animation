@@ -240,4 +240,14 @@
     <string name="editor_tour_skip">Bỏ qua</string>
     <string name="editor_tour_next">Tiếp</string>
     <string name="editor_tour_done">Xong</string>
+
+    <!-- Bước của bài học (plan T-039) -->
+    <string name="editor_lesson_close">Đóng bài học</string>
+    <string name="editor_lesson_step">Bước %1$d / %2$d</string>
+    <string name="editor_lesson_demo">Xem mẫu</string>
+    <string name="editor_lesson_demo_stop">Dừng</string>
+    <string name="editor_lesson_next">Bước tiếp</string>
+    <string name="editor_lesson_finish">Hoàn thành</string>
+    <string name="editor_lesson_failed">Chưa tải được các bước. Bạn vẫn vẽ được.</string>
+    <string name="editor_lesson_demo_failed">Không hiện được đoạn mẫu</string>
 </resources>

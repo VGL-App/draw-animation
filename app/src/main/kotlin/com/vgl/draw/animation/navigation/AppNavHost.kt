@@ -221,6 +221,8 @@ fun AppNavHost(
                                 navController.navigate(ExportDestination(id.value))
                             }
                         },
+                        // Back to the screen that opened the lesson until the "Lesson complete" screen exists (T-053).
+                        onLessonDone = { _, _ -> },
                     ),
                 )
                 screens.export(
@@ -271,9 +273,14 @@ data class NewProjectCallbacks(val onClose: () -> Unit, val onOpenProject: (Proj
 /**
  * What the drawing screen asks of the shell: [onBack] goes back to the project list; [onDisabled] does the same and
  * shows "Coming soon", when the editor flag was off as the screen opened; [onExport] opens the Export screen on the
- * project being drawn.
+ * project being drawn; [onLessonDone] leaves the drawing screen after the last step of a lesson.
  */
-data class EditorCallbacks(val onBack: () -> Unit, val onDisabled: () -> Unit, val onExport: (ProjectId) -> Unit)
+data class EditorCallbacks(
+    val onBack: () -> Unit,
+    val onDisabled: () -> Unit,
+    val onExport: (ProjectId) -> Unit,
+    val onLessonDone: (lessonId: String, projectId: ProjectId) -> Unit,
+)
 
 /** What the Export screen asks of the shell: [onClose] goes back to the screen that opened it. */
 data class ExportCallbacks(val onClose: () -> Unit)
@@ -298,7 +305,12 @@ data class AppScreens(
         settingsScreen(onBack = it.onBack, onRestoreFile = it.onRestoreFile)
     },
     val editor: NavGraphBuilder.(EditorCallbacks) -> Unit = {
-        editorScreen(onBack = it.onBack, onDisabled = it.onDisabled, onExport = it.onExport)
+        editorScreen(
+            onBack = it.onBack,
+            onDisabled = it.onDisabled,
+            onExport = it.onExport,
+            onLessonDone = it.onLessonDone,
+        )
     },
     val sample: NavGraphBuilder.() -> Unit = { sampleScreen() },
     val lessons: NavGraphBuilder.(LessonsCallbacks) -> Unit = { lessonsScreen(onLessonClick = it.onLessonClick) },

@@ -11,6 +11,11 @@ import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
+import com.vgl.draw.animation.core.lessons.content.LessonFrame
+import com.vgl.draw.animation.core.lessons.content.LessonLayer
+import com.vgl.draw.animation.core.lessons.content.LessonPack
+import com.vgl.draw.animation.core.lessons.content.LessonStep
+import com.vgl.draw.animation.core.lessons.progress.LessonAttempt
 import com.vgl.draw.animation.core.project.model.AspectRatio
 import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.BackgroundColor
@@ -60,6 +65,7 @@ import com.vgl.draw.animation.feature.editor.drawing.Ruler
 import com.vgl.draw.animation.feature.editor.drawing.TextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.TextSpec
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -123,6 +129,77 @@ fun sampleLayersProject(frames: Int = 48, extraLayers: Int = 0, extraLayersUnloc
     val layers = names.mapIndexed { i, name -> Layer(sampleLayerId(i + 1), name, visible = name != "Sketch") } +
         (1..extraLayers).map { Layer(sampleLayerId(names.size + it), "Layer ${names.size + it}", visible = true) }
     return sampleProject(frameCount = frames).copy(layers = layers, extraLayersUnlocked = extraLayersUnlocked)
+}
+
+/** The lesson of [sampleLesson]. */
+const val SAMPLE_LESSON_ID = "bouncing-ball"
+
+/** The project of the lesson of the design; its name is set when the lesson starts (plan T-039, question 1). */
+fun sampleLessonProject(layerCount: Int = 2, frameCount: Int = 48, step: Int = 0): Project = sampleProject(
+    kind = ProjectKind.Lesson(SAMPLE_LESSON_ID, step),
+    layerCount = layerCount,
+    frameCount = frameCount,
+).copy(name = "Lesson 1 · Bouncing ball")
+
+/**
+ * The lesson of the design (plan T-039): six steps, the third (index 2) "Squash on impact" on frame 12 and the bottom
+ * layer, with a guide and a "Show me" of three images at 12 fps. Step 4 (index 3) is on the same frame and has
+ * neither; the others are on frames 1, 6, 20 and 30, on layer 2 but for the first.
+ */
+fun sampleLesson(): LessonPack {
+    fun step(title: String, frame: Int, layer: Int, guided: Boolean = true) =
+        LessonStep(title, "Draw $title.", frame, layer, hasGuide = guided, demoFrameCount = if (guided) 3 else 0)
+    return LessonPack(
+        lessonId = SAMPLE_LESSON_ID,
+        contentVersion = "1.0.0",
+        aspectRatio = "9:16",
+        resolution = "1080p",
+        frameRate = 12,
+        background = "white",
+        layers = listOf(LessonLayer("Layer 1"), LessonLayer("Layer 2")),
+        frames = List(48) { LessonFrame(hold = 1) },
+        steps = listOf(
+            step("The ball", frame = 0, layer = 0),
+            step("The fall", frame = 5, layer = 1),
+            LessonStep(
+                title = "Squash on impact",
+                instruction = "Draw the ball a little flatter where it hits the ground. " +
+                    "Follow the red guide, then press Next.",
+                frame = SAMPLE_FRAME_INDEX,
+                layer = 0,
+                hasGuide = true,
+                demoFrameCount = 3,
+            ),
+            step("The ground", frame = SAMPLE_FRAME_INDEX, layer = 1, guided = false),
+            step("The bounce", frame = 19, layer = 1),
+            step("The rest", frame = 29, layer = 1),
+        ),
+        dir = File("unused"),
+    )
+}
+
+/** The attempt at step [step] (from 0) of [sampleLesson] on [sampleLessonProject]. */
+fun sampleAttempt(step: Int): LessonAttempt = LessonAttempt(
+    contentVersion = "1.0.0",
+    step = step,
+    stepCount = 6,
+    projectId = SAMPLE_PROJECT_ID.value,
+    startedAtMillis = 0L,
+)
+
+/** Step 3 of [sampleLesson] as the screen shows it. */
+fun sampleLessonUi(guide: Bitmap? = null): LessonUi {
+    val step = sampleLesson().steps[2]
+    return LessonUi(
+        step = 2,
+        stepCount = 6,
+        title = step.title,
+        instruction = step.instruction,
+        frameIndex = step.frame,
+        loaded = true,
+        hasDemo = true,
+        guide = guide,
+    )
 }
 
 /**
@@ -796,6 +873,80 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     }
 
     /**
+     * The lesson (plan T-039). [attempt] is the attempt being done, none until a test sets it; [lesson] what
+     * [loadLesson] answers, after [lessonGate] when it is set, also when its caller was cancelled. [guides] and
+     * [demos] list the images read (step, and step to image); [demoGate] holds the images of "Show me" the same way
+     * and [demoMillis] makes each take that long. [demoReuse] has the bitmap each image was given to reuse.
+     * [lessonSteps] lists every [setLessonStep] that was not refused, after [stepGate]; the first [stepFailures] of
+     * them throw. With [attemptGone] it answers false and lists nothing. [lessonStepSaves] lists every [saveLessonStep].
+     */
+    val attempt = MutableStateFlow<LessonAttempt?>(null)
+    var lesson: LessonPack? = sampleLesson()
+    var lessonLoads = 0
+        private set
+    var lessonGate: CompletableDeferred<Unit>? = null
+    val guides = mutableListOf<Int>()
+    var guideGate: CompletableDeferred<Unit>? = null
+    val demos = mutableListOf<Pair<Int, Int>>()
+    val demoReuse = mutableListOf<Bitmap?>()
+    var demoGate: CompletableDeferred<Unit>? = null
+    var demoMillis = 0L
+    var demoFails: Set<Int> = emptySet()
+    val lessonSteps = mutableListOf<Int>()
+    var stepGate: CompletableDeferred<Unit>? = null
+    var stepFailures = 0
+    var stepCalls = 0
+        private set
+    var attemptGone = false
+    val lessonStepSaves = mutableListOf<Int>()
+    var saveLessonStepOutcome = SaveOutcome.SAVED
+
+    override fun lessonAttempt(project: Project): Flow<LessonAttempt?> = attempt
+
+    override suspend fun loadLesson(lessonId: String, contentVersion: String): LessonPack? {
+        lessonLoads++
+        val answer = lesson
+        lessonGate?.let { gate -> withContext(NonCancellable) { gate.await() } }
+        return answer
+    }
+
+    override suspend fun guideImage(pack: LessonPack, step: Int): Bitmap? {
+        guides += step
+        guideGate?.let { gate -> withContext(NonCancellable) { gate.await() } }
+        if (!pack.steps[step].hasGuide) return null
+        return Bitmap.createBitmap(1 + step, 1, Bitmap.Config.ARGB_8888)
+    }
+
+    /** An image of "Show me" is [DEMO_WIDTH] wide, its color says which one ([demoColor]). */
+    override suspend fun demoImage(pack: LessonPack, step: Int, index: Int, reuse: Bitmap?): Bitmap? {
+        demos += step to index
+        demoReuse += reuse
+        demoGate?.let { gate -> withContext(NonCancellable) { gate.await() } }
+        if (demoMillis > 0) delay(demoMillis)
+        if (index in demoFails) return null
+        val image = reuse ?: Bitmap.createBitmap(DEMO_WIDTH, 1, Bitmap.Config.ARGB_8888)
+        return image.also { it.eraseColor(demoColor(index)) }
+    }
+
+    override suspend fun setLessonStep(lessonId: String, step: Int): Boolean {
+        stepCalls++
+        stepGate?.await()
+        if (stepFailures > 0) {
+            stepFailures--
+            throw IOException("cannot write")
+        }
+        if (attemptGone) return false
+        lessonSteps += step
+        attempt.value = attempt.value?.copy(step = step)
+        return true
+    }
+
+    override suspend fun saveLessonStep(id: ProjectId, step: Int): SaveOutcome {
+        lessonStepSaves += step
+        return saveLessonStepOutcome
+    }
+
+    /**
      * Every [addSound] call, in order, also in [calls] as "sound" (plan T-032). It ends with the first of
      * [addSoundOutcomes], then [SaveOutcome.SAVED] once that queue is empty; SAVED adds the clip to [project], as the
      * next opening reads it.
@@ -850,6 +1001,10 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
 
     companion object {
         private const val PNG_QUALITY = 100
+
+        const val DEMO_WIDTH = 9
+
+        fun demoColor(index: Int): Int = OPAQUE or ((index + 1) shl 8)
 
         /** The side of a frame of [openPlayback], in pixels. */
         const val PLAYBACK_SIZE = 4

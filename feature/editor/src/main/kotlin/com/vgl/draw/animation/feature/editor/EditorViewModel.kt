@@ -2237,6 +2237,15 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    /** The buttons of the lesson card and a finger on the canvas (plan T-039). */
+    fun onLessonNext() = Unit
+
+    fun onLessonDemo() = Unit
+
+    fun onLessonRetry() = Unit
+
+    fun onCanvasTouch() = Unit
+
     /** "Replay tour" of the menu: the menu closes, the tour shows from its first step (spec editor, KB-17). */
     fun onReplayTour() {
         if (state.value !is EditorUiState.Ready) return

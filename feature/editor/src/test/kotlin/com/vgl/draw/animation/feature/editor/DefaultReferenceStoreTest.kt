@@ -166,6 +166,7 @@ class DefaultReferenceStoreTest {
             logger,
             NoPreferences,
             references,
+            FakeEditorRepository(),
         )
         val gate = CompletableDeferred<Unit>()
         disk.saveGate = gate

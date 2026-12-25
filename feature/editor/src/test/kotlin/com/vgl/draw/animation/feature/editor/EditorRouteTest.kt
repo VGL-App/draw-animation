@@ -48,6 +48,7 @@ import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.TextFont
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import kotlin.math.abs
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +79,7 @@ class EditorRouteTest {
     private var backCalls = 0
     private var disabledCalls = 0
     private val exported = mutableListOf<ProjectId>()
+    private val lessonsDone = mutableListOf<Pair<String, ProjectId>>()
 
     /** How many writes the repository had seen each time `onBack` was called. */
     private val savesAtBack = mutableListOf<Int>()
@@ -132,6 +134,7 @@ class EditorRouteTest {
                             exported += it
                             savesAtExport += repository.saves.size
                         },
+                        onLessonDone = { lessonId, projectId -> lessonsDone += lessonId to projectId },
                         viewModel = viewModel,
                         proBrushUnlock = { unlocked, onGranted ->
                             proGrant = onGranted
@@ -961,6 +964,53 @@ class EditorRouteTest {
         dragTo(onScreen(340f, 1400f), onScreen(740f, 1400f))
         touch { up() }
         assertColor("a stroke in the ink", INK, onScreen(540f, 1400f))
+    }
+
+    private fun showLesson(step: Int) {
+        repository.project = sampleLessonProject()
+        repository.attempt.value = sampleAttempt(step)
+        show()
+        assertTrue("the card shows", exists(EditorTestTags.LESSON_CARD))
+    }
+
+    @Test
+    fun lesson_finish_callsOnLessonDone() {
+        showLesson(step = 5)
+        assertTrue(hasText("Finish"))
+        composeRule.onNodeWithTag(EditorTestTags.LESSON_NEXT).performClick()
+        composeRule.waitUntil(5_000) { lessonsDone.isNotEmpty() }
+        assertEquals(listOf(SAMPLE_LESSON_ID to SAMPLE_PROJECT_ID), lessonsDone)
+        assertEquals("the shell leaves, not the screen", 0, backCalls)
+    }
+
+    /** The steps come while a finger draws: the frame stays and the stroke is kept (plan T-039, question 6). */
+    @Test
+    fun lesson_stepsComeWhileDrawing_strokeStays() {
+        val gate = CompletableDeferred<Unit>()
+        repository.lessonGate = gate
+        repository.project = sampleLessonProject()
+        repository.attempt.value = sampleAttempt(step = 2)
+        show()
+        dragTo(onScreen(340f, 700f), onScreen(740f, 700f))
+        gate.complete(Unit)
+        composeRule.waitUntil(5_000) { exists(EditorTestTags.LESSON_CARD) }
+        touch { up() }
+        assertColor("the stroke", INK, onScreen(540f, 700f))
+    }
+
+    @Test
+    fun lesson_back_stopsDemoFirst() {
+        // The first image never comes: the example runs until it is stopped.
+        repository.demoGate = CompletableDeferred()
+        showLesson(step = 2)
+        composeRule.onNodeWithTag(EditorTestTags.LESSON_DEMO).performClick()
+        composeRule.waitForIdle()
+        assertTrue("it runs", hasText("Stop"))
+        pressBack()
+        assertTrue("it stopped", hasText("Show me"))
+        assertEquals("the screen stays", 0, backCalls)
+        pressBack()
+        assertEquals(1, backCalls)
     }
 
     @Test
