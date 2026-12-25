@@ -34,6 +34,7 @@ Không đưa vào repo. Mốc thời gian ở P-1 của [TS-20261225-01](../../.
 
 - Máy: Xiaomi 23021RAAEG (Redmi Note 12)
 - Phiên bản Android: 15 (API 35)
+- Ngôn ngữ, chế độ tối: tiếng Việt, chế độ sáng
 
 ## Phân loại
 

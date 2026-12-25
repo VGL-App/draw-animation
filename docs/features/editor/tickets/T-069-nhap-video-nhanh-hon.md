@@ -21,7 +21,9 @@ created: 2026-12-25
 
 Nguồn: phiên thử máy thật TS-20261225-01, phản hồi FB-20261225-02. Nhập 120 khung (10 giây, 12 fps) từ một video dọc 1080p mất 42,3 giây trên Redmi Note 12, quá mốc 30 giây mà plan T-036 đặt (câu 6 ở mục 8). `AndroidReferenceReader` lấy từng khung bằng `MediaMetadataRetriever` với `OPTION_CLOSEST`, nên mỗi khung có thể phải giải mã lại từ khung gốc gần nhất.
 
-Sau khi xong: cùng video đó nhập xong trong 30 giây trên cùng máy, các khung vẫn khớp giây, đúng chiều, đúng màu.
+Video có khung gốc thưa (cách nhau tới 250 khung) còn chậm hơn: hơn 130 giây chưa xong.
+
+Sau khi xong: cùng video đó nhập xong trong 30 giây trên cùng máy, các khung vẫn khớp giây, đúng chiều, đúng màu. Đo thêm video có khung gốc thưa và ghi số.
 
 ## Phạm vi
 

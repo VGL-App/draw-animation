@@ -6,7 +6,7 @@ source: staging
 build: 0.1.0-staging.22
 feature: editor
 ticket: T-036
-severity: nhe
+severity: gop-y
 status: triaged
 created: 2026-12-25
 ---
@@ -34,6 +34,7 @@ Không có.
 
 - Máy: Xiaomi 23021RAAEG (Redmi Note 12)
 - Phiên bản Android: 15 (API 35)
+- Ngôn ngữ, chế độ tối: tiếng Việt, chế độ sáng
 
 ## Phân loại
 
@@ -41,5 +42,5 @@ Không có.
 
 - **Loại:** góp ý về hiệu năng
 - **Xử lý:** T-069, để ở hàng chờ, không chặn phát hành. Nhật đồng ý trong phiên ngày 2026-12-25 ("Đồng ý triển khai tiếp theo các đề xuất của AI.")
-- **Lý do:** `MediaMetadataRetriever` giải mã lại từ khung gốc cho mỗi khung cần lấy. Video đo do AI tạo theo kiểu máy quay điện thoại; chưa đo bằng video quay thật.
+- **Lý do:** Có thể vì `MediaMetadataRetriever` giải mã lại từ khung gốc cho mỗi khung cần lấy. Video đo do AI tạo theo kiểu máy quay điện thoại; chưa đo bằng video quay thật.
 - **Liên kết:** ticket `features/editor/tickets/T-069-nhap-video-nhanh-hon.md`
