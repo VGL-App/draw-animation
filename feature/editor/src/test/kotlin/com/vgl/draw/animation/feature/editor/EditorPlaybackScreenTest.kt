@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.editor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -33,7 +34,16 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
+import com.vgl.draw.animation.core.project.model.CameraKey
+import com.vgl.draw.animation.core.project.model.CameraSettings
+import com.vgl.draw.animation.core.project.model.Project
+import com.vgl.draw.animation.core.project.model.canvasSize
+import com.vgl.draw.animation.core.project.render.FrameBackground
+import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.LayerCell
+import com.vgl.draw.animation.feature.editor.drawing.withCameraKey
 import java.io.IOException
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -194,6 +204,60 @@ class EditorPlaybackScreenTest {
         assertNear("open frame", Color.WHITE, canvasCenterColor())
     }
 
+    /**
+     * Until the first frame playing is drawn, the canvas keeps the open frame through its camera: the scene does not
+     * jump back to the origin for a moment (FB-20261225-01). The camera moves a red band of the frame, left of the
+     * middle, onto the middle of the canvas.
+     */
+    @Test
+    fun canvas_playStarts_keepsTheCameraOfTheOpenFrame() {
+        val sample = sampleProject()
+        val id = sample.frames[SAMPLE_FRAME_INDEX].id
+        val project = sample.copy(
+            camera = CameraSettings(enabled = true),
+            frames = withCameraKey(sample.frames, id, CameraKey(0.25f, 0f, 1f, 0f)),
+        )
+        val stopped = readyState(project = project, tool = EditorTool.CAMERA, frame = frameWithRedBand(project))
+        fun starting(state: EditorUiState.Ready, image: Bitmap? = null) =
+            state.copy(playback = PlaybackUi(frameIndex = SAMPLE_FRAME_INDEX, image = image, loop = true))
+
+        show(stopped)
+        assertNear("before play", RED, canvasCenterColor())
+        show(starting(stopped))
+        assertNear("play pressed, no frame yet", RED, canvasCenterColor())
+        // The frame playing comes with its camera drawn in: not moved a second time.
+        show(starting(stopped, blueInTheMiddle()))
+        assertNear("first frame playing", BLUE, canvasCenterColor())
+        // Control: with the brush the scene is at the origin, before and after play is pressed.
+        val brush = stopped.copy(tool = EditorTool.BRUSH)
+        show(brush)
+        assertNear("brush, before play", Color.WHITE, canvasCenterColor())
+        show(starting(brush))
+        assertNear("brush, play pressed", Color.WHITE, canvasCenterColor())
+    }
+
+    /** A frame playing, blue only around its middle: moved by a camera, the middle of the canvas would be white. */
+    private fun blueInTheMiddle(): Bitmap = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).apply {
+        eraseColor(Color.WHITE)
+        Canvas(this).drawRect(40f, 0f, 60f, 100f, Paint().apply { color = BLUE })
+    }
+
+    private fun frameWithRedBand(project: Project): FrameContent {
+        val size = canvasSize(project.aspectRatio, project.resolution)
+        val band = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+        val paint = Paint().apply { color = RED }
+        Canvas(band).drawRect(size.width * 0.1f, 0f, size.width * 0.4f, size.height.toFloat(), paint)
+        return FrameContent(
+            frameId = project.frames[SAMPLE_FRAME_INDEX].id,
+            width = size.width,
+            height = size.height,
+            background = FrameBackground.Solid(ProjectBackgroundColors.WHITE),
+            layers = project.layers.mapIndexed { index, layer ->
+                LayerCell(layer.id, visible = true, bitmap = band.takeIf { index == 0 })
+            },
+        )
+    }
+
     @Test
     fun canvas_whilePlaying_drawsNothing() {
         val frame = sampleFrameContent(frameIndex = SAMPLE_FRAME_INDEX)
@@ -330,6 +394,7 @@ class EditorPlaybackScreenTest {
 
     private companion object {
         const val RED = 0xFFE53935.toInt()
+        const val BLUE = 0xFF1E88E5.toInt()
         const val SNACKBAR_WAIT_MILLIS = 500L
     }
 }
