@@ -5,7 +5,7 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-15]
 owner: Nhật
-status: approved
+status: on-staging
 risk: low
 size: S
 depends_on: [T-037]

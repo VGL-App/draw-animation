@@ -7,7 +7,7 @@ build: 0.1.0-staging.22
 feature: editor
 ticket: T-037
 severity: nhe
-status: triaged
+status: fixed
 created: 2026-12-25
 ---
 

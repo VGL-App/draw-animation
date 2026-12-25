@@ -1,7 +1,7 @@
 ---
 ticket: T-070
 title: Bấm phát thì cảnh giữ camera của khung đang mở
-status: approved
+status: done
 version: 1
 risk_score: 1
 risk_level: low
@@ -125,4 +125,14 @@ Không có.
 
 ## 10. Nhật ký thực hiện
 
-Chưa có.
+### Làm nhanh 2026-12-25, phiên bản plan 1
+
+- **Kết quả:** merge bằng PR này.
+- **Nhánh, PR:** `claude/quick-T-070-camera-khi-bam-phat`, PR này. Commit: `ddce868` (plan, duyệt trong phiên), `a1d7406` (test), `250ec35` (code), rồi commit sửa theo rà soát.
+- **Đã làm:** `shownCamera` không về gốc khi bắt đầu phát.
+- **Test viết trước:** 2 test, đỏ đúng lý do trên code cũ (mục 4.1), qua sau khi sửa.
+- **Rà soát độc lập:** lần 1: 0 chặn, 1 nên sửa, 4 ghi chú. Nên sửa: khung phát giả xanh đều nên test không bắt được việc áp camera hai lần; nay chỉ xanh ở dải giữa, đột biến dời ảnh phát theo `shownCamera` làm test đỏ (mong `#ff1e88e5`, nhận trắng). Đã sửa thêm hai chú thích trong code theo ghi chú.
+- **Test cũ viết lại (ADR-0031):** `EditorCameraTest.playback_getsTheKeys`. Câu cũ: `shownCamera` bằng `CAMERA_ORIGIN` khi đang phát. Câu mới: bằng `zoomed` khi khung phát đầu chưa có hình. Câu của plan: mục 3.1, "Bỏ điều kiện `playback != null`". Ý định giữ nguyên: khi phát, dự án được đưa đi cùng các điểm đặt và camera của khung không mất. Đối chứng: trên code cũ câu mới đỏ, nhận gốc.
+- **Kết quả CI:** `scripts/check.sh` trên máy: QUA, 4692 test JVM, 0 lỗi, 256 ảnh, không ảnh nào đổi. CI của PR này.
+- **Lệch so với plan:** Không có. Làm rõ mục 3.1: khi đang hút màu ở công cụ camera, bấm phát thì thôi hút màu nên cảnh chuyển từ gốc sang camera ngay, sớm hơn trước.
+- **Việc còn lại:** kiểm trên máy thật (mục 4) với bản staging có commit này.
