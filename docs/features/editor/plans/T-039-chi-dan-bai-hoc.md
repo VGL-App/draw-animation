@@ -1,16 +1,16 @@
 ---
 ticket: T-039
 title: Chỉ dẫn bài học trên màn vẽ
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
 token_estimate: 15.2M        # trung vị cỡ M của scripts/token-usage.py estimate (33 task)
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
+reviewer: Nhật               # người duyệt
 cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+approved_at: 2026-12-25
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -278,8 +278,8 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tên, nếu rủi ro cao>
-- **Ghi chú:** <...>
+- **Quyết định:** Duyệt, với mọi đề xuất ở mục 8 (câu 1 tới 6) và các chi tiết đổi sau khi chạy thử.
+- **Người duyệt:** Nhật, 2026-12-25.
+- **Ghi chú:** AI ghi theo lời Nhật trong phiên, nguyên văn: "Duyệt. Đồng ý triển khai theo đề xuất của AI.", trả lời câu hỏi của AI: "Anh có duyệt plan T-039 bản hiện tại (rủi ro trung bình, 8 điểm), và đồng ý để em ghi lời duyệt vào plan rồi merge PR #158 vào `main` khi CI xanh không?"
 
 ## 10. Nhật ký thực hiện
