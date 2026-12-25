@@ -3,8 +3,8 @@ ticket: T-039
 title: Chỉ dẫn bài học trên màn vẽ
 status: draft                # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
-risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
-risk_level: high             # low | medium | high
+risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
+risk_level: medium           # low | medium | high
 token_estimate: 15.2M        # trung vị cỡ M của scripts/token-usage.py estimate (33 task)
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
@@ -18,7 +18,7 @@ lane:                        # để trống: phiên tự chạy; quick: đườ
 
 ## 1. Tóm tắt
 
-Khi dự án đang mở là dự án bài học, màn vẽ hiện thẻ của bước đang làm (tên, "3 / 6", lời, "Show me", "Next step"), nét dẫn màu đỏ trên canvas, tiêu đề "Step 3 of 6", nút đóng, không có "Export". "Next step" ghi bước vào kho tiến độ của `:core:lessons` và vào dự án; bước cuối báo cho vỏ app. Kiểm bằng test JVM và ảnh chuẩn. Chưa có lối mở bài học (T-052), nên chưa chạy được trên emulator hay máy thật. **Code của plan chưa được chạy thử** (mục 4.1).
+Khi dự án đang mở là dự án bài học, màn vẽ hiện thẻ của bước đang làm (tên, "3 / 6", lời, "Show me", "Next step"), nét dẫn màu đỏ trên canvas, tiêu đề "Step 3 of 6", nút đóng, không có "Export". "Next step" ghi bước vào kho tiến độ của `:core:lessons` và vào dự án; bước cuối báo cho vỏ app. Kiểm bằng test JVM và ảnh chuẩn. Chưa có lối mở bài học (T-052), nên chưa chạy được trên emulator hay máy thật. Code đủ đã chạy thử trên JVM (mục 4.1).
 
 ## 2. Hiểu yêu cầu
 
@@ -43,42 +43,49 @@ Quyết định đã có: kho tiến độ là nguồn chính của bước, mà
 
 ### 3.1. Cách làm
 
+**Cách lấy code từ nhánh thử.** Code và test đủ của plan nằm ở nhánh `trial/T-039-chi-dan-bai-hoc` trên GitHub, tách từ `d986d25` (cây `feature/` và `app/` trùng `origin/main` ở `ee5bc0f`), ba commit: test và khung rỗng (`db84dd4`), code (`20ead6b`), ảnh (`3f1ce39`). Mô tả bên dưới là nghĩa của code đó; lệch nhau thì dừng và báo.
+
+1. `git fetch origin +refs/heads/trial/T-039-chi-dan-bai-hoc:refs/remotes/origin/trial/T-039-chi-dan-bai-hoc`, rồi `git rev-parse origin/trial/T-039-chi-dan-bai-hoc` phải là `3f1ce39e4fec131b2e696c0de45ec58891ea0383`. Khác thì dừng và báo, không chép. Không đọc `FETCH_HEAD`.
+2. **Commit test:** với mỗi tệp của `git diff --name-only d986d25 db84dd4 -- feature app`, áp `git diff d986d25 db84dd4 -- <tệp> | git apply --3way`. Chạy test, thấy đỏ như mục 4.1, rồi commit.
+3. **Commit code:** với mỗi tệp của `git diff --name-only db84dd4 20ead6b -- feature app`, áp `git diff db84dd4 20ead6b -- <tệp> | git apply --3way`. Xung đột thì giữ phần đã có trên nhánh chính và phần của nhánh thử, không giữ thân rỗng của khung.
+4. **Commit ảnh:** ghi ba ảnh chuẩn bằng lệnh ở mục 4, chạy `scripts/design-compare.sh editor`; không chép ảnh của nhánh thử.
+
 **Nguồn chỉ dẫn** (`LessonGuides`, mẫu `ReferenceStore`: `EditorRepository` kế thừa, `DefaultEditorRepository` ủy quyền, nên `EditorViewModel` không thêm tham số):
 
 - `lessonAttempt(project): Flow<LessonAttempt?>`: lượt đang làm của `project.kind.lessonId` trong `LessonProgressStore.progress`, chỉ khi `attempt.projectId` là dự án này. Kho đọc lỗi thì phát tiến độ rỗng rồi tự đọc lại (`DataStoreLessonProgressStore`), nên ViewModel theo dõi luồng này tới khi có lượt đầu tiên, không đọc một lần.
 - `loadLesson(lessonId, contentVersion): LessonPack?`: `LessonContent.loadPack`, `null` khi `Unavailable`. Gói đã có trên máy thì không cần mạng.
-- `guideImage(pack, step): Bitmap?`, `demoImage(pack, step, index): Bitmap?`: giải mã ở `Dispatchers.IO`; không có, hỏng hay hết bộ nhớ thì `null` kèm một dòng log không có đường dẫn.
+- `guideImage(pack, step): Bitmap?`, `demoImage(pack, step, index, reuse: Bitmap?): Bitmap?` (`reuse` là bitmap để giải mã vào): giải mã ở `Dispatchers.IO`; không có, hỏng hay hết bộ nhớ thì `null` kèm một dòng log không có đường dẫn.
 - `setLessonStep(lessonId, step): Boolean`: `LessonProgressStore.setStep`, ném `IOException`. Trả `false` là không còn lượt đang làm: coi như xong, không ghi lại.
 - `EditorRepository.saveLessonStep(id, step)`: ghi `kind.step` vào `project.json` dưới `projectJsonLock`, như `saveCamera`; dự án không phải bài học thì trả `SAVED` mà không ghi.
 
-**Trạng thái:** `EditorUiState.Ready.lesson: LessonUi?`, `null` với dự án thường. `LessonUi(step, stepCount, title, instruction, hasDemo, guide: Bitmap?, frameId: FrameId?, demo: Bitmap?, demoRunning, failed)`; `title` rỗng khi gói chưa tải xong.
+**Trạng thái:** `EditorUiState.Ready.lesson: LessonUi?`, `null` với dự án thường. `LessonUi(step, stepCount, title, instruction, frameIndex, loaded, failed, retrying, hasDemo, guide: Bitmap?, demoRunning, demo: Bitmap?)`; `title` rỗng khi gói chưa tải xong. `Ready.lessonCardShown` (đã tải xong hay đã lỗi, không phát thử) và `Ready.lessonGuideShown` (khung đang mở là khung của bước) tính từ đó.
 
 **ViewModel:**
 
 - `open()`, dự án bài học: mở như dự án thường (khung đã lưu trong `SavedStateHandle`, không có thì khung đầu), không có "Export". Rồi theo dõi `lessonAttempt`; có lượt thì bước là `attempt.step`, kẹp theo số nhỏ hơn giữa `attempt.stepCount` và số bước của gói (`setStep` ném `IllegalArgumentException` khi vượt), và tải gói trong một job riêng, canvas không chờ. Chưa có lượt thì `lesson = null`, màn vẽ dùng như thường.
-- Gói tới: khung và layer của bước chỉ có trong gói. Nhảy tới đó khi lần mở này chưa có khung lưu trong `SavedStateHandle` và người dùng chưa vẽ, chưa hoàn tác, chưa chọn khung hay layer; không thì giữ nguyên chỗ đang vẽ, chỉ hiện thẻ và nét dẫn (câu hỏi 6). "Try again" theo cùng luật.
+- Gói tới: khung và layer của bước chỉ có trong gói. Nhảy tới đó khi người dùng chưa làm gì: chưa có khung hay layer lưu trong `SavedStateHandle`, chưa có ngón tay nào chạm canvas, chưa có bước hoàn tác, không mở bảng, không phát thử, không chọn khung. Canvas báo ngay lúc ngón chạm xuống (`onCanvasTouch`), nên nét, vùng chọn hay lần dời camera đang làm dở cũng được giữ; dấu này nằm trong `SavedStateHandle`. Không thì giữ nguyên chỗ đang vẽ, chỉ hiện thẻ và nét dẫn (câu hỏi 6). "Try again" theo cùng luật.
 - `open()` lần nữa ("Try again" của màn lỗi) hủy các job gói, nét dẫn và đoạn mẫu, như `frameJob`.
-- Gói không tải được: `failed = true`, thẻ hiện "The steps didn't load" và "Try again" (`onLessonRetry`); vẽ vẫn được.
+- Gói không tải được: `failed = true`, thẻ hiện "The steps didn't load" và "Try again" (`onLessonRetry`); vẽ vẫn được. Trong lúc tải lại, thẻ ở nguyên chỗ, nút mờ và không nhận chạm (`retrying`); 500 ms sau khi bước hiện, "Next step" chưa nhận chạm, vì nó nằm đúng chỗ nút "Try again".
 - `exportEnabled` của `uiState` là `false` khi `project.kind` là bài học.
 - `onLessonNext()`: bỏ qua khi gói chưa có, khi `exporting` hay `leaving`, khi một lần sang bước còn chờ, và trong 500 ms sau lần sang bước trước (đồng hồ `elapsedMillis`), để chạm đúp không nhảy hai bước hay kết thúc bài. Dừng đoạn mẫu và phát thử, kết thúc vùng chọn trên canvas và chọn nhiều khung, đóng bảng, chờ hoàn tác đang chạy (`afterHistory`). Chưa phải bước cuối: tăng bước, mở khung của bước mới (cùng khung thì không đọc lại khung), chọn layer, nạp nét dẫn. Chỉ số khung và layer kẹp trong phạm vi hiện có; layer đang ẩn thì bật lên (câu hỏi 5).
 - Bước cuối: lưu như "Export" (`SaveTrigger.EXPORT`, cùng cờ `exporting`, nên Back và "Finish" chồng nhau chỉ có một kết quả), rồi gửi `EditorEffect.LessonDone(lessonId, projectId)`; lưu lỗi thì ở lại và báo như "Export". Không gọi `LessonProgressStore.complete`: đánh dấu xong và sự kiện `lesson_complete` là của T-053.
 - Ghi bước vào kho **ngay khi bấm "Next step"**, trên `workScope`, các lần ghi nối tiếp nhau như `pressureWriteJob`: app bị tắt đột ngột vẫn mở lại đúng bước (spec lessons KB-4; plan T-048, câu hỏi 5). Lỗi thì giữ cờ `lessonStepPending`, lượt lưu sau ghi lại. Back và "Finish" chờ lần ghi này.
 - `saveLessonStep` (bước trong `project.json`) đi theo tự lưu với cờ `lessonStepStale`, trong `saveRound` sau camera. Kết quả của cả hai vào `layersOk`, hai cờ vào `settingsStale` của `updateSaveStatus`, để Back không rời màn như đã lưu xong khi ghi lỗi.
-- `onLessonDemo()`: đang phát thì dừng; không thì dừng phát thử và phát một lượt. Ảnh thứ i tới hạn ở `begin + i × 1000 / frameRate` ms tính từ lúc ảnh đầu hiện, nên thời gian giải mã không cộng dồn; ảnh tới muộn thì hiện ngay khi có, quá hạn ảnh sau thì bỏ. Nạp trước một ảnh, giải mã vào ba bitmap dùng xoay vòng (`inBitmap`), vì một ảnh 1080p chiếm khoảng 8 MB và gói cho tới 120 ảnh mỗi bước. Hết thì `demo = null`. Ảnh `null` thì bỏ qua; mọi ảnh `null` thì báo "The example can't be shown".
-- Đoạn mẫu dừng trong `stopPlayback()`, trước chỗ hàm trả về sớm khi không phát thử: nhờ vậy dừng theo mọi lối đã gọi hàm đó (hoàn tác, làm lại, chọn, thêm, nhân bản, dán, xóa, nhấn giữ khung, xem lại hướng dẫn, ra nền, `ON_PAUSE`, Back). Thêm lời gọi ở `onToolClick`, `onToolAgain`, `onSheetOpen` và khi sang bước, là những chỗ chưa gọi.
+- `onLessonDemo()`: đang phát thì dừng; không thì dừng phát thử và phát một lượt. Ảnh thứ i tới hạn ở `begin + i × 1000 / frameRate` ms tính từ lúc ảnh đầu hiện, nên thời gian giải mã không cộng dồn; ảnh tới muộn thì hiện ngay khi có, rồi đọc tiếp ảnh đang tới hạn, bỏ các ảnh ở giữa nhưng không bao giờ bỏ ảnh cuối. Hai ảnh cách nhau ít nhất 32 ms (gói cho tối đa 30 fps, tức 33 ms một ảnh), để màn không còn vẽ bitmap sắp bị giải mã đè. Ảnh cuối ở lại đủ một nhịp. Nạp trước một ảnh, giải mã vào ba bitmap dùng xoay vòng (`inBitmap`), vì một ảnh 1080p chiếm khoảng 8 MB và gói cho tới 120 ảnh mỗi bước. Hết thì `demo = null`. Ảnh `null` thì bỏ qua; mọi ảnh `null` thì báo "The example can't be shown".
+- Đoạn mẫu dừng trong `stopPlayback()`, trước chỗ hàm trả về sớm khi không phát thử: nhờ vậy dừng theo mọi lối đã gọi hàm đó (hoàn tác, làm lại, chọn, thêm, nhân bản, dán, xóa, nhấn giữ khung, xem lại hướng dẫn, ra nền, `ON_PAUSE`, Back). Thêm lời gọi ở `onPlayClick`, `onToolClick`, `onToolAgain`; mở bảng và sang bước đã đi qua `stopPlayback()`. Bắt đầu đoạn mẫu thì vùng chọn, chọn nhiều khung, ống hút màu và bảng đang mở đóng lại, nên thanh chọn khung (xóa, sao chép, giữ khung) không có lúc nào hiện cùng đoạn mẫu.
 - Nạp nét dẫn hay đoạn mẫu của bước cũ xong sau khi đã sang bước thì bỏ kết quả.
-- Log: "Lesson: step 3 of 6", "Lesson: done", "Lesson: demo", "Lesson: guide not read"; không ghi mã dự án hay chữ của bài.
+- Log: "Lesson: step 3 of 6", "Lesson: done", "Lesson: demo", "Lesson: not in progress", "Lesson: step not saved <loại lỗi>", và dòng của `DefaultLessonGuides` khi không đọc được ảnh; không ghi mã dự án hay chữ của bài.
 
-**Canvas** (`EditorCanvas`): khi khung đang mở là `lesson.frameId` và không phát thử, `guide` vẽ phủ kín canvas, trên mọi layer, dưới thước và trục đối xứng. Khi `demo` khác `null`, canvas vẽ màu nền rồi ảnh đó, như khung phát thử, và một ngón không vẽ.
+**Canvas** (`EditorCanvas`): khi khung đang mở là khung của bước và không phát thử, `guide` vẽ phủ kín canvas, trên mọi layer, dưới thước và trục đối xứng. Ở công cụ camera, nét dẫn đi theo camera như các layer. Khi `demo` khác `null`, canvas vẽ màu nền rồi ảnh đó, như khung phát thử, và một ngón không vẽ.
 
-**Khung của bước:** `lesson.frameId` tính lại mỗi khi danh sách khung đổi, luôn theo số thứ tự kẹp vào khung cuối, để trong cùng lần mở và sau khi mở lại cho cùng kết quả.
+**Khung của bước:** `lesson.frameIndex` là số thứ tự trong gói, kẹp vào khung cuối mỗi khi dùng, để trong cùng lần mở và sau khi mở lại cho cùng kết quả.
 
 **Thẻ** (`EditorLessonCard`, tệp `EditorLesson.kt`), trong vùng vẽ, ngay trên dòng thời gian: cách mép 12 dp, cách đáy 8 dp, rộng tối đa 387 dp và ở giữa trên màn rộng, `surfaceContainerHigh`, bo 14 dp, lề 14/16/12/16, cách dòng 12 dp. Hàng đầu: icon `school` 20 dp màu `primary`, tên bước `titleMedium`, "3 / 6" `labelMedium` (dùng lại `editor_frame_counter`). Lời `bodyMedium`. Hàng nút căn phải: "Show me" (icon `play_circle`, chữ `primary`; đang phát thì "Stop"), "Next step" (nền `primary`; bước cuối là "Finish").
 
 - Bước không có đoạn mẫu thì không có nút "Show me" (câu hỏi 4).
 - Canvas nằm dưới thẻ như thiết kế. Thanh công cụ, cột bên phải, chip thước, thanh vùng chọn và thông báo ngắn chỉ dùng phần phía trên thẻ, nên không nút nào bị che (câu hỏi 3). `EditorScreen` giữ chiều cao thẻ (`onSizeChanged`), truyền cho `EditorWorkspace` và làm lề đáy của `SnackbarHost`, vì thông báo nằm ở `EditorScreen`. Thanh công cụ vốn cuộn được khi thiếu chỗ.
 - Thẻ cao tối đa nửa vùng vẽ; dài hơn thì lời chỉ dẫn cuộn, hai nút luôn thấy.
-- Thẻ ẩn khi phát thử. Bảng mở ở đáy nằm đè lên thẻ. Thẻ nhận mọi chạm trong vùng của nó.
+- Thẻ ẩn khi phát thử và khi gói chưa tải xong. Bảng mở ở đáy nằm đè lên thẻ. Thẻ nhận mọi chạm trong vùng của nó.
 - Phần chữ là vùng thông báo cho trình đọc màn hình, tên bước là heading.
 
 **Thanh tiêu đề:** dự án bài học thì icon `ic_editor_close` với mô tả "Close lesson"; dòng dưới là "Step 3 of 6" thay dòng lưu, trừ khi phát thử hay chọn khung. Không có `lesson` (không có lượt đang làm) thì dòng lưu như cũ. Lưu lỗi vẫn báo bằng thông báo ngắn.
@@ -99,13 +106,13 @@ Quyết định đã có: kho tiến độ là nguồn chính của bước, mà
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/EditorRepository.kt` | Kế thừa `LessonGuides`; `saveLessonStep` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/DefaultEditorRepository.kt` | Ủy quyền `LessonGuides`; `saveLessonStep` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/di/EditorModule.kt` | Gắn `DefaultLessonGuides` |
-| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorLesson.kt` | `LessonUi`, `EditorLessonCard` |
+| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorLesson.kt` | `LessonUi`, `EditorLessonCard`, `playLessonDemo` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorUiState.kt` | `lesson`; `EditorEffect.LessonDone`, `LessonDemoFailed` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt` | Các hàm ở mục 3.1 |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorScreen.kt` | Nối ViewModel, back, thanh tiêu đề, thẻ test, thông báo |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorSheets.kt` | `onLessonNext`, `onLessonDemo`, `onLessonRetry` của `EditorSheetActions` |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorSheets.kt` | `onLessonNext`, `onLessonDemo`, `onLessonRetry`, `onCanvasTouch` của `EditorSheetActions` |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorWorkspace.kt` | Thẻ, phần chừa chỗ phía trên thẻ |
-| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorCanvas.kt` | Nét dẫn, đoạn mẫu |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorCanvas.kt` | Nét dẫn, đoạn mẫu, báo ngón tay chạm |
 | Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/navigation/EditorNavigation.kt` | `onLessonDone` |
 | Tạo | `feature/editor/src/main/res/drawable/ic_editor_school.xml` | Chép từ `feature/projects/src/main/res/drawable/ic_school.xml` |
 | Tạo | `feature/editor/src/main/res/drawable/ic_editor_play_circle.xml` | Material Symbols Rounded `play_circle` |
@@ -119,7 +126,7 @@ Quyết định đã có: kho tiến độ là nguồn chính của bước, mà
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/Fakes.kt` | `FakeEditorRepository` cài `LessonGuides`; `sampleLesson()` |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultEditorRepositoryTest.kt` | Tham số mới của hàm dựng; hai test `saveLessonStep` |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultReferenceStoreTest.kt` | Tham số mới của hàm dựng |
-| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorRouteTest.kt` | Hai test mới |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorRouteTest.kt` | Ba test mới |
 | Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorScreenScreenshotTest.kt` | Ba screenshot test |
 | Tạo | `feature/editor/src/test/screenshots/EditorScreen_lesson-step_light.png` | Ảnh chuẩn mới |
 | Tạo | `feature/editor/src/test/screenshots/EditorScreen_lesson-step_dark.png` | Ảnh chuẩn mới |
@@ -178,7 +185,7 @@ Dữ liệu chung: `sampleLesson()` là gói 6 bước, bước 3 (chỉ số 2)
 | KB-18, tiêu chí 1: thanh tiêu đề | Compose UI test | `EditorLessonScreenTest.topBar_nameStepClose`: "Lesson 1 · Bouncing ball", "Step 3 of 6", nút "Close lesson" gọi `onBack`, không có nút "Export"; đối chứng dự án thường có dòng lưu và mô tả "Back" |
 | KB-18, tiêu chí 2: thẻ | Compose UI test | `EditorLessonScreenTest.card_showsStep_buttonsReport`: đủ năm phần, mỗi nút gọi hàm của nó một lần; `card_atTheDesignsPlace`: rộng 387 dp ở khung 411 dp, cách mép 12 dp, cách dòng thời gian 8 dp |
 | KB-18, tiêu chí 2: nét dẫn | Compose UI test | `EditorLessonScreenTest.guide_overTheStepsFrame_only`: ảnh dẫn một màu đỏ, đọc điểm ảnh giữa canvas: đỏ ở khung của bước, màu nền ở khung khác và khi phát thử |
-| Gói tới muộn | Unit test | `EditorLessonTest.packLate_untouched_jumps`: giữ `loadLesson`, thả khi chưa làm gì: nhảy tới khung và layer của bước; `packLate_afterStrokeOrFrameOrLayer_stays`: ba ca, thả sau một nét, sau khi chọn khung, sau khi chọn layer: khung và nét giữ nguyên, thẻ hiện |
+| Gói tới muộn | Unit test | `EditorLessonTest.packLate_untouched_jumps`: giữ `loadLesson`, thả khi chưa làm gì: nhảy tới khung và layer của bước; `packLate_afterStrokeOrFrameOrLayer_stays`: sáu ca, thả sau một nét, sau khi chọn khung, chọn layer, chạm canvas, mở bảng, "Reset camera": khung và nét giữ nguyên, thẻ hiện; `attemptReadLate_afterAFinger_stays`; `EditorRouteTest.lesson_stepsComeWhileDrawing_strokeStays`: gói về khi ngón còn trên canvas, nét được giữ |
 | Nét dẫn không vào bản vẽ | Unit test | `EditorLessonTest.guide_neverSaved`: sang bước có nét dẫn, lưu: `saveCells` không được gọi; đối chứng một nét vẽ thì được gọi |
 | KB-18, tiêu chí 3: sang bước | Unit test | `EditorLessonTest.next_opensFrameAndLayer`: bước, khung, layer, nét dẫn mới; cùng khung thì `loadFrame` không được gọi lại |
 | Bước vào kho ngay (spec lessons KB-4) | Unit test | `EditorLessonTest.next_writesStepAtOnce`: bấm, không tua thời gian: kho đã có bước mới, `saveLessonStep` chưa được gọi; tua 25 giây thì được gọi với cùng bước |
@@ -186,8 +193,8 @@ Dữ liệu chung: `sampleLesson()` là gói 6 bước, bước 3 (chỉ số 2)
 | Chạm hai lần liền | Unit test | `EditorLessonTest.next_twiceAtOnce_oneStep`: không có hoàn tác, hai lần chạm cách nhau 100 ms ở bước 5 của 6: ở bước 6, không có `LessonDone`; lần thứ ba sau 500 ms thì có; `next_twiceWhileUndoRuns_oneStep`: giữ `patchGate` của một lần hoàn tác, chạm hai lần, thả: chỉ tăng một bước. Phiên chạy tay một lần đối chứng: bỏ từng điều kiện chặn thì test của nó đỏ |
 | KB-18, tiêu chí 3: bước cuối | Unit test | `EditorLessonTest.lastStep_savesThenDone`: `LessonDone` chỉ có sau khi lượt lưu xong (giữ `saveCells`); lưu lỗi thì không có `LessonDone`, có `SaveFailed`; `lastStep_thenBack_oneEffect` và chiều ngược lại: chỉ thao tác đầu có kết quả |
 | KB-18, tiêu chí 3: vỏ app | Compose UI test (Robolectric) | `EditorRouteTest.lesson_finish_callsOnLessonDone`; `AppNavHostTest.lessonDone_leavesTheEditor` |
-| KB-18, tiêu chí 4: đoạn mẫu | Unit test | `EditorLessonTest.demo_playsOnce_backToTheFrame`: thời gian ảo, ba ảnh đúng thứ tự, rồi `demo == null`, khung và nét vẽ không đổi; `demo_slowImages_keepTheBeat`: `demoImage` mất 40 ms, ảnh vẫn đổi mỗi 83 ms; `demo_again_stops` |
-| Đoạn mẫu dừng ở mọi đường | Unit test | `EditorLessonTest.demo_stopsOn`: mỗi ca một đường: "Next step", phát thử, chọn khung, chọn công cụ, chạm lại công cụ, mở bảng, hoàn tác, làm lại, thêm, nhân bản, dán, xóa khung, nhấn giữ khung, xem lại hướng dẫn, `onBackground`, `onBackClick`; `demoOfTheStepLeft_neverShows`: giữ `demoImage`, sang bước, thả |
+| KB-18, tiêu chí 4: đoạn mẫu | Unit test | `EditorLessonTest.demo_playsOnce_backToTheFrame`: thời gian ảo, ba ảnh đúng thứ tự, rồi `demo == null`, khung và nét vẽ không đổi; `demo_slowImages_keepTheBeat`: `demoImage` mất 40 ms, ảnh vẫn đổi mỗi 83 ms; `demo_tooSlow_skipsImages_neverStopsMoving`, `demo_lateImages_neverTwoInOneDraw`, `demo_threeImagesUsedAgain`, `demo_brokenImages`, `demo_again_stops` |
+| Đoạn mẫu dừng ở mọi đường | Unit test | `EditorLessonTest.demo_stopsOn`: mỗi ca một đường: "Next step", phát thử, chọn khung, chọn công cụ, chạm lại công cụ, mở bảng, hoàn tác, làm lại, thêm, nhân bản, dán, nhấn giữ khung, xem lại hướng dẫn, `onBackground`, `onBackClick`; `demoOfTheStepLeft_neverShows`: giữ `demoImage`, sang bước, thả; `demo_closesWhatIsOpen` |
 | Không vẽ khi đang phát mẫu | Compose UI test | `EditorLessonScreenTest.demo_showsImage_fingerDrawsNothing`; đối chứng không có mẫu thì `onStroke` được gọi |
 | KB-18, tiêu chí 5: mọi công cụ dùng được | Compose UI test | `EditorLessonScreenTest.everyTool_reachable_offTheCard`: ở 411 × 891, 360 × 640 và 673 × 841, cuộn tới từng công cụ, nút "thêm" và bốn ô cột phải: nằm trọn phía trên thẻ, chạm thì gọi đúng hàm; thêm ca có chip thước, chip đối xứng và thanh vùng chọn. `snackbar_offTheCard`: có thông báo thì hai nút của thẻ không bị che |
 | Thẻ trên màn thấp, chữ lớn | Compose UI test | `EditorLessonScreenTest.small_largeFont_buttonsShow`: 360 × 640, cỡ chữ 1,5: hai nút hiện trọn, lời cuộn được |
@@ -210,7 +217,14 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 
 ### 4.1. Chạy thử
 
-Không bắt buộc (E dưới 2) và chưa chạy: chưa có dòng code nào của plan được biên dịch. Số đo ở mục 4 lấy từ thiết kế; phần chừa chỗ cho thanh công cụ trên màn 360 × 640 là tính từ code; tốc độ giải mã đoạn mẫu trên máy yếu chưa đo. Plan T-037, T-038 đã chạy thử đủ trước khi duyệt; người duyệt có thể yêu cầu làm vậy với plan này (câu hỏi 7).
+- **Đã chạy thử:** 2026-12-25, code và test đủ trên cây của `origin/main` `ee5bc0f`, máy dev (macOS), gồm phần sửa theo rà soát. Code ở nhánh `trial/T-039-chi-dan-bai-hoc`, `3f1ce39e4fec131b2e696c0de45ec58891ea0383`.
+- **Đỏ trên khung rỗng:** `./gradlew :feature:editor:testDebugUnitTest --tests '*EditorLesson*' --tests '*DefaultLessonGuidesTest' --tests '*EditorRouteTest' --tests '*DefaultEditorRepositoryTest' :app:testStagingDebugUnitTest --tests '*AppNavHostTest' --continue --max-workers=2`: 218 test, 56 đỏ: `EditorLessonTest` 38 (cả lớp), `EditorLessonScreenTest` 14 (cả lớp), `EditorRouteTest` 3, `AppNavHostTest` 1. Qua sẵn: `DefaultLessonGuidesTest` 4 và hai test `saveLessonStep`, vì khung rỗng đã gồm lớp dữ liệu. Lượt đỏ mất khoảng 4 phút: `EditorLessonTest.demo_stopsPlayback` chạy khoảng 3 phút khi đỏ (phát thử không có gì dừng), dưới 1 giây khi có code.
+- **Qua với code:** mọi test trên.
+- **Đối chứng:** bỏ từng điều kiện thì test của nó đỏ: chặn 500 ms (`next_twiceAtOnce_oneStep`), chặn khi chờ hoàn tác (`next_twiceWhileUndoRuns_oneStep`), điều kiện chưa làm gì (`packLate_…_stays`), chờ lần ghi bước (`back_savesStepBeforeLeave`), dừng mẫu trong `stopPlayback()` (`demo_stopsOn`), chừa chỗ cho thanh vùng chọn (ba test `everyTool_reachable_…`), dòng nối `onCanvasTouch` (`lesson_stepsComeWhileDrawing_strokeStays`), `canUndo` (`packLate_…_stays`).
+- **Ảnh chuẩn:** ghi ba ảnh `lesson-step`, đã mở cả ba; không ảnh nào khác đổi. Ở khung 360 × 640 thanh công cụ còn thấy năm nút và cuộn được, thẻ không che nút nào.
+- **`scripts/design-compare.sh editor`:** `EditorScreen_lesson-step_light` lệch 5,0%, `EditorScreen_lesson-step_dark` 7,9%.
+- **`scripts/check.sh`:** qua trên bản cuối ("Test JVM: 4757 test, 0 lỗi. Ảnh screenshot: 259", "Cổng chất lượng: QUA"), máy dev.
+- **Chưa chứng minh được:** nhịp đoạn mẫu và tốc độ giải mã trên máy yếu; TalkBack; làm một bài từ đầu tới cuối (chờ T-052).
 
 ## 5. Chấm rủi ro
 
@@ -219,11 +233,11 @@ Không bắt buộc (E dưới 2) và chưa chạy: chưa có dòng code nào c�
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
 | A. Phạm vi thay đổi | 3 | `:feature:editor` và vỏ app; đổi `EditorRepository`, `EditorCallbacks`, `EditorUiState.Ready` |
-| B. Độ rõ của yêu cầu | 2 | Spec và thiết kế đã chốt, nhưng câu hỏi 1, 5, 6 còn mở và ảnh hưởng tới cách làm. Trả lời xong ba câu đó thì có thể chấm lại 1 |
+| B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đã chốt; các chi tiết còn thiếu đã được trả lời (mục 8) |
 | C. Khả năng kiểm chứng tự động | 1 | Mọi tiêu chí có test JVM; chạy thật phải chờ T-052 |
 | D. Ảnh hưởng chéo | 2 | T-040, T-041 sửa cùng các file; T-052, T-053 dựa vào `onLessonDone` và tên dự án |
 | E. Độ mới của kỹ thuật | 1 | Nét dẫn vẽ như lớp vẽ theo của T-036, đoạn mẫu vẽ như khung phát thử của T-035 |
-| **Tổng** | 9 | **Mức: Cao** |
+| **Tổng** | 8 | **Mức: Trung bình** |
 
 ## 6. Ảnh hưởng chéo
 
@@ -252,10 +266,13 @@ Không bắt buộc (E dưới 2) và chưa chạy: chưa có dòng code nào c�
    - Đề xuất của AI: bước vẫn theo số thứ tự, kẹp vào khung hay layer cuối khi thiếu; layer của bước đang ẩn thì bật lên, vì vẽ vào layer ẩn không ra gì. Nét dẫn có thể hiện ở khung khác khung dự định. Giữ đúng khung theo mã cần thêm dữ liệu vào dự án, nên để sau khi có người gặp.
 6. **Gói bài tải xong muộn, khi người dùng đã vẽ hay đã chọn khung khác, thì có nhảy tới khung của bước không?** Thường không gặp, vì T-052 tải gói trước khi mở màn vẽ.
    - Đề xuất của AI: không, để không bỏ mất nét đang vẽ; thẻ và nét dẫn hiện, người dùng tự chọn khung.
-7. **Có cần chạy thử cả plan trước khi duyệt không?**
-   - Đề xuất của AI: có, trong một phiên có người theo dõi. Hai plan gần nhất làm vậy đều qua CI ngay vòng đầu; plan này chạm nhiều file nhất trong ba plan. Cần thử nhất: gói tới muộn, bố cục 360 × 640, nhịp đoạn mẫu.
+7. **Có cần chạy thử cả plan trước khi duyệt không?** Đã xong ngày 2026-12-25 (mục 4.1).
 
-**Rà soát độc lập (2026-12-24, agent mới, chỉ đọc):** 2 chặn, 9 nên sửa, 9 ghi chú. Đã sửa trong plan cả 2 điểm chặn (khung và layer của bước chưa biết khi gói chưa tới; bước phải vào kho ngay khi bấm "Next step") và cả 9 điểm nên sửa (chạm đúp, các lối dừng đoạn mẫu, nhịp và bộ nhớ của đoạn mẫu, đọc kho lỗi, chỗ gọi `EditorRoute`, hệ quả của câu hỏi 1, layer ẩn, cờ dùng chung với Back và "Export", thông báo ngắn đè thẻ). Điểm rủi ro nâng từ 8 lên 9 theo rà soát. **Phần sửa chưa được rà soát lại.** Còn lại: ảnh so sánh sẽ lệch dọc tới khi có dải quảng cáo (T-040).
+**Trả lời của Nhật (2026-12-25):** đồng ý với đề xuất của AI ở câu 1 tới 6 và cho chạy thử, nguyên văn: "Đồng ý triển khai tiếp theo đề xuất của AI." Đây chưa phải lời duyệt plan.
+
+**Rà soát độc lập (2026-12-24, agent mới, chỉ đọc, trên plan):** 2 chặn, 9 nên sửa, 9 ghi chú; đã sửa cả 11 điểm đầu. Điểm rủi ro nâng từ 8 lên 9 theo rà soát; nay về 8 vì câu 1, 5, 6 đã có trả lời.
+
+**Rà soát độc lập (2026-12-25, agent mới, chỉ đọc, trên code thử):** 0 chặn, 2 nên sửa, 4 ghi chú. Đã sửa cả hai (gói bài về khi đang vẽ dở làm mất nét; thiếu test thanh vùng chọn) và cả bốn ghi chú (hai ảnh mẫu cách nhau quá ngắn; thẻ "Try again" biến mất lúc tải lại; dấu đã chạm mất khi app bị dừng; test cuộn yếu). Rà soát lại phần sửa: 0 chặn, 1 nên sửa (test cho dòng nối `onCanvasTouch`), 2 ghi chú; đã sửa cả ba, chỉ đổi test.
 
 ## 9. Quyết định duyệt
 
