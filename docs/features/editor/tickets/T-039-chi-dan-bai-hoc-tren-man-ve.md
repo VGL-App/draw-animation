@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-18]
 owner: Nhật
-status: backlog
+status: approved
 risk: medium
 size: M
 depends_on: [T-019, T-048]
 sprint:
-plan:
+plan: features/editor/plans/T-039-chi-dan-bai-hoc.md
 auto_run:
 created: 2026-11-22
 ---
