@@ -124,6 +124,9 @@ internal fun Project.backgroundColor(): Color = when (val background = backgroun
  * The menu of "more" opens beside the toolbar, 6 dp below its top. While it is open, a touch on the rest of the work
  * area (canvas, options column) only closes it; the toolbar still works. While the animation plays only the canvas
  * shows (plan T-035).
+ *
+ * The card of a lesson lies at the bottom, over the canvas; [onLessonCardHeight] is told how high it is. The bars, the
+ * chips and the menu keep to the part above the lowest [lessonSpace], so it covers no tool (plan T-039, question 3).
  */
 @Composable
 internal fun EditorWorkspace(
@@ -133,6 +136,8 @@ internal fun EditorWorkspace(
     modifier: Modifier = Modifier,
     onToolAgain: (EditorTool) -> Unit = {},
     actions: EditorSheetActions = EditorSheetActions(),
+    lessonSpace: Dp = 0.dp,
+    onLessonCardHeight: (Dp) -> Unit = {},
 ) {
     BoxWithConstraints(modifier) {
         val ratio = state.project.aspectRatio.ratio
@@ -154,22 +159,36 @@ internal fun EditorWorkspace(
             onCameraEdit = actions.onCameraEdit,
             onCameraEnd = actions.onCameraEditEnd,
             onCameraCancel = actions.onCameraEditCancel,
+            onTouch = actions.onCanvasTouch,
         )
         // While the animation plays the canvas shows alone, where it was: the toolbar, the options column, the chips
         // and the bars hide (spec editor, KB-10; plan T-035).
         if (state.playback != null) return@BoxWithConstraints
+        val lesson = state.lesson
+        if (lesson != null && state.lessonCardShown) {
+            EditorLessonCard(
+                lesson = lesson,
+                actions = actions,
+                onHeight = onLessonCardHeight,
+                modifier = Modifier.align(Alignment.BottomCenter).heightIn(max = maxHeight / 2),
+            )
+        }
         OptionsColumn(
             state = state,
             actions = actions,
             modifier = Modifier
                 .align(BiasAlignment(1f, OPTIONS_VERTICAL_BIAS))
-                .padding(end = Spacing.xs)
+                .padding(end = Spacing.xs, bottom = lessonSpace)
                 .tourTarget(TourTarget.OPTIONS),
         )
         // Under the layer of the menu: while the menu is open, a tap on a chip only closes it. A sheet at the bottom
         // lies where the chips are, so they wait for it to close.
         if (state.sheet?.atBottom != true) {
-            GuideChips(state, actions, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.xs))
+            GuideChips(
+                state = state,
+                actions = actions,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = lessonSpace + Spacing.xs),
+            )
         }
         // Over the bottom of the canvas, as the design (plan T-062): it takes its own touches. In the middle, but never
         // under the toolbar: on a 360 dp screen it starts where the toolbar ends. After the chips of the ruler and
@@ -179,7 +198,9 @@ internal fun EditorWorkspace(
             EditorSelectionBar(
                 selection = selection,
                 actions = actions,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = barStart, bottom = Spacing.md),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = barStart, bottom = lessonSpace + Spacing.md),
             )
         }
         val menuOpen = state.sheet == EditorSheet.MORE
@@ -200,7 +221,7 @@ internal fun EditorWorkspace(
         Row(
             modifier = Modifier
                 .align(BiasAlignment(-1f, TOOLBAR_VERTICAL_BIAS))
-                .padding(start = ToolbarStartMargin),
+                .padding(start = ToolbarStartMargin, bottom = lessonSpace),
             horizontalArrangement = Arrangement.spacedBy(MenuGap),
         ) {
             Toolbar(

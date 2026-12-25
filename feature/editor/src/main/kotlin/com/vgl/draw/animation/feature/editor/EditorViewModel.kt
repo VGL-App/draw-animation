@@ -9,6 +9,8 @@ import com.vgl.draw.animation.core.analytics.Analytics
 import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.config.FeatureFlags
+import com.vgl.draw.animation.core.lessons.content.LessonPack
+import com.vgl.draw.animation.core.lessons.progress.LessonAttempt
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.CameraKey
 import com.vgl.draw.animation.core.project.model.CameraSettings
@@ -21,6 +23,7 @@ import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.ProjectKind
 import com.vgl.draw.animation.core.project.model.ReferenceLayer
 import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.SoundClipId
@@ -104,6 +107,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -208,7 +212,8 @@ class EditorViewModel @Inject constructor(
             if (current is EditorUiState.Ready) {
                 val kind = current.brush.kind
                 current.copy(
-                    exportEnabled = exportEnabled,
+                    // A lesson has no "Export" (spec editor, KB-18).
+                    exportEnabled = exportEnabled && current.project.isUserProject,
                     pressureOn = inSession[kind] ?: kept[kind] ?: stylusDefault,
                     proUnlocked = proUnlocked,
                     packsUnlocked = packsUnlocked,
@@ -338,6 +343,30 @@ class EditorViewModel @Inject constructor(
     /** "Camera on" changed since `project.json` last got it; the keys go with the frames (plan T-037). */
     private var cameraStale = false
 
+    /**
+     * The lesson being done (plan T-039): its attempt, its steps once loaded, the step shown (from 0) and how many
+     * there are; the jobs that wait for the attempt, load the steps, read the guide and play the example.
+     */
+    private var lessonAttempt: LessonAttempt? = null
+    private var lessonPack: LessonPack? = null
+    private var lessonStep = 0
+    private var lessonStepCount = 0
+    private var lessonJob: Job? = null
+    private var lessonPackJob: Job? = null
+    private var lessonGuideJob: Job? = null
+    private var lessonDemoJob: Job? = null
+
+    /** The latest write of the step into the progress, each one after the one before; Back waits for it. */
+    private var lessonWriteJob: Job? = null
+
+    /** The step is not in the progress yet; [lessonStepStale]: nor in `project.json`. */
+    private var lessonStepPending = false
+    private var lessonStepStale = false
+
+    /** "Next step" waits for an undo; [lessonMovedAt]: when the latest one was done. */
+    private var lessonMoving = false
+    private var lessonMovedAt: Long? = null
+
     /** The frames changed (added, copied, pasted, deleted) since `project.json` last got them (plan T-030). */
     private var framesStale = false
 
@@ -381,6 +410,11 @@ class EditorViewModel @Inject constructor(
         historyJob?.cancel()
         historyJob = null
         history.clear()
+        listOf(lessonJob, lessonPackJob, lessonGuideJob, lessonDemoJob).forEach { it?.cancel() }
+        lessonDemoJob = null
+        lessonAttempt = null
+        lessonPack = null
+        lessonMoving = false
         state.value = EditorUiState.Loading
         openJob = viewModelScope.launch {
             if (!featureFlags.enabled(FeatureFlag.EDITOR).first()) {
@@ -453,6 +487,7 @@ class EditorViewModel @Inject constructor(
                 pendingReference = null
                 onReferencePicked(uri)
             }
+            followLesson(project)
         }
     }
 
@@ -1134,6 +1169,7 @@ class EditorViewModel @Inject constructor(
      * the frames played are the ones it leaves; what stops playback, and a second tap, ends that wait too.
      */
     fun onPlayClick() {
+        stopDemo()
         val current = state.value as? EditorUiState.Ready ?: return
         // A tap while it plays stops it: never two playbacks at once.
         if (current.playback != null) {
@@ -1241,9 +1277,10 @@ class EditorViewModel @Inject constructor(
 
     /**
      * Stops the animation if it plays; the frame shown becomes the open one. False when it did not play. A playback
-     * waiting for the frames to change never starts.
+     * waiting for the frames to change never starts. The example of a lesson stops too: whatever stops one stops both.
      */
     private fun stopPlayback(): Boolean {
+        stopDemo()
         playWaitJob?.cancel()
         playWaitJob = null
         if (playback == null) return false
@@ -1289,6 +1326,7 @@ class EditorViewModel @Inject constructor(
      */
     fun onToolClick(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
+        stopDemo()
         savedState[KEY_TOOL] = tool.name
         endSelection()
         state.update { if (it is EditorUiState.Ready) it.copy(tool = tool, cameraEdit = null) else it }
@@ -1304,6 +1342,7 @@ class EditorViewModel @Inject constructor(
      */
     fun onToolAgain(tool: EditorTool) {
         if (state.value !is EditorUiState.Ready) return
+        stopDemo()
         when (tool) {
             EditorTool.SELECT -> endSelection()
             EditorTool.BRUSH -> onSheetOpen(EditorSheet.BRUSH)
@@ -2237,14 +2276,248 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    /** The buttons of the lesson card and a finger on the canvas (plan T-039). */
-    fun onLessonNext() = Unit
+    /**
+     * The guidance of the lesson of [project] (spec editor, KB-18; plan T-039): waits for its attempt, as progress
+     * that cannot be read yet reads as none, then loads the steps. The canvas waits for neither.
+     */
+    private fun followLesson(project: Project) {
+        if (project.isUserProject) return
+        lessonJob = viewModelScope.launch {
+            val attempt = repository.lessonAttempt(project).firstOrNull { it != null } ?: return@launch
+            lessonAttempt = attempt
+            lessonStep = attempt.step.coerceIn(0, (attempt.stepCount - 1).coerceAtLeast(0))
+            logger.info(LOG_TAG, "Lesson: step ${lessonStep + 1} of ${attempt.stepCount}")
+            state.update {
+                if (it is EditorUiState.Ready) it.copy(lesson = LessonUi(lessonStep, attempt.stepCount)) else it
+            }
+            loadLesson()
+        }
+    }
 
-    fun onLessonDemo() = Unit
+    /** Loads the steps; the screen then goes to the frame and the layer of the step, unless the user did something. */
+    private fun loadLesson() {
+        val attempt = lessonAttempt ?: return
+        val kind = (state.value as? EditorUiState.Ready)?.project?.kind as? ProjectKind.Lesson ?: return
+        lessonPackJob?.cancel()
+        // The card with "Try again" stays until there is an answer.
+        val retrying = (state.value as? EditorUiState.Ready)?.lesson?.failed == true
+        if (retrying) updateLesson { it.copy(retrying = true) }
+        lessonPackJob = viewModelScope.launch {
+            val pack = repository.loadLesson(kind.lessonId, attempt.contentVersion)
+            // A load that could not be stopped may come back after another opening.
+            ensureActive()
+            if (pack == null || pack.steps.isEmpty()) {
+                updateLesson { it.copy(failed = true, retrying = false) }
+                return@launch
+            }
+            lessonPack = pack
+            // The progress refuses a step past the count it started with.
+            lessonStepCount = minOf(attempt.stepCount, pack.steps.size)
+            lessonStep = lessonStep.coerceIn(0, lessonStepCount - 1)
+            val untouched = lessonUntouched()
+            // "Next step" shows where "Try again" was: the second of two taps is not for it.
+            if (retrying) lessonMovedAt = soundPlayer.elapsedMillis()
+            showLessonStep()
+            if (untouched) goToLessonTarget()
+        }
+    }
 
-    fun onLessonRetry() = Unit
+    /**
+     * The user did nothing yet: no finger on the canvas, no change, no choice, no sheet open, also before the system
+     * stopped the app. Going to the frame of the step then takes nothing away from them (plan T-039, question 6).
+     */
+    private fun lessonUntouched(): Boolean {
+        val current = state.value as? EditorUiState.Ready ?: return false
+        return savedState.get<String>(KEY_FRAME) == null &&
+            savedState.get<String>(KEY_LAYER) == null &&
+            savedState.get<Boolean>(KEY_LESSON_TOUCHED) != true &&
+            current.revision == 0 &&
+            !current.canUndo &&
+            current.sheet == null &&
+            current.draft?.text.isNullOrEmpty() &&
+            current.playback == null &&
+            current.frameSelection == null &&
+            historyJob?.isActive != true
+    }
 
-    fun onCanvasTouch() = Unit
+    /**
+     * A finger landed on the canvas, with any tool: what it draws, moves or lassoes is not taken away when the steps
+     * come. Kept when the system stops the app (plan T-039, question 6).
+     */
+    fun onCanvasTouch() {
+        if (lessonPack != null || savedState.get<Boolean>(KEY_LESSON_TOUCHED) == true) return
+        val project = (state.value as? EditorUiState.Ready)?.project ?: return
+        if (!project.isUserProject) savedState[KEY_LESSON_TOUCHED] = true
+    }
+
+    private fun updateLesson(change: (LessonUi) -> LessonUi) {
+        state.update {
+            val lesson = (it as? EditorUiState.Ready)?.lesson ?: return@update it
+            it.copy(lesson = change(lesson))
+        }
+    }
+
+    /** The card shows step [lessonStep], then its red guide once read. */
+    private fun showLessonStep() {
+        val pack = lessonPack ?: return
+        val index = lessonStep
+        val step = pack.steps[index]
+        updateLesson {
+            LessonUi(
+                step = index,
+                stepCount = lessonStepCount,
+                title = step.title,
+                instruction = step.instruction,
+                frameIndex = step.frame,
+                loaded = true,
+                hasDemo = step.demoFrameCount > 0,
+            )
+        }
+        lessonGuideJob?.cancel()
+        if (!step.hasGuide) return
+        lessonGuideJob = viewModelScope.launch {
+            val guide = repository.guideImage(pack, index)
+            // A read that could not be stopped may come back after the step was left.
+            ensureActive()
+            updateLesson { it.copy(guide = guide) }
+        }
+    }
+
+    /**
+     * Opens the frame of the step and chooses its layer, by their places, the last one when there are fewer now. A
+     * hidden layer shows again: nothing can be drawn into one (plan T-039, question 5).
+     */
+    private fun goToLessonTarget() {
+        val step = lessonPack?.steps?.get(lessonStep) ?: return
+        val current = state.value as? EditorUiState.Ready ?: return
+        val layers = current.project.layers
+        val layer = layers[step.layer.coerceIn(layers.indices)]
+        if (layer.visible) {
+            onLayerSelect(layer.id)
+        } else {
+            applyLayers(layers.map { if (it.id == layer.id) it.copy(visible = true) else it }, layer.id)
+        }
+        val index = step.frame.coerceIn(current.project.frames.indices)
+        val now = state.value as? EditorUiState.Ready ?: return
+        // The same frame stays as it is, also while it is still being read.
+        if (index != now.frameIndex || (now.frame == null && frameJob?.isActive != true)) goToFrame(now, index)
+    }
+
+    /**
+     * "Next step", or "Finish" on the last one (spec editor, KB-18). Waits for an undo or a redo still running, as a
+     * stroke. A second tap does nothing while the first waits, nor right after it, so a double tap is one step.
+     */
+    fun onLessonNext() {
+        val now = soundPlayer.elapsedMillis()
+        if (lessonPack == null || lessonMoving || exporting || leaving) return
+        if (lessonMovedAt?.let { now - it < LESSON_TAP_GUARD_MILLIS } == true) return
+        stopPlayback()
+        lessonMoving = true
+        afterHistory {
+            lessonMoving = false
+            nextLessonStep()
+        }
+    }
+
+    private fun nextLessonStep() {
+        val current = state.value as? EditorUiState.Ready ?: return
+        val kind = current.project.kind as? ProjectKind.Lesson ?: return
+        // Back, tapped while this waited, wins.
+        if (exporting || leaving) return
+        stopPlayback()
+        endSelection()
+        onFrameSelectionClose()
+        onEyedropperCancel()
+        setSheet(null)
+        lessonMovedAt = soundPlayer.elapsedMillis()
+        if (lessonStep >= lessonStepCount - 1) {
+            finishLesson(kind.lessonId, current.project.id)
+            return
+        }
+        lessonStep++
+        logger.info(LOG_TAG, "Lesson: step ${lessonStep + 1} of $lessonStepCount")
+        showLessonStep()
+        goToLessonTarget()
+        lessonStepPending = true
+        lessonStepStale = true
+        val before = lessonWriteJob
+        // At once, not with the autosave: the app stopped right after comes back at this step (spec lessons, KB-4).
+        lessonWriteJob = workScope.launch {
+            before?.join()
+            writeLessonStep(kind.lessonId)
+        }
+        markUnsaved()
+    }
+
+    /** What is not saved is written first, as [onExportClick]; marking the lesson done is for the screen after. */
+    private fun finishLesson(lessonId: String, projectId: ProjectId) {
+        exporting = true
+        viewModelScope.launch {
+            requestSave(SaveTrigger.EXPORT).join()
+            exporting = false
+            if (lastSaveFailed || projectGone) return@launch
+            logger.info(LOG_TAG, "Lesson: done")
+            effectChannel.trySend(EditorEffect.LessonDone(lessonId, projectId))
+        }
+    }
+
+    /** Writes [lessonStep] into the progress unless it is there; false when it failed, the next round tries again. */
+    private suspend fun writeLessonStep(lessonId: String): Boolean {
+        if (!lessonStepPending) return true
+        lessonStepPending = false
+        try {
+            // False: the lesson is not in progress any more, there is nothing to keep the step for.
+            if (!repository.setLessonStep(lessonId, lessonStep)) logger.warn(LOG_TAG, "Lesson: not in progress")
+        } catch (e: IOException) {
+            lessonStepPending = true
+            logger.warn(LOG_TAG, "Lesson: step not saved ${e.javaClass.simpleName}")
+            return false
+        }
+        return true
+    }
+
+    /** "Try again" of the card: loads the steps again. */
+    fun onLessonRetry() {
+        val lesson = (state.value as? EditorUiState.Ready)?.lesson ?: return
+        if (!lesson.failed || lesson.retrying) return
+        loadLesson()
+    }
+
+    /** "Show me": plays the example of the step once over the canvas, or stops it when it plays (KB-18). */
+    fun onLessonDemo() {
+        val pack = lessonPack ?: return
+        val lesson = (state.value as? EditorUiState.Ready)?.lesson ?: return
+        if (lesson.demoRunning) {
+            stopDemo()
+            return
+        }
+        val index = lessonStep
+        if (!lesson.hasDemo) return
+        stopPlayback()
+        endSelection()
+        onFrameSelectionClose()
+        onEyedropperCancel()
+        setSheet(null)
+        logger.info(LOG_TAG, "Lesson: demo")
+        updateLesson { it.copy(demoRunning = true) }
+        lessonDemoJob = viewModelScope.launch {
+            val shown = playLessonDemo(
+                count = pack.steps[index].demoFrameCount,
+                frameRate = pack.frameRate,
+                clock = soundPlayer::elapsedMillis,
+                read = { image, reuse -> repository.demoImage(pack, index, image, reuse) },
+                show = { image -> updateLesson { it.copy(demo = image) } },
+            )
+            stopDemo()
+            if (!shown) effectChannel.trySend(EditorEffect.LessonDemoFailed)
+        }
+    }
+
+    private fun stopDemo() {
+        lessonDemoJob?.cancel()
+        lessonDemoJob = null
+        updateLesson { if (it.demoRunning) it.copy(demoRunning = false, demo = null) else it }
+    }
 
     /** "Replay tour" of the menu: the menu closes, the tour shows from its first step (spec editor, KB-17). */
     fun onReplayTour() {
@@ -3131,7 +3404,10 @@ class EditorViewModel @Inject constructor(
             roundFailed = settingsFailed || !rateOk || !referenceOk,
         )
         val cameraOk = cameraOutcome == null || cameraOutcome == SaveOutcome.SAVED
-        val layersOk = layersWritten && framesWritten && onionOk && rateOk && referenceOk && cameraOk
+        val settingsOk = layersWritten && framesWritten && onionOk && rateOk && referenceOk && cameraOk
+        // The step of a lesson (plan T-039), the same way.
+        val lessonOk = saveLessonOf(current.project, trigger, roundFailed = !cellsOk || !settingsOk)
+        val layersOk = settingsOk && lessonOk
         // Strokes left out of the write are a failed save too, unless the write already failed (plan T-061).
         if ((copyFailed || notPacked) && cellsOk && layersOk) {
             onFailed(SaveOutcome.FAILED, if (copyFailed) "NO_MEMORY" else "NOT_PACKED", trigger)
@@ -3328,6 +3604,38 @@ class EditorViewModel @Inject constructor(
         return outcome
     }
 
+    /**
+     * Writes the step of a lesson into the progress when that failed before, after the write still running, then into
+     * `project.json`, as [saveCameraOf]. True when nothing is left to write.
+     */
+    private suspend fun saveLessonOf(project: Project, trigger: SaveTrigger, roundFailed: Boolean): Boolean {
+        val kind = project.kind as? ProjectKind.Lesson ?: return true
+        if (projectGone) return true
+        lessonWriteJob?.join()
+        val kept = writeLessonStep(kind.lessonId)
+        val outcome = if (lessonStepStale) {
+            lessonStepStale = false
+            repository.saveLessonStep(project.id, lessonStep)
+        } else {
+            SaveOutcome.SAVED
+        }
+        if (outcome == SaveOutcome.GONE) {
+            projectGone = true
+            logger.warn(LOG_TAG, "Save: GONE trigger=${trigger.name}")
+            effectChannel.trySend(EditorEffect.SaveFailed(outcome, leaving = trigger == SaveTrigger.BACK))
+            return false
+        }
+        if (outcome != SaveOutcome.SAVED) lessonStepStale = true
+        if (kept && outcome == SaveOutcome.SAVED) return true
+        val failure = if (outcome == SaveOutcome.SAVED) SaveOutcome.FAILED else outcome
+        if (roundFailed) {
+            logger.warn(LOG_TAG, "Save: LESSON_${failure.name} trigger=${trigger.name}")
+        } else {
+            onFailed(failure, "LESSON_${failure.name}", trigger)
+        }
+        return false
+    }
+
     private fun onSaveOutcome(
         outcome: SaveOutcome,
         cells: Map<FrameId, Map<LayerId, ByteArray>>,
@@ -3378,7 +3686,9 @@ class EditorViewModel @Inject constructor(
             framesStale ||
             frameRateStale ||
             referenceStale ||
-            cameraStale
+            cameraStale ||
+            lessonStepPending ||
+            lessonStepStale
         val unsaved = inMemory || settingsStale || frame?.cells?.any { it.edited } == true
         val status = when {
             projectGone || lastSaveFailed -> SaveStatus.FAILED
@@ -3468,6 +3778,10 @@ class EditorViewModel @Inject constructor(
 
         /** Whether "Loop" is on; on until the user turns it off (plan T-035, question 2). */
         const val KEY_LOOP = "loop"
+        const val KEY_LESSON_TOUCHED = "lesson_touched"
+
+        /** A tap on "Next step" this soon after the latest step does nothing (plan T-039). */
+        const val LESSON_TAP_GUARD_MILLIS = 500L
 
         /** The name of the field of `EditorDestination`, as navigation writes it into the saved state. */
         const val KEY_PROJECT_ID = "projectId"
