@@ -1,7 +1,7 @@
 ---
 ticket: T-071
 title: Bỏ nét dở khi sang bước, giữ màn sáng khi xem đoạn mẫu
-status: approved
+status: done
 version: 1
 risk_score: 1
 risk_level: low
@@ -133,3 +133,15 @@ Không có.
 - **Ghi chú:** Duyệt trong phiên làm nhanh ngày 2026-12-26, lời đồng ý nguyên văn: "Sẵn sàng, duyệt plan T-071 và đồng ý merge khi CI xanh".
 
 ## 10. Nhật ký thực hiện
+
+### Làm nhanh 2026-12-26, phiên bản plan 1
+
+- **Kết quả:** merge bằng PR này.
+- **Nhánh, PR:** `claude/quick-T-071-net-do-va-man-sang`, PR này. Commit: `6adc81b` (yêu cầu, ticket, plan đã duyệt trong phiên), `d793b12` (test và trường `stepsTaken` chưa dùng), `b2bd102` (code), `72980ab` (sửa theo rà soát).
+- **Đã làm:** cử chỉ đang làm kết thúc khi sang bước; màn hình sáng khi đoạn mẫu chạy.
+- **Test viết trước:** 3 test. Hai test đỏ khi chưa có bản sửa (mục 4.1). `EditorLessonTest.next_countsTheStepsTaken` không được chạy riêng trên commit test.
+- **Rà soát độc lập:** 0 chặn, 1 nên sửa, 3 ghi chú. Nên sửa: test mới chen vào giữa chú thích và test `next_closesWhatIsOpen`; đã trả chú thích về chỗ. Ghi chú: (1) còn hai khe hẹp có từ trước để nét rơi vào bước mới, khi nhấc ngón lúc hoàn tác hay làm lại chưa xong, hoặc trong khoảng một khung hình sau khi bấm "Next step"; (2) "Finish" ở bước cuối không bỏ nét đang kéo, vì không có bước mới; (3) không có test nối đủ từ thao tác qua ViewModel tới canvas.
+- **Test cũ viết lại (ADR-0031):** Không có.
+- **Kết quả CI:** `scripts/check.sh` trên máy, commit `72980ab` (sau đó chỉ sửa tài liệu): QUA, 4761 test JVM, 0 lỗi, 259 ảnh, không ảnh nào đổi. CI của PR này.
+- **Lệch so với plan:** Không có.
+- **Việc còn lại:** kiểm trên máy thật (mục 4) sau T-052.
