@@ -284,6 +284,6 @@ Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đ�
 - **Kết quả CI:**
   - `scripts/check.sh`: "Test JVM: 4817 test, 0 lỗi. Ảnh screenshot: 264", "Cổng chất lượng: QUA".
   - `pr-check` 51985319186 xanh, một vòng.
-  - `main-guard`: @@MG052@@
+  - `main-guard`: 51989237713 xanh (guard, ui-test).
 - **Lệch so với plan:** Không có tệp ngoài mục 3.2. `LessonsRouteTest.kt` chỉ thêm một test và một biến của bản giả sau commit test, theo điểm nên sửa (ADR-0029); không câu khẳng định nào đổi. Test đỏ có từ trước của mockk (T-072) không gặp lần nào.
 - **Cần người xem:** năm ảnh chuẩn mới, bốn ảnh so sánh; nút "Try again" cao 52 dp, thiết kế 48 dp; làm trọn một bài trên máy thật sau T-049.
