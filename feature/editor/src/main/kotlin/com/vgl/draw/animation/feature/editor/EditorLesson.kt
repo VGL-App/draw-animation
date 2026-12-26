@@ -52,6 +52,8 @@ import kotlinx.coroutines.ensureActive
  *
  * [guide] is the red guide of the step, drawn over the frame at [frameIndex] of the timeline. [hasDemo] is whether the
  * step has a "Show me"; while it plays [demoRunning] is true and [demo] is the image to show, null until the first.
+ *
+ * [stepsTaken] counts the "Next step" since the screen opened: the canvas drops the stroke under way when it changes.
  */
 data class LessonUi(
     val step: Int,
@@ -66,6 +68,7 @@ data class LessonUi(
     val guide: Bitmap? = null,
     val demoRunning: Boolean = false,
     val demo: Bitmap? = null,
+    val stepsTaken: Int = 0,
 ) {
     /** The button of the card says "Finish" there. */
     val isLastStep: Boolean get() = step == stepCount - 1

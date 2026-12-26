@@ -140,6 +140,8 @@ internal fun EditorCanvas(
     // While the animation plays nothing is drawn; pinch and pan still move the view (plan T-035).
     // The example of a lesson is watched the same way (plan T-039).
     val playing = state.playback != null || state.lesson?.demoRunning == true
+    // Not the step itself: a lesson that arrives while a stroke is drawn leaves the stroke (plan T-071).
+    val stepsTaken = state.lesson?.stepsTaken ?: 0
     // The camera tool moves the scene; while the animation plays two fingers move the view, as with any tool.
     val filming = !picking && !playing && state.tool == EditorTool.CAMERA
     val draft by rememberUpdatedState(state.draft)
@@ -157,8 +159,9 @@ internal fun EditorCanvas(
         modifier
             .clipToBounds()
             .testTag(EditorTestTags.CANVAS_AREA)
-            // Another frame or tool, or the eyedropper, or playback, begins a new block: the stroke under way drops.
-            .pointerInput(frame, state.tool, picking, canvasSize, playing) {
+            // Another frame or tool, the eyedropper, playback, or the next step of a lesson, begins a new block: the
+            // stroke under way drops.
+            .pointerInput(frame, state.tool, picking, canvasSize, playing, stepsTaken) {
                 val box = canvasSize.toSize()
                 val listener = object : CanvasGestureListener {
                     // The drag of the ruler under way: what the finger landed on, where, and the ruler then.

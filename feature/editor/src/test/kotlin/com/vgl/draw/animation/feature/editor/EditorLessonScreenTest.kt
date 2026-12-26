@@ -247,6 +247,37 @@ class EditorLessonScreenTest {
         assertEquals(Color.BLUE, canvasColor())
     }
 
+    /** "Next step" under another finger: the step after it may be on the same frame. */
+    @Test
+    fun nextStep_whileDrawing_dropsTheStroke() {
+        fun drawAcross(change: () -> Unit) {
+            val canvas = bounds(EditorTestTags.CANVAS)
+            val area = bounds(EditorTestTags.CANVAS_AREA)
+            val start = Offset(canvas.center.x - area.left, canvas.top - area.top + canvas.height / 4)
+            val node = composeRule.onNodeWithTag(EditorTestTags.CANVAS_AREA)
+            node.performTouchInput {
+                down(start)
+                moveBy(Offset(60f, 60f))
+            }
+            change()
+            node.performTouchInput {
+                moveBy(Offset(60f, 60f))
+                up()
+            }
+            composeRule.waitForIdle()
+        }
+        // The lesson that arrives late leaves the stroke.
+        show(lessonState(lesson = null))
+        drawAcross { update { it.copy(lesson = sampleLessonUi()) } }
+        assertEquals("the lesson arrives", listOf("stroke"), calls)
+
+        drawAcross { update { it.copy(lesson = it.lesson?.copy(step = 3, stepsTaken = 1)) } }
+        assertEquals(listOf("stroke"), calls)
+
+        drawAcross {}
+        assertEquals("the next stroke is drawn", listOf("stroke", "stroke"), calls)
+    }
+
     @Test
     fun card_takesItsTouches() {
         show()
