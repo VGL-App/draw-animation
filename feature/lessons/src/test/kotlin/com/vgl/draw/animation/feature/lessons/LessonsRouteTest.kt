@@ -396,14 +396,13 @@ class LessonsRouteTest {
         assertEquals(listOf("bouncing-ball"), opener.calls)
     }
 
-    /** While the screen fades in, its entry is below RESUMED: a tap opens the lesson, with its ad. */
-    @Test
-    fun tapWhileEntering_opens() {
-        var nav: NavHostController? = null
+    /** Goes from an empty screen to the Lessons screen and stops the clock while it fades in, below RESUMED. */
+    private fun navigateAndStopWhileEntering(): NavHostController {
+        lateinit var nav: NavHostController
         composeRule.setContent {
             AppTheme(darkTheme = false) {
-                val controller = rememberNavController().also { nav = it }
-                NavHost(navController = controller, startDestination = "list") {
+                nav = rememberNavController()
+                NavHost(navController = nav, startDestination = "list") {
                     composable("list") {}
                     lessons()
                 }
@@ -411,13 +410,32 @@ class LessonsRouteTest {
         }
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-        composeRule.runOnUiThread { nav!!.navigate(LessonsDestination) }
+        composeRule.runOnUiThread { nav.navigate(LessonsDestination) }
         composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
-        assertEquals("still fading in", Lifecycle.State.STARTED, nav!!.currentBackStackEntry!!.lifecycle.currentState)
+        assertEquals("still fading in", Lifecycle.State.STARTED, nav.currentBackStackEntry!!.lifecycle.currentState)
+        return nav
+    }
+
+    @Test
+    fun tapWhileEntering_opens() {
+        navigateAndStopWhileEntering()
         composeRule.onNodeWithTag(LessonsTestTags.card("bouncing-ball")).performClick()
         composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
         assertEquals(listOf("bouncing-ball"), opener.calls)
         assertEquals(1, adCalls)
+    }
+
+    /** Back before the screen finished fading in: its entry stops without a pause, and the cards still take taps. */
+    @Test
+    fun tapAfterLeavingWhileEntering_opensNothing() {
+        val nav = navigateAndStopWhileEntering()
+        composeRule.runOnUiThread { nav.popBackStack() }
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+        // Control: the card is still there to tap.
+        composeRule.onNodeWithTag(LessonsTestTags.card("bouncing-ball")).performClick()
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+        assertEquals(emptyList<String>(), opener.calls)
+        assertEquals(0, adCalls)
     }
 
     @Test
@@ -428,6 +446,14 @@ class LessonsRouteTest {
         finishAd()
         assertEquals(emptyList<ProjectId>(), opened)
         assertEquals("nothing opened, nothing logged", 0, analytics.events.size)
+        assertFalse(exists(LessonsTestTags.OPEN_DIALOG))
+
+        // Nothing is stuck: the next tap opens its lesson.
+        onLessons = true
+        tapCardUntilAd("pendulum", 2)
+        finishAd()
+        assertEquals(listOf(testProjectId(2)), opened)
+        assertEquals(1, analytics.events.size)
     }
 
     private companion object {

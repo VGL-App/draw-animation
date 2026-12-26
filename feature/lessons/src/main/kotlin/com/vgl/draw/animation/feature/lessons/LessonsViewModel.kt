@@ -165,6 +165,14 @@ class LessonsViewModel @Inject constructor(
         )
     }
 
+    /** The user left the screen meanwhile: the lesson stays in progress for the next tap, and nothing is logged. */
+    fun onLessonNotOpened() {
+        if (_ready.value == null) return
+        logger.info(TAG, "open: screen left")
+        setReady(null)
+        _opening.value = null
+    }
+
     private fun open(lessonId: String) {
         val state = library.value as? LessonLibraryState.Ready ?: return
         val entry = state.index.entry(lessonId) ?: return

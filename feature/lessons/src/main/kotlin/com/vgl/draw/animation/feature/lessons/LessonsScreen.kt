@@ -109,22 +109,28 @@ fun LessonsRoute(
         val lesson = viewModel.ready.value
         if (lesson != null && !left.value) {
             adAskedFor = null
-            if (currentOnOpenLesson(lesson.projectId)) viewModel.onLessonOpened()
+            if (currentOnOpenLesson(lesson.projectId)) {
+                viewModel.onLessonOpened()
+            } else {
+                viewModel.onLessonNotOpened()
+            }
         }
     }
     val currentShowAd by rememberUpdatedState(startAd(openReady))
-    // On its way out: another screen or the background. Not merely "below RESUMED", which is also true for the 0.7 s
-    // the screen fades in, when it must take taps.
-    val paused = remember { Mark() }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { paused.value = true }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { paused.value = false }
+    // On its way out, to another screen or the background. Not merely "below RESUMED", which is also true for the 0.7 s
+    // the screen fades in, when it must take taps. A screen left while it fades in stops without a pause.
+    val leaving = remember { Mark() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { leaving.value = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { leaving.value = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { leaving.value = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { leaving.value = true }
     LaunchedEffect(viewModel) {
         // Plain collect: a lesson ready while the app is in the background opens then, so no ad meets the user who
         // comes back.
         viewModel.ready.collect { lesson ->
             if (lesson == null) return@collect
             val underAd = adAskedFor == lesson.projectId.value
-            if (!underAd && !paused.value) {
+            if (!underAd && !leaving.value) {
                 adAskedFor = lesson.projectId.value
                 currentShowAd()
             } else {
@@ -145,7 +151,7 @@ fun LessonsRoute(
         onSelectGroup = viewModel::onSelectGroup,
         onLessonClick = { lessonId ->
             // The cards still take taps while the screen animates away: they open nothing over the lesson just opened.
-            if (!paused.value) viewModel.onLessonClick(lessonId)
+            if (!leaving.value) viewModel.onLessonClick(lessonId)
         },
         onRetry = viewModel::onRetry,
         onThumbnailNeeded = viewModel::onThumbnailNeeded,
