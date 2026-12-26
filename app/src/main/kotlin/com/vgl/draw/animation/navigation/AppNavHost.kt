@@ -124,7 +124,9 @@ fun AppNavHost(
     }
     // The Lessons screen stays on the back stack. Only from it: a lesson ready twice opens one drawing screen.
     val openLesson: (ProjectId) -> Boolean = { id ->
-        TODO("T-052: $id")
+        val onLessons = navController.currentDestination?.hasRoute<LessonsDestination>() == true
+        if (onLessons) navController.navigate(EditorDestination(id.value))
+        onLessons
     }
     val showsNavigation = showsNavigationBar(route, lessonsEnabled)
     // The bar and the rail show on the list and on the Lessons screen only: the tab selected follows the screen.

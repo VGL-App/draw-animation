@@ -26,7 +26,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -40,6 +47,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgl.draw.animation.core.ads.AdPlacement
 import com.vgl.draw.animation.core.ads.rememberShowFullScreenAd
@@ -90,11 +99,60 @@ fun LessonsRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val thumbnails by viewModel.thumbnails.collectAsStateWithLifecycle()
     val opening by viewModel.opening.collectAsStateWithLifecycle()
+    val currentOnOpenLesson by rememberUpdatedState(onOpenLesson)
+    val currentOnComingSoon by rememberUpdatedState(onComingSoon)
+    var adAskedFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // Set when this composition leaves: an onFinished it handed to the ad must not open a lesson then.
+    val left = remember { Mark() }
+    DisposableEffect(Unit) { onDispose { left.value = true } }
+    val openReady: () -> Unit = {
+        val lesson = viewModel.ready.value
+        if (lesson != null && !left.value) {
+            adAskedFor = null
+            if (currentOnOpenLesson(lesson.projectId)) {
+                viewModel.onLessonOpened()
+            } else {
+                viewModel.onLessonNotOpened()
+            }
+        }
+    }
+    val currentShowAd by rememberUpdatedState(startAd(openReady))
+    // On its way out, to another screen or the background. Not merely "below RESUMED", which is also true for the 0.7 s
+    // the screen fades in, when it must take taps. A screen left while it fades in stops without a pause.
+    val leaving = remember { Mark() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { leaving.value = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { leaving.value = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { leaving.value = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { leaving.value = true }
+    LaunchedEffect(viewModel) {
+        // Plain collect: a lesson ready while the app is in the background opens then, so no ad meets the user who
+        // comes back.
+        viewModel.ready.collect { lesson ->
+            if (lesson == null) return@collect
+            val underAd = adAskedFor == lesson.projectId.value
+            if (!underAd && !leaving.value) {
+                adAskedFor = lesson.projectId.value
+                currentShowAd()
+            } else {
+                openReady()
+            }
+        }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                LessonsEffect.ComingSoon -> currentOnComingSoon()
+            }
+        }
+    }
     LessonsScreen(
         uiState = uiState,
         thumbnails = thumbnails,
         onSelectGroup = viewModel::onSelectGroup,
-        onLessonClick = viewModel::onLessonClick,
+        onLessonClick = { lessonId ->
+            // The cards still take taps while the screen animates away: they open nothing over the lesson just opened.
+            if (!leaving.value) viewModel.onLessonClick(lessonId)
+        },
         onRetry = viewModel::onRetry,
         onThumbnailNeeded = viewModel::onThumbnailNeeded,
         modifier = modifier,
@@ -102,6 +160,11 @@ fun LessonsRoute(
         onOpenCancel = viewModel::onOpenCancel,
         onOpenRetry = viewModel::onOpenRetry,
     )
+}
+
+/** A plain field, not state: nothing is drawn from it. */
+private class Mark {
+    var value = false
 }
 
 /**
