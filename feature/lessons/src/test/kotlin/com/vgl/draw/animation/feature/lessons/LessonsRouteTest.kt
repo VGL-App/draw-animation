@@ -76,6 +76,9 @@ class LessonsRouteTest {
     private var onLessons = true
     private var adCalls = 0
 
+    /** Set by a test that leaves for another screen, as the app shell does; the others stay on the Lessons screen. */
+    private var goToEditor: (() -> Unit)? = null
+
     /** The `onFinished` of every ad asked for; the fake ad stays on screen until the test calls it. */
     private val adFinishes = mutableListOf<() -> Unit>()
 
@@ -96,7 +99,10 @@ class LessonsRouteTest {
             }
             LessonsRoute(
                 onOpenLesson = {
-                    if (onLessons) opened += it
+                    if (onLessons) {
+                        opened += it
+                        goToEditor?.invoke()
+                    }
                     onLessons
                 },
                 onComingSoon = { comingSoon++ },
@@ -274,6 +280,30 @@ class LessonsRouteTest {
         // A second onFinished opens nothing more.
         finishAd()
         assertEquals(1, opened.size)
+    }
+
+    /** The Lessons screen still shows while it fades out, but its entry has stopped: the dialog must go all the same. */
+    @Test
+    fun editorOpens_dialogGoneWhileFadingOut() {
+        lateinit var nav: NavHostController
+        composeRule.setContent {
+            AppTheme(darkTheme = false) {
+                nav = rememberNavController()
+                NavHost(navController = nav, startDestination = LessonsDestination) {
+                    lessons()
+                    composable("editor") {}
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        goToEditor = { nav.navigate("editor") }
+        tapCardUntilAd("bouncing-ball", 1)
+        assertTrue("control: the dialog is up under the ad", exists(LessonsTestTags.OPEN_DIALOG))
+
+        finishAd()
+        assertEquals("editor", nav.currentDestination?.route)
+        assertTrue("control: still fading out", exists(LessonsTestTags.SCREEN))
+        assertFalse(exists(LessonsTestTags.OPEN_DIALOG))
     }
 
     @Test

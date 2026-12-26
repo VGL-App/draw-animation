@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,7 +99,9 @@ fun LessonsRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val thumbnails by viewModel.thumbnails.collectAsStateWithLifecycle()
-    val opening by viewModel.opening.collectAsStateWithLifecycle()
+    // Not lifecycle-aware: the entry stops as soon as the drawing screen opens, and the dialog would then stay over it
+    // until this screen has faded out.
+    val opening by viewModel.opening.collectAsState()
     val currentOnOpenLesson by rememberUpdatedState(onOpenLesson)
     val currentOnComingSoon by rememberUpdatedState(onComingSoon)
     var adAskedFor by rememberSaveable { mutableStateOf<String?>(null) }
