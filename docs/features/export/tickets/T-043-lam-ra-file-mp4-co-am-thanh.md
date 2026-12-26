@@ -5,12 +5,12 @@ feature: export
 spec: features/export/spec.md
 scenarios: [KB-4]
 owner: Nhật
-status: backlog
+status: planned
 risk: medium
 size: M
 depends_on: [T-004, T-032, T-044]
 sprint:
-plan:
+plan: features/export/plans/T-043-mp4-co-am-thanh.md
 auto_run:
 created: 2026-11-22
 ---
