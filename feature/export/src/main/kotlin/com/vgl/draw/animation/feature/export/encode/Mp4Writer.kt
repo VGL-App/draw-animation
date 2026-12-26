@@ -59,19 +59,45 @@ internal class MediaCodecMp4Writer(
     /** Known once everything is in; what the encoder gives after it is only the silence put in to push it. */
     private var endMicros = Long.MAX_VALUE
 
-    override suspend fun addImage(ptsMicros: Long, image: Yuv420Image) {
-        TODO("T-043")
-    }
+    override suspend fun addImage(ptsMicros: Long, image: Yuv420Image) =
+        offer { videoTrack.encoder.offerImage(ptsMicros) { planes -> image.copyTo(planes) } }
 
     override suspend fun addSound(ptsMicros: Long, samples: ShortArray, count: Int) {
-        TODO("T-043")
+        val encoder = checkNotNull(soundTrack) { "Opened without sound" }.encoder
+        offer { encoder.offerPcm(ptsMicros, samples, count) }
+        soundEnd += count
     }
 
     override suspend fun finish(durationMicros: Long) {
-        TODO("T-043")
+        endMicros = durationMicros
+        if (soundTrack != null) {
+            // Pushes the end of the sound out of the encoder: it gives back only whole frames, late by its delay.
+            val silence = ShortArray(SoundMixer.BLOCK_SAMPLES * CHANNELS)
+            repeat(SILENT_BLOCKS) { addSound(microsAt(soundEnd), silence, SoundMixer.BLOCK_SAMPLES) }
+        }
+        offer { videoTrack.encoder.offerEnd(durationMicros) }
+        // After the silence: some encoders give a last sample at this very time, and times must not go back.
+        if (soundTrack != null) offer { soundTrack.encoder.offerEnd(microsAt(soundEnd)) }
+        untilDone("Encoder did not finish") {
+            drainAll(WAIT_MICROS) to tracks.all { it.ended }
+        }
+        if (!started) throw IOException("Nothing was encoded")
+        // An empty last sample gives the image before it its length; where it is ignored, that image lasts as long as
+        // the one before it, which is the same.
+        val end = MediaCodec.BufferInfo().apply {
+            set(0, 0, durationMicros, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+        }
+        muxer.write(videoTrack.index, ByteBuffer.allocateDirect(0), end)
+        muxer.stop()
     }
 
-    override fun close() {}
+    override fun close() {
+        for (part in tracks.map { it.encoder } + muxer) {
+            runCatching {
+                part.close()
+            }.onFailure { logger.warn(TAG, "Encoder not closed: ${it.javaClass.simpleName}") }
+        }
+    }
 
     /** Repeats [offer] until the encoder takes it. Drains both encoders in between: either may wait for the other. */
     private suspend fun offer(offer: () -> Boolean) {

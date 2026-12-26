@@ -30,7 +30,8 @@ class ExportTimeline(holds: List<Int>, private val fps: Int) {
 
     /** Start of frame unit [unit] in microseconds; [unitCount] gives [durationMicros]. Never adds up rounding. */
     fun unitStartMicros(unit: Int): Long {
-        TODO("T-043")
+        require(unit in 0..unitCount) { "No frame unit $unit" }
+        return micros(unit)
     }
 
     /** Total duration in microseconds. */
