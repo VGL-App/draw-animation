@@ -295,7 +295,7 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 - **Kết quả CI:**
   - `scripts/check.sh`: "Test JVM: 4758 test, 0 lỗi. Ảnh screenshot: 259", "Cổng chất lượng: QUA".
   - `pr-check` 51917084537 xanh, một vòng.
-  - `main-guard`: @@MGL@@
+  - `main-guard`: 51920301941 xanh (guard, ui-test).
 - **Lệch so với plan:** Không có tệp ngoài mục 3.2. Tệp test chỉ thêm một test sau commit test, theo điểm nên sửa của rà soát (ADR-0029); không câu khẳng định nào đổi.
-- **Kịch bản emulator:** plan không có kịch bản (chưa có lối mở bài học). @@KBL@@
+- **Kịch bản emulator:** plan không có kịch bản (chưa có lối mở bài học). `device-session` 51920346977: 8/8 kịch bản có sẵn đạt, màn vẽ của dự án thường không đổi.
 - **Cần người xem:** hai ảnh so sánh `lesson-step`; hai ghi chú của rà soát; sau T-052: làm trọn một bài, TalkBack, nhịp đoạn mẫu trên máy yếu.
