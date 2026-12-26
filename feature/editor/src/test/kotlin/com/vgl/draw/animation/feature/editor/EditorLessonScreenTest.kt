@@ -372,6 +372,22 @@ class EditorLessonScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun nextStep_textFromItsTop() {
+        show(fontScale = 1.5f)
+        val card = bounds(EditorTestTags.LESSON_CARD).top / 3
+        composeRule.onNode(hasScrollAction() and hasAnyDescendant(hasText(sampleLessonUi().instruction)))
+            .performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        val left = composeRule.onNodeWithText(sampleLessonUi().title).getUnclippedBoundsInRoot()
+        assertTrue("the title of the step left is scrolled away: $left", left.top < card.dp)
+        val next = "The next step, as long as this one. ".repeat(10)
+        update { it.copy(lesson = it.lesson?.copy(step = 3, title = "Stretch", instruction = next)) }
+        val title = composeRule.onNodeWithText("Stretch").getUnclippedBoundsInRoot()
+        assertTrue("the title of the new step shows: $title", title.top >= card.dp)
+    }
+
+    @Test
     fun failedCard_retry() {
         show(lessonState(LessonUi(step = 2, stepCount = 6, failed = true)))
         composeRule.onNodeWithText("The steps didn't load. You can still draw.").assertExists()
