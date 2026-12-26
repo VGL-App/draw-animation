@@ -1,7 +1,7 @@
 ---
 ticket: T-043
 title: Làm ra file MP4 có âm thanh
-status: approved              # draft | approved | stopped | done
+status: done                  # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -266,3 +266,17 @@ Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đ�
 - **Ghi chú:** Duyệt trong phiên ngày 2026-12-26, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ." Đó là trả lời câu hỏi: "Anh có duyệt plan T-043 (làm file MP4 có âm thanh), nhận luôn phần duyệt chéo theo ngoại lệ một dev, và cho em merge PR #165 chứa plan này vào nhánh chính khi CI xanh không?" Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261227-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #171, commit merge `4fff3d5`, 2026-12-26 18:50 UTC).
+- **Nhánh, PR:** `claude/T-043-mp4-co-am-thanh`, PR #171. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng, lấy code theo ba mốc ở mục 3.1: test và khung rỗng `d05686c` (khác `205b9ff` ở vài dòng định dạng của ba khung rỗng, do ktlint), code `d8fed7c`, trùng `14878a4`.
+- **Test viết trước:** 55 trong 96 test của gói nén đỏ, đúng số của plan. Test JVM mọi module trên khung rỗng: không test nào ngoài 55 test đó đỏ.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 4 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
+- **Kết quả CI:**
+  - `scripts/check.sh`: "Test JVM: 4876 test, 0 lỗi. Ảnh screenshot: 264", "Cổng chất lượng: QUA". `:app:compileStagingDebugAndroidTestKotlin` qua.
+  - `pr-check` 51990511611 xanh, một vòng.
+  - `main-guard`: 51992578941 xanh (guard, ui-test: "Finished 5 tests" trên emulator Android 14).
+- **Lệch so với plan:** Không có. Không tệp nào ngoài mục 3.2, không tệp test nào đổi sau commit test.
+- **Cần người xem:** xem file MP4 trên máy thật sau T-045, T-046; đo thời gian xuất 1080p trên máy yếu.
