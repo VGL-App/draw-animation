@@ -88,11 +88,11 @@ Hai lần đọc tiến độ cùng gặp lỗi thì lượt dở vẫn bị tha
 - `onLessonOpened()`: ghi `lesson_start`, xóa `ready` và `opening`. Chỉ lần gọi đầu có tác dụng.
 - Hộp thoại "Opening lesson…" giữ tới `onLessonOpened()`, nên không có khoảng trống để chạm thẻ khác. Khi `ready` đã có thì back không còn hủy.
 
-**`LessonsRoute`:** thấy `ready` thì gọi quảng cáo đúng một lần, `onFinished` gọi `onOpenLesson(projectId)`, trả về đúng thì mới gọi `viewModel.onLessonOpened()` (vỏ app trả về sai khi người dùng đã rời màn Bài học, khi đó không ghi sự kiện). Mẫu theo `NewProjectRoute`: mã dự án đã gọi quảng cáo lưu bằng `rememberSaveable` (không phải cờ bật tắt, vì màn Bài học còn ở lại ngăn xếp), xóa ngay khi mở xong để lần chạm sau, kể cả đúng bài dở đó, lại gọi được quảng cáo; `LeftMark` để `onFinished` của lần dựng cũ không mở lần hai; dựng lại khi quảng cáo còn phủ thì mở thẳng, không gọi quảng cáo lần nữa. Quảng cáo là tham số composable `startAd`, test truyền bản giả.
+**`LessonsRoute`:** thấy `ready` thì gọi quảng cáo đúng một lần, `onFinished` gọi `onOpenLesson(projectId)`, trả về đúng thì mới gọi `viewModel.onLessonOpened()` (vỏ app trả về sai khi người dùng đã rời màn Bài học, khi đó gọi `viewModel.onLessonNotOpened()`: xóa `ready` và `opening`, không ghi sự kiện, để lần chạm sau vẫn mở được). Mẫu theo `NewProjectRoute`: mã dự án đã gọi quảng cáo lưu bằng `rememberSaveable` (không phải cờ bật tắt, vì màn Bài học còn ở lại ngăn xếp), xóa ngay khi mở xong để lần chạm sau, kể cả đúng bài dở đó, lại gọi được quảng cáo; một dấu "đã rời" (`left`) để `onFinished` của lần dựng cũ không mở lần hai; dựng lại khi quảng cáo còn phủ thì mở thẳng, không gọi quảng cáo lần nữa. Quảng cáo là tham số composable `startAd`, test truyền bản giả.
 
-App ra nền giữa lúc tải: việc mở chạy tiếp, và mở xong lúc màn đã qua `ON_PAUSE` mà chưa `ON_RESUME` lại (đọc `ready` bằng `collect` thường; `collectAsStateWithLifecycle` chỉ trả giá trị khi app đã quay lại, nên mất dấu này) thì mở thẳng màn vẽ, không gọi quảng cáo, như màn Tạo dự án.
+App ra nền giữa lúc tải: việc mở chạy tiếp, và mở xong lúc màn đã qua `ON_PAUSE` hay `ON_STOP` mà chưa `ON_START` hay `ON_RESUME` lại (đọc `ready` bằng `collect` thường; `collectAsStateWithLifecycle` chỉ trả giá trị khi app đã quay lại, nên mất dấu này) thì mở thẳng màn vẽ, không gọi quảng cáo, như màn Tạo dự án.
 
-Chạm thẻ khi màn đang rời đi cũng bị bỏ qua, theo cùng dấu `ON_PAUSE`. Không so với `RESUMED`: trong 0,7 giây màn hiện dần, màn chưa `RESUMED` mà vẫn phải nhận chạm.
+Chạm thẻ khi màn đang rời đi cũng bị bỏ qua, theo cùng dấu đó; cần cả `ON_STOP`, vì màn bị rời khi còn đang hiện dần thì dừng mà không qua `ON_PAUSE`. Không so với `RESUMED`: trong 0,7 giây màn hiện dần, màn chưa `RESUMED` mà vẫn phải nhận chạm.
 
 **Hộp thoại** (`LessonOpenDialogs.kt`): một `Dialog` duy nhất đổi nội dung giữa hai trạng thái, `usePlatformDefaultWidth = false` như `RestoreDialogs.kt`, quanh một thẻ rộng tối đa 328 dp, cách mép ít nhất 16 dp, bo góc 20, lề 24/24/16/24, nền `surfaceContainerHigh`, tiêu đề `titleLarge`, lời `bodyMedium` màu `onSurfaceVariant`. "Opening": vòng chờ 40 dp nét 4 dp ở bên phải tiêu đề, `dismissOnClickOutside = false`. "Failed": hai nút xếp bên phải, "Cancel" chữ màu `primary`, "Try again" là `PrimaryButton`. Chạm ngoài hộp lỗi không đóng.
 
@@ -186,7 +186,7 @@ Không có.
 | KB-3: xoay máy không tải lại | Compose UI test | `LessonsRouteTest.recreate_whileOpening_opensOnce`: `ActivityScenario.recreate()` lúc `open` còn chờ: `open` gọi một lần, mở một lần |
 | KB-3: sự kiện | Unit test | `LessonsViewModelTest.opened_logsLessonStart`: ghi sau `onLessonOpened`, đúng ba tham số cho bài mới và bài dở; gọi hai lần chỉ ghi một; lỗi và hủy thì không ghi |
 | KB-3: quảng cáo trước khi mở | Compose UI test | `LessonsRouteTest.ad_thenOpen`: quảng cáo giả giữ `onFinished`: chưa mở màn vẽ; thả ra thì mở. `openFails_noAd`, `cancel_noAd`; `secondLesson_adAgain`: mở bài A, quay về, mở bài B, quay về, mở lại B (cùng mã dự án): quảng cáo gọi ba lần |
-| Chạm lúc chuyển màn | Compose UI test | `LessonsRouteTest.tapWhileEntering_opens`: màn đang hiện dần thì chạm vẫn mở bài, có quảng cáo; `tapWhileLeaving_opensNothing`; `userLeftMeanwhile_noEvent`: vỏ app không mở thì không ghi sự kiện |
+| Chạm lúc chuyển màn | Compose UI test | `LessonsRouteTest.tapWhileEntering_opens`: màn đang hiện dần thì chạm vẫn mở bài, có quảng cáo; `tapWhileLeaving_opensNothing`; `tapAfterLeavingWhileEntering_opensNothing`: back khi màn còn đang hiện dần; `userLeftMeanwhile_noEvent`: vỏ app không mở thì không ghi sự kiện, hộp thoại đóng, lần chạm sau vẫn mở được |
 | Bài không còn trong danh sách mới | Unit test | `LessonsViewModelTest.retry_lessonGoneFromList_dialogStays` |
 | Gói có giá trị lạ | Unit test | `packValueUnknown_nothingWritten` |
 | Dựng lại khi quảng cáo phủ | Compose UI test | `LessonsRouteTest.recreate_underAd_opensOnce`: mở một lần, quảng cáo gọi một lần; bài thứ hai đang chờ quảng cáo thì `onFinished` cũ không mở nó |
@@ -205,11 +205,11 @@ Không có.
 
 ### 4.1. Chạy thử
 
-**Code mở bài** (anh Nhật đồng ý chạy thử ngày 2026-12-26): nhánh `trial/T-052-mo-bai-hoc`, commit `fd990bb`, tách từ `e232bcc`. Phiên thực hiện lấy code từ nhánh này. Không merge nhánh thử.
+**Code mở bài** (anh Nhật đồng ý chạy thử ngày 2026-12-26): nhánh `trial/T-052-mo-bai-hoc`, commit `77285be`, tách từ `e232bcc`. Phiên thực hiện lấy code từ nhánh này. Không merge nhánh thử.
 
-- **Kết quả:** `scripts/check.sh` qua ở `fd990bb` (4815 test JVM, 0 lỗi, 264 ảnh; `:feature:lessons` 92 test). Lượt ngay trước đó trên cùng commit đỏ ở hai test có từ trước, `LessonsViewModelTest.thumbnail_loadsOnce` và `thumbnail_failureTriedAgain`: mockk không tự gắn được vào JVM. Chạy cả module 4 lần thì nhánh chính `e232bcc` cũng đỏ 2 lần ở đúng hai test này, nhánh thử đỏ 2 lần. Chưa rõ nguyên nhân gốc; gặp lại thì chạy lại, không sửa test trong ticket này.
+- **Kết quả:** `scripts/check.sh` qua ở `77285be` (4816 test JVM, 0 lỗi, 264 ảnh; `:feature:lessons` 93 test). Trước đó, một lượt trên cùng commit và một lượt trên `fd990bb` đỏ ở đúng hai test có từ trước, `LessonsViewModelTest.thumbnail_loadsOnce` và `thumbnail_failureTriedAgain`: mockk không tự gắn được vào JVM. Chạy cả module 4 lần thì nhánh chính `e232bcc` cũng đỏ 2 lần ở đúng hai test này, nhánh thử đỏ 2 lần. Chưa rõ nguyên nhân gốc; gặp lại thì chạy lại, không sửa test trong ticket này.
 - **Thử làm hỏng:** bỏ từng chỗ xử lý quan trọng thì test tương ứng đỏ. Riêng lần kiểm hủy ngay sau khi lấy khóa không có test riêng: bỏ nó thì lần kiểm sau vẫn chặn được.
-- **Rà soát độc lập code thử:** 0 chặn, 5 nên sửa, 8 ghi chú. Đã sửa cả 5 điểm nên sửa và hai ghi chú; phần còn lại ở mục 6. Bản sửa chưa được rà soát lại.
+- **Rà soát độc lập code thử:** 0 chặn, 5 nên sửa, 8 ghi chú. Đã sửa cả 5 điểm nên sửa và hai ghi chú; phần còn lại ở mục 6. Rà soát lại bản sửa: 0 chặn, 2 nên sửa, 4 ghi chú; đã sửa hai điểm nên sửa, có test đỏ khi bỏ từng chỗ sửa. Phần sửa cuối này (`fd990bb..77285be`) chưa được rà soát lại.
 - **Chưa thử:** máy thật và emulator (cần nội dung bài T-049).
 
 **Cách chụp ảnh `opening`**, vì hộp thoại là cửa sổ riêng và có vòng chờ:
