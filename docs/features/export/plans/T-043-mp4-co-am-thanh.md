@@ -176,7 +176,7 @@ Bản giả: `FakeMp4Writer` nhớ từng nhịp hình (mốc, màu điểm gi�
 ### 4.1. Chạy thử
 
 - **Đã chạy thử:** 2026-12-26, phiên cloud, bài thử tạm `Mp4TrialTest` (không commit) trên `origin/main` `6ce443e`: vòng `MediaCodec` với `MediaMuxer`, `MediaExtractor`, và phép đổi ARGB sang YUV. Chưa viết code của plan, chưa nén file thật nào.
-- **Lệnh:** `./gradlew :feature:export:testDebugUnitTest --tests '*Mp4TrialTest'`; `scripts/check.sh` (đang chạy)
+- **Lệnh:** `./gradlew :feature:export:testDebugUnitTest --tests '*Mp4TrialTest'`; `scripts/check.sh` với bài thử tạm trong nhánh: qua ("Test JVM: 4761 test, 0 lỗi. Ảnh screenshot: 259", "Cổng chất lượng: QUA")
 - **Kết quả trên Robolectric 4.17:**
   - vòng nén đồng bộ chạy được với `ShadowMediaCodec.addEncoder`: định dạng ra trước, ba mẫu đúng mốc 0, 83 333, 166 666, rồi cờ kết thúc. Bản giả gọi hàm nén cả với đệm rỗng của lần kết thúc, nên hàm đó phải nhận đệm rỗng;
   - `getInputImage` trả `null`: ghi ảnh vào bộ nén không kiểm được trên JVM, chỉ kiểm được trên emulator hay máy thật;
