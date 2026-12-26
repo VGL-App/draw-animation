@@ -351,6 +351,7 @@ class EditorViewModel @Inject constructor(
     private var lessonPack: LessonPack? = null
     private var lessonStep = 0
     private var lessonStepCount = 0
+    private var lessonStepsTaken = 0
     private var lessonJob: Job? = null
     private var lessonPackJob: Job? = null
     private var lessonGuideJob: Job? = null
@@ -2371,6 +2372,7 @@ class EditorViewModel @Inject constructor(
                 frameIndex = step.frame,
                 loaded = true,
                 hasDemo = step.demoFrameCount > 0,
+                stepsTaken = lessonStepsTaken,
             )
         }
         lessonGuideJob?.cancel()
@@ -2435,6 +2437,7 @@ class EditorViewModel @Inject constructor(
             return
         }
         lessonStep++
+        lessonStepsTaken++
         logger.info(LOG_TAG, "Lesson: step ${lessonStep + 1} of $lessonStepCount")
         showLessonStep()
         goToLessonTarget()

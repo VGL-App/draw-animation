@@ -193,6 +193,24 @@ class EditorLessonTest {
         assertFalse(viewModel.lesson().hasDemo)
     }
 
+    /** The canvas drops the stroke under way when it changes; a lesson read late is not a step taken (plan T-071). */
+    @Test
+    fun next_countsTheStepsTaken() = runTest {
+        repository.lessonGate = CompletableDeferred()
+        val viewModel = newViewModel()
+        assertEquals("not read yet", 0, viewModel.lesson().stepsTaken)
+        repository.lessonGate?.complete(Unit)
+        runCurrent()
+        assertTrue(viewModel.lesson().loaded)
+        assertEquals("read", 0, viewModel.lesson().stepsTaken)
+        viewModel.onLessonNext()
+        runCurrent()
+        assertEquals(1, viewModel.lesson().stepsTaken)
+        viewModel.onLessonDemo()
+        runCurrent()
+        assertEquals("the example is not a step", 1, viewModel.lesson().stepsTaken)
+    }
+
     /** What was open ends with the step: the sheet, the selection of frames, the eyedropper. */
     @Test
     fun next_closesWhatIsOpen() = runTest {
