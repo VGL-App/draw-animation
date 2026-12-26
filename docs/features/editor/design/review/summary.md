@@ -20,8 +20,8 @@
 | EditorScreen_layer-locked_light | 13.7% | `EditorScreen_layer-locked_light_compare.png` |
 | EditorScreen_layers_dark | 6.3% | `EditorScreen_layers_dark_compare.png` |
 | EditorScreen_layers_light | 3.4% | `EditorScreen_layers_light_compare.png` |
-| EditorScreen_lesson-step_dark | thiếu ảnh chuẩn screenshot | |
-| EditorScreen_lesson-step_light | thiếu ảnh chuẩn screenshot | |
+| EditorScreen_lesson-step_dark | 7.9% | `EditorScreen_lesson-step_dark_compare.png` |
+| EditorScreen_lesson-step_light | 5.0% | `EditorScreen_lesson-step_light_compare.png` |
 | EditorScreen_more-menu_dark | 16.7% | `EditorScreen_more-menu_dark_compare.png` |
 | EditorScreen_more-menu_light | 6.5% | `EditorScreen_more-menu_light_compare.png` |
 | EditorScreen_onion-settings_dark | 12.3% | `EditorScreen_onion-settings_dark_compare.png` |
