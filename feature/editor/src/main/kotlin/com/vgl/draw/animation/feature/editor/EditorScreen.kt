@@ -31,9 +31,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -206,6 +208,8 @@ internal fun EditorRoute(
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.onPlayStop() }
     // An animation that loops is watched without a touch (plan T-068).
     if ((uiState as? EditorUiState.Ready)?.playback != null) KeepScreenOn()
+    // The example of a lesson covers the canvas: Back stops it, the screen stays (plan T-039).
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.lesson?.demoRunning == true) { viewModel.onPlayStop() }
     // On the main thread: Leave and Export navigate from here, after a write that suspended.
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -446,6 +450,9 @@ internal fun EditorScreen(
     // The part of the screen the step of the tour points at tells where it is through this (plan T-038).
     val tour = ready?.tour
     val focus = remember(tour) { tour?.let { TourFocus(it.target) } }
+    // How high the card of a lesson is: the tools and the messages stay above it (plan T-039).
+    var lessonCardHeight by remember { mutableStateOf(0.dp) }
+    val lessonSpace = if (ready?.lessonCardShown == true) lessonCardHeight + Spacing.sm else 0.dp
     // Everything under the tour does nothing, also for a screen reader or a keyboard, which no layer over it stops.
     val covered = tour != null
     val areaActions = if (covered) EditorSheetActions() else sheetActions
@@ -471,11 +478,18 @@ internal fun EditorScreen(
                                         modifier = Modifier.fillMaxSize(),
                                         onToolAgain = if (covered) ({}) else onToolAgain,
                                         actions = areaActions,
+                                        lessonSpace = lessonSpace,
+                                        onLessonCardHeight = { lessonCardHeight = it },
                                     )
                                     EditorUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
                                     EditorUiState.Loading, EditorUiState.Disabled -> Unit
                                 }
-                                if (!sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+                                if (!sheetOpen) {
+                                    SnackbarHost(
+                                        snackbarHostState,
+                                        Modifier.align(Alignment.BottomCenter).padding(bottom = lessonSpace),
+                                    )
+                                }
                             }
                             if (uiState is EditorUiState.Ready) {
                                 EditorTimeline(
@@ -540,7 +554,12 @@ private fun EditorTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack, modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.BACK)) {
-            Icon(painterResource(R.drawable.ic_editor_arrow_back), stringResource(R.string.editor_back))
+            // A lesson is closed, a project is gone back from (spec editor, KB-18).
+            if ((uiState as? EditorUiState.Ready)?.project?.isUserProject == false) {
+                Icon(painterResource(R.drawable.ic_editor_close), stringResource(R.string.editor_lesson_close))
+            } else {
+                Icon(painterResource(R.drawable.ic_editor_arrow_back), stringResource(R.string.editor_back))
+            }
         }
         if (uiState is EditorUiState.Ready) {
             Column(Modifier.weight(1f)) {
@@ -551,13 +570,16 @@ private fun EditorTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val playback = uiState.playback
+                val lesson = uiState.lesson
                 Text(
                     // While it plays, at which rate (plan T-035); while frames are selected, which ones (plan T-030);
-                    // the save status otherwise.
+                    // the step in a lesson (plan T-039), the save status otherwise.
                     text = if (playback != null) {
                         stringResource(R.string.editor_status_playing, uiState.project.frameRate.fps)
                     } else {
-                        frameSelectionTitle(uiState)
+                        frameSelectionTitle(uiState) ?: lesson?.let {
+                            stringResource(R.string.editor_lesson_step, it.step + 1, it.stepCount)
+                        }
                     } ?: stringResource(
                         when (uiState.saveStatus) {
                             SaveStatus.SAVED -> R.string.editor_status_saved

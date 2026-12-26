@@ -222,7 +222,12 @@ fun AppNavHost(
                             }
                         },
                         // Back to the screen that opened the lesson until the "Lesson complete" screen exists (T-053).
-                        onLessonDone = { _, _ -> },
+                        // Only from the drawing screen itself, as "Export".
+                        onLessonDone = { _, _ ->
+                            if (navController.currentDestination?.hasRoute<EditorDestination>() == true) {
+                                navController.popBackStack<EditorDestination>(inclusive = true)
+                            }
+                        },
                     ),
                 )
                 screens.export(
