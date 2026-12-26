@@ -69,7 +69,16 @@ internal interface SoundReader : Closeable {
 }
 
 /** Runs calls to `android.media`, whose failures are unchecked exceptions, so callers catch one type. */
-internal inline fun <T> codecCall(block: () -> T): T = block()
+internal inline fun <T> codecCall(block: () -> T): T = try {
+    block()
+} catch (e: CancellationException) {
+    // Also an IllegalStateException.
+    throw e
+} catch (e: IllegalStateException) {
+    throw IOException("Media call failed", e)
+} catch (e: IllegalArgumentException) {
+    throw IOException("Media call refused", e)
+}
 
 internal class AndroidEncoder private constructor(private val codec: MediaCodec) : Encoder {
     private val info = MediaCodec.BufferInfo()
@@ -140,7 +149,9 @@ internal class AndroidEncoder private constructor(private val codec: MediaCodec)
         private val SOUND_ENCODERS = listOf("c2.android.aac.encoder", "OMX.google.aac.encoder")
 
         /** Throws [VideoSizeNotSupportedException] when no encoder of the phone takes this video. */
-        fun requireVideo(width: Int, height: Int, fps: Int) {}
+        fun requireVideo(width: Int, height: Int, fps: Int) {
+            videoEncoder(width, height, fps)
+        }
 
         fun video(width: Int, height: Int, fps: Int): Encoder {
             val (name, turned) = videoEncoder(width, height, fps)
@@ -163,7 +174,11 @@ internal class AndroidEncoder private constructor(private val codec: MediaCodec)
             }
 
         /** Runs [block], which starts an encoder; when that listed only the [turned] size, a failure is the size's. */
-        internal fun <T> sizeCall(turned: Boolean, width: Int, height: Int, block: () -> T): T = block()
+        internal fun <T> sizeCall(turned: Boolean, width: Int, height: Int, block: () -> T): T = try {
+            block()
+        } catch (e: IOException) {
+            throw if (turned) VideoSizeNotSupportedException(width, height).apply { initCause(e) } else e
+        }
 
         fun sound(): Encoder {
             val mime = MediaFormat.MIMETYPE_AUDIO_AAC
@@ -236,7 +251,11 @@ internal class AndroidMuxer(private val muxer: MediaMuxer) : Muxer {
      * collector does.
      */
     override fun close() {
-        muxer.release()
+        try {
+            muxer.release()
+        } catch (_: IllegalStateException) {
+            runCatching { muxer.release() }
+        }
     }
 
     companion object {

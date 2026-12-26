@@ -81,7 +81,44 @@ internal class DefaultMp4Exporter(
         workDir: File,
         onFrameDone: (Int, Int) -> Unit,
     ): ExportedFiles {
-        TODO("T-043")
+        require(options.format == ExportFormat.MP4) { "Only MP4 is written by this exporter" }
+        val size = RenderSize.forExport(project, options.resolution)
+        val output = File(workDir, FILE_NAME)
+        try {
+            val (soundCount, bytes) = withContext(encodeDispatcher) {
+                val temporary = mutableListOf<File>()
+                try {
+                    if (!workDir.isDirectory && !workDir.mkdirs()) throw IOException("Cannot create the work directory")
+                    writers.requireSupported(size.width, size.height, project.frameRate.fps)
+                    val timeline = ExportTimeline(project.frames.map { it.hold }, project.frameRate.fps)
+                    val decoded = decodeSounds(project, timeline, workDir, temporary)
+                    writeVideo(project, options.watermark, size, timeline, decoded, output, onFrameDone)
+                    decoded.size to output.length()
+                } finally {
+                    temporary.forEach { it.delete() }
+                }
+            }
+            logger.info(
+                TAG,
+                "Export finished: format=MP4, frames=${project.frames.size}, size=${size.width}x${size.height}, " +
+                    "sounds=$soundCount, bytes=$bytes",
+            )
+            return ExportedFiles(listOf(output), bytes)
+        } catch (e: Throwable) {
+            // Out here, because a cancellation while the file is being completed shows only as withContext returns.
+            // Everything is closed by now, so the file can be deleted.
+            withContext(NonCancellable + encodeDispatcher) {
+                output.delete()
+                if (e is CancellationException) {
+                    logger.info(TAG, "Export cancelled")
+                } else {
+                    // Not the error itself: its message may hold a path.
+                    val reason = if (e is VideoSizeNotSupportedException) e else e.cause ?: e
+                    logger.warn(TAG, "Export failed: ${reason.javaClass.simpleName}")
+                }
+            }
+            throw e
+        }
     }
 
     /** Decodes every sound that is heard; broken ones are left out. One at a time, so one decoder is open at most. */

@@ -28,7 +28,30 @@ internal class MediaCodecPcmDecoder(
     private val nanoTime: () -> Long = System::nanoTime,
 ) : PcmDecoder {
     override suspend fun decode(source: File, target: File, maxSamples: Long) {
-        TODO("T-043")
+        val reader = broken { openReader(source) }
+        try {
+            BufferedOutputStream(FileOutputStream(target)).use { out ->
+                val converter = PcmConverter(out, maxSamples)
+                var lastProgress = nanoTime()
+                while (!converter.isFull) {
+                    currentCoroutineContext().ensureActive()
+                    when (val output = broken { reader.read() }) {
+                        SoundOutput.End -> break
+                        SoundOutput.NotYet ->
+                            if (nanoTime() - lastProgress >= STUCK_NANOS) throw BrokenSoundException("Decoder stuck")
+                        is SoundOutput.Pcm -> {
+                            converter.add(output)
+                            lastProgress = nanoTime()
+                        }
+                    }
+                }
+                converter.finish()
+                if (converter.written == 0L) throw BrokenSoundException("Empty sound")
+            }
+        } finally {
+            // The sound is already decoded, or its own error is on the way: closing cannot change either.
+            runCatching { reader.close() }
+        }
     }
 
     private inline fun <T> broken(block: () -> T): T = try {
