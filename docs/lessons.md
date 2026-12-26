@@ -364,3 +364,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: thành phần đổi nội dung tại chỗ (thẻ nhiều bước, bảng nhiều trang) mà cuộn được thì mục 4 có một test đổi nội dung sau khi đã cuộn; code gắn trạng thái cuộn với nội dung bằng `key`.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-035. Trạng thái đóng hộp thoại đổi ngay sau `navigate` không tới được màn cũ
+
+- **Trạng thái:** proposed. **Loại:** plan. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261227-01, T-052 (PR #170).
+- **Chuyện gì:** `LessonsRoute` điều hướng rồi mới đặt `opening = null`. `navigate` đưa màn cũ về `CREATED` ngay, `collectAsStateWithLifecycle` ngừng đọc, nên hộp thoại (một cửa sổ riêng) còn phủ và nuốt chạm trên màn mới tới hết hiệu ứng chuyển màn. Hai vòng rà soát code thử trước phiên không thấy; test của màn dùng callback giả không điều hướng, test của vỏ app dùng màn giả, nên không test nào ghép hai phần.
+- **Bằng chứng:** test `LessonsRouteTest.editorOpens_dialogGoneWhileFadingOut` đỏ trên `fb4bb7f` (code của nhánh thử), qua sau khi đổi sang `collectAsState()`.
+- **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: màn có `Dialog` hay popup mà điều hướng đi khi nó còn hiện thì mục 4 có một test với `NavHost` thật, dừng đồng hồ giữa hiệu ứng chuyển màn, kiểm hộp thoại đã đóng; trạng thái của hộp thoại đọc bằng `collectAsState()`.
+- **Áp dụng:**
+- **Kiểm chứng:**

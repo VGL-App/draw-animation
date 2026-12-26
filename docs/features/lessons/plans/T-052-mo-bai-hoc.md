@@ -1,7 +1,7 @@
 ---
 ticket: T-052
 title: Mở bài học, làm dở và quay lại
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -273,3 +273,17 @@ Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đ�
 - **Ghi chú:** Duyệt trong phiên ngày 2026-12-26, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ." Đó là trả lời câu hỏi: "Anh có duyệt plan T-052 (mở bài học), nhận luôn phần duyệt chéo theo ngoại lệ một dev, cho em merge PR #167 chứa plan này vào nhánh chính khi CI xanh, và tạo hai ticket nhỏ trên không?" Mọi câu hỏi ở mục 8 theo đề xuất. Hai ticket là T-072 và T-073.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261227-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #170, commit merge `c385f92`, 2026-12-26 18:22 UTC).
+- **Nhánh, PR:** `claude/T-052-mo-bai-hoc`, PR #170. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng, lấy code từ nhánh thử `77285be`: test và khung rỗng `6885d8e`, code `fb4bb7f`, cả hai trùng nhánh thử (trừ khung rỗng); phần sửa theo rà soát `97592a5`; ảnh chuẩn và ảnh so sánh `f0d0c5d`, ghi trên Linux.
+- **Test viết trước:** test JVM mọi module trên khung rỗng: 4816 test, 55 đỏ vì `TODO("T-052")`, đúng 55 test mới; không test cũ nào đỏ. Năm test ảnh cũng đỏ, vì hộp thoại là khung rỗng.
+- **Rà soát độc lập:** 0 chặn, 1 nên sửa, 2 ghi chú. Đã sửa điểm nên sửa: hộp thoại "Opening lesson…" còn phủ lên màn vẽ trong lúc chuyển màn (khoảng 0,7 giây), vì `collectAsStateWithLifecycle` ngừng đọc khi màn Bài học dừng. `opening` nay đọc bằng `collectAsState()`; test `LessonsRouteTest.editorOpens_dialogGoneWhileFadingOut` đỏ trên `fb4bb7f`, xanh sau khi sửa. Phần `fd990bb..77285be` đã được rà soát, không thấy lỗi khác. Rà soát lại phần sửa: 0 chặn, 0 nên sửa.
+- **Kết quả CI:**
+  - `scripts/check.sh`: "Test JVM: 4817 test, 0 lỗi. Ảnh screenshot: 264", "Cổng chất lượng: QUA".
+  - `pr-check` 51985319186 xanh, một vòng.
+  - `main-guard`: @@MG052@@
+- **Lệch so với plan:** Không có tệp ngoài mục 3.2. `LessonsRouteTest.kt` chỉ thêm một test và một biến của bản giả sau commit test, theo điểm nên sửa (ADR-0029); không câu khẳng định nào đổi. Test đỏ có từ trước của mockk (T-072) không gặp lần nào.
+- **Cần người xem:** năm ảnh chuẩn mới, bốn ảnh so sánh; nút "Try again" cao 52 dp, thiết kế 48 dp; làm trọn một bài trên máy thật sau T-049.
