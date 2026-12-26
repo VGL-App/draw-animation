@@ -14,11 +14,17 @@ import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.Resolution
+import com.vgl.draw.animation.core.project.model.SoundClip
+import com.vgl.draw.animation.core.project.model.SoundClipId
+import com.vgl.draw.animation.core.project.model.SoundType
 import com.vgl.draw.animation.core.project.render.FrameRenderer
 import com.vgl.draw.animation.core.project.render.RenderSize
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import javax.imageio.ImageIO
 import javax.imageio.metadata.IIOMetadataNode
 
@@ -162,3 +168,107 @@ fun red(argb: Int): Int = (argb shr 16) and 0xFF
 fun green(argb: Int): Int = (argb shr 8) and 0xFF
 
 fun blue(argb: Int): Int = argb and 0xFF
+
+fun soundClip(startFrameId: FrameId?, durationMillis: Long = 1_000L): SoundClip = SoundClip(
+    id = SoundClipId.random(),
+    type = SoundType.EFFECT,
+    title = "Secret sound",
+    fileExtension = "wav",
+    startFrameId = startFrameId,
+    durationMillis = durationMillis,
+    effectSource = null,
+)
+
+/** Gives the bytes of each clip from [read], which may return null or throw. */
+class FakeSoundFiles(private val read: (SoundClip) -> ByteArray? = { ByteArray(4) }) : SoundFiles {
+    override suspend fun read(projectId: ProjectId, clip: SoundClip): ByteArray? = read.invoke(clip)
+}
+
+/** Writes what [samples] gives for the content of the source file; records what is open. */
+internal class FakePcmDecoder(
+    private val onDecode: suspend (File, File) -> Unit = { _, _ -> },
+    private val samples: (ByteArray) -> ShortArray = { ShortArray(SAMPLE_RATE * CHANNELS) { 1_000 } },
+) : PcmDecoder {
+    /** Files in the work directory when each sound was decoded. */
+    val filesSeen = mutableListOf<Set<String>>()
+
+    override suspend fun decode(source: File, target: File, maxSamples: Long) {
+        filesSeen += source.parentFile!!.list()!!.toSet()
+        writePcm(target, samples(source.readBytes()).let { it.copyOf(minOf(it.size.toLong(), maxSamples * 2).toInt()) })
+        onDecode(source, target)
+    }
+}
+
+/** Raw sound as [DecodedSound] says. */
+fun writePcm(file: File, samples: ShortArray) {
+    val bytes = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+    samples.forEach { bytes.putShort(it) }
+    file.writeBytes(bytes.array())
+}
+
+/** Y, U and V of one place of an image. */
+data class YuvColor(val y: Int, val u: Int, val v: Int)
+
+internal fun Yuv420Image.colorAt(x: Int, y: Int): YuvColor {
+    val chroma = y / 2 * chromaWidth + x / 2
+    return YuvColor(
+        data[y * width + x].toInt() and 0xFF,
+        data[uOffset + chroma].toInt() and 0xFF,
+        data[vOffset + chroma].toInt() and 0xFF,
+    )
+}
+
+/** The colour of [argb] in an exported video. */
+internal fun yuvOf(argb: Int): YuvColor =
+    Yuv420Image(2, 2).also { argbToYuv420(IntArray(4) { argb }, it) }.colorAt(0, 0)
+
+/** Remembers what it is given; writes a small file. The hooks run inside the call they are named after. */
+internal class FakeMp4Writer(
+    private val point: Pair<Int, Int>? = null,
+    private val onImage: suspend (Int) -> Unit = {},
+    private val onClose: () -> Unit = {},
+    private val unsupported: Boolean = false,
+) : Mp4Writer,
+    Mp4Writer.Factory {
+    data class Image(val ptsMicros: Long, val color: YuvColor)
+
+    data class Sound(val ptsMicros: Long, val samples: List<Short>)
+
+    var spec: Mp4Spec? = null
+    val images = mutableListOf<Image>()
+    val sounds = mutableListOf<Sound>()
+    val order = mutableListOf<String>()
+    var finishedAt: Long? = null
+    var closed = 0
+
+    override fun requireSupported(width: Int, height: Int, fps: Int) {
+        if (unsupported) throw VideoSizeNotSupportedException(width, height)
+    }
+
+    override fun open(file: File, spec: Mp4Spec): Mp4Writer {
+        this.spec = spec
+        file.writeText("mp4")
+        return this
+    }
+
+    override suspend fun addImage(ptsMicros: Long, image: Yuv420Image) {
+        val (x, y) = point ?: (image.width / 2 to image.height / 2)
+        images += Image(ptsMicros, image.colorAt(x, y))
+        order += "image"
+        onImage(images.size)
+    }
+
+    override suspend fun addSound(ptsMicros: Long, samples: ShortArray, count: Int) {
+        sounds += Sound(ptsMicros, samples.take(count * CHANNELS))
+        order += "sound"
+    }
+
+    override suspend fun finish(durationMicros: Long) {
+        finishedAt = durationMicros
+    }
+
+    override fun close() {
+        closed++
+        onClose()
+    }
+}
