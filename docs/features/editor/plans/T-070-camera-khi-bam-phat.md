@@ -135,4 +135,5 @@ Không có.
 - **Test cũ viết lại (ADR-0031):** `EditorCameraTest.playback_getsTheKeys`. Câu cũ: `shownCamera` bằng `CAMERA_ORIGIN` khi đang phát. Câu mới: bằng `zoomed` khi khung phát đầu chưa có hình. Câu của plan: mục 3.1, "Bỏ điều kiện `playback != null`". Ý định giữ nguyên: khi phát, dự án được đưa đi cùng các điểm đặt và camera của khung không mất. Đối chứng: trên code cũ câu mới đỏ, nhận gốc.
 - **Kết quả CI:** `scripts/check.sh` trên máy, commit `f25ddad` (sau đó chỉ sửa nhật ký này): QUA, 4692 test JVM, 0 lỗi, 256 ảnh, không ảnh nào đổi. CI của PR này.
 - **Lệch so với plan:** Không có; câu của test cũ viết lại theo plan ở dòng trên. Làm rõ mục 3.1: khi đang hút màu ở công cụ camera, bấm phát thì thôi hút màu nên cảnh chuyển từ gốc sang camera ngay, sớm hơn trước.
-- **Việc còn lại:** kiểm trên máy thật (mục 4) với bản staging có commit này.
+- **Kiểm trên máy thật (2026-12-26):** đạt, bản 0.1.0-staging.23, Redmi Note 12, dự án có 8 âm. Ở công cụ camera, bấm phát ba lần ở khung 7, 38 và 11: canvas giữ camera của khung đang mở rồi sang khung phát, không về gốc (xem từng khung hình của bản quay). Với cọ ở khung 32: cảnh ở gốc rồi chạy theo camera, như câu 1 của mục 8. Không crash.
+- **Việc còn lại:** Không có.

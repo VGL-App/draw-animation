@@ -44,3 +44,4 @@ Không đưa vào repo. Mốc thời gian ở P-1 của [TS-20261225-01](../../.
 - **Xử lý:** T-070, đường làm nhanh. Nhật đồng ý trong phiên ngày 2026-12-25 ("Đồng ý triển khai tiếp theo các đề xuất của AI."). Đề xuất sửa: chưa có khung phát nào và công cụ là camera thì giữ camera của khung đang mở; viết lại một câu của `EditorCameraTest.playback_getsTheKeys`.
 - **Lý do:** Mục 3.1 của plan T-037 ghi "gốc khi phát", nên phiên tự chạy không tự sửa. Trên máy thật nháy thấy rõ bằng mắt.
 - **Liên kết:** ticket `features/editor/tickets/T-070-camera-khi-bam-phat.md`
+- **Kiểm lại:** 2026-12-26, bản 0.1.0-staging.23, cùng máy: không còn lỗi (nhật ký plan T-070).
