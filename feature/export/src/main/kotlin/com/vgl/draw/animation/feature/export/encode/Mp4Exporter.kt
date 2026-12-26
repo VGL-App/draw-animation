@@ -113,7 +113,8 @@ internal class DefaultMp4Exporter(
                     logger.info(TAG, "Export cancelled")
                 } else {
                     // Not the error itself: its message may hold a path.
-                    logger.warn(TAG, "Export failed: ${(e.cause ?: e).javaClass.simpleName}")
+                    val reason = if (e is VideoSizeNotSupportedException) e else e.cause ?: e
+                    logger.warn(TAG, "Export failed: ${reason.javaClass.simpleName}")
                 }
             }
             throw e

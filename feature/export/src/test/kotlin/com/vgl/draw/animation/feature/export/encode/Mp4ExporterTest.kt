@@ -221,6 +221,18 @@ class Mp4ExporterTest {
     }
 
     @Test
+    fun logs_sizeNotSupported_byItsName() = runTest {
+        val error = VideoSizeNotSupportedException(720, 720).apply { initCause(IOException("configure")) }
+
+        runCatching {
+            exporter(FakeMp4Writer(onImage = { throw error }))
+                .export(exportTestProject(listOf(1)), options(), workDir()) { _, _ -> }
+        }
+
+        assertEquals("Export failed: VideoSizeNotSupportedException", logger.entries.last().message)
+    }
+
+    @Test
     fun watermark_everyFrameOrNone() = runTest {
         val point = pillPoint(watermark.pillBounds(720, 720))
         val project = exportTestProject(listOf(1, 2, 1))
