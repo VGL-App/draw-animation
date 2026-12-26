@@ -224,6 +224,8 @@ Chỉ chạy thử cách chụp ảnh `opening`, vì hộp thoại là cửa s�
 
 ## 8. Câu hỏi cho người duyệt
 
+Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đồng ý triển khai tiếp theo đề xuất của AI."). Đây là trả lời các câu hỏi, chưa phải lời duyệt plan.
+
 1. **Mở lại bài đang dở có phải tải lại gói bài trước không?** Spec chỉ nói tải khi bài chưa mở lần nào.
    - Đề xuất của AI: không. Màn vẽ mở ngay với nét đã vẽ, thẻ bước tự tải và có nút thử lại. Đổi lại: khi gói trên máy đã mất và máy chủ lỗi, người dùng vào màn vẽ mà thẻ bước báo lỗi.
 2. **Bài đang dở mà dự án của nó không đọc được thì làm gì?** Tệp có thể hỏng hẳn, hay chỉ lỗi đọc nhất thời; app không phân biệt được.
