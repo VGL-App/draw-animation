@@ -46,6 +46,7 @@ import com.vgl.draw.animation.feature.editor.drawing.LayerCell
 import com.vgl.draw.animation.feature.editor.drawing.withCameraKey
 import java.io.IOException
 import kotlin.math.abs
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -378,6 +379,25 @@ class EditorPlaybackScreenTest {
         composeRule.waitForIdle()
         assertEquals("playing", true, view?.keepScreenOn)
         composeRule.onNodeWithTag(EditorTestTags.PLAY).performClick()
+        composeRule.waitForIdle()
+        assertEquals("stopped", false, view?.keepScreenOn)
+    }
+
+    /** The example of a lesson is watched without a touch too (plan T-071). */
+    @Test
+    fun route_keepsTheScreenOn_whileTheExampleOfALessonPlays() {
+        val repository = FakeEditorRepository(sampleLessonProject()).apply {
+            attempt.value = sampleAttempt(step = 2)
+            demoGate = CompletableDeferred()
+        }
+        var view: View? = null
+        val (viewModel, _) = showRoute(repository) { view = LocalView.current }
+        assertEquals("not playing", false, view?.keepScreenOn)
+        composeRule.runOnIdle { viewModel.onLessonDemo() }
+        composeRule.waitForIdle()
+        assertEquals("the example runs", true, viewModel.ready().lesson?.demoRunning)
+        assertEquals("playing", true, view?.keepScreenOn)
+        composeRule.runOnIdle { viewModel.onLessonDemo() }
         composeRule.waitForIdle()
         assertEquals("stopped", false, view?.keepScreenOn)
     }
