@@ -64,28 +64,31 @@ sealed interface ExportFailure {
 
 - Mỗi lần chạy dùng một thư mục mới `cacheDir/export/<uuid>`. Trước khi chạy, xóa mọi thư mục khác trong `cacheDir/export`: đó là phần còn lại của lần app bị tắt giữa chừng (KB-7). Một `Mutex` giữ cả lượt, gồm bước xóa, để lần mới không xóa thư mục của lần vừa hủy còn đang dọn.
 - MP4 đi qua `Mp4Exporter`, ba định dạng kia qua `GifPngExporter`.
-- Lỗi hay hủy thì xóa thư mục trong `NonCancellable`; `CancellationException` ném lại.
+- Lỗi hay hủy thì xóa thư mục trong `NonCancellable`; `CancellationException` ném lại. Bước dọn nằm **ngoài** mọi `withContext`, như `Mp4Exporter`: hủy đúng lúc file vừa xong chỉ lộ ra khi `withContext` trả về, và khi đó kết quả `Done` bị bỏ.
+- `discard()` dùng chung `Mutex` với `run()`, xóa mọi thư mục trong `cacheDir/export`. ViewModel gọi nó trong `NonCancellable`. Màn Xuất mở ra cũng gọi `discard()` một lần, để phần còn lại của lần app bị tắt (có thể hàng trăm MB) không chờ tới lần xuất sau (T-043, mục 6).
 - `IOException` và `OutOfMemoryError` (ảnh 1080p, T-043 mục 6) đổi thành `Failed`. Loại khác là lỗi lập trình, để app dừng như thường.
-- **Lý do lỗi:** `LowStorage` khi trong chuỗi nguyên nhân có `ErrnoException` với `ENOSPC`, hay khi chỗ trống của thư mục (`File.usableSpace`, đọc trước khi xóa file dở, cộng cỡ phần đã ghi) nhỏ hơn cỡ ước tính. `MediaMuxer` không báo riêng lỗi hết chỗ, nên cần cách thứ hai. Còn lại là `Other`, gồm cả `VideoSizeNotSupportedException` (câu hỏi 2).
+- **Lý do lỗi**, xét theo thứ tự: (1) `OutOfMemoryError` và `VideoSizeNotSupportedException` là `Other` (câu hỏi 2), kể cả khi máy ít chỗ; (2) trong chuỗi nguyên nhân có `ErrnoException` với `ENOSPC` là `LowStorage`; (3) chỗ trống của thư mục (`File.usableSpace`) nhỏ hơn cỡ ước tính là `LowStorage`, vì `MediaMuxer` không báo riêng lỗi hết chỗ; (4) còn lại là `Other`. Hai lớp nén đã xóa file dở trước khi ném lỗi, nên chỗ trống đọc lúc đó đã gồm phần vừa trả lại.
 - **Số MB cần giải phóng:** `max(10, làm tròn lên bội của 10 (cỡ ước tính − chỗ trống))`. Cỡ ước tính nằm ở hàm thuần `ExportSizeEstimate.bytes(project, options)`, tính cho cả bản chép vào thư viện của T-046 (nhân đôi phần file kết quả):
-  - MP4: `(tốc độ bit hình + 128 kbps) × thời lượng / 8`, cộng 176 KB cho mỗi giây âm được nghe, là file PCM tạm của T-043;
+  - MP4: `(tốc độ bit hình + 128 kbps) × thời lượng / 8` (tốc độ bit lấy từ hằng số của `CodecPorts.kt`, chuyển sang `internal`, không chép số), cộng 176 KB cho mỗi giây âm được nghe, là file PCM tạm của T-043;
   - GIF, GIF trong suốt: rộng × cao × số khung / 10; chuỗi PNG: rộng × cao × số khung / 4. Hai hệ số lấy từ số đo ở mục 4.1, có dư (câu hỏi 3).
-- `codecCall` của `CodecPorts.kt` đổi thêm `BufferOverflowException` và `BufferUnderflowException` thành `IOException` (ghi chú của rà soát T-043): không có thì một bộ nén có mặt phẳng ảnh lạ làm app dừng thay vì báo lỗi.
+- `codecCall` của `CodecPorts.kt` đổi thêm `BufferOverflowException` và `BufferUnderflowException` thành `IOException` (ghi chú của rà soát T-043): không có thì một bộ nén có mặt phẳng ảnh lạ làm app dừng thay vì báo lỗi. Hàm này cũng bọc phần giải mã âm: hai lỗi đó ở đấy thành "bỏ âm này", như mọi âm hỏng.
 
-**Trạng thái** (`ExportUiState`), thêm hai trạng thái; cả hai giữ `project`, `options`, `extrasUnlocked` để quay về trạng thái chọn mà không mất gì:
+**Trạng thái** (`ExportUiState`), thêm hai trạng thái; cả hai giữ nguyên bản `Options` đã bấm xuất (`base`) để quay về mà không mất gì, kể cả ảnh khung đầu của thẻ tóm tắt:
 
-- `Exporting(..., preview: ImageBitmap?, framesDone: Int, frameCount: Int, secondsLeft: Int?)`, có `percent` tính từ hai số.
-- `Error(..., preview: ImageBitmap?, reason: ExportFailure)`.
+- `Exporting(base: Options, framePreview: ImageBitmap?, framesDone: Int, frameCount: Int, secondsLeft: Int?)`, có `percent` tính từ hai số. `framePreview` là ảnh khung đang làm, chưa có thì hiện `base.preview`.
+- `Error(base: Options, reason: ExportFailure)`.
+- `open()` đọc xong ảnh khung đầu thì đặt vào `Options` hay `base` của hai trạng thái mới: người dùng có thể bấm xuất trước khi ảnh đầu đọc xong.
 
 **`ExportViewModel`:**
 
-- `onExport()`: chỉ từ `Options` hay `Error`. Ghi `export_start`, đặt dấu `savedState["exporting"] = true`, chuyển sang `Exporting` với 0 khung, chạy `ExportRunner` trong `viewModelScope`. "Try again" gọi cùng hàm này.
+- `onExport()`: chỉ từ `Options` hay `Error`. Xóa `stoppedNotice`, ghi `export_start`, đặt dấu `savedState["exporting"] = true`, chuyển sang `Exporting` với 0 khung, chạy `ExportRunner` trong `viewModelScope`. "Try again" gọi cùng hàm này.
 - `onFrameDone` đến từ luồng nén: đưa vào `MutableStateFlow` bằng `update`, bỏ qua khi `done` không lớn hơn số đang có, hay khi trạng thái không còn là `Exporting` của lượt này. Mỗi lượt có một số thứ tự, để khung cuối của lượt đã hủy không đổi lượt mới.
-- **Thời gian còn lại:** `ceil(thời gian từ lúc khung đầu xong / (khung đã làm − 1) × khung còn lại)`, giây; `null` khi chưa đủ 2 khung hay chưa đủ 1 giây từ mốc đó. Đồng hồ là `() -> Long` đưa vào (thời gian thực là `SystemClock.elapsedRealtime`). Mốc là lúc khung đầu xong, vì trước đó MP4 còn giải mã âm (T-043) và phần đó không lặp lại ở mỗi khung.
-- **Ảnh khung đang làm:** một coroutine riêng đọc khung mới nhất bằng `ExportRepository.preview(project, frameIndex)`, tối đa hai lần mỗi giây, bỏ khung ở giữa. Lỗi đọc thì giữ ảnh cũ. Ảnh nhỏ (`RenderSize.thumbnail`), nên không làm chậm việc xuất đáng kể. Dừng cùng lượt xuất.
+- **Thời gian còn lại:** `ceil(thời gian từ lúc khung đầu xong / (khung đã làm − 1) × khung còn lại)`, giây; `null` khi chưa đủ 2 khung hay chưa đủ 1 giây từ mốc đó. Không còn khung nào thì cũng là `null`, để không hiện "about 0 s left". Đồng hồ là `fun interface ExportClock`, cung cấp bằng `@Provides` trong `ExportEncodingModule` theo mẫu `LoadingClock` (Hilt không tự có `() -> Long`); thời gian thực là `SystemClock.elapsedRealtime`. Mốc là lúc khung đầu xong, vì trước đó MP4 còn giải mã âm (T-043) và phần đó không lặp lại ở mỗi khung.
+- **Ảnh khung đang làm:** một `Flow` của khung mới nhất, có `conflate`, mỗi ảnh đọc bằng `ExportRepository.preview(project, frameIndex)` rồi `delay(500)` trước khi nhận khung kế. Không viết vòng `while (true) { delay }`, vì `advanceUntilIdle()` trong test sẽ không bao giờ xong. `IOException` và `OutOfMemoryError` thì giữ ảnh cũ: bộ vẽ giải mã cả ô 1080p song song với bộ nén. Dừng cùng lượt xuất. Ảnh vẽ có nền giấy cả với chuỗi PNG và GIF trong suốt, khác file thật; chấp nhận. Mức làm chậm việc xuất chưa đo, kiểm ở máy thật.
 - `onCancel()`: chỉ từ `Exporting`. Về `Options` ngay, không chờ job dọn xong.
 - `onLeftApp()`: như hủy, và đặt `stoppedNotice = true` (`StateFlow<Boolean>`, lưu ở `savedState`). `onStoppedNoticeShown()` xóa dấu.
 - Lúc tạo ViewModel mà `savedState["exporting"]` còn `true` (app bị hệ thống tắt giữa lượt): xóa dấu, đặt `stoppedNotice`. Trạng thái là `Options` như thường. Trường hợp này cũng phủ Android 8, vốn lưu trạng thái trước `ON_STOP`.
+- `onExtrasGranted` nhận cả khi đang `Exporting` hay `Error`: lưu `KEY_UNLOCKED`, đặt `base.extrasUnlocked`, không đổi tùy chọn của lượt đang chạy. Người dùng có thể bấm "Watch ad", Back, rồi bấm xuất trong lúc quảng cáo còn đang nạp; không nhận thì mất lượt mở.
 - `Done` khi chưa có T-046: gọi `discard()`, về `Options`, phát hiệu ứng "Coming soon" (câu hỏi 1). Không ghi sự kiện nào.
 - `Failed`: ghi `export_fail`, sang `Error`.
 - Dấu `exporting` xóa ở mọi lối ra khỏi `Exporting`. `onCleared` hủy `viewModelScope`, và `ExportRunner` tự dọn.
@@ -94,16 +97,21 @@ sealed interface ExportFailure {
 
 - `BackHandler(enabled = uiState is Exporting) { viewModel.onCancel() }`. Trạng thái khác thì back để cho vỏ app như cũ.
 - `LifecycleEventEffect(ON_STOP)`: activity không đang dựng lại (`LocalActivity.current?.isChangingConfigurations != true`) thì gọi `viewModel.onLeftApp()`, theo mẫu `EditorScreen` đang dùng. Xoay máy và gập mở không dừng việc xuất.
-- Màn sáng trong lúc xuất: `view.keepScreenOn = true` khi `Exporting`, như `EditorSoundSheet`. Không có thì máy tự tắt màn hình sau 30 giây và việc xuất dừng theo KB-7.
-- Thông báo dừng hiện bằng `SnackbarHost` có sẵn, khi app đã quay lại (`repeatOnLifecycle(RESUMED)`), rồi mới gọi `onStoppedNoticeShown()`.
+- Màn sáng trong lúc xuất: `view.keepScreenOn = true` khi `Exporting`, bằng `DisposableEffect` có `onDispose` trả về `false`, viết lại trong `:feature:export` theo mẫu `EditorSoundSheet` (hàm ở đó là `internal`). Không có thì máy tự tắt màn hình sau 30 giây và việc xuất dừng theo KB-7.
+- `unlock` nhận `extrasUnlocked` của cả ba trạng thái (`base` với hai trạng thái mới), để hộp thoại không hỏi quảng cáo lần hai.
+- Thêm tham số composable `waitMrec`, mặc định `AdSlot(AdPlacement.EXPORT_WAIT_MREC, it)`, như `mrec`; test truyền bản giả. `ExportScreen` cũng nhận nó.
+- Thông báo dừng hiện bằng `SnackbarHost` có sẵn, khi app đã quay lại (`repeatOnLifecycle(RESUMED)`), rồi mới gọi `onStoppedNoticeShown()`. Bấm xuất thì đóng thông báo đang hiện, để nó không đè MREC của màn chờ.
 
 **Giao diện** (`ExportProgressContent.kt`), số đo ở `design/context/ExportScreen_exporting_*.md` và `ExportScreen_error_*.md`:
 
-- **Đang xuất:** thanh trên chỉ có "Exporting" (`headlineSmall`, lề trái 20), không có nút đóng. Một cột cuộn được, lề 24, cách nhau 16: ảnh khung (cao tối đa 284 dp, giữ tỷ lệ dự án, có watermark khi bật; dùng lại `ProjectPreview`, chuyển từ `private` sang `internal`), dòng "Making your…", `LinearProgressIndicator` cao 8 dp bo tròn (truyền `progress`, không phải loại chạy mãi), hàng số liệu, "Cancel" cao 48 dp. MREC ghim dưới phần cuộn, cách "Cancel" ít nhất 24 dp, cách đáy 24 dp, giữ chỗ bằng `heldSpace()` có sẵn (chuyển sang `internal`).
-- Cửa sổ thấp: ảnh khung co lại theo chỗ còn trống, thấp nhất 96 dp; vẫn không đủ thì phần trên cuộn.
+- **Đang xuất:** thanh trên chỉ có "Exporting" (`headlineSmall`, lề trái 20), không có nút đóng. Một cột cuộn được, lề 24, cách nhau 16: ảnh khung (cao tối đa 284 dp, giữ tỷ lệ dự án, có watermark khi bật; dùng lại `ProjectPreview`, chuyển từ `private` sang `internal`), dòng "Making your…", `LinearProgressIndicator` cao 8 dp bo tròn (truyền `progress`, không phải loại chạy mãi), hàng số liệu, "Cancel" cao 48 dp. MREC giữ chỗ bằng `heldSpace()` có sẵn (chuyển nó và `HeldHeight` sang `internal`), cách đáy 24 dp.
+- **MREC đặt ở đâu** tùy phần còn lại dưới thanh trên, sau khi trừ MREC và lề của nó (274 dp):
+  - còn từ 308 dp (đủ cho ảnh 96 dp, chữ, "Cancel" và 24 dp cách quảng cáo): MREC ghim đáy, ngoài phần cuộn, có 24 dp cố định ở giữa, nên "Cancel" không bao giờ trôi sát quảng cáo;
+  - ít hơn (360 × 640, xoay ngang): MREC là phần tử cuối của cột cuộn, dưới "Cancel" 24 dp.
+- Ảnh khung co lại theo chỗ còn trống để "Cancel" thấy trọn mà chưa phải cuộn, ở cỡ chữ 1.0. Xoay ngang thì ảnh có thể thấp dưới 96 dp, tới 56 dp thì bỏ hẳn ảnh. Cỡ chữ lớn thì cuộn được.
 - Hàng số liệu không phải `liveRegion`, vì đọc lại mỗi khung làm TalkBack nói liên tục. Thanh tiến độ mang ngữ nghĩa tiến độ có sẵn của Material.
 - **Lỗi:** thanh trên như trạng thái chọn; giữa màn là vòng tròn 72 dp `errorContainer` với icon lỗi 36 dp, "Export didn't finish" (`headlineSmall`), lời giải thích (`bodyLarge`), căn giữa, cuộn được. Ghim đáy: "Try again" (`PrimaryButton`, icon `Icons.Rounded.Refresh` như `LessonsScreen`) và "Back to editor" (nút chữ, truyền màu `primary` rõ).
-- `InContentAds` nhận vị trí theo trạng thái: `EXPORT_OPTIONS_MREC` ở trạng thái chọn, `EXPORT_WAIT_MREC` khi đang xuất, danh sách rỗng ở trạng thái lỗi.
+- `InContentAds` nhận một danh sách cố định `[EXPORT_OPTIONS_MREC, EXPORT_WAIT_MREC]` ở mọi trạng thái, vì danh sách của một màn không được đổi (KDoc của `InContentAds`). Khai báo không làm quảng cáo hiện; trạng thái lỗi chỉ không gọi `AdSlot`.
 - `testTag` mới: `export_progress`, `export_cancel`, `export_wait_mrec`, `export_error`, `export_error_retry`, `export_error_back`.
 
 **Chữ mới** (tiếng Anh, tiếng Việt), lấy nguyên từ thiết kế và spec: "Exporting" ("Đang xuất"), "Making your video…" ("Đang làm video…"), "Making your GIF…" ("Đang làm GIF…"), "Making your images…" ("Đang làm ảnh…"), "Frame %1$d of %2$d" ("Khung %1$d trên %2$d"), "%1$d%%" (không dịch), "%1$d%% · about %2$d s left" ("%1$d%% · còn khoảng %2$d giây"), "Cancel" ("Hủy"), "Export didn't finish" ("Chưa xuất xong"), "Your project is safe. The phone is low on storage: free up about %1$d MB and try again." ("Dự án của bạn vẫn an toàn. Máy sắp hết bộ nhớ: hãy giải phóng khoảng %1$d MB rồi thử lại."), "Your project is safe. Something went wrong while making the file. Please try again." ("Dự án của bạn vẫn an toàn. Có lỗi khi làm file. Hãy thử lại."), "Back to editor" ("Về màn vẽ"), "Export stopped because you left the app. Tap Export to start again." ("Đã dừng xuất vì bạn rời ứng dụng. Bấm Xuất để làm lại."). "Try again" dùng lại `export_retry`.
@@ -122,11 +130,11 @@ sealed interface ExportFailure {
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportUiState.kt` | `Exporting`, `Error` |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportViewModel.kt` | Xuất, hủy, rời app, sự kiện |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportScreen.kt` | Trạng thái mới, back, vòng đời, giữ màn sáng, thông báo |
-| Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportOptionsContent.kt` | `ProjectPreview`, `heldSpace` thành `internal` |
+| Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportOptionsContent.kt` | `ProjectPreview`, `heldSpace`, `HeldHeight` thành `internal` |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/data/ExportRepository.kt` | `preview` nhận số thứ tự khung |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/data/DefaultExportRepository.kt` | Như trên |
-| Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/encode/CodecPorts.kt` | `codecCall` đổi thêm hai loại lỗi đệm |
-| Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/di/ExportEncodingModule.kt` | Cung cấp `ExportRunner`, một bản cho cả app |
+| Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/encode/CodecPorts.kt` | `codecCall` đổi thêm hai loại lỗi đệm; hằng số tốc độ bit thành `internal` |
+| Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/di/ExportEncodingModule.kt` | Cung cấp `ExportRunner` (một bản cho cả app), `ExportClock` |
 | Sửa | `feature/export/src/main/res/values/strings.xml` | Chữ mới |
 | Sửa | `feature/export/src/main/res/values-vi/strings.xml` | Bản tiếng Việt |
 | Tạo | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/DefaultExportRunnerTest.kt` | Test chạy, dọn, xếp loại lỗi |
@@ -137,12 +145,13 @@ sealed interface ExportFailure {
 | Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/ExportScreenScreenshotTest.kt` | Ảnh hai trạng thái mới |
 | Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/ExportScreenTest.kt` | Chỉ thêm tham số ở chỗ dựng màn, khi cần |
 | Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/DefaultExportRepositoryTest.kt` | Test ảnh của khung bất kỳ |
-| Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/Fakes.kt` | `FakeExportRunner`, đồng hồ giả |
+| Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/Fakes.kt` | `FakeExportRunner`, đồng hồ giả; `FakeExportRepository` trả ảnh khác nhau theo `frameIndex` |
 | Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/encode/CodecPortsTest.kt` | Test hai loại lỗi đệm |
 | Tạo | `feature/export/src/test/screenshots/ExportScreen_exporting_light.png` | Ảnh chuẩn |
 | Tạo | `feature/export/src/test/screenshots/ExportScreen_exporting_dark.png` | Ảnh chuẩn |
 | Tạo | `feature/export/src/test/screenshots/ExportScreen_exporting_small.png` | Ảnh chuẩn khung thấp |
 | Tạo | `feature/export/src/test/screenshots/ExportScreen_exporting_unfolded.png` | Ảnh chuẩn máy gập mở |
+| Tạo | `feature/export/src/test/screenshots/ExportScreen_exporting_landscape.png` | Ảnh chuẩn xoay ngang |
 | Tạo | `feature/export/src/test/screenshots/ExportScreen_error_light.png` | Ảnh chuẩn |
 | Tạo | `feature/export/src/test/screenshots/ExportScreen_error_dark.png` | Ảnh chuẩn |
 | Tạo | `feature/export/src/test/screenshots/ExportScreen_error_small.png` | Ảnh chuẩn khung thấp |
@@ -188,19 +197,20 @@ Bản giả: `FakeExportRunner` giữ lượt chạy tới khi test cho xong, ch
 | --- | --- | --- |
 | KB-4: sang trạng thái đang xuất | Unit test | `ExportViewModelTest.export_exportingThenProgress`: `Exporting` với 0 khung, đúng tùy chọn đưa cho runner; `(29, 48)` thì `percent` là 60 |
 | KB-4: phần trăm không lùi | Unit test | `progress_neverGoesBack`: 1, 3, 2 thì giữ 3; khung của lượt đã hủy tới sau khi lượt mới bắt đầu thì lượt mới vẫn 0 |
-| KB-4: thời gian còn lại | Unit test | `secondsLeft_fromFramesDone`: đồng hồ giả, khung đầu xong ở giây 5 (giải mã âm), rồi mỗi khung 0,5 giây: chưa đủ 2 khung là `null`; sau 11 khung của 48 là 19 |
-| KB-4: ảnh khung đang làm | Unit test | `preview_followsLatestFrame`: 10 khung xong trong nửa giây thì đọc nhiều nhất hai ảnh, ảnh cuối là khung mới nhất; đọc lỗi thì giữ ảnh cũ |
-| KB-4: hủy | Unit test | `cancel_backToOptions`: runner bị hủy, `Options` với lựa chọn và mở khóa cũ, không có sự kiện `export_fail` |
+| KB-4: thời gian còn lại | Unit test | `secondsLeft_fromFramesDone`: đồng hồ giả, khung đầu xong ở giây 5 (giải mã âm), rồi mỗi khung 0,5 giây: chưa đủ 2 khung là `null`; sau 11 khung của 48 là 19; khung cuối xong thì `null` |
+| KB-4: ảnh khung đang làm | Unit test | `preview_followsLatestFrame`: 10 khung xong trong nửa giây thì đọc nhiều nhất hai ảnh, ảnh cuối là khung mới nhất; đọc lỗi (`IOException`, `OutOfMemoryError`) thì giữ ảnh cũ |
+| KB-4: hủy | Unit test | `cancel_backToOptions`: runner bị hủy, `Options` với lựa chọn và mở khóa cũ, `preview` vẫn là ảnh khung 0 sau khi ảnh đang làm đã đổi sang khung khác, không có sự kiện `export_fail`; `exportBeforeFirstPreview_cancel_previewShows`: bấm xuất khi ảnh đầu chưa đọc xong, đọc xong rồi hủy thì thẻ có ảnh |
+| KB-3: mở khóa tới giữa lúc xuất | Unit test | `grantedWhileExporting_kept`: `onExtrasGranted` khi đang xuất: tùy chọn của lượt không đổi, hủy xong thì `extrasUnlocked` là đúng |
 | KB-4: back như "Cancel" | Compose UI test | `ExportRouteTest.back_whileExporting_cancels`: `closeCalls` là 0, về trạng thái chọn; đối chứng: back lần nữa thì `BackHandler` không nhận |
-| KB-4: không để lại file dở | Unit test | `DefaultExportRunnerTest.cancel_deletesWorkFolder`, `failure_deletesWorkFolder`; đối chứng: chạy xong thì file còn tới `discard` |
+| KB-4: không để lại file dở | Unit test | `DefaultExportRunnerTest.cancel_deletesWorkFolder`, `failure_deletesWorkFolder`; đối chứng: chạy xong thì file còn tới `discard`; `cancel_asItFinishes_deletesWorkFolder`: lớp nén giả trả về xong rồi job bị hủy trước khi runner trả kết quả: thư mục trống |
 | KB-4: đúng lớp nén | Unit test | `DefaultExportRunnerTest.format_picksExporter`: bốn định dạng |
-| KB-7: phần còn lại của lần app bị tắt | Unit test | `DefaultExportRunnerTest.oldFolders_deletedBeforeRun`: hai thư mục cũ bị xóa trước khi lớp nén được gọi; `newRun_waitsForCancelledOne`: lần mới không xóa thư mục của lần đang dọn |
-| KB-6: thiếu bộ nhớ | Unit test | `DefaultExportRunnerTest.lowStorage_byErrno`, `lowStorage_byFreeSpace`: chỗ trống 100 MB, ước tính 143 MB thì 50 MB; `muchSpace_other`; `outOfMemory_isOther`; `sizeNotSupported_isOther` |
+| KB-7: phần còn lại của lần app bị tắt | Unit test | `DefaultExportRunnerTest.oldFolders_deletedBeforeRun`: hai thư mục cũ bị xóa trước khi lớp nén được gọi; `newRun_waitsForCancelledOne`: lần mới không xóa thư mục của lần đang dọn; `ExportViewModelTest.opens_discardsLeftovers` |
+| KB-6: thiếu bộ nhớ | Unit test | `DefaultExportRunnerTest.lowStorage_byErrno`, `lowStorage_byFreeSpace`: chỗ trống 100 MB, ước tính 143 MB thì 50 MB; `muchSpace_other`; `outOfMemory_isOther`, `sizeNotSupported_isOther`: cả hai đặt chỗ trống nhỏ hơn ước tính |
 | KB-6: số MB | Unit test | `ExportSizeEstimateTest`: MP4 1080p 4 giây không âm; có một âm 2 giây; GIF; chuỗi PNG; cỡ tăng theo số khung |
 | KB-6: trạng thái lỗi, thử lại | Unit test | `ExportViewModelTest.fails_error_retryFromZero`: `Error` đúng lý do; thử lại thì cùng tùy chọn, 0 khung, `export_start` ghi lần hai |
-| KB-6: rời màn lỗi | Compose UI test | `ExportRouteTest.error_backToEditor_closes`: nút và nút đóng đều gọi `onClose` |
+| KB-6: rời màn lỗi | Compose UI test | `ExportRouteTest.error_backToEditor_closes`: nút và nút đóng đều gọi `onClose`; `error_systemBack_leftToHost`: nút quay lại của hệ thống không bị route chặn, đích của `NavHost` đổi |
 | Sự kiện | Unit test | `ExportViewModelTest.events_startAndFail`: đúng tham số cho MP4 1080p và GIF trong suốt 720p không watermark; hai lý do; hủy và rời app không ghi `export_fail`; bấm hai lần ghi một `export_start` |
-| KB-7: rời app | Compose UI test | `ExportRouteTest.leaveApp_stops_noticeOnReturn`: activity về `CREATED` thì runner bị hủy; về `RESUMED` thì trạng thái chọn và thông báo hiện một lần; lần rời app sau, khi không xuất, không có thông báo |
+| KB-7: rời app | Compose UI test | `ExportRouteTest.leaveApp_stops_noticeOnReturn`: activity về `CREATED` thì runner bị hủy; về `RESUMED` thì trạng thái chọn và thông báo hiện một lần; lần rời app sau, khi không xuất, không có thông báo; `noticeShowing_exportAgain_noticeGone` |
 | KB-7: xoay máy không dừng | Compose UI test | `ExportRouteTest.recreate_keepsExporting`: `recreate()` lúc đang xuất: runner không bị hủy, tiến độ còn |
 | KB-7: app bị tắt hẳn | Unit test | `ExportViewModelTest.killedWhileExporting_notice`: ViewModel mới với `SavedStateHandle` cũ: `Options` với lựa chọn cũ, có thông báo; đối chứng: hủy trước rồi dựng lại thì không |
 | Màn sáng khi đang xuất | Compose UI test | `ExportRouteTest.keepsScreenOn_onlyWhileExporting` |
@@ -208,12 +218,14 @@ Bản giả: `FakeExportRunner` giữ lượt chạy tới khi test cho xong, ch
 | Lỗi đệm của bộ nén | Unit test | `CodecPortsTest.bufferErrors_areIOException` |
 | Giao diện đang xuất | Compose UI test | `ExportProgressScreenTest`: chữ của bốn định dạng, không có "about" khi `secondsLeft` là `null`, không có nút đóng, "Cancel" cao ít nhất 48 dp, MREC cách "Cancel" ít nhất 24 dp ở khung 411 × 891 và 360 × 640, MREC tắt thì không chiếm chỗ |
 | Giao diện lỗi | Compose UI test | `ExportProgressScreenTest`: hai lời giải thích, màu chữ "Back to editor" đo trên ảnh vẽ ra, không có MREC |
+| KB-9: "Cancel" không bị cắt | Compose UI test | `ExportProgressScreenTest.cancel_visibleWithoutScrolling`: khung 360 × 640 và 640 × 360, có MREC 250 dp, cỡ chữ 1.0: "Cancel" nằm trọn trong khung nhìn khi chưa cuộn |
 | KB-9: màn thấp, chữ lớn | Compose UI test | `ExportProgressScreenTest.smallScreen_largeText_everythingReachable`: khung 360 × 640, cỡ chữ 2.0: "Cancel", "Try again" tới được, chữ không bị cắt |
 | Đúng thiết kế | Screenshot test, ảnh so sánh `scripts/design-compare.sh export` | `ExportScreen_exporting_light`, `ExportScreen_exporting_dark`, `ExportScreen_error_light`, `ExportScreen_error_dark` |
-| KB-9: màn thấp, máy gập | Screenshot test | `ExportScreen_exporting_small.png`, `ExportScreen_error_small.png` (khung `w360dp-h640dp-xxhdpi`), `ExportScreen_exporting_unfolded.png` (khung `w673dp-h841dp-xxhdpi`) |
+| KB-9: màn thấp, máy gập | Screenshot test | `ExportScreen_exporting_small.png`, `ExportScreen_error_small.png` (khung `w360dp-h640dp-xxhdpi`), `ExportScreen_exporting_unfolded.png` (khung `w673dp-h841dp-xxhdpi`), `ExportScreen_exporting_landscape.png` (khung `w640dp-h360dp-xxhdpi`) |
 | Ảnh thiết kế của ticket khác (T-042): `ExportScreen_options_light`, `ExportScreen_options_dark` | Screenshot test | Đã có, không đổi |
 | Ảnh thiết kế của ticket khác (T-046): `ExportScreen_done_light`, `ExportScreen_done_dark` | Screenshot test | T-046 vẽ |
-| Xuất thật trên máy: thời gian, máy nóng, tắt màn hình giữa chừng | Kiểm tra thủ công (máy thật: FPS, khung hình) | Xuất 48 khung ở 1080p, ghi thời gian; xuất rồi về màn hình chính, quay lại xem thông báo |
+| Xuất thật trên máy: thời gian, máy nóng, tắt màn hình giữa chừng | Kiểm tra thủ công (máy thật: FPS, khung hình) | Xuất 48 khung ở 1080p, ghi thời gian có và không có ảnh khung đang làm |
+| Về màn hình chính khi đang xuất, quay lại xem thông báo | Kiểm tra thủ công (máy thật: khác, kịch bản emulator không có lệnh đưa app ra nền) | Xuất rồi bấm Home, mở lại app |
 
 **Ngoại lệ viết test trước:** dòng nối ở `ExportEncodingModule`, trình biên dịch và Hilt kiểm.
 
@@ -239,11 +251,11 @@ Vẫn chạy thử các giả định của mục 3.1 bằng một test tạm (�
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
 | A. Phạm vi thay đổi | 2 | Nhiều phần của `:feature:export`, không chạm module khác |
-| B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đã duyệt; bốn câu hỏi ở mục 8, câu nào cũng có đề xuất |
-| C. Khả năng kiểm chứng tự động | 2 | Luồng kiểm được bằng test; thời gian xuất và hết bộ nhớ thật chỉ thấy trên máy |
+| B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đã duyệt; năm câu hỏi ở mục 8, câu nào cũng có đề xuất |
+| C. Khả năng kiểm chứng tự động | 3 | Phụ thuộc vòng đời app và thiết bị; luồng kiểm được bằng test, thời gian xuất và hết bộ nhớ thật chỉ thấy trên máy |
 | D. Ảnh hưởng chéo | 1 | T-046, T-047 sửa tiếp các file này |
 | E. Độ mới của kỹ thuật | 1 | Ghép các mẫu đã có |
-| **Tổng** | 7 | **Mức: Cao** vì chạm điểm chặn |
+| **Tổng** | 8 | **Mức: Cao** vì chạm điểm chặn |
 
 ## 6. Ảnh hưởng chéo
 
@@ -256,21 +268,23 @@ Vẫn chạy thử các giả định của mục 3.1 bằng một test tạm (�
 
 ## 7. Điều kiện dừng riêng
 
-- Ảnh chuẩn nào ngoài bảy ảnh mới của mục 3.2 đổi: dừng.
+- Ảnh chuẩn nào ngoài tám ảnh mới của mục 3.2 đổi: dừng.
 - Phải sửa `:core:ads` thì dừng.
 
 ## 8. Câu hỏi cho người duyệt
 
 1. **Xuất xong khi chưa có T-046 thì app làm gì?** File đã làm xong nhưng chưa có chỗ lưu.
    - Đề xuất của AI: xóa file, về trạng thái chọn, báo "Coming soon". Chỉ bản staging thấy điều này. Phương án khác: duyệt T-045 và T-046 cùng một đợt để khoảng này chỉ dài một task.
-2. **Máy không nén được 1080p thì báo gì?** Khi duyệt T-043 (câu hỏi 6), anh đã đồng ý T-045 khuyên chọn 720p, nhưng spec KB-6 chỉ có hai câu: thiếu bộ nhớ và câu chung. Với câu chung, người dùng thử lại mãi vẫn lỗi.
-   - Đề xuất của AI: thêm vào spec câu "Your project is safe. This phone can't make a 1080p video. Go back, choose 720p and try again.", và nút "Try again" ở lỗi này đưa về trạng thái chọn. Spec phải được xác nhận lại trước khi duyệt plan; khi đó plan thêm lý do `SizeNotSupported` và một test. Chưa sửa spec thì plan dùng câu chung, `reason` là `other`.
+2. **(Trả lời trước khi duyệt.) Máy không nén được 1080p thì báo gì?** Khi duyệt T-043 (câu hỏi 6), anh đã đồng ý T-045 khuyên chọn 720p, nhưng spec KB-6 chỉ có hai câu: thiếu bộ nhớ và câu chung. Với câu chung, người dùng thử lại mãi vẫn lỗi.
+   - Đề xuất của AI: thêm vào spec câu "Your project is safe. This phone can't make a 1080p video. Go back, choose 720p and try again.", và nút "Try again" ở lỗi này đưa về trạng thái chọn. Spec phải được xác nhận lại trước khi duyệt plan; khi đó plan ra phiên bản mới với `ExportFailure.SizeNotSupported`, câu chữ này, và test `sizeNotSupported_backToOptions`; `reason` của `export_fail` vẫn là `other`, vì spec chỉ có hai giá trị. Plan hiện viết theo spec đang có: câu chung.
 3. **Số MB cần giải phóng tính theo hệ số ước chừng cho GIF và PNG có được không?** Thiết kế chỉ có ví dụ "about 50 MB". Hệ số đo trên một tranh thử (mục 4.1); tranh có ảnh chụp làm nền sẽ lớn hơn.
    - Đề xuất của AI: được. Chữ là "about", và số chỉ hiện khi máy thật sự thiếu chỗ. Đo lại trên dự án thật sau T-046 rồi chỉnh.
 4. **Giữ màn sáng trong lúc xuất có được không?** Spec không nói. Không giữ thì máy tự tắt màn hình sau 30 giây tới 2 phút, và theo KB-7 việc xuất dừng dù người dùng không làm gì.
    - Đề xuất của AI: giữ sáng, chỉ khi đang xuất.
+5. **Chạm vào quảng cáo của màn chờ thì việc xuất dừng, có chấp nhận không?** Chạm `export_wait_mrec` mở trình duyệt, tức là rời app, nên theo KB-7 việc xuất dừng và người dùng phải làm lại.
+   - Đề xuất của AI: chấp nhận, đúng chữ của spec. Phương án khác: tắt khóa `is_show_export_wait_mrec` cho tới khi có số liệu.
 
-**Rà soát độc lập:** chưa rà soát.
+**Rà soát độc lập (2026-12-26, agent mới, chỉ đọc, trên plan):** 2 chặn, 9 nên sửa, 11 ghi chú. Đã sửa cả 11 điểm chặn và nên sửa cùng các ghi chú trong plan; phần sửa chưa được rà soát lại. Hai điểm chặn: hủy xong thẻ tóm tắt mất ảnh khung đầu; MREC ghim đáy làm "Cancel" bị cắt ở 360 × 640 và khi xoay ngang.
 
 ## 9. Quyết định duyệt
 
