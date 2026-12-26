@@ -1,7 +1,7 @@
 ---
 ticket: T-039
 title: Chỉ dẫn bài học trên màn vẽ
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 8                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: medium           # low | medium | high
@@ -283,3 +283,19 @@ Ghi ảnh chuẩn: `./gradlew :feature:editor:recordRoborazziDebug :feature:edit
 - **Ghi chú:** AI ghi theo lời Nhật trong phiên, nguyên văn: "Duyệt. Đồng ý triển khai theo đề xuất của AI.", trả lời câu hỏi của AI: "Anh có duyệt plan T-039 bản hiện tại (rủi ro trung bình, 8 điểm), và đồng ý để em ghi lời duyệt vào plan rồi merge PR #158 vào `main` khi CI xanh không?"
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261225-02, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #163, commit merge `e245d58`, 2026-12-26 08:13 UTC).
+- **Nhánh, PR:** `claude/T-039-chi-dan-bai-hoc`, PR #163. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng, lấy code từ nhánh thử `3f1ce39` theo mục 3.1: test và khung rỗng `f4eeb06`, code `45f0401`, cả hai trùng nhánh thử; phần sửa theo rà soát `2fe0b70`, `9d08b2d`; ảnh chuẩn và ảnh so sánh `063e494`, ghi trên Linux, lệch tối đa 1/255 so với ảnh của nhánh thử.
+- **Test viết trước:** test JVM mọi module trên khung rỗng: 4757 test, 56 đỏ, đúng phân bổ ở mục 4.1, không test nào của module khác đỏ.
+- **Đối chứng (chạm hai lần liền):** bỏ mốc chặn 500 ms thì `next_twiceAtOnce_oneStep` đỏ; bỏ `lessonMoving` thì `next_twiceWhileUndoRuns_oneStep` đỏ.
+- **Rà soát độc lập:** 0 chặn, 1 nên sửa, 3 ghi chú. Đã sửa điểm nên sửa: thẻ giữ vị trí cuộn của bước cũ khi sang bước; test `EditorLessonScreenTest.nextStep_textFromItsTop` đỏ trước khi sửa. Rà soát lại phần sửa: 0 điểm. Các ghi chú ở báo cáo phiên, mục Cần người kiểm tra.
+- **Kết quả CI:**
+  - `scripts/check.sh`: "Test JVM: 4758 test, 0 lỗi. Ảnh screenshot: 259", "Cổng chất lượng: QUA".
+  - `pr-check` 51917084537 xanh, một vòng.
+  - `main-guard`: 51920301941 xanh (guard, ui-test).
+- **Lệch so với plan:** Không có tệp ngoài mục 3.2. Tệp test chỉ thêm một test sau commit test, theo điểm nên sửa của rà soát (ADR-0029); không câu khẳng định nào đổi.
+- **Kịch bản emulator:** plan không có kịch bản (chưa có lối mở bài học). `device-session` 51920346977: 8/8 kịch bản có sẵn đạt, màn vẽ của dự án thường không đổi.
+- **Cần người xem:** hai ảnh so sánh `lesson-step`; hai ghi chú của rà soát; sau T-052: làm trọn một bài, TalkBack, nhịp đoạn mẫu trên máy yếu.

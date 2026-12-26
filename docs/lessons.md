@@ -354,3 +354,13 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `docs/auto-run.md`, mục Kiểm tra build ở chế độ nền, ý 4: lệnh nền kết thúc bằng mã của chính `check.sh` (`rc=$?; ...; exit $rc`); đọc kết quả trong một lệnh riêng; xóa worktree và Gradle của task chỉ chạy khi mã là 0.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-034. Vùng cuộn dùng lại cho nhiều nội dung giữ vị trí cuộn cũ khi nội dung đổi
+
+- **Trạng thái:** proposed. **Loại:** plan. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261225-02, T-039 (PR #163).
+- **Chuyện gì:** thẻ bài học đổi lời tại chỗ khi sang bước, còn `rememberScrollState()` không gắn với bước. Trên màn thấp hay chữ lớn, người dùng cuộn hết lời của một bước rồi bấm "Next step" thì bước mới mở ra ở giữa lời, tên bước bị khuất. Plan có test cuộn trong một bước nhưng không có test đổi bước sau khi cuộn. Rà soát plan và rà soát code thử trước phiên đều không thấy; rà soát độc lập của phiên tìm ra bằng cách đọc code.
+- **Bằng chứng:** test `EditorLessonScreenTest.nextStep_textFromItsTop` đỏ trên `45f0401` (code của nhánh thử), qua trên `9d08b2d`.
+- **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: thành phần đổi nội dung tại chỗ (thẻ nhiều bước, bảng nhiều trang) mà cuộn được thì mục 4 có một test đổi nội dung sau khi đã cuộn; code gắn trạng thái cuộn với nội dung bằng `key`.
+- **Áp dụng:**
+- **Kiểm chứng:**
