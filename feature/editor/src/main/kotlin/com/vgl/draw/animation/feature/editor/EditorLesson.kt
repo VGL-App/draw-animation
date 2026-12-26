@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -161,7 +162,7 @@ internal fun EditorLessonCard(
                 )
             }
         } else {
-            CardText(Modifier.weight(1f, fill = false)) {
+            CardText(Modifier.weight(1f, fill = false), step = lesson.step) {
                 StepHeader(lesson)
                 Instruction(lesson.instruction)
             }
@@ -184,12 +185,13 @@ internal fun EditorLessonCard(
     }
 }
 
-/** Read out when the step changes; scrolls when the card is too low for it. */
+/** Read out when the step changes; scrolls when the card is too low for it, from the top again for each [step]. */
 @Composable
-private fun CardText(modifier: Modifier, content: @Composable () -> Unit) {
+private fun CardText(modifier: Modifier, step: Int? = null, content: @Composable () -> Unit) {
+    val scroll = key(step) { rememberScrollState() }
     Column(
         modifier = modifier
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(CardGap),
     ) {
