@@ -130,10 +130,9 @@ class LessonsViewModel @Inject constructor(
         open(lessonId)
     }
 
-    /** "Try again" on the error dialog. */
+    /** "Try again" on the error dialog, which stays when a newer list no longer has the lesson. */
     fun onOpenRetry() {
         val failed = _opening.value as? LessonOpeningUi.Failed ?: return
-        _opening.value = null
         open(failed.lessonId)
     }
 
@@ -171,6 +170,8 @@ class LessonsViewModel @Inject constructor(
         val entry = state.index.entry(lessonId) ?: return
         if (!editorEnabled) {
             logger.info(TAG, "open: editor off")
+            // After "Try again": the dialog leaves, so the message shows.
+            _opening.value = null
             effectChannel.trySend(LessonsEffect.ComingSoon)
             return
         }

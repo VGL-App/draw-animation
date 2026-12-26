@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -69,6 +71,9 @@ class LessonsRouteTest {
     private val flags = FakeFeatureFlags()
     private val opened = mutableListOf<ProjectId>()
     private var comingSoon = 0
+
+    /** False once the user left the screen, as the app shell then answers. */
+    private var onLessons = true
     private var adCalls = 0
 
     /** The `onFinished` of every ad asked for; the fake ad stays on screen until the test calls it. */
@@ -84,21 +89,28 @@ class LessonsRouteTest {
         }
     }
 
+    private fun NavGraphBuilder.lessons() {
+        composable<LessonsDestination> {
+            val viewModel = viewModel {
+                LessonsViewModel(createSavedStateHandle(), repository, opener, flags, analytics, logger)
+            }
+            LessonsRoute(
+                onOpenLesson = {
+                    if (onLessons) opened += it
+                    onLessons
+                },
+                onComingSoon = { comingSoon++ },
+                viewModel = viewModel,
+                startAd = fakeAd,
+            )
+        }
+    }
+
     @Composable
     private fun Content() {
         AppTheme(darkTheme = false) {
             NavHost(navController = rememberNavController(), startDestination = LessonsDestination) {
-                composable<LessonsDestination> {
-                    val viewModel = viewModel {
-                        LessonsViewModel(createSavedStateHandle(), repository, opener, flags, analytics, logger)
-                    }
-                    LessonsRoute(
-                        onOpenLesson = { opened += it },
-                        onComingSoon = { comingSoon++ },
-                        viewModel = viewModel,
-                        startAd = fakeAd,
-                    )
-                }
+                lessons()
             }
         }
     }
@@ -335,9 +347,15 @@ class LessonsRouteTest {
         recreateUnderDialog()
         assertEquals("opened without another ad", 1, adCalls)
         assertEquals(listOf(testProjectId(1)), opened)
-        finishAd(index = 0)
-        assertEquals(1, opened.size)
         assertEquals(1, analytics.events.size)
+
+        // The next lesson waits under its own ad: the onFinished of the composition left behind does not open it.
+        tapCardUntilAd("pendulum", 2)
+        assertEquals(2, adCalls)
+        finishAd(index = 0)
+        assertEquals(listOf(testProjectId(1)), opened)
+        finishAd()
+        assertEquals(listOf(testProjectId(1), testProjectId(2)), opened)
     }
 
     @Test
@@ -376,6 +394,40 @@ class LessonsRouteTest {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         tapCardUntilAd("bouncing-ball", 1)
         assertEquals(listOf("bouncing-ball"), opener.calls)
+    }
+
+    /** While the screen fades in, its entry is below RESUMED: a tap opens the lesson, with its ad. */
+    @Test
+    fun tapWhileEntering_opens() {
+        var nav: NavHostController? = null
+        composeRule.setContent {
+            AppTheme(darkTheme = false) {
+                val controller = rememberNavController().also { nav = it }
+                NavHost(navController = controller, startDestination = "list") {
+                    composable("list") {}
+                    lessons()
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread { nav!!.navigate(LessonsDestination) }
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+        assertEquals("still fading in", Lifecycle.State.STARTED, nav!!.currentBackStackEntry!!.lifecycle.currentState)
+        composeRule.onNodeWithTag(LessonsTestTags.card("bouncing-ball")).performClick()
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+        assertEquals(listOf("bouncing-ball"), opener.calls)
+        assertEquals(1, adCalls)
+    }
+
+    @Test
+    fun userLeftMeanwhile_noEvent() {
+        onLessons = false
+        show()
+        tapCardUntilAd("bouncing-ball", 1)
+        finishAd()
+        assertEquals(emptyList<ProjectId>(), opened)
+        assertEquals("nothing opened, nothing logged", 0, analytics.events.size)
     }
 
     private companion object {

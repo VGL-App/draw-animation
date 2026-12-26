@@ -357,7 +357,11 @@ class FakeLessonProgressStore(private val log: CallLog) : LessonProgressStore {
         state.update { it.copy(inProgress = it.inProgress + (lessonId to attempt)) }
     }
 
-    override suspend fun setStep(lessonId: String, step: Int): Boolean = error("not used")
+    override suspend fun setStep(lessonId: String, step: Int): Boolean {
+        val attempt = state.value.inProgress[lessonId] ?: return false
+        state.update { it.copy(inProgress = it.inProgress + (lessonId to attempt.copy(step = step))) }
+        return true
+    }
 
     override suspend fun complete(lessonId: String, nowMillis: Long): Long? = error("not used")
 }

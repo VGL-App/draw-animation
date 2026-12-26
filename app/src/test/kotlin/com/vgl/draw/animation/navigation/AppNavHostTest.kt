@@ -74,7 +74,7 @@ class AppNavHostTest {
     private var onEditorExport: ((ProjectId) -> Unit)? = null
     private var onEditorLessonDone: ((String, ProjectId) -> Unit)? = null
     private var onExportClose: (() -> Unit)? = null
-    private var onOpenLesson: ((ProjectId) -> Unit)? = null
+    private var onOpenLesson: ((ProjectId) -> Boolean)? = null
     private var onOpenLessons: (() -> Unit)? = null
 
     /** True: the fake onboarding hands over at once, as the real one does with its flag off or once completed. */
@@ -469,8 +469,8 @@ class AppNavHostTest {
     fun lesson_openedTwice_oneEditor() {
         showLessons()
         composeRule.runOnUiThread {
-            onOpenLesson!!.invoke(PROJECT_A)
-            onOpenLesson!!.invoke(PROJECT_B)
+            assertTrue(onOpenLesson!!.invoke(PROJECT_A))
+            assertFalse(onOpenLesson!!.invoke(PROJECT_B))
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(PROJECT_A.value).assertExists()

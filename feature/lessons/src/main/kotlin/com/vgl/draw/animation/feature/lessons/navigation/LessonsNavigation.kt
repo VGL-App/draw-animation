@@ -10,8 +10,11 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object LessonsDestination
 
-/** [onOpenLesson] opens the drawing screen on a lesson project; [onComingSoon] says that it is not there yet. */
-fun NavGraphBuilder.lessonsScreen(onOpenLesson: (ProjectId) -> Unit, onComingSoon: () -> Unit) {
+/**
+ * [onOpenLesson] opens the drawing screen on a lesson project and returns false when it did not; [onComingSoon] says
+ * that the drawing screen is not there yet.
+ */
+fun NavGraphBuilder.lessonsScreen(onOpenLesson: (ProjectId) -> Boolean, onComingSoon: () -> Unit) {
     composable<LessonsDestination> {
         LessonsRoute(onOpenLesson = onOpenLesson, onComingSoon = onComingSoon)
     }

@@ -149,7 +149,8 @@ internal class DefaultLessonOpener(
     /** The project of the last completion, replaced by the attempt just started (spec lessons, KB-5). */
     private suspend fun deletePrevious(lessonId: String, progress: LessonProgress) {
         val id = progress.completed[lessonId]?.let { ProjectId.parseOrNull(it.projectId) } ?: return
-        // Through the repository: its lock keeps a late save of the drawing screen from bringing the project back.
+        // Through the repository, whose lock keeps cells saved late (saveCells) from bringing the project back. Not
+        // its other saves: a screen that reads the project, then calls save, would write the deleted project again.
         val result = projects.delete(id)
         if (result is ProjectResult.Failure) logger.warn(TAG, "open: previous project not deleted ${result.reason}")
     }

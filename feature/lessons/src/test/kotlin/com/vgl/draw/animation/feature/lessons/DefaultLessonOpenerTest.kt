@@ -379,4 +379,22 @@ class DefaultLessonOpenerTest {
         assertEquals(result.projectId.value, progress.state.value.inProgress.getValue(WALK).projectId)
         assertNull(progress.state.value.inProgress[BALL])
     }
+
+    /** KB-4 from end to end: a new lesson, left at step 3 of 4 with a stroke, shows its bar and opens there again. */
+    @Test
+    fun leaveAtStepThree_reopensThere() = runTest {
+        val first = opener().open().ready()
+        val project = store.project(first.projectId)
+        // What the drawing screen saves (T-020, T-039).
+        store.files.getValue(project.id)[cell(project, 0, 1)] = "drawn".toByteArray()
+        progress.setStep(WALK, 2)
+        assertEquals(0.75f, progress.state.value.inProgress.getValue(WALK).fraction, 0.001f)
+
+        // A new process.
+        assertEquals(LessonOpenResult.Ready(project.id, resumed = true), opener().open())
+        assertEquals(2, progress.state.value.inProgress.getValue(WALK).step)
+        assertEquals("drawn", String(store.files.getValue(project.id).getValue(cell(project, 0, 1))))
+        assertEquals(1, content.packCalls.size)
+        assertEquals(setOf(project.id), store.onDisk)
+    }
 }

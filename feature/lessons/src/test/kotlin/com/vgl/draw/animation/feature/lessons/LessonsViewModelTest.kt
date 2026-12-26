@@ -531,6 +531,18 @@ class LessonsViewModelTest {
     }
 
     @Test
+    fun retry_lessonGoneFromList_dialogStays() = runTest {
+        opener.openFor = { LessonOpenResult.Failed("pack NETWORK") }
+        val viewModel = viewModel()
+        viewModel.onLessonClick("jump")
+        repository.state.value =
+            LessonLibraryState.Ready("v2", testIndex(testLessons.filterNot { it.id == "jump" }))
+        viewModel.onOpenRetry()
+        assertEquals(LessonOpeningUi.Failed("jump", "Jump"), viewModel.opening.value)
+        assertEquals(1, opener.calls.size)
+    }
+
+    @Test
     fun failedCancelled_closesDialog() = runTest {
         opener.openFor = { LessonOpenResult.Failed("pack NETWORK") }
         val viewModel = viewModel()

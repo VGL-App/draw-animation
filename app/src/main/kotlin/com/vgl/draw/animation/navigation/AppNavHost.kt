@@ -123,10 +123,10 @@ fun AppNavHost(
         }
     }
     // The Lessons screen stays on the back stack. Only from it: a lesson ready twice opens one drawing screen.
-    val openLesson: (ProjectId) -> Unit = { id ->
-        if (navController.currentDestination?.hasRoute<LessonsDestination>() == true) {
-            navController.navigate(EditorDestination(id.value))
-        }
+    val openLesson: (ProjectId) -> Boolean = { id ->
+        val onLessons = navController.currentDestination?.hasRoute<LessonsDestination>() == true
+        if (onLessons) navController.navigate(EditorDestination(id.value))
+        onLessons
     }
     val showsNavigation = showsNavigationBar(route, lessonsEnabled)
     // The bar and the rail show on the list and on the Lessons screen only: the tab selected follows the screen.
@@ -273,10 +273,10 @@ data class ProjectsCallbacks(
 )
 
 /**
- * What the Lessons screen asks of the shell. [onOpenLesson] opens the drawing screen on the project of a lesson;
- * [onComingSoon] shows "Coming soon", when a card is tapped with the editor flag off.
+ * What the Lessons screen asks of the shell. [onOpenLesson] opens the drawing screen on the project of a lesson
+ * and returns false when the Lessons screen is no longer the current one; [onComingSoon] shows "Coming soon", when a card is tapped with the editor flag off.
  */
-data class LessonsCallbacks(val onOpenLesson: (ProjectId) -> Unit, val onComingSoon: () -> Unit)
+data class LessonsCallbacks(val onOpenLesson: (ProjectId) -> Boolean, val onComingSoon: () -> Unit)
 
 /**
  * What the Settings screen asks of the shell. [onRestoreFile] takes the uri of a backup file chosen there: the shell

@@ -48,7 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgl.draw.animation.core.ads.AdPlacement
 import com.vgl.draw.animation.core.ads.rememberShowFullScreenAd
@@ -78,8 +78,9 @@ private val LowHeight = 360.dp
 private val ThreeColumnsMinWidth = 504.dp
 
 /**
- * Stateful entry point used by navigation. [onOpenLesson] opens the drawing screen on a lesson project; [onComingSoon]
- * says that lessons cannot be opened yet (drawing screen off). [startAd] shows `lesson_start_inter` and calls
+ * Stateful entry point used by navigation. [onOpenLesson] opens the drawing screen on a lesson project and returns
+ * false when it did not (the user left meanwhile); [onComingSoon] says that lessons cannot be opened yet (drawing
+ * screen off). [startAd] shows `lesson_start_inter` and calls
  * `onFinished` once it closed (at once when nothing shows); tests pass a fake.
  *
  * The ad is asked for once per opening: the id it was asked for is saved, so a recreation while the ad still covers
@@ -87,7 +88,7 @@ private val ThreeColumnsMinWidth = 504.dp
  */
 @Composable
 fun LessonsRoute(
-    onOpenLesson: (ProjectId) -> Unit,
+    onOpenLesson: (ProjectId) -> Boolean,
     onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LessonsViewModel = hiltViewModel(),
@@ -101,25 +102,29 @@ fun LessonsRoute(
     val currentOnOpenLesson by rememberUpdatedState(onOpenLesson)
     val currentOnComingSoon by rememberUpdatedState(onComingSoon)
     var adAskedFor by rememberSaveable { mutableStateOf<String?>(null) }
-    val left = remember { LeftMark() }
+    // Set when this composition leaves: an onFinished it handed to the ad must not open a lesson then.
+    val left = remember { Mark() }
     DisposableEffect(Unit) { onDispose { left.value = true } }
     val openReady: () -> Unit = {
         val lesson = viewModel.ready.value
         if (lesson != null && !left.value) {
             adAskedFor = null
-            currentOnOpenLesson(lesson.projectId)
-            viewModel.onLessonOpened()
+            if (currentOnOpenLesson(lesson.projectId)) viewModel.onLessonOpened()
         }
     }
     val currentShowAd by rememberUpdatedState(startAd(openReady))
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // On its way out: another screen or the background. Not merely "below RESUMED", which is also true for the 0.7 s
+    // the screen fades in, when it must take taps.
+    val paused = remember { Mark() }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { paused.value = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { paused.value = false }
     LaunchedEffect(viewModel) {
         // Plain collect: a lesson ready while the app is in the background opens then, so no ad meets the user who
         // comes back.
         viewModel.ready.collect { lesson ->
             if (lesson == null) return@collect
             val underAd = adAskedFor == lesson.projectId.value
-            if (!underAd && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            if (!underAd && !paused.value) {
                 adAskedFor = lesson.projectId.value
                 currentShowAd()
             } else {
@@ -140,7 +145,7 @@ fun LessonsRoute(
         onSelectGroup = viewModel::onSelectGroup,
         onLessonClick = { lessonId ->
             // The cards still take taps while the screen animates away: they open nothing over the lesson just opened.
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) viewModel.onLessonClick(lessonId)
+            if (!paused.value) viewModel.onLessonClick(lessonId)
         },
         onRetry = viewModel::onRetry,
         onThumbnailNeeded = viewModel::onThumbnailNeeded,
@@ -151,8 +156,8 @@ fun LessonsRoute(
     )
 }
 
-/** True once the composition that made it left. A plain field: nothing is drawn from it. */
-private class LeftMark {
+/** A plain field, not state: nothing is drawn from it. */
+private class Mark {
     var value = false
 }
 
