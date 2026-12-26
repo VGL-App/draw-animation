@@ -121,7 +121,22 @@ sealed interface EditorUiState {
         val cameraEdit: CameraKey? = null,
         // The step of the tour that shows, null when none does (spec editor, KB-17; plan T-038).
         val tour: TourStep? = null,
+        // The step of the lesson being done, null in a project that is no lesson in progress (KB-18; plan T-039).
+        val lesson: LessonUi? = null,
     ) : EditorUiState {
+        /** Whether the card of the lesson shows: once its steps are there or failed, not while the animation plays. */
+        val lessonCardShown: Boolean
+            get() = lesson != null && (lesson.loaded || lesson.failed) && playback == null
+
+        /**
+         * Whether the canvas draws the red guide of the step: only over the frame of the step, by its place on the
+         * timeline (the last one when there are fewer), never while the animation plays (plan T-039).
+         */
+        val lessonGuideShown: Boolean
+            get() = lesson?.guide != null &&
+                playback == null &&
+                frameIndex == lesson.frameIndex.coerceAtMost(project.frames.lastIndex)
+
         /** The camera of the open frame on the "Camera" sheet, also while the camera is off (spec editor, KB-15). */
         val cameraKey: CameraKey get() = cameraEdit ?: cameraWhenOn(project, frameIndex)
 
@@ -255,6 +270,12 @@ sealed interface EditorEffect {
 
     /** Everything is written: the Export screen of [projectId] opens. */
     data class Export(val projectId: ProjectId) : EditorEffect
+
+    /** The last step of the lesson is done and everything is written (spec editor, KB-18). */
+    data class LessonDone(val lessonId: String, val projectId: ProjectId) : EditorEffect
+
+    /** No image of "Show me" could be shown (plan T-039). */
+    data object LessonDemoFailed : EditorEffect
 
     /** A layer past the tenth is not built yet: the screen says "Coming soon". */
     data object ComingSoon : EditorEffect

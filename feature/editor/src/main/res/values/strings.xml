@@ -280,4 +280,14 @@
     <string name="editor_tour_skip">Skip tour</string>
     <string name="editor_tour_next">Next</string>
     <string name="editor_tour_done">Done</string>
+
+    <!-- The step of a lesson (plan T-039) -->
+    <string name="editor_lesson_close">Close lesson</string>
+    <string name="editor_lesson_step">Step %1$d of %2$d</string>
+    <string name="editor_lesson_demo">Show me</string>
+    <string name="editor_lesson_demo_stop">Stop</string>
+    <string name="editor_lesson_next">Next step</string>
+    <string name="editor_lesson_finish">Finish</string>
+    <string name="editor_lesson_failed">The steps didn\'t load. You can still draw.</string>
+    <string name="editor_lesson_demo_failed">The example can\'t be shown</string>
 </resources>

@@ -87,7 +87,8 @@ private val OneRowTimelineMaxHeight = 480.dp
  * called after Back, from the top bar or the device, once the strokes not saved yet are written; when they cannot be
  * written the screen stays with a message, and the next Back leaves without saving. [onDisabled] is called once when
  * the editor flag was off as the screen opened. [onExport] is called after "Export", with the project being drawn,
- * once the strokes are written (spec export, KB-1); not when they cannot be. When the app goes to the background
+ * once the strokes are written (spec export, KB-1); not when they cannot be. [onLessonDone] is called the same way after
+ * "Finish" on the last step of a lesson (KB-18). When the app goes to the background
  * (the activity stops) the strokes are written at once. Messages ("Coming soon", a frame that could not be shown, a
  * write that failed) replace each other at the bottom of the work area.
  */
@@ -96,6 +97,7 @@ internal fun EditorRoute(
     onBack: () -> Unit,
     onDisabled: () -> Unit,
     onExport: (ProjectId) -> Unit,
+    onLessonDone: (lessonId: String, projectId: ProjectId) -> Unit = { _, _ -> },
     viewModel: EditorViewModel = hiltViewModel(),
     proBrushUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> ProBrushUnlock =
         { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
@@ -129,6 +131,8 @@ internal fun EditorRoute(
     val currentOnDisabled by rememberUpdatedState(onDisabled)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnExport by rememberUpdatedState(onExport)
+    val currentOnLessonDone by rememberUpdatedState(onLessonDone)
+    val lessonDemoFailed by rememberUpdatedState(stringResource(R.string.editor_lesson_demo_failed))
     // The "Sound" sheet (plan T-032): the screens of the system it opens, and what it says.
     val micNeeded by rememberUpdatedState(stringResource(R.string.editor_mic_needed))
     val noPicker by rememberUpdatedState(stringResource(R.string.editor_sound_no_picker))
@@ -217,6 +221,8 @@ internal fun EditorRoute(
                 )
                 EditorEffect.Leave -> currentOnBack()
                 is EditorEffect.Export -> currentOnExport(effect.projectId)
+                is EditorEffect.LessonDone -> currentOnLessonDone(effect.lessonId, effect.projectId)
+                EditorEffect.LessonDemoFailed -> show(lessonDemoFailed)
                 EditorEffect.ComingSoon -> show(comingSoon)
                 EditorEffect.SettingNotSaved -> show(settingNotSaved)
                 EditorEffect.FramesCopyFailed -> show(framesCopyFailed)
@@ -328,6 +334,10 @@ internal fun EditorRoute(
             onCameraEditCancel = viewModel::onCameraEditCancel,
             onCameraToggle = viewModel::onCameraToggle,
             onCameraReset = viewModel::onCameraReset,
+            onLessonNext = viewModel::onLessonNext,
+            onLessonDemo = viewModel::onLessonDemo,
+            onLessonRetry = viewModel::onLessonRetry,
+            onCanvasTouch = viewModel::onCanvasTouch,
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
@@ -713,6 +723,12 @@ object EditorTestTags {
     const val TOUR_SKIP = "editor_tour_skip"
     const val TOUR_NEXT = "editor_tour_next"
     const val RULER_CHIP = "editor_ruler_chip"
+
+    /** The card of the lesson and its buttons (plan T-039). */
+    const val LESSON_CARD = "editor_lesson_card"
+    const val LESSON_DEMO = "editor_lesson_demo"
+    const val LESSON_NEXT = "editor_lesson_next"
+    const val LESSON_RETRY = "editor_lesson_retry"
     const val SYMMETRY_CHIP = "editor_symmetry_chip"
 
     /** The "Sound" sheet (plan T-032): its three buttons, the line of the recording and the card of the settings. */

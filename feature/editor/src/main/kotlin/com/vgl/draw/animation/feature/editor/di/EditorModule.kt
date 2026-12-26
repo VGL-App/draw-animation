@@ -5,8 +5,10 @@ import com.vgl.draw.animation.feature.editor.data.AndroidSoundPlayer
 import com.vgl.draw.animation.feature.editor.data.AndroidSoundSource
 import com.vgl.draw.animation.feature.editor.data.AndroidVoiceRecorder
 import com.vgl.draw.animation.feature.editor.data.DefaultEditorRepository
+import com.vgl.draw.animation.feature.editor.data.DefaultLessonGuides
 import com.vgl.draw.animation.feature.editor.data.DefaultReferenceStore
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
+import com.vgl.draw.animation.feature.editor.data.LessonGuides
 import com.vgl.draw.animation.feature.editor.data.ReferenceReader
 import com.vgl.draw.animation.feature.editor.data.ReferenceStore
 import com.vgl.draw.animation.feature.editor.data.SoundPlayer
@@ -28,6 +30,9 @@ internal abstract class EditorModule {
 
     @Binds
     abstract fun bindReferenceStore(impl: DefaultReferenceStore): ReferenceStore
+
+    @Binds
+    abstract fun bindLessonGuides(impl: DefaultLessonGuides): LessonGuides
 
     @Binds
     abstract fun bindReferenceReader(impl: AndroidReferenceReader): ReferenceReader

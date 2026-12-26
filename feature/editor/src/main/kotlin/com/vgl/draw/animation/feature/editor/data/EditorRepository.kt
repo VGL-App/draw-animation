@@ -24,11 +24,13 @@ import kotlinx.coroutines.flow.Flow
  * `ProjectRepository.saveCells`, which checks that the project is still there.
  *
  * It also packs the pixels the steps of the history keep ([PatchCodec]; spec editor, KB-11): in memory only, never
- * into a project. The reference layer to trace over is its [ReferenceStore] part (spec editor, KB-12; plan T-036).
+ * into a project. The reference layer to trace over is its [ReferenceStore] part (spec editor, KB-12; plan T-036),
+ * the guidance of a lesson its [LessonGuides] part (KB-18; plan T-039).
  */
 interface EditorRepository :
     PatchCodec,
-    ReferenceStore {
+    ReferenceStore,
+    LessonGuides {
     /** The project, or null when it cannot be opened: missing, unreadable, or saved by a newer version of the app. */
     suspend fun open(id: ProjectId): Project?
 
@@ -128,6 +130,12 @@ interface EditorRepository :
      * unreadable: nothing is written then (plan T-037).
      */
     suspend fun saveCamera(id: ProjectId, camera: CameraSettings): SaveOutcome
+
+    /**
+     * Writes the step (from 0) a lesson project is on into `project.json` of project [id]; nothing else of it changes,
+     * and nothing is written when it is no lesson. Never throws, as [saveCamera] (plan T-039).
+     */
+    suspend fun saveLessonStep(id: ProjectId, step: Int): SaveOutcome
 
     /**
      * Copies [bytes] to `sounds/<id>.<ext>` of project [id], then adds [clip] to its `project.json`; nothing else of

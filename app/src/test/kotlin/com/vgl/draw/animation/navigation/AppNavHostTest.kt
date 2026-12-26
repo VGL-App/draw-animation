@@ -72,6 +72,7 @@ class AppNavHostTest {
     private var onOpenProject: ((ProjectId) -> Unit)? = null
     private var onEditorBack: (() -> Unit)? = null
     private var onEditorExport: ((ProjectId) -> Unit)? = null
+    private var onEditorLessonDone: ((String, ProjectId) -> Unit)? = null
     private var onExportClose: (() -> Unit)? = null
     private var onOpenLessons: (() -> Unit)? = null
 
@@ -168,6 +169,7 @@ class AppNavHostTest {
                 }
                 onEditorBack = callbacks.onBack
                 onEditorExport = callbacks.onExport
+                onEditorLessonDone = callbacks.onLessonDone
             }
         },
         export = { callbacks ->
@@ -952,6 +954,31 @@ class AppNavHostTest {
         assertFalse(exists(EDITOR))
         composeRule.onNodeWithText(EXPORT_OF + PROJECT_A.value).assertExists()
         assertFalse(exists(APP_NAVIGATION_BAR_TAG))
+    }
+
+    /** Until the "Lesson complete" screen exists (T-053): back to the screen the lesson was opened from. */
+    @Test
+    fun lessonDone_leavesTheEditor() {
+        show()
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        // Twice before the first navigation shows: only the drawing screen is left.
+        composeRule.runOnUiThread {
+            onEditorLessonDone!!.invoke(LESSON_ID, PROJECT_A)
+            onEditorLessonDone!!.invoke(LESSON_ID, PROJECT_A)
+        }
+        composeRule.waitForIdle()
+        assertFalse(exists(EDITOR))
+        composeRule.onNodeWithTag(FAKE_OPEN).assertExists()
+        // Not over a screen opened from the drawing screen.
+        composeRule.onNodeWithTag(FAKE_OPEN).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FAKE_EDITOR_EXPORT).performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { onEditorLessonDone!!.invoke(LESSON_ID, PROJECT_A) }
+        composeRule.waitForIdle()
+        assertTrue(exists(EXPORT))
     }
 
     @Test
