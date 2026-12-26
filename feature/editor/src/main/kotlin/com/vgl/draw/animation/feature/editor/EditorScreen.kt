@@ -206,8 +206,9 @@ internal fun EditorRoute(
     // Playback stops as soon as the screen is left: ON_STOP comes only after the animation to the home screen, and the
     // sound would go on until then (plan T-068).
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.onPlayStop() }
-    // An animation that loops is watched without a touch (plan T-068).
-    if ((uiState as? EditorUiState.Ready)?.playback != null) KeepScreenOn()
+    // An animation that loops, or the example of a lesson, is watched without a touch (plans T-068, T-071).
+    val watched = (uiState as? EditorUiState.Ready)?.let { it.playback != null || it.lesson?.demoRunning == true }
+    if (watched == true) KeepScreenOn()
     // The example of a lesson covers the canvas: Back stops it, the screen stays (plan T-039).
     BackHandler(enabled = (uiState as? EditorUiState.Ready)?.lesson?.demoRunning == true) { viewModel.onPlayStop() }
     // On the main thread: Leave and Export navigate from here, after a write that suspended.
