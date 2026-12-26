@@ -10,4 +10,9 @@
     <plurals name="lessons_card_meta">
         <item quantity="other">%2$d phút · %1$d khung</item>
     </plurals>
+    <string name="lessons_opening_title">Đang mở bài học…</string>
+    <string name="lessons_open_failed_title">Chưa mở được bài học</string>
+    <string name="lessons_open_failed_message">Kiểm tra kết nối rồi thử lại. Các bài học khác của bạn vẫn còn nguyên.</string>
+    <string name="lessons_open_cancel">Hủy</string>
+    <string name="lessons_project_name">Bài %1$d · %2$s</string>
 </resources>
