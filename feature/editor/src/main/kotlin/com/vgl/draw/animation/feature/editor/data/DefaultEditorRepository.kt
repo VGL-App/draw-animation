@@ -23,6 +23,7 @@ import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.ProjectKind
 import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.BackgroundDecoder
@@ -88,9 +89,11 @@ internal class DefaultEditorRepository(
     private val logger: AppLogger,
     private val dataStore: DataStore<Preferences>,
     references: ReferenceStore,
+    lessons: LessonGuides,
     private val compressPng: (Bitmap, OutputStream) -> Boolean,
 ) : EditorRepository,
-    ReferenceStore by references {
+    ReferenceStore by references,
+    LessonGuides by lessons {
     @Inject constructor(
         store: ProjectStore,
         projects: ProjectRepository,
@@ -99,7 +102,8 @@ internal class DefaultEditorRepository(
         logger: AppLogger,
         dataStore: DataStore<Preferences>,
         references: ReferenceStore,
-    ) : this(store, projects, thumbnails, settings, logger, dataStore, references, PNG_COMPRESS)
+        lessons: LessonGuides,
+    ) : this(store, projects, thumbnails, settings, logger, dataStore, references, lessons, PNG_COMPRESS)
 
     private val palette = BackgroundPalette.Default
 
@@ -460,6 +464,17 @@ internal class DefaultEditorRepository(
     } catch (e: IOException) {
         // Not the message: it may hold a path with the id of the project.
         logger.warn(TAG, "Camera not saved: ${e.javaClass.simpleName}")
+        SaveOutcome.FAILED
+    }
+
+    override suspend fun saveLessonStep(id: ProjectId, step: Int): SaveOutcome = try {
+        projectJsonLock(id).withLock {
+            val stored = (store.read(id) as? ProjectReadResult.Ok)?.project ?: return SaveOutcome.GONE
+            val kind = stored.kind as? ProjectKind.Lesson ?: return SaveOutcome.SAVED
+            projects.save(stored.copy(kind = kind.copy(step = step))).toSaveOutcome()
+        }
+    } catch (e: IOException) {
+        logger.warn(TAG, "Lesson step not saved: ${e.javaClass.simpleName}")
         SaveOutcome.FAILED
     }
 

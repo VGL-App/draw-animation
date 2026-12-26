@@ -31,9 +31,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,7 +89,8 @@ private val OneRowTimelineMaxHeight = 480.dp
  * called after Back, from the top bar or the device, once the strokes not saved yet are written; when they cannot be
  * written the screen stays with a message, and the next Back leaves without saving. [onDisabled] is called once when
  * the editor flag was off as the screen opened. [onExport] is called after "Export", with the project being drawn,
- * once the strokes are written (spec export, KB-1); not when they cannot be. When the app goes to the background
+ * once the strokes are written (spec export, KB-1); not when they cannot be. [onLessonDone] is called the same way after
+ * "Finish" on the last step of a lesson (KB-18). When the app goes to the background
  * (the activity stops) the strokes are written at once. Messages ("Coming soon", a frame that could not be shown, a
  * write that failed) replace each other at the bottom of the work area.
  */
@@ -96,6 +99,7 @@ internal fun EditorRoute(
     onBack: () -> Unit,
     onDisabled: () -> Unit,
     onExport: (ProjectId) -> Unit,
+    onLessonDone: (lessonId: String, projectId: ProjectId) -> Unit = { _, _ -> },
     viewModel: EditorViewModel = hiltViewModel(),
     proBrushUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> ProBrushUnlock =
         { unlocked, onGranted -> rememberProBrushUnlock(unlocked, onGranted) },
@@ -129,6 +133,8 @@ internal fun EditorRoute(
     val currentOnDisabled by rememberUpdatedState(onDisabled)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnExport by rememberUpdatedState(onExport)
+    val currentOnLessonDone by rememberUpdatedState(onLessonDone)
+    val lessonDemoFailed by rememberUpdatedState(stringResource(R.string.editor_lesson_demo_failed))
     // The "Sound" sheet (plan T-032): the screens of the system it opens, and what it says.
     val micNeeded by rememberUpdatedState(stringResource(R.string.editor_mic_needed))
     val noPicker by rememberUpdatedState(stringResource(R.string.editor_sound_no_picker))
@@ -202,6 +208,8 @@ internal fun EditorRoute(
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.onPlayStop() }
     // An animation that loops is watched without a touch (plan T-068).
     if ((uiState as? EditorUiState.Ready)?.playback != null) KeepScreenOn()
+    // The example of a lesson covers the canvas: Back stops it, the screen stays (plan T-039).
+    BackHandler(enabled = (uiState as? EditorUiState.Ready)?.lesson?.demoRunning == true) { viewModel.onPlayStop() }
     // On the main thread: Leave and Export navigate from here, after a write that suspended.
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -217,6 +225,8 @@ internal fun EditorRoute(
                 )
                 EditorEffect.Leave -> currentOnBack()
                 is EditorEffect.Export -> currentOnExport(effect.projectId)
+                is EditorEffect.LessonDone -> currentOnLessonDone(effect.lessonId, effect.projectId)
+                EditorEffect.LessonDemoFailed -> show(lessonDemoFailed)
                 EditorEffect.ComingSoon -> show(comingSoon)
                 EditorEffect.SettingNotSaved -> show(settingNotSaved)
                 EditorEffect.FramesCopyFailed -> show(framesCopyFailed)
@@ -328,6 +338,10 @@ internal fun EditorRoute(
             onCameraEditCancel = viewModel::onCameraEditCancel,
             onCameraToggle = viewModel::onCameraToggle,
             onCameraReset = viewModel::onCameraReset,
+            onLessonNext = viewModel::onLessonNext,
+            onLessonDemo = viewModel::onLessonDemo,
+            onLessonRetry = viewModel::onLessonRetry,
+            onCanvasTouch = viewModel::onCanvasTouch,
         ),
         proBrushUnlock = proBrushUnlock,
         layerUnlock = layerUnlock,
@@ -436,6 +450,9 @@ internal fun EditorScreen(
     // The part of the screen the step of the tour points at tells where it is through this (plan T-038).
     val tour = ready?.tour
     val focus = remember(tour) { tour?.let { TourFocus(it.target) } }
+    // How high the card of a lesson is: the tools and the messages stay above it (plan T-039).
+    var lessonCardHeight by remember { mutableStateOf(0.dp) }
+    val lessonSpace = if (ready?.lessonCardShown == true) lessonCardHeight + Spacing.sm else 0.dp
     // Everything under the tour does nothing, also for a screen reader or a keyboard, which no layer over it stops.
     val covered = tour != null
     val areaActions = if (covered) EditorSheetActions() else sheetActions
@@ -461,11 +478,18 @@ internal fun EditorScreen(
                                         modifier = Modifier.fillMaxSize(),
                                         onToolAgain = if (covered) ({}) else onToolAgain,
                                         actions = areaActions,
+                                        lessonSpace = lessonSpace,
+                                        onLessonCardHeight = { lessonCardHeight = it },
                                     )
                                     EditorUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
                                     EditorUiState.Loading, EditorUiState.Disabled -> Unit
                                 }
-                                if (!sheetOpen) SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+                                if (!sheetOpen) {
+                                    SnackbarHost(
+                                        snackbarHostState,
+                                        Modifier.align(Alignment.BottomCenter).padding(bottom = lessonSpace),
+                                    )
+                                }
                             }
                             if (uiState is EditorUiState.Ready) {
                                 EditorTimeline(
@@ -530,7 +554,12 @@ private fun EditorTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack, modifier = Modifier.size(TouchTarget).testTag(EditorTestTags.BACK)) {
-            Icon(painterResource(R.drawable.ic_editor_arrow_back), stringResource(R.string.editor_back))
+            // A lesson is closed, a project is gone back from (spec editor, KB-18).
+            if ((uiState as? EditorUiState.Ready)?.project?.isUserProject == false) {
+                Icon(painterResource(R.drawable.ic_editor_close), stringResource(R.string.editor_lesson_close))
+            } else {
+                Icon(painterResource(R.drawable.ic_editor_arrow_back), stringResource(R.string.editor_back))
+            }
         }
         if (uiState is EditorUiState.Ready) {
             Column(Modifier.weight(1f)) {
@@ -541,13 +570,16 @@ private fun EditorTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val playback = uiState.playback
+                val lesson = uiState.lesson
                 Text(
                     // While it plays, at which rate (plan T-035); while frames are selected, which ones (plan T-030);
-                    // the save status otherwise.
+                    // the step in a lesson (plan T-039), the save status otherwise.
                     text = if (playback != null) {
                         stringResource(R.string.editor_status_playing, uiState.project.frameRate.fps)
                     } else {
-                        frameSelectionTitle(uiState)
+                        frameSelectionTitle(uiState) ?: lesson?.let {
+                            stringResource(R.string.editor_lesson_step, it.step + 1, it.stepCount)
+                        }
                     } ?: stringResource(
                         when (uiState.saveStatus) {
                             SaveStatus.SAVED -> R.string.editor_status_saved
@@ -713,6 +745,12 @@ object EditorTestTags {
     const val TOUR_SKIP = "editor_tour_skip"
     const val TOUR_NEXT = "editor_tour_next"
     const val RULER_CHIP = "editor_ruler_chip"
+
+    /** The card of the lesson and its buttons (plan T-039). */
+    const val LESSON_CARD = "editor_lesson_card"
+    const val LESSON_DEMO = "editor_lesson_demo"
+    const val LESSON_NEXT = "editor_lesson_next"
+    const val LESSON_RETRY = "editor_lesson_retry"
     const val SYMMETRY_CHIP = "editor_symmetry_chip"
 
     /** The "Sound" sheet (plan T-032): its three buttons, the line of the recording and the card of the settings. */

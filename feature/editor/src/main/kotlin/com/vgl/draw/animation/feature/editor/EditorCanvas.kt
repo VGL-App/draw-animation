@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.toSize
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.CameraKey
 import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.render.cameraMatrix
 import com.vgl.draw.animation.feature.editor.drawing.AndroidTextRasterizer
 import com.vgl.draw.animation.feature.editor.drawing.CanvasGestureListener
 import com.vgl.draw.animation.feature.editor.drawing.CanvasViewport
@@ -95,6 +96,7 @@ internal fun EditorCanvas(
     onCameraEdit: (FrameId, CameraKey) -> Unit = { _, _ -> },
     onCameraEnd: () -> Unit = {},
     onCameraCancel: () -> Unit = {},
+    onTouch: () -> Unit = {},
 ) {
     var viewport by rememberSaveable(state.project.id.value, stateSaver = CanvasViewport.Saver) {
         mutableStateOf(CanvasViewport())
@@ -110,6 +112,7 @@ internal fun EditorCanvas(
     val currentOnCameraCancel by rememberUpdatedState(onCameraCancel)
     // Where a drag of the camera starts from: read when the finger lands, not a key of the block.
     val cameraKey by rememberUpdatedState(state.cameraKey)
+    val currentOnTouch by rememberUpdatedState(onTouch)
     val currentOnStroke by rememberUpdatedState(onStroke)
     val currentOnColorPick by rememberUpdatedState(onColorPick)
     val currentOnFill by rememberUpdatedState(onFill)
@@ -135,7 +138,8 @@ internal fun EditorCanvas(
     // The selection tool draws a lasso, or drags the selection lifted (spec editor, KB-5; plan T-062).
     val selecting = !picking && state.tool == EditorTool.SELECT
     // While the animation plays nothing is drawn; pinch and pan still move the view (plan T-035).
-    val playing = state.playback != null
+    // The example of a lesson is watched the same way (plan T-039).
+    val playing = state.playback != null || state.lesson?.demoRunning == true
     // The camera tool moves the scene; while the animation plays two fingers move the view, as with any tool.
     val filming = !picking && !playing && state.tool == EditorTool.CAMERA
     val draft by rememberUpdatedState(state.draft)
@@ -241,6 +245,7 @@ internal fun EditorCanvas(
                     }
 
                     override fun onStrokeStart(position: Offset, pressure: Float) {
+                        currentOnTouch()
                         if (filming) {
                             filmed = null
                             filmStart = position
@@ -379,7 +384,8 @@ internal fun EditorCanvas(
                 // Reads the whole state: a new revision of the same frame draws again.
                 .drawBehind {
                     // The frame playing, once drawn, scaled to the canvas: background, layers, no onion skin (T-035).
-                    val playingImage = state.playback?.image
+                    // So does an image of the example of a lesson (T-039).
+                    val playingImage = state.playback?.image ?: state.lesson?.demo
                     if (playingImage != null) {
                         drawIntoCanvas { canvas ->
                             canvas.nativeCanvas.drawBitmap(
@@ -500,6 +506,14 @@ private fun DrawScope.drawFrame(
                 underlay = underlay,
                 camera = state.shownCamera,
             )
+        }
+        // The red guide of a lesson over every layer, moved with them by the camera tool (plan T-039).
+        state.lesson?.guide?.takeIf { state.lessonGuideShown }?.let { guide ->
+            canvas.save()
+            canvas.clipRect(0, 0, frame.width, frame.height)
+            canvas.concat(cameraMatrix(state.shownCamera, frame.width, frame.height))
+            canvas.drawBitmap(guide, null, Rect(0, 0, frame.width, frame.height), Paint(Paint.FILTER_BITMAP_FLAG))
+            canvas.restore()
         }
         if (floating != null && shown != null) {
             drawSelectionBox(canvas, floating.corners(shown), scale, boxColor, handleColor)

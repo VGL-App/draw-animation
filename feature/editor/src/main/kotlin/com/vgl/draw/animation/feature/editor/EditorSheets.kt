@@ -280,6 +280,10 @@ class EditorSheetActions(
     val onCameraEditCancel: () -> Unit = {},
     val onCameraToggle: (Boolean) -> Unit = {},
     val onCameraReset: () -> Unit = {},
+    val onCanvasTouch: () -> Unit = {},
+    val onLessonNext: () -> Unit = {},
+    val onLessonDemo: () -> Unit = {},
+    val onLessonRetry: () -> Unit = {},
 )
 
 @get:StringRes

@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PointF
@@ -573,6 +574,59 @@ class EditorScreenScreenshotTest {
         OnionScreen(darkTheme = darkTheme, statusBar = statusBar, sheet = null, tour = step)
     }
 
+    /** Step 3 of the lesson of the design, its red guide over the canvas (plan T-039). */
+    @Test
+    fun lessonStep_light() {
+        captureRoboImage("src/test/screenshots/EditorScreen_lesson-step_light.png") {
+            LessonScreen(darkTheme = false, statusBar = DesignStatusBar)
+        }
+    }
+
+    @Test
+    fun lessonStep_dark() {
+        captureRoboImage("src/test/screenshots/EditorScreen_lesson-step_dark.png") {
+            LessonScreen(darkTheme = true, statusBar = DesignStatusBar)
+        }
+    }
+
+    /** The low frame: the toolbar scrolls over the card. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun lessonStep_small() {
+        captureRoboImage("src/test/screenshots/EditorScreen_lesson-step_small.png") {
+            LessonScreen(darkTheme = false)
+        }
+    }
+
+    @Composable
+    private fun LessonScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
+        val guide = remember { designGuide() }
+        OnionScreen(
+            darkTheme = darkTheme,
+            statusBar = statusBar,
+            sheet = null,
+            project = sampleLessonProject(),
+            lesson = sampleLessonUi(guide),
+        )
+    }
+
+    /**
+     * The three "Guide" of design/context/EditorScreen_lesson-step_light.md: 60 dp across, the lowest 42 dp high, their
+     * middles at (224, 91), (224, 225) and (224, 377) dp of the canvas, a dashed line of 2 dp.
+     */
+    private fun designGuide(): Bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888).also {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 7.5f
+            color = DESIGN_GUIDE
+            pathEffect = DashPathEffect(floatArrayOf(15f, 15f), 0f)
+        }
+        val canvas = Canvas(it)
+        canvas.drawOval(735f, 236.25f, 945f, 446.25f, paint)
+        canvas.drawOval(735f, 738.75f, 945f, 948.75f, paint)
+        canvas.drawOval(735f, 1335f, 945f, 1492.5f, paint)
+    }
+
     /** The "Camera" sheet of the design: frame 12 at 120%, 0 degrees (plan T-037). */
     @Test
     fun camera_light() {
@@ -667,6 +721,7 @@ class EditorScreenScreenshotTest {
         effects: EffectsPanel? = null,
         packOffer: PackOffer? = null,
         tour: TourStep? = null,
+        lesson: LessonUi? = null,
     ) {
         val frame = remember {
             sampleFrameContent().also { frame ->
@@ -689,6 +744,7 @@ class EditorScreenScreenshotTest {
             referenceImage = referenceImage,
             project = project,
             tour = tour,
+            lesson = lesson,
             frameSelection = frameSelection,
             recording = recording,
             showMicSettings = showMicSettings,
@@ -1111,6 +1167,7 @@ class EditorScreenScreenshotTest {
         referenceImage: Bitmap? = null,
         referenceImport: ReferenceProgress? = null,
         tour: TourStep? = null,
+        lesson: LessonUi? = null,
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -1121,6 +1178,8 @@ class EditorScreenScreenshotTest {
                         frameIndex = frameIndex,
                         tool = tool,
                         frame = frame,
+                        // A lesson has no "Export" (spec editor, KB-18).
+                        exportEnabled = lesson == null,
                         canUndo = canUndo,
                         canRedo = canRedo,
                         saveStatus = saveStatus,
@@ -1144,6 +1203,7 @@ class EditorScreenScreenshotTest {
                         referenceImage = referenceImage,
                         referenceImport = referenceImport,
                         tour = tour,
+                        lesson = lesson,
                     ),
                     snackbarHostState = remember { SnackbarHostState() },
                     onBack = {},
@@ -1223,6 +1283,7 @@ class EditorScreenScreenshotTest {
         const val DESIGN_BALL_RADIUS = 105f
         const val DESIGN_BALL_LINE = 15f
         const val DESIGN_INK = 0xFF1A1C22.toInt()
+        const val DESIGN_GUIDE = 0xFFFF5A5F.toInt()
 
         /** The photo of design/context/EditorScreen_reference_light.md; the sky is read off the image (no number). */
         const val DESIGN_HILL = 0xFF5C854D.toInt()
