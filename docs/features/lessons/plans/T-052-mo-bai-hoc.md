@@ -32,7 +32,7 @@ Ticket xử lý các kịch bản sau trong `features/lessons/spec.md`:
 | KB-3 | Ghi nhận một lần bắt đầu bài, kèm mã bài | `lesson_start` với `lesson_id`, `group`, `resumed`, ghi lúc rời sang màn vẽ, sau quảng cáo |
 | KB-3 | Vị trí quảng cáo bật và đủ khoảng cách thì có thể hiện một quảng cáo toàn màn hình trước khi màn vẽ mở | `rememberShowFullScreenAd(LESSON_START_INTER)` gọi khi bài đã sẵn sàng, như `create_inter` ở màn Tạo dự án. Mở lỗi hay hủy thì không có quảng cáo |
 | KB-3 | Chạm hai thẻ rất nhanh chỉ mở một bài; xoay máy không tải lại | Việc mở nằm ở ViewModel, chỉ nhận khi chưa có bài nào đang mở |
-| KB-4 | Rời ở bước 3 thì thẻ có thanh tiến độ | Đã có ở T-050, đọc kho tiến độ. Plan thêm test cả vòng |
+| KB-4 | Rời ở bước 3 thì thẻ có thanh tiến độ | Đã có ở T-050, đọc kho tiến độ. Test cả vòng: `leaveAtStepThree_reopensThere` |
 | KB-4 | Chạm lại bài dở thì mở đúng bước, còn các nét; cả khi app bị tắt đột ngột | Mở lại dự án của `inProgress`; nét do tự lưu của màn vẽ (T-020), bước do T-039 ghi |
 | KB-4 | Bài dở vẫn dùng bản nội dung cũ | Màn vẽ tải gói theo `attempt.contentVersion`; plan không đổi số này khi mở lại |
 | KB-5 | Chạm bài đã xong: mở từ bước 1, hoạt hình cũ mất, nhãn "Done" giữ | Dựng dự án mới, `start` giữ `completed`, rồi xóa dự án cũ |
@@ -68,12 +68,12 @@ Một `Mutex` giữ từ lúc đọc tiến độ để dựng tới hết `star
    - `NotFound`: bắt đầu mới.
 2. Bắt đầu mới (chưa mở, đã xong, hay dự án của lượt dở không còn):
    - `LessonContent.loadPack(version, lessonId)` với phiên bản của danh sách đang hiện; `Unavailable` thì `Failed`.
-   - Đọc `ProjectRepository.projects.first()` một lần rồi bỏ kết quả. Lần đọc đầu của tiến trình chạy `deleteIncomplete`, xóa mọi thư mục chưa có `project.json`; phải để nó xong trước khi dựng, nếu không nó có thể xóa bài đang dựng (app được khôi phục thẳng vào màn Bài học, chưa ai đọc danh sách dự án).
+   - Đọc `ProjectRepository.projects.first()` một lần rồi bỏ kết quả. Lần đọc đầu của tiến trình chạy `deleteIncomplete`, xóa mọi thư mục chưa có `project.json`; đọc trước khi dựng để nó không xóa bài đang dựng (app được khôi phục thẳng vào màn Bài học, chưa ai đọc danh sách dự án). Nếu một nơi khác đang chạy đúng lượt dọn đầu tiên đó thì lần đọc này không chờ nó; khe này rất hẹp, chấp nhận.
    - Dựng `Project` trong bộ nhớ: `Project.create` với `ProjectKind.Lesson(lessonId, step = 0)`, rồi `copy` đủ layer (theo thứ tự của gói) và khung với `hold`. Giá trị lạ của gói thì `Failed`. Tên theo mẫu "Lesson <số trong thư viện> · <tên bài>", cắt bằng `ProjectNames.normalize` như T-039 đã quyết.
    - Ghi theo hợp đồng của `ProjectStore`: từng ô bằng `writeFile` trước, `write` (`project.json`) sau cùng. App bị tắt giữa chừng thì thư mục chưa có `project.json`, và `deleteIncomplete` có sẵn dọn được. Mỗi lúc chỉ một ảnh trong bộ nhớ.
    - Đọc lại tiến độ ngay trước `start`. Kho tiến độ trả bản rỗng khi đọc lỗi rồi mới thử lại, nên lần đọc đầu có thể bỏ sót một lượt dở. Thấy lượt dở có dự án còn trên máy thì bỏ dự án vừa dựng và quay lại bước 1.
    - `LessonProgressStore.start` với `step = 0`, `stepCount = pack.steps.size`, phiên bản của gói, mã dự án, giờ hiện tại.
-   - Sau `start`: xóa dự án của lần xong trước, nếu có. Xóa lỗi thì chỉ ghi log. `completed` vẫn giữ mã dự án đã xóa tới khi lượt mới xong, như T-048 (câu hỏi 8) đã nhận; T-053 không được dùng mã đó khi chưa xong lượt mới.
+   - Sau `start`: xóa dự án của lần xong trước, nếu có, bằng `ProjectRepository.delete` (khóa của kho chặn ô lưu muộn). Xóa lỗi thì chỉ ghi log. `completed` vẫn giữ mã dự án đã xóa tới khi lượt mới xong, như T-048 (câu hỏi 8) đã nhận; T-053 không được dùng mã đó khi chưa xong lượt mới.
 3. Lỗi hay hủy trước khi `start` xong thì xóa dự án vừa dựng (`NonCancellable`). `start`, dấu "đã start" và bước xóa sau nó nằm chung một khối `NonCancellable`, nên bước dọn không bao giờ xóa dự án mà kho vừa trỏ tới.
 4. `IOException` và `IllegalArgumentException` (dữ liệu sai) đổi thành `Failed`; `CancellationException` ném lại.
 
@@ -82,21 +82,23 @@ Hai lần đọc tiến độ cùng gặp lỗi thì lượt dở vẫn bị tha
 **`LessonsViewModel`:**
 
 - `opening: StateFlow<LessonOpeningUi?>`: `null`, `Opening(lessonId, title)`, `Failed(lessonId, title)`. Tách khỏi `uiState` vì danh sách vẫn hiện dưới hộp thoại.
-- `onLessonClick(lessonId)`: bỏ qua khi `opening` khác `null`, khi đang chờ rời màn, hay khi danh sách chưa sẵn sàng. Cờ `EDITOR` tắt thì phát `LessonsEffect.ComingSoon`.
-- `onOpenRetry()` chỉ từ `Failed`, kiểm lại cờ `EDITOR` như lần chạm đầu; `onOpenCancel()` hủy job hay đóng hộp lỗi, `opening` về `null` ngay, không chờ job dừng (lần đọc mạng đang chặn chỉ dừng khi hết giờ). Kết quả của job đã hủy bị bỏ, kể cả khi đang mở bài khác.
+- `onLessonClick(lessonId)`: bỏ qua khi `opening` khác `null`, khi đang chờ rời màn, hay khi danh sách chưa sẵn sàng. Cờ `EDITOR` tắt thì đóng hộp thoại nếu có và phát `LessonsEffect.ComingSoon`.
+- `onOpenRetry()` chỉ từ `Failed`, kiểm lại cờ `EDITOR` như lần chạm đầu; danh sách mới không còn bài đó thì giữ hộp lỗi; `onOpenCancel()` hủy job hay đóng hộp lỗi, `opening` về `null` ngay, không chờ job dừng (lần đọc mạng đang chặn chỉ dừng khi hết giờ). Kết quả của job đã hủy bị bỏ, kể cả khi đang mở bài khác.
 - Mở xong: giữ `ready = LessonToOpen(projectId, lessonId, group, resumed)` trong `SavedStateHandle` (từng trường, kiểu `String` và `Boolean`, vì `ProjectId` không vào `Bundle` được), không phải effect dùng một lần, để xoay máy hay app bị hệ thống tắt khi quảng cáo đang phủ không làm mất việc mở và sự kiện.
 - `onLessonOpened()`: ghi `lesson_start`, xóa `ready` và `opening`. Chỉ lần gọi đầu có tác dụng.
 - Hộp thoại "Opening lesson…" giữ tới `onLessonOpened()`, nên không có khoảng trống để chạm thẻ khác. Khi `ready` đã có thì back không còn hủy.
 
-**`LessonsRoute`:** thấy `ready` thì gọi quảng cáo đúng một lần, `onFinished` gọi `onOpenLesson(projectId)` rồi `viewModel.onLessonOpened()`. Mẫu theo `NewProjectRoute`: mã dự án đã gọi quảng cáo lưu bằng `rememberSaveable` (không phải cờ bật tắt, vì màn Bài học còn ở lại ngăn xếp), xóa ngay khi mở xong để lần chạm sau, kể cả đúng bài dở đó, lại gọi được quảng cáo; `LeftMark` để `onFinished` của lần dựng cũ không mở lần hai; dựng lại khi quảng cáo còn phủ thì mở thẳng, không gọi quảng cáo lần nữa. Quảng cáo là tham số composable `startAd`, test truyền bản giả.
+**`LessonsRoute`:** thấy `ready` thì gọi quảng cáo đúng một lần, `onFinished` gọi `onOpenLesson(projectId)`, trả về đúng thì mới gọi `viewModel.onLessonOpened()` (vỏ app trả về sai khi người dùng đã rời màn Bài học, khi đó không ghi sự kiện). Mẫu theo `NewProjectRoute`: mã dự án đã gọi quảng cáo lưu bằng `rememberSaveable` (không phải cờ bật tắt, vì màn Bài học còn ở lại ngăn xếp), xóa ngay khi mở xong để lần chạm sau, kể cả đúng bài dở đó, lại gọi được quảng cáo; `LeftMark` để `onFinished` của lần dựng cũ không mở lần hai; dựng lại khi quảng cáo còn phủ thì mở thẳng, không gọi quảng cáo lần nữa. Quảng cáo là tham số composable `startAd`, test truyền bản giả.
 
-App ra nền giữa lúc tải: việc mở chạy tiếp, và mở xong lúc màn không ở trạng thái `RESUMED` (đọc trạng thái ngay lúc `ready` có, bằng `collect` thường; `collectAsStateWithLifecycle` chỉ trả giá trị khi app đã quay lại, nên mất dấu này) thì mở thẳng màn vẽ, không gọi quảng cáo, như màn Tạo dự án.
+App ra nền giữa lúc tải: việc mở chạy tiếp, và mở xong lúc màn đã qua `ON_PAUSE` mà chưa `ON_RESUME` lại (đọc `ready` bằng `collect` thường; `collectAsStateWithLifecycle` chỉ trả giá trị khi app đã quay lại, nên mất dấu này) thì mở thẳng màn vẽ, không gọi quảng cáo, như màn Tạo dự án.
+
+Chạm thẻ khi màn đang rời đi cũng bị bỏ qua, theo cùng dấu `ON_PAUSE`. Không so với `RESUMED`: trong 0,7 giây màn hiện dần, màn chưa `RESUMED` mà vẫn phải nhận chạm.
 
 **Hộp thoại** (`LessonOpenDialogs.kt`): một `Dialog` duy nhất đổi nội dung giữa hai trạng thái, `usePlatformDefaultWidth = false` như `RestoreDialogs.kt`, quanh một thẻ rộng tối đa 328 dp, cách mép ít nhất 16 dp, bo góc 20, lề 24/24/16/24, nền `surfaceContainerHigh`, tiêu đề `titleLarge`, lời `bodyMedium` màu `onSurfaceVariant`. "Opening": vòng chờ 40 dp nét 4 dp ở bên phải tiêu đề, `dismissOnClickOutside = false`. "Failed": hai nút xếp bên phải, "Cancel" chữ màu `primary`, "Try again" là `PrimaryButton`. Chạm ngoài hộp lỗi không đóng.
 
 Tải lỗi vì mạng thì `RemoteAssets` cũng báo cho popup mất mạng chung (ADR-0024), nên popup hiện cùng hộp lỗi. Hộp thoại không mở cửa sổ mới khi đổi sang lỗi, nên popup hiện sau nằm trên. Đóng popup thì còn hộp lỗi với "Try again".
 
-**Điều hướng:** `LessonsCallbacks(onOpenLesson: (ProjectId) -> Unit, onComingSoon: () -> Unit)` thay `onLessonClick`. `AppNavHost` mở `EditorDestination` chỉ khi đang ở `LessonsDestination`, không bỏ màn Bài học khỏi ngăn xếp, nên đóng bài thì về màn Bài học.
+**Điều hướng:** `LessonsCallbacks(onOpenLesson: (ProjectId) -> Boolean, onComingSoon: () -> Unit)` thay `onLessonClick`. `AppNavHost` mở `EditorDestination` chỉ khi đang ở `LessonsDestination`, không bỏ màn Bài học khỏi ngăn xếp, nên đóng bài thì về màn Bài học.
 
 **Log** (thẻ `Lessons`): "open: started", "open: ready resumed=…", "open: failed <lý do>", "open: cancelled". Không ghi tên bài hay mã dự án.
 
@@ -123,7 +125,6 @@ Tải lỗi vì mạng thì `RemoteAssets` cũng báo cho popup mất mạng chu
 | Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/Fakes.kt` | `FakeLessonOpener`; bản giả trong bộ nhớ của `ProjectStore`, `ProjectRepository`, `LessonContent`, `LessonProgressStore`; gói bài mẫu trên thư mục tạm |
 | Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsViewModelTest.kt` | Test mở bài, sự kiện |
 | Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsRouteTest.kt` | Test quảng cáo, dựng lại, ra nền |
-| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsScreenTest.kt` | Tham số mới của màn |
 | Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsScreenScreenshotTest.kt` | Ảnh hai trạng thái mới |
 | Sửa | `app/src/test/kotlin/com/vgl/draw/animation/navigation/AppNavHostTest.kt` | Mở màn vẽ từ bài học, về lại màn Bài học |
 | Tạo | `feature/lessons/src/test/screenshots/LessonsScreen_opening_dark.png` | Ảnh chuẩn |
@@ -131,6 +132,13 @@ Tải lỗi vì mạng thì `RemoteAssets` cũng báo cho popup mất mạng chu
 | Tạo | `feature/lessons/src/test/screenshots/LessonsScreen_open-failed_dark.png` | Ảnh chuẩn |
 | Tạo | `feature/lessons/src/test/screenshots/LessonsScreen_open-failed_light.png` | Ảnh chuẩn |
 | Tạo | `feature/lessons/src/test/screenshots/LessonsScreen_open-failed_small.png` | Ảnh chuẩn khung thấp |
+| Sửa | `docs/features/lessons/design/review/summary.md` | `scripts/design-compare.sh lessons` sinh |
+| Tạo | `docs/features/lessons/design/review/LessonsScreen_opening_dark_compare.png` | Ảnh so sánh, script sinh |
+| Tạo | `docs/features/lessons/design/review/LessonsScreen_opening_light_compare.png` | Ảnh so sánh, script sinh |
+| Tạo | `docs/features/lessons/design/review/LessonsScreen_open-failed_dark_compare.png` | Ảnh so sánh, script sinh |
+| Tạo | `docs/features/lessons/design/review/LessonsScreen_open-failed_light_compare.png` | Ảnh so sánh, script sinh |
+
+Bốn file `.github/workflows/device-session.yml`, `scripts/design-compare/DesignCompare.java`, `scripts/device-session.sh`, `scripts/tests/run.sh` chỉ nhắc tên `summary.md` (file mỗi feature hay mỗi phiên thử đều có); plan chỉ đổi nội dung số đo trong bản của `lessons`, nên chúng không bị ảnh hưởng.
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
@@ -166,6 +174,7 @@ Không có.
 | KB-3: tải lỗi | Unit test | `packUnavailable_nothingWritten`: không dự án nào trên đĩa, tiến độ không đổi |
 | Ghi lỗi hay hủy giữa chừng không để lại dự án | Unit test | `writeFails_projectDeleted`: lỗi ở `writeFile`, `write`, `start`, mỗi ca một lần; `cancel_projectDeleted`: hủy lúc đang ghi ô; `cancelDuringStart_projectKept`: hủy khi `start` đang chạy, kho trỏ tới dự án còn trên máy; `cancelThenOpen_oneProject`: hủy rồi mở lại cùng bài khi lượt cũ chưa dừng; `cancelledLoad_otherLessonOpens`: `loadPack` của A chưa trả sau khi hủy, B vẫn mở xong |
 | KB-4: bài dở | Unit test | `inProgress_sameProject`: ở bước 3, dự án có một ô đã sửa: trả mã dự án cũ, `resumed`, không gọi `loadPack`, tiến độ và ô không đổi |
+| KB-4: cả vòng | Unit test | `leaveAtStepThree_reopensThere`: mở bài mới, vẽ một ô, tới bước 3 trên 4 rồi mở lại bằng opener mới: đúng dự án, đúng bước, còn nét, không tải lại gói |
 | KB-4: bản nội dung cũ | Unit test | `inProgress_keepsItsVersion`: danh sách ở `v2`, lượt dở ở `v1`: vẫn `v1` |
 | Dọn thư mục dở không xóa bài đang dựng | Unit test | `newLesson_afterCleanUp`: `projects` giả chạy dọn ở lần đọc đầu: lần đọc đó xong trước lời gọi `writeFile` đầu tiên |
 | Dự án của lượt dở không còn | Unit test | `inProgress_projectGone_startsAgain`: dựng mới từ bước 1, `resumed` là sai |
@@ -177,7 +186,10 @@ Không có.
 | KB-3: xoay máy không tải lại | Compose UI test | `LessonsRouteTest.recreate_whileOpening_opensOnce`: `ActivityScenario.recreate()` lúc `open` còn chờ: `open` gọi một lần, mở một lần |
 | KB-3: sự kiện | Unit test | `LessonsViewModelTest.opened_logsLessonStart`: ghi sau `onLessonOpened`, đúng ba tham số cho bài mới và bài dở; gọi hai lần chỉ ghi một; lỗi và hủy thì không ghi |
 | KB-3: quảng cáo trước khi mở | Compose UI test | `LessonsRouteTest.ad_thenOpen`: quảng cáo giả giữ `onFinished`: chưa mở màn vẽ; thả ra thì mở. `openFails_noAd`, `cancel_noAd`; `secondLesson_adAgain`: mở bài A, quay về, mở bài B, quay về, mở lại B (cùng mã dự án): quảng cáo gọi ba lần |
-| Dựng lại khi quảng cáo phủ | Compose UI test | `LessonsRouteTest.recreate_underAd_opensOnce`: mở một lần, quảng cáo gọi một lần, `onFinished` cũ không mở nữa |
+| Chạm lúc chuyển màn | Compose UI test | `LessonsRouteTest.tapWhileEntering_opens`: màn đang hiện dần thì chạm vẫn mở bài, có quảng cáo; `tapWhileLeaving_opensNothing`; `userLeftMeanwhile_noEvent`: vỏ app không mở thì không ghi sự kiện |
+| Bài không còn trong danh sách mới | Unit test | `LessonsViewModelTest.retry_lessonGoneFromList_dialogStays` |
+| Gói có giá trị lạ | Unit test | `packValueUnknown_nothingWritten` |
+| Dựng lại khi quảng cáo phủ | Compose UI test | `LessonsRouteTest.recreate_underAd_opensOnce`: mở một lần, quảng cáo gọi một lần; bài thứ hai đang chờ quảng cáo thì `onFinished` cũ không mở nó |
 | App bị tắt khi quảng cáo phủ | Unit test | `LessonsViewModelTest.readyRestored_opensAndLogs`: ViewModel mới với `SavedStateHandle` cũ: `ready` còn, `lesson_start` ghi một lần |
 | Ra nền khi đang tải | Compose UI test | `LessonsRouteTest.openFinishesInBackground_noAdOnReturn`: đưa activity về `CREATED` rồi cho `open` xong, về lại `RESUMED`: mở màn vẽ một lần, không gọi quảng cáo |
 | KB-10: cờ màn vẽ tắt | Unit test | `LessonsViewModelTest.editorOff_comingSoon`: cờ tắt rồi bật lại giữa chừng; tắt lúc hộp lỗi đang hiện rồi bấm thử lại; không gọi `open` khi tắt |
@@ -193,7 +205,14 @@ Không có.
 
 ### 4.1. Chạy thử
 
-Chỉ chạy thử cách chụp ảnh `opening`, vì hộp thoại là cửa sổ riêng và có vòng chờ. Code mở bài chưa chạy thử (E dưới 2).
+**Code mở bài** (anh Nhật đồng ý chạy thử ngày 2026-12-26): nhánh `trial/T-052-mo-bai-hoc`, commit `fd990bb`, tách từ `e232bcc`. Phiên thực hiện lấy code từ nhánh này. Không merge nhánh thử.
+
+- **Kết quả:** `scripts/check.sh` qua ở `fd990bb` (4815 test JVM, 0 lỗi, 264 ảnh; `:feature:lessons` 92 test). Lượt ngay trước đó trên cùng commit đỏ ở hai test có từ trước, `LessonsViewModelTest.thumbnail_loadsOnce` và `thumbnail_failureTriedAgain`: mockk không tự gắn được vào JVM. Chạy cả module 4 lần thì nhánh chính `e232bcc` cũng đỏ 2 lần ở đúng hai test này, nhánh thử đỏ 2 lần. Chưa rõ nguyên nhân gốc; gặp lại thì chạy lại, không sửa test trong ticket này.
+- **Thử làm hỏng:** bỏ từng chỗ xử lý quan trọng thì test tương ứng đỏ. Riêng lần kiểm hủy ngay sau khi lấy khóa không có test riêng: bỏ nó thì lần kiểm sau vẫn chặn được.
+- **Rà soát độc lập code thử:** 0 chặn, 5 nên sửa, 8 ghi chú. Đã sửa cả 5 điểm nên sửa và hai ghi chú; phần còn lại ở mục 6. Bản sửa chưa được rà soát lại.
+- **Chưa thử:** máy thật và emulator (cần nội dung bài T-049).
+
+**Cách chụp ảnh `opening`**, vì hộp thoại là cửa sổ riêng và có vòng chờ:
 
 - **Cách làm:** test tạm trong `:feature:lessons` (đã xóa), `runComposeUiTest` với `mainClock.autoAdvance = false`, một `Dialog` có `CircularProgressIndicator`, `mainClock.advanceTimeBy(500L)`, rồi `captureScreenRoboImage(<đường dẫn>)` (`@OptIn(ExperimentalRoborazziApi::class)`).
 - **Kết quả:** ảnh có cả màn nền, lớp tối của hệ thống và hộp thoại với vòng chờ. Chạy hai lần trên macOS cho hai ảnh giống nhau từng byte, mỗi lần dưới 10 giây. Chưa so với CI Linux.
@@ -217,6 +236,10 @@ Chỉ chạy thử cách chụp ảnh `opening`, vì hộp thoại là cửa s�
 - File dùng chung: `AppNavHost.kt`. T-053 mở bài tiếp từ màn Hoàn thành, nên dùng lại `LessonOpener`.
 - **Phụ thuộc nội dung:** spec câu 4 yêu cầu hai bài mẫu trên R2 staging trước ticket mở bài. Nội dung đó là T-049, chưa có. Code và test không cần nó, nhưng chưa có thì không thử được trên máy thật.
 - Đề xuất thứ tự chạy: trước T-053, T-054.
+- **KB-5 chỉ thấy được trên app sau T-053:** chưa code nào đánh dấu bài đã xong. Trước đó, bấm "Finish" thì về màn Bài học và bài vẫn dở ở bước cuối. Người thử staging cần biết điều này.
+- **Dành cho T-053:** `saveLayers`, `saveFrames`, `saveCamera`, `saveLessonStep` và các hàm cùng kiểu của màn vẽ đọc dự án ngoài khóa của kho rồi mới lưu, nên có thể ghi lại một dự án vừa bị xóa. Khi T-053 cho làm lại bài ngay sau khi xong, phải chờ màn vẽ lưu hết trước khi xóa dự án cũ.
+- **Giới hạn đã có từ trước:** dự án bài học có tệp hỏng vẫn hiện trong danh sách dự án, vì kho không đọc được nó là bài học. T-052 là ticket đầu tiên tạo dự án bài học trên máy, nên lỗi này có thể gặp từ đây. Đề xuất ticket riêng ở `:core:project`.
+- **Chấp nhận:** bài mở xong ở nền rồi hệ thống tắt app thì `lesson_start` đã ghi, lần mở lại ghi thêm một lần với `resumed` là đúng.
 
 ## 7. Điều kiện dừng riêng
 
