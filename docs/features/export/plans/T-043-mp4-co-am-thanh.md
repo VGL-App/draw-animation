@@ -277,6 +277,6 @@ Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đ�
 - **Kết quả CI:**
   - `scripts/check.sh`: "Test JVM: 4876 test, 0 lỗi. Ảnh screenshot: 264", "Cổng chất lượng: QUA". `:app:compileStagingDebugAndroidTestKotlin` qua.
   - `pr-check` 51990511611 xanh, một vòng.
-  - `main-guard`: @@MG043@@
+  - `main-guard`: 51992578941 xanh (guard, ui-test: "Finished 5 tests" trên emulator Android 14).
 - **Lệch so với plan:** Không có. Không tệp nào ngoài mục 3.2, không tệp test nào đổi sau commit test.
 - **Cần người xem:** xem file MP4 trên máy thật sau T-045, T-046; đo thời gian xuất 1080p trên máy yếu.
