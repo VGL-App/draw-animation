@@ -1,16 +1,16 @@
 ---
 ticket: T-043
 title: Làm ra file MP4 có âm thanh
-status: draft                # draft | approved | stopped | done
+status: approved              # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 9                # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 15.2M        # trung vị cỡ M của scripts/token-usage.py estimate (33 task)
 blocking_points: []          # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật               # người duyệt
+cross_reviewer: Nhật         # bắt buộc khi risk_level là high
+approved_at: 2026-12-26
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -240,7 +240,7 @@ Bản giả: `FakeMp4Writer` nhớ từng nhịp hình (mốc, màu điểm gi�
 
 ## 8. Câu hỏi cho người duyệt
 
-Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đồng ý triển khai tiếp theo đề xuất của AI."). Đây là trả lời các câu hỏi, chưa phải lời duyệt plan.
+Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đồng ý triển khai tiếp theo đề xuất của AI."). Đây là trả lời các câu hỏi; lời duyệt plan ở mục 9.
 
 1. **Một âm của dự án bị hỏng hay máy không giải mã được thì sao?** Spec không nói.
    - Đề xuất của AI: bỏ âm đó, video vẫn làm ra, giống lúc phát thử. Phương án khác: báo xuất lỗi. Đổi lại: người dùng có thể chỉ thấy thiếu tiếng khi xem file.
@@ -261,8 +261,8 @@ Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đ�
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt trong phiên ngày 2026-12-26, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ." Đó là trả lời câu hỏi: "Anh có duyệt plan T-043 (làm file MP4 có âm thanh), nhận luôn phần duyệt chéo theo ngoại lệ một dev, và cho em merge PR #165 chứa plan này vào nhánh chính khi CI xanh không?" Mọi câu hỏi ở mục 8 theo đề xuất.
 
 ## 10. Nhật ký thực hiện
