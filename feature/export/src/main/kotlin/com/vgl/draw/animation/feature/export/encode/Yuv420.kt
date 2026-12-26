@@ -25,42 +25,12 @@ internal class YuvPlanes(val y: YuvPlane, val u: YuvPlane, val v: YuvPlane)
  * pixels. Integer arithmetic with [SHIFT] fraction bits: this runs for every pixel of every exported frame.
  */
 internal fun argbToYuv420(pixels: IntArray, target: Yuv420Image) {
-    val width = target.width
-    val height = target.height
-    require(pixels.size >= width * height) { "Too few pixels" }
-    val out = target.data
-    for (index in 0 until width * height) {
-        val p = pixels[index]
-        out[index] = ((Y_R * (p shr 16 and 0xFF) + Y_G * (p shr 8 and 0xFF) + Y_B * (p and 0xFF) + Y_BASE) shr SHIFT)
-            .toByte()
-    }
-    var chroma = 0
-    for (row in 0 until height step 2) {
-        var i = row * width
-        for (column in 0 until target.chromaWidth) {
-            val a = pixels[i]
-            val b = pixels[i + 1]
-            val c = pixels[i + width]
-            val d = pixels[i + width + 1]
-            val red = (a shr 16 and 0xFF) + (b shr 16 and 0xFF) + (c shr 16 and 0xFF) + (d shr 16 and 0xFF)
-            val green = (a shr 8 and 0xFF) + (b shr 8 and 0xFF) + (c shr 8 and 0xFF) + (d shr 8 and 0xFF)
-            val blue = (a and 0xFF) + (b and 0xFF) + (c and 0xFF) + (d and 0xFF)
-            // Sums of four pixels: two more fraction bits.
-            out[target.uOffset + chroma] =
-                ((U_R * red + U_G * green + U_B * blue + CHROMA_BASE) shr (SHIFT + 2)).toByte()
-            out[target.vOffset + chroma] =
-                ((V_R * red + V_G * green + V_B * blue + CHROMA_BASE) shr (SHIFT + 2)).toByte()
-            chroma++
-            i += 2
-        }
-    }
+    TODO("T-043")
 }
 
 /** Copies this image into the planes of an encoder, touching only the bytes of the image. */
 internal fun Yuv420Image.copyTo(planes: YuvPlanes) {
-    copyPlane(0, width, height, planes.y)
-    copyPlane(uOffset, chromaWidth, chromaHeight, planes.u)
-    copyPlane(vOffset, chromaWidth, chromaHeight, planes.v)
+    TODO("T-043")
 }
 
 private fun Yuv420Image.copyPlane(offset: Int, columns: Int, rows: Int, plane: YuvPlane) {

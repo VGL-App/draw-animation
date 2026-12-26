@@ -28,15 +28,7 @@ internal fun microsAt(sample: Long): Long = sample * MICROS_PER_SECOND / SAMPLE_
  * of the project, for their duration or to the end of the project. A sound whose frame is gone is left out.
  */
 internal fun soundSchedule(project: Project, timeline: ExportTimeline): List<ScheduledSound> {
-    val end = samplesAt(timeline.durationMicros)
-    return project.sounds.mapNotNull { clip ->
-        val frameId = clip.startFrameId
-        val index = if (frameId == null) 0 else project.frames.indexOfFirst { it.id == frameId }
-        if (index < 0) return@mapNotNull null
-        val start = samplesAt(timeline.frameStartMicros(index))
-        val count = minOf(samplesAt(clip.durationMillis * MICROS_PER_MILLI), end - start)
-        if (count > 0) ScheduledSound(clip, start, count) else null
-    }
+    TODO("T-043")
 }
 
 /**
@@ -55,25 +47,7 @@ internal class SoundMixer(sounds: List<DecodedSound>, private val totalSamples: 
 
     /** Fills [target] with the next block, interleaved; returns how many samples, 0 at the end. */
     fun next(target: ShortArray): Int {
-        val count = minOf(BLOCK_SAMPLES.toLong(), totalSamples - position).toInt()
-        if (count <= 0) return 0
-        sum.fill(0)
-        while (waiting.isNotEmpty() && waiting.first().startSample < position + count) {
-            playing += OpenSound(waiting.removeAt(0))
-        }
-        val iterator = playing.iterator()
-        while (iterator.hasNext()) {
-            val sound = iterator.next()
-            if (!sound.addTo(count)) {
-                iterator.remove()
-                sound.close()
-            }
-        }
-        for (i in 0 until count * CHANNELS) {
-            target[i] = sum[i].coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-        }
-        position += count
-        return count
+        TODO("T-043")
     }
 
     override fun close() {
