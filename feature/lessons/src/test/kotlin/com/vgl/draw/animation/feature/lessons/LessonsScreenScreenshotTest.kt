@@ -14,7 +14,9 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,12 +28,12 @@ import org.robolectric.annotation.GraphicsMode
  * the English texts of the design and the data of its text table ([designState]), under the 28 dp of the design's
  * status bar. The navigation bar belongs to :app (it has its own AppNavigationBar images) and the bottom ad bar to
  * T-051, so the screen reaches the bottom of the image. Every image is taken with the clock stopped, at a fixed
- * time: the loading state must not depend on an effect that runs on, and one class holds one way of capturing.
+ * time: the loading state must not depend on an effect that runs on. The dialogs are windows of their own, so their images capture the whole screen.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "en-w411dp-h891dp-xxhdpi")
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalRoborazziApi::class)
 class LessonsScreenScreenshotTest {
     @Test
     fun list_light() = runComposeUiTest {
@@ -114,6 +116,47 @@ class LessonsScreenScreenshotTest {
         onRoot().captureRoboImage("src/test/screenshots/LessonsScreen_list_light_unfolded.png")
     }
 
+    @Test
+    fun opening_light() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { Frame(designState(), darkTheme = false, top = STATUS_BAR, opening = OPENING) }
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        captureScreenRoboImage("src/test/screenshots/LessonsScreen_opening_light.png")
+    }
+
+    @Test
+    fun opening_dark() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { Frame(designState(), darkTheme = true, top = STATUS_BAR, opening = OPENING) }
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        captureScreenRoboImage("src/test/screenshots/LessonsScreen_opening_dark.png")
+    }
+
+    @Test
+    fun openFailed_light() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { Frame(designState(), darkTheme = false, top = STATUS_BAR, opening = FAILED) }
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        captureScreenRoboImage("src/test/screenshots/LessonsScreen_open-failed_light.png")
+    }
+
+    @Test
+    fun openFailed_dark() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { Frame(designState(), darkTheme = true, top = STATUS_BAR, opening = FAILED) }
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        captureScreenRoboImage("src/test/screenshots/LessonsScreen_open-failed_dark.png")
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun openFailed_small() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { Frame(libraryState(), darkTheme = false, opening = FAILED) }
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        captureScreenRoboImage("src/test/screenshots/LessonsScreen_open-failed_small.png")
+    }
+
     private fun libraryState(): LessonsUiState.Ready = readyState { card ->
         when (card.lessonId) {
             "bouncing-ball" -> card.copy(done = true)
@@ -136,6 +179,7 @@ class LessonsScreenScreenshotTest {
         top: Dp = 0.dp,
         bottom: Dp = 0.dp,
         start: Dp = 0.dp,
+        opening: LessonOpeningUi? = null,
     ) {
         val cards = (uiState as? LessonsUiState.Ready)?.sections.orEmpty().flatMap { it.cards }
         val thumbnails = remember { cards.associate { it.thumbnailKey to fakeThumbnail() } }
@@ -155,6 +199,7 @@ class LessonsScreenScreenshotTest {
                     onLessonClick = {},
                     onRetry = {},
                     onThumbnailNeeded = {},
+                    opening = opening,
                 )
             }
         }
@@ -162,6 +207,8 @@ class LessonsScreenScreenshotTest {
 
     private companion object {
         const val CAPTURE_AT_MILLIS = 500L
+        val OPENING = LessonOpeningUi.Opening("bouncing-ball", "Bouncing ball")
+        val FAILED = LessonOpeningUi.Failed("bouncing-ball", "Bouncing ball")
         val STATUS_BAR = 28.dp
         val RAIL = 96.dp
     }

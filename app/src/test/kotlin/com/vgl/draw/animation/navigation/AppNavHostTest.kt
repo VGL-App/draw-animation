@@ -74,6 +74,7 @@ class AppNavHostTest {
     private var onEditorExport: ((ProjectId) -> Unit)? = null
     private var onEditorLessonDone: ((String, ProjectId) -> Unit)? = null
     private var onExportClose: (() -> Unit)? = null
+    private var onOpenLesson: ((ProjectId) -> Unit)? = null
     private var onOpenLessons: (() -> Unit)? = null
 
     /** True: the fake onboarding hands over at once, as the real one does with its flag off or once completed. */
@@ -202,8 +203,9 @@ class AppNavHostTest {
         lessons = { callbacks ->
             composable<LessonsDestination> {
                 Box(Modifier.fillMaxSize().testTag(LESSONS)) {
-                    Box(Modifier.size(48.dp).testTag(FAKE_LESSON).clickable { callbacks.onLessonClick(LESSON_ID) })
+                    Box(Modifier.size(48.dp).testTag(FAKE_LESSON).clickable { callbacks.onComingSoon() })
                 }
+                onOpenLesson = callbacks.onOpenLesson
             }
         },
     )
@@ -436,7 +438,7 @@ class AppNavHostTest {
     }
 
     @Test
-    fun lessonClick_showsComingSoon() {
+    fun lesson_comingSoon() {
         showLessons()
         composeRule.mainClock.autoAdvance = false
         // Control: nothing shows before the tap.
@@ -444,6 +446,36 @@ class AppNavHostTest {
         composeRule.onNodeWithTag(FAKE_LESSON).performClick()
         composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
         composeRule.onNodeWithText(COMING_SOON).assertExists()
+        assertTrue(exists(LESSONS))
+    }
+
+    @Test
+    fun lesson_opensEditor_backToLessons() {
+        showLessons()
+        composeRule.runOnUiThread { onOpenLesson!!.invoke(PROJECT_A) }
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        assertFalse(exists(LESSONS))
+        composeRule.onNodeWithText(PROJECT_A.value).assertExists()
+
+        back()
+        assertFalse(exists(EDITOR))
+        assertTrue("back on the Lessons screen", exists(LESSONS))
+        back()
+        assertTrue(exists(PROJECTS))
+    }
+
+    @Test
+    fun lesson_openedTwice_oneEditor() {
+        showLessons()
+        composeRule.runOnUiThread {
+            onOpenLesson!!.invoke(PROJECT_A)
+            onOpenLesson!!.invoke(PROJECT_B)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(PROJECT_A.value).assertExists()
+        back()
+        assertFalse(exists(EDITOR))
         assertTrue(exists(LESSONS))
     }
 

@@ -2,15 +2,18 @@ package com.vgl.draw.animation.feature.lessons
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.SavedStateHandle
+import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.lessons.content.LessonIndex
 import com.vgl.draw.animation.core.lessons.content.LessonLibraryState
 import com.vgl.draw.animation.core.lessons.content.LessonLoadFailure
 import com.vgl.draw.animation.core.lessons.progress.CompletedLesson
 import com.vgl.draw.animation.core.lessons.progress.LessonProgress
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
+import com.vgl.draw.animation.feature.lessons.data.LessonOpenResult
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -19,6 +22,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -38,8 +42,18 @@ class LessonsViewModelTest {
     private val repository = FakeLessonsRepository()
     private val logger = RecordingAppLogger()
 
-    private fun viewModel(savedState: SavedStateHandle = SavedStateHandle()) =
-        LessonsViewModel(savedState = savedState, repository = repository, logger = logger)
+    private val opener = FakeLessonOpener()
+    private val flags = FakeFeatureFlags()
+    private val analytics = RecordingAnalytics()
+
+    private fun viewModel(savedState: SavedStateHandle = SavedStateHandle()) = LessonsViewModel(
+        savedState = savedState,
+        repository = repository,
+        opener = opener,
+        featureFlags = flags,
+        analytics = analytics,
+        logger = logger,
+    )
 
     /** Every state of [viewModel] from now on, the current one first. */
     private fun TestScope.statesOf(viewModel: LessonsViewModel): List<LessonsUiState> {
@@ -241,7 +255,7 @@ class LessonsViewModelTest {
         assertEquals(4, LessonLoadFailure.entries.size)
         LessonLoadFailure.entries.forEach { failure ->
             val repository = FakeLessonsRepository()
-            val viewModel = LessonsViewModel(SavedStateHandle(), repository, logger)
+            val viewModel = LessonsViewModel(SavedStateHandle(), repository, opener, flags, analytics, logger)
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             runCurrent()
             // Control: the list shows before the failure.
@@ -370,7 +384,7 @@ class LessonsViewModelTest {
 
         // Control: a repository that reports Loading first puts it in the chain.
         val other = FakeLessonsRepository().apply { state.value = null }
-        val otherViewModel = LessonsViewModel(SavedStateHandle(), other, logger)
+        val otherViewModel = LessonsViewModel(SavedStateHandle(), other, opener, flags, analytics, logger)
         val otherStates = statesOf(otherViewModel)
         other.state.value = LessonLibraryState.Loading
         runCurrent()
@@ -447,5 +461,177 @@ class LessonsViewModelTest {
         runCurrent()
         assertEquals(listOf("v1/rain", "v1/rain"), repository.thumbnailCalls)
         assertSame(image, viewModel.thumbnails.value["v1/rain"])
+    }
+
+    private fun toOpen(n: Int, lessonId: String, group: String, resumed: Boolean = false) =
+        LessonToOpen(testProjectId(n), lessonId, group, resumed)
+
+    private fun TestScope.effectsOf(viewModel: LessonsViewModel): List<LessonsEffect> {
+        val effects = mutableListOf<LessonsEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.collect { effects += it } }
+        return effects
+    }
+
+    @Test
+    fun open_showsOpening_thenReady() = runTest {
+        val gate = CompletableDeferred<LessonOpenResult>()
+        opener.openFor = { gate.await() }
+        val viewModel = viewModel()
+        assertNull(viewModel.opening.value)
+
+        viewModel.onLessonClick("jump")
+        val dialog = LessonOpeningUi.Opening("jump", "Jump")
+        assertEquals(dialog, viewModel.opening.value)
+        assertNull(viewModel.ready.value)
+
+        gate.complete(LessonOpenResult.Ready(testProjectId(7), resumed = false))
+        assertEquals(toOpen(7, "jump", "motion"), viewModel.ready.value)
+        assertEquals("the dialog stays until the drawing screen shows", dialog, viewModel.opening.value)
+
+        viewModel.onLessonOpened()
+        assertNull(viewModel.opening.value)
+        assertNull(viewModel.ready.value)
+    }
+
+    @Test
+    fun openFails_retry_opens() = runTest {
+        opener.openFor = { LessonOpenResult.Failed("pack NETWORK") }
+        val viewModel = viewModel()
+        viewModel.onOpenRetry()
+        assertEquals("nothing to retry", emptyList<String>(), opener.calls)
+
+        viewModel.onLessonClick("jump")
+        assertEquals(LessonOpeningUi.Failed("jump", "Jump"), viewModel.opening.value)
+        assertNull(viewModel.ready.value)
+
+        opener.openFor = { LessonOpenResult.Ready(testProjectId(7), resumed = false) }
+        viewModel.onOpenRetry()
+        assertEquals(listOf("jump", "jump"), opener.calls)
+        assertEquals(toOpen(7, "jump", "motion"), viewModel.ready.value)
+    }
+
+    @Test
+    fun openCancelled_backToList() = runTest {
+        // An opener that does not stop when cancelled, as a blocked network read.
+        val first = CompletableDeferred<LessonOpenResult>()
+        opener.openFor = { withContext(NonCancellable) { first.await() } }
+        val viewModel = viewModel()
+        viewModel.onLessonClick("jump")
+        viewModel.onOpenCancel()
+        assertNull(viewModel.opening.value)
+
+        val second = CompletableDeferred<LessonOpenResult>()
+        opener.openFor = { second.await() }
+        viewModel.onLessonClick("rain")
+        first.complete(LessonOpenResult.Ready(testProjectId(7), resumed = false))
+        assertNull(viewModel.ready.value)
+        assertEquals(LessonOpeningUi.Opening("rain", "Rain"), viewModel.opening.value)
+        second.complete(LessonOpenResult.Ready(testProjectId(8), resumed = false))
+        assertEquals(toOpen(8, "rain", "effects"), viewModel.ready.value)
+    }
+
+    @Test
+    fun failedCancelled_closesDialog() = runTest {
+        opener.openFor = { LessonOpenResult.Failed("pack NETWORK") }
+        val viewModel = viewModel()
+        viewModel.onLessonClick("jump")
+        viewModel.onOpenCancel()
+        assertNull(viewModel.opening.value)
+        assertEquals(1, opener.calls.size)
+    }
+
+    @Test
+    fun cancelAfterReady_ignored() = runTest {
+        val viewModel = viewModel()
+        viewModel.onLessonClick("jump")
+        viewModel.onOpenCancel()
+        assertEquals(toOpen(1, "jump", "motion"), viewModel.ready.value)
+        assertEquals(LessonOpeningUi.Opening("jump", "Jump"), viewModel.opening.value)
+    }
+
+    @Test
+    fun secondTap_ignored() = runTest {
+        val gate = CompletableDeferred<LessonOpenResult>()
+        opener.openFor = { gate.await() }
+        val viewModel = viewModel()
+        viewModel.onLessonClick("jump")
+        viewModel.onLessonClick("rain")
+        assertEquals("while opening", listOf("jump"), opener.calls)
+        gate.complete(LessonOpenResult.Ready(testProjectId(7), resumed = false))
+        viewModel.onLessonClick("rain")
+        assertEquals("while ready", listOf("jump"), opener.calls)
+
+        viewModel.onLessonOpened()
+        opener.openFor = { LessonOpenResult.Failed("pack NETWORK") }
+        viewModel.onLessonClick("jump")
+        viewModel.onLessonClick("rain")
+        assertEquals("while the error shows", listOf("jump", "jump"), opener.calls)
+        assertEquals("jump", viewModel.opening.value?.lessonId)
+    }
+
+    @Test
+    fun opened_logsLessonStart() = runTest {
+        val viewModel = viewModel()
+        fun event(id: String, group: String, resumed: String) =
+            AnalyticsEvent("lesson_start", mapOf("lesson_id" to id, "group" to group, "resumed" to resumed))
+
+        viewModel.onLessonClick("jump")
+        assertEquals("not before the drawing screen", emptyList<AnalyticsEvent>(), analytics.events)
+        viewModel.onLessonOpened()
+        viewModel.onLessonOpened()
+        assertEquals(listOf(event("jump", "motion", "false")), analytics.events)
+
+        opener.openFor = { LessonOpenResult.Ready(testProjectId(2), resumed = true) }
+        viewModel.onLessonClick("rain")
+        viewModel.onLessonOpened()
+        assertEquals(event("rain", "effects", "true"), analytics.events.last())
+
+        opener.openFor = { LessonOpenResult.Failed("pack NETWORK") }
+        viewModel.onLessonClick("rain")
+        viewModel.onOpenCancel()
+        opener.openFor = { awaitCancellation() }
+        viewModel.onLessonClick("rain")
+        viewModel.onOpenCancel()
+        viewModel.onLessonOpened()
+        assertEquals(2, analytics.events.size)
+    }
+
+    @Test
+    fun readyRestored_opensAndLogs() = runTest {
+        val savedState = SavedStateHandle()
+        opener.openFor = { LessonOpenResult.Ready(testProjectId(4), resumed = true) }
+        viewModel(savedState).onLessonClick("jump")
+
+        // The system stopped the app under the ad.
+        val restored = viewModel(savedState)
+        assertEquals(toOpen(4, "jump", "motion", resumed = true), restored.ready.value)
+        restored.onLessonClick("rain")
+        assertEquals("a tap opens nothing else", listOf("jump"), opener.calls)
+        restored.onLessonOpened()
+        restored.onLessonOpened()
+        assertEquals(listOf("lesson_start"), analytics.events.map { it.name })
+        assertNull(viewModel(savedState).ready.value)
+    }
+
+    @Test
+    fun editorOff_comingSoon() = runTest {
+        flags.editor.value = false
+        val viewModel = viewModel()
+        val effects = effectsOf(viewModel)
+        viewModel.onLessonClick("jump")
+        assertEquals(listOf<LessonsEffect>(LessonsEffect.ComingSoon), effects)
+        assertNull(viewModel.opening.value)
+        assertEquals(emptyList<String>(), opener.calls)
+
+        flags.editor.value = true
+        opener.openFor = { LessonOpenResult.Failed("pack NETWORK") }
+        viewModel.onLessonClick("jump")
+        assertEquals(listOf("jump"), opener.calls)
+
+        flags.editor.value = false
+        viewModel.onOpenRetry()
+        assertEquals(listOf("jump"), opener.calls)
+        assertEquals(2, effects.size)
+        assertNull("the dialog leaves, so the message shows", viewModel.opening.value)
     }
 }

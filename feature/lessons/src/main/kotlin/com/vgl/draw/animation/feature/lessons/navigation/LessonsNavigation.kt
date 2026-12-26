@@ -2,6 +2,7 @@ package com.vgl.draw.animation.feature.lessons.navigation
 
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.lessons.LessonsRoute
 import kotlinx.serialization.Serializable
 
@@ -9,9 +10,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object LessonsDestination
 
-/** [onLessonClick] receives the id of the lesson whose card was tapped. */
-fun NavGraphBuilder.lessonsScreen(onLessonClick: (String) -> Unit) {
+/** [onOpenLesson] opens the drawing screen on a lesson project; [onComingSoon] says that it is not there yet. */
+fun NavGraphBuilder.lessonsScreen(onOpenLesson: (ProjectId) -> Unit, onComingSoon: () -> Unit) {
     composable<LessonsDestination> {
-        LessonsRoute(onLessonClick = onLessonClick)
+        LessonsRoute(onOpenLesson = onOpenLesson, onComingSoon = onComingSoon)
     }
 }

@@ -71,8 +71,9 @@ import kotlinx.coroutines.launch
  * inset itself, so the content consumes the bar's padding before its own safe drawing padding. Its "Lessons" tab and
  * "Try a free lesson" on the empty list open the Lessons screen, only from the list and only when [lessonsEnabled]
  * (spec lessons, KB-1, KB-8, KB-10); Back and the "Projects" tab go back to the list. The bar stays on the Lessons
- * screen when the flag goes off there, so the user keeps the way out. A lesson card shows "Coming soon" until lessons
- * can be opened (T-052). On a wide window
+ * screen when the flag goes off there, so the user keeps the way out. A lesson opens the drawing screen
+ * over the Lessons screen, which Back then shows again (KB-3, KB-4); with the drawing screen off, a card shows "Coming
+ * soon" (KB-10). On a wide window
  * ([isWideWindow], plan T-014) a navigation rail at the start replaces the bar; it takes the start inset, which the
  * content then consumes.
  * [screens] is replaced by tests with fake destinations; the default is the real feature screens.
@@ -119,6 +120,12 @@ fun AppNavHost(
     val openProject: (ProjectId) -> Unit = { id ->
         if (navController.currentDestination?.hasRoute<EditorDestination>() != true) {
             navController.navigate(EditorDestination(id.value)) { popUpTo<ProjectsDestination>() }
+        }
+    }
+    // The Lessons screen stays on the back stack. Only from it: a lesson ready twice opens one drawing screen.
+    val openLesson: (ProjectId) -> Unit = { id ->
+        if (navController.currentDestination?.hasRoute<LessonsDestination>() == true) {
+            navController.navigate(EditorDestination(id.value))
         }
     }
     val showsNavigation = showsNavigationBar(route, lessonsEnabled)
@@ -196,8 +203,10 @@ fun AppNavHost(
                         onOpenLessons = openLessons,
                     ),
                 )
-                // No way to open a lesson yet (T-052): a card shows "Coming soon".
-                screens.lessons(this, LessonsCallbacks(onLessonClick = { showComingSoon() }))
+                screens.lessons(
+                    this,
+                    LessonsCallbacks(onOpenLesson = openLesson, onComingSoon = { showComingSoon() }),
+                )
                 screens.newProject(
                     this,
                     NewProjectCallbacks(
@@ -263,8 +272,11 @@ data class ProjectsCallbacks(
     val onOpenLessons: () -> Unit,
 )
 
-/** What the Lessons screen asks of the shell. [onLessonClick] receives the id of the lesson whose card was tapped. */
-data class LessonsCallbacks(val onLessonClick: (String) -> Unit)
+/**
+ * What the Lessons screen asks of the shell. [onOpenLesson] opens the drawing screen on the project of a lesson;
+ * [onComingSoon] shows "Coming soon", when a card is tapped with the editor flag off.
+ */
+data class LessonsCallbacks(val onOpenLesson: (ProjectId) -> Unit, val onComingSoon: () -> Unit)
 
 /**
  * What the Settings screen asks of the shell. [onRestoreFile] takes the uri of a backup file chosen there: the shell
@@ -318,6 +330,8 @@ data class AppScreens(
         )
     },
     val sample: NavGraphBuilder.() -> Unit = { sampleScreen() },
-    val lessons: NavGraphBuilder.(LessonsCallbacks) -> Unit = { lessonsScreen(onLessonClick = it.onLessonClick) },
+    val lessons: NavGraphBuilder.(LessonsCallbacks) -> Unit = {
+        lessonsScreen(onOpenLesson = it.onOpenLesson, onComingSoon = it.onComingSoon)
+    },
     val export: NavGraphBuilder.(ExportCallbacks) -> Unit = { exportScreen(onClose = it.onClose) },
 )

@@ -3,7 +3,10 @@ package com.vgl.draw.animation.feature.lessons
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -28,11 +31,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
+import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.feature.lessons.data.LessonOpenResult
 import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
 import kotlin.math.abs
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,15 +64,40 @@ class LessonsRouteTest {
 
     private val repository = FakeLessonsRepository()
     private val logger = RecordingAppLogger()
-    private val clicked = mutableListOf<String>()
+    private val opener = FakeLessonOpener()
+    private val analytics = RecordingAnalytics()
+    private val flags = FakeFeatureFlags()
+    private val opened = mutableListOf<ProjectId>()
+    private var comingSoon = 0
+    private var adCalls = 0
+
+    /** The `onFinished` of every ad asked for; the fake ad stays on screen until the test calls it. */
+    private val adFinishes = mutableListOf<() -> Unit>()
+
+    private val fakeAd: @Composable (() -> Unit) -> () -> Unit = { onFinished ->
+        val current = rememberUpdatedState(onFinished)
+        remember {
+            {
+                adCalls++
+                adFinishes += { current.value() }
+            }
+        }
+    }
 
     @Composable
     private fun Content() {
         AppTheme(darkTheme = false) {
             NavHost(navController = rememberNavController(), startDestination = LessonsDestination) {
                 composable<LessonsDestination> {
-                    val viewModel = viewModel { LessonsViewModel(createSavedStateHandle(), repository, logger) }
-                    LessonsRoute(onLessonClick = { clicked += it }, viewModel = viewModel)
+                    val viewModel = viewModel {
+                        LessonsViewModel(createSavedStateHandle(), repository, opener, flags, analytics, logger)
+                    }
+                    LessonsRoute(
+                        onOpenLesson = { opened += it },
+                        onComingSoon = { comingSoon++ },
+                        viewModel = viewModel,
+                        startAd = fakeAd,
+                    )
                 }
             }
         }
@@ -185,5 +217,168 @@ class LessonsRouteTest {
         composeRule.onAllNodes(hasText("Basics") and hasAnyAncestor(hasTestTag(LessonsTestTags.GRID)))
             .assertCountEquals(0)
         assertEquals("the list was collected once", 1, repository.libraryCollects)
+    }
+
+    private fun tapCard(lessonId: String) {
+        composeRule.onNodeWithTag(LessonsTestTags.card(lessonId)).performClick()
+        composeRule.waitForIdle()
+    }
+
+    /** Opens the lesson without waiting for idle: the spinner of the dialog runs on until the test opens the gate. */
+    private fun tapCardAndOpen(lessonId: String): CompletableDeferred<LessonOpenResult> {
+        val gate = CompletableDeferred<LessonOpenResult>()
+        opener.openFor = { gate.await() }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag(LessonsTestTags.card(lessonId)).performClick()
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+        return gate
+    }
+
+    private fun finishAd(index: Int = adFinishes.lastIndex) {
+        composeRule.runOnUiThread { adFinishes[index]() }
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+    }
+
+    /** The lesson is ready and the fake ad is up; the dialog stays, so the clock is moved by hand. */
+    private fun tapCardUntilAd(lessonId: String, n: Int) {
+        val gate = tapCardAndOpen(lessonId)
+        composeRule.runOnUiThread { gate.complete(LessonOpenResult.Ready(testProjectId(n), resumed = false)) }
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+    }
+
+    @Test
+    fun ad_thenOpen() {
+        show()
+        tapCardUntilAd("bouncing-ball", 1)
+        assertEquals(1, adCalls)
+        assertEquals(emptyList<ProjectId>(), opened)
+        assertTrue("the dialog covers the list", exists(LessonsTestTags.OPEN_DIALOG))
+        assertEquals(0, analytics.events.size)
+
+        finishAd()
+        assertEquals(listOf(testProjectId(1)), opened)
+        assertEquals(1, analytics.events.size)
+        assertFalse(exists(LessonsTestTags.OPEN_DIALOG))
+        // A second onFinished opens nothing more.
+        finishAd()
+        assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun secondLesson_adAgain() {
+        show()
+        for ((index, open) in listOf("bouncing-ball" to 1, "pendulum" to 2, "pendulum" to 2).withIndex()) {
+            tapCardUntilAd(open.first, open.second)
+            assertEquals(index + 1, adCalls)
+            finishAd()
+        }
+        assertEquals(listOf(1, 2, 2).map(::testProjectId), opened)
+        assertEquals(3, analytics.events.size)
+    }
+
+    @Test
+    fun openFails_noAd() {
+        opener.openFor = { LessonOpenResult.Failed("pack NETWORK") }
+        show()
+        tapCard("bouncing-ball")
+        assertTrue(exists(LessonsTestTags.OPEN_RETRY))
+        assertEquals(0, adCalls)
+        assertEquals(emptyList<ProjectId>(), opened)
+
+        composeRule.onNodeWithTag(LessonsTestTags.OPEN_CANCEL).performClick()
+        composeRule.waitForIdle()
+        assertFalse(exists(LessonsTestTags.OPEN_DIALOG))
+        assertEquals(0, adCalls)
+    }
+
+    @Test
+    fun cancel_noAd() {
+        show()
+        val gate = tapCardAndOpen("bouncing-ball")
+        assertTrue(exists(LessonsTestTags.OPEN_DIALOG))
+        Espresso.pressBack()
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+        assertFalse(exists(LessonsTestTags.OPEN_DIALOG))
+        composeRule.runOnUiThread { gate.complete(LessonOpenResult.Ready(testProjectId(1), resumed = false)) }
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+        assertEquals(0, adCalls)
+        assertEquals(emptyList<ProjectId>(), opened)
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    /** Recreates while the dialog's spinner runs: no wait for idle, the clock is moved by hand. */
+    private fun recreateUnderDialog() {
+        composeRule.activityRule.scenario.recreate()
+        composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        repeat(3) { composeRule.mainClock.advanceTimeBy(CLOCK_STEP) }
+    }
+
+    @Test
+    fun recreate_whileOpening_opensOnce() {
+        show()
+        val gate = tapCardAndOpen("bouncing-ball")
+        recreateUnderDialog()
+        assertTrue("the dialog is back", exists(LessonsTestTags.OPEN_DIALOG))
+        composeRule.runOnUiThread { gate.complete(LessonOpenResult.Ready(testProjectId(1), resumed = false)) }
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+        assertEquals(listOf("bouncing-ball"), opener.calls)
+        assertEquals(1, adCalls)
+        finishAd()
+        assertEquals(listOf(testProjectId(1)), opened)
+    }
+
+    @Test
+    fun recreate_underAd_opensOnce() {
+        show()
+        tapCardUntilAd("bouncing-ball", 1)
+        assertEquals(1, adCalls)
+        recreateUnderDialog()
+        assertEquals("opened without another ad", 1, adCalls)
+        assertEquals(listOf(testProjectId(1)), opened)
+        finishAd(index = 0)
+        assertEquals(1, opened.size)
+        assertEquals(1, analytics.events.size)
+    }
+
+    @Test
+    fun openFinishesInBackground_noAdOnReturn() {
+        show()
+        val gate = tapCardAndOpen("bouncing-ball")
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.runOnUiThread { gate.complete(LessonOpenResult.Ready(testProjectId(1), resumed = false)) }
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+        assertEquals(listOf(testProjectId(1)), opened)
+        assertEquals(0, adCalls)
+    }
+
+    @Test
+    fun editorOff_asksForComingSoon() {
+        flags.editor.value = false
+        show()
+        tapCard("bouncing-ball")
+        assertEquals(1, comingSoon)
+        assertEquals(0, adCalls)
+        assertFalse(exists(LessonsTestTags.OPEN_DIALOG))
+    }
+
+    /** The list still takes taps while the screen animates away, below RESUMED: nothing opens over the new screen. */
+    @Test
+    fun tapWhileLeaving_opensNothing() {
+        show()
+        // Taken while resumed: the test rule finds no node in an activity that is not.
+        val card = composeRule.onNodeWithTag(LessonsTestTags.card("bouncing-ball")).fetchSemanticsNode()
+        val tap = card.config[SemanticsActions.OnClick].action!!
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        composeRule.runOnUiThread { tap() }
+        assertEquals(emptyList<String>(), opener.calls)
+        // Control: the same tap opens the lesson once the screen is back.
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        tapCardUntilAd("bouncing-ball", 1)
+        assertEquals(listOf("bouncing-ball"), opener.calls)
+    }
+
+    private companion object {
+        const val CLOCK_STEP = 200L
     }
 }
