@@ -54,6 +54,16 @@ class ExportTimelineTest {
     }
 
     @Test
+    fun unitStarts_neverDrift() {
+        val timeline = ExportTimeline(List(100) { 3 }, fps = 30)
+
+        assertEquals(300, timeline.unitCount)
+        for (unit in 0..300) assertEquals("unit $unit", unit * 1_000_000L / 30, timeline.unitStartMicros(unit))
+        assertEquals(timeline.durationMicros, timeline.unitStartMicros(300))
+        assertThrows(IllegalArgumentException::class.java) { timeline.unitStartMicros(301) }
+    }
+
+    @Test
     fun init_rejectsInvalid() {
         assertThrows(IllegalArgumentException::class.java) { ExportTimeline(listOf(1, 0), fps = 12) }
         assertThrows(IllegalArgumentException::class.java) { ExportTimeline(listOf(5), fps = 12) }

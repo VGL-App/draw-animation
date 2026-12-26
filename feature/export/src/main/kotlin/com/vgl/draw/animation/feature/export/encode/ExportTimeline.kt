@@ -25,6 +25,14 @@ class ExportTimeline(holds: List<Int>, private val fps: Int) {
     /** Start of frame [index] in microseconds. */
     fun frameStartMicros(index: Int): Long = micros(starts[index])
 
+    /** How many frame units the project lasts: the sum of the holds. */
+    val unitCount: Int get() = starts.last()
+
+    /** Start of frame unit [unit] in microseconds; [unitCount] gives [durationMicros]. Never adds up rounding. */
+    fun unitStartMicros(unit: Int): Long {
+        TODO("T-043")
+    }
+
     /** Total duration in microseconds. */
     val durationMicros: Long get() = micros(starts.last())
 
