@@ -22,6 +22,7 @@ import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.ProjectKind
 import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import com.vgl.draw.animation.core.project.render.ProjectThumbnails
@@ -114,7 +115,7 @@ class DefaultEditorRepositoryTest {
         closeDataStore()
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob()).also { dataStoreScope = it }
         val dataStore = PreferenceDataStoreFactory.create(scope = scope) { preferencesFile }
-        return DefaultEditorRepository(store, projects, thumbnails, settings, logger, dataStore, references)
+        return DefaultEditorRepository(store, projects, thumbnails, settings, logger, dataStore, references, references)
     }
 
     @After
@@ -365,6 +366,7 @@ class DefaultEditorRepositoryTest {
             logger,
             prefs,
             references,
+            references,
         ) { _, out ->
             out.write(byteArrayOf(1, 2, 3))
             false
@@ -463,6 +465,37 @@ class DefaultEditorRepositoryTest {
         assertEquals(listOf("Camera not saved: IOException"), warnings())
         store.result = ProjectReadResult.NotFound
         assertEquals(SaveOutcome.GONE, repository.saveCamera(SAMPLE_PROJECT_ID, CameraSettings()))
+    }
+
+    @Test
+    fun saveLessonStep_onlyTheStep() = runTest {
+        val project = sampleLessonProject(step = 1)
+        store.result = ProjectReadResult.Ok(project)
+        projects.onSave = { store.result = ProjectReadResult.Ok(it) }
+        assertEquals(SaveOutcome.SAVED, repository.saveLessonStep(SAMPLE_PROJECT_ID, 4))
+        val reread = checkNotNull(repository.open(SAMPLE_PROJECT_ID))
+        assertEquals(project.copy(kind = ProjectKind.Lesson(SAMPLE_LESSON_ID, step = 4)), reread)
+
+        projects.failure = ProjectFailure.NO_SPACE
+        assertEquals(SaveOutcome.NO_SPACE, repository.saveLessonStep(SAMPLE_PROJECT_ID, 5))
+        projects.failure = null
+        projects.throws = true
+        assertEquals(SaveOutcome.FAILED, repository.saveLessonStep(SAMPLE_PROJECT_ID, 5))
+        assertEquals(listOf("Lesson step not saved: IOException"), warnings())
+        store.result = ProjectReadResult.NotFound
+        assertEquals(SaveOutcome.GONE, repository.saveLessonStep(SAMPLE_PROJECT_ID, 5))
+    }
+
+    @Test
+    fun saveLessonStep_regularProject_writesNothing() = runTest {
+        var writes = 0
+        store.result = ProjectReadResult.Ok(sampleProject())
+        projects.onSave = { writes++ }
+        assertEquals(SaveOutcome.SAVED, repository.saveLessonStep(SAMPLE_PROJECT_ID, 4))
+        assertEquals(0, writes)
+        store.result = ProjectReadResult.Ok(sampleLessonProject())
+        repository.saveLessonStep(SAMPLE_PROJECT_ID, 4)
+        assertEquals("control: a lesson is written", 1, writes)
     }
 
     /**
@@ -709,6 +742,7 @@ class DefaultEditorRepositoryTest {
             PreferenceDataStoreFactory.create(scope = otherScope) {
                 File(tempFolder.newFolder(), "other.preferences_pb")
             },
+            references,
             references,
         )
         try {
@@ -1063,7 +1097,8 @@ class DefaultEditorRepositoryTest {
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 error("not used by this test")
         }
-        val reading = DefaultEditorRepository(store, projects, thumbnails, settings, logger, failing, references)
+        val reading =
+            DefaultEditorRepository(store, projects, thumbnails, settings, logger, failing, references, references)
         assertTrue(reading.tourSeen())
         assertEquals(listOf("Tour not read: IOException"), warnings().filter { "Tour" in it })
     }
@@ -1107,7 +1142,8 @@ class DefaultEditorRepositoryTest {
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 error("not used by this test")
         }
-        val reading = DefaultEditorRepository(store, projects, thumbnails, settings, logger, failingOnce, references)
+        val reading =
+            DefaultEditorRepository(store, projects, thumbnails, settings, logger, failingOnce, references, references)
 
         // The second read comes after the wait of the retry, in virtual time.
         assertEquals(listOf(null, 1_000L), reading.brushPackUnlockedAt.take(2).toList())

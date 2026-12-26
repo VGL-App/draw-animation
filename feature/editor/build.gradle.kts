@@ -8,5 +8,6 @@ android {
 
 dependencies {
     implementation(project(":core:data"))
+    implementation(project(":core:lessons"))
     implementation(project(":core:project"))
 }
