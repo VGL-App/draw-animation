@@ -26,7 +26,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -40,9 +48,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vgl.draw.animation.core.ads.AdPlacement
+import com.vgl.draw.animation.core.ads.rememberShowFullScreenAd
 import com.vgl.draw.animation.core.designsystem.component.PrimaryButton
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import com.vgl.draw.animation.core.project.model.ProjectId
 
 // Numbers of design/context/LessonsScreen_*.md; the ones the spacing scale has are taken from Spacing.
 private val TitleStart = 20.dp
@@ -65,30 +78,102 @@ private val LowHeight = 360.dp
  */
 private val ThreeColumnsMinWidth = 504.dp
 
-/** Stateful entry point used by navigation. [onLessonClick] receives the id of the lesson whose card was tapped. */
+/**
+ * Stateful entry point used by navigation. [onOpenLesson] opens the drawing screen on a lesson project and returns
+ * false when it did not (the user left meanwhile); [onComingSoon] says that lessons cannot be opened yet (drawing
+ * screen off). [startAd] shows `lesson_start_inter` and calls
+ * `onFinished` once it closed (at once when nothing shows); tests pass a fake.
+ *
+ * The ad is asked for once per opening: the id it was asked for is saved, so a recreation while the ad still covers
+ * the screen opens the lesson at once; an `onFinished` of the composition left behind then opens nothing.
+ */
 @Composable
 fun LessonsRoute(
-    onLessonClick: (String) -> Unit,
+    onOpenLesson: (ProjectId) -> Boolean,
+    onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LessonsViewModel = hiltViewModel(),
+    startAd: @Composable (onFinished: () -> Unit) -> () -> Unit = {
+        rememberShowFullScreenAd(AdPlacement.LESSON_START_INTER, it)
+    },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val thumbnails by viewModel.thumbnails.collectAsStateWithLifecycle()
+    // Not lifecycle-aware: the entry stops as soon as the drawing screen opens, and the dialog would then stay over it
+    // until this screen has faded out.
+    val opening by viewModel.opening.collectAsState()
+    val currentOnOpenLesson by rememberUpdatedState(onOpenLesson)
+    val currentOnComingSoon by rememberUpdatedState(onComingSoon)
+    var adAskedFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // Set when this composition leaves: an onFinished it handed to the ad must not open a lesson then.
+    val left = remember { Mark() }
+    DisposableEffect(Unit) { onDispose { left.value = true } }
+    val openReady: () -> Unit = {
+        val lesson = viewModel.ready.value
+        if (lesson != null && !left.value) {
+            adAskedFor = null
+            if (currentOnOpenLesson(lesson.projectId)) {
+                viewModel.onLessonOpened()
+            } else {
+                viewModel.onLessonNotOpened()
+            }
+        }
+    }
+    val currentShowAd by rememberUpdatedState(startAd(openReady))
+    // On its way out, to another screen or the background. Not merely "below RESUMED", which is also true for the 0.7 s
+    // the screen fades in, when it must take taps. A screen left while it fades in stops without a pause.
+    val leaving = remember { Mark() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { leaving.value = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { leaving.value = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { leaving.value = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { leaving.value = true }
+    LaunchedEffect(viewModel) {
+        // Plain collect: a lesson ready while the app is in the background opens then, so no ad meets the user who
+        // comes back.
+        viewModel.ready.collect { lesson ->
+            if (lesson == null) return@collect
+            val underAd = adAskedFor == lesson.projectId.value
+            if (!underAd && !leaving.value) {
+                adAskedFor = lesson.projectId.value
+                currentShowAd()
+            } else {
+                openReady()
+            }
+        }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                LessonsEffect.ComingSoon -> currentOnComingSoon()
+            }
+        }
+    }
     LessonsScreen(
         uiState = uiState,
         thumbnails = thumbnails,
         onSelectGroup = viewModel::onSelectGroup,
-        onLessonClick = onLessonClick,
+        onLessonClick = { lessonId ->
+            // The cards still take taps while the screen animates away: they open nothing over the lesson just opened.
+            if (!leaving.value) viewModel.onLessonClick(lessonId)
+        },
         onRetry = viewModel::onRetry,
         onThumbnailNeeded = viewModel::onThumbnailNeeded,
         modifier = modifier,
+        opening = opening,
+        onOpenCancel = viewModel::onOpenCancel,
+        onOpenRetry = viewModel::onOpenRetry,
     )
+}
+
+/** A plain field, not state: nothing is drawn from it. */
+private class Mark {
+    var value = false
 }
 
 /**
  * Stateless screen: everything it shows comes from [uiState] and [thumbnails] (by [LessonCardUi.thumbnailKey]). It
  * has no bar of its own: the navigation bar belongs to the app shell, and the grid is the last part of the column,
- * for the bottom ad bar of T-051 to wrap.
+ * for the bottom ad bar of T-051 to wrap. [opening] is the dialog of a lesson being opened, over the list.
  *
  * [gridState] and the scroll of the filter row are remembered here, outside every branch of layout and state: kept in
  * a branch, they would be lost when the phone turns or while a restored screen passes through Starting and Loading.
@@ -103,7 +188,11 @@ fun LessonsScreen(
     onThumbnailNeeded: (LessonCardUi) -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
+    opening: LessonOpeningUi? = null,
+    onOpenCancel: () -> Unit = {},
+    onOpenRetry: () -> Unit = {},
 ) {
+    if (opening != null) LessonOpenDialog(opening, onCancel = onOpenCancel, onRetry = onOpenRetry)
     val filterScroll = rememberScrollState()
     val filters = filterButtons(uiState)
     // The group shown changes: the grid starts at its top, instead of following the first card on screen by its key.
@@ -311,6 +400,10 @@ object LessonsTestTags {
     const val SKELETON = "lessons_skeleton"
     const val ERROR = "lessons_error"
     const val RETRY = "lessons_retry"
+    const val OPEN_DIALOG = "lesson_open_dialog"
+    const val OPEN_SPINNER = "lesson_open_spinner"
+    const val OPEN_CANCEL = "lesson_open_cancel"
+    const val OPEN_RETRY = "lesson_open_retry"
 
     fun filter(groupId: String): String = "lessons_filter_group_$groupId"
 

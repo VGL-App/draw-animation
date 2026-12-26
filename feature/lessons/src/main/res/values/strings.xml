@@ -20,4 +20,10 @@
     <string name="lessons_loading_group_motion" translatable="false">Motion</string>
     <string name="lessons_loading_group_characters" translatable="false">Characters</string>
     <string name="lessons_loading_group_effects" translatable="false">Effects</string>
+    <string name="lessons_opening_title">Opening lesson…</string>
+    <string name="lessons_open_failed_title">Couldn\'t open the lesson</string>
+    <string name="lessons_open_failed_message">Check your connection and try again. Your other lessons are safe.</string>
+    <string name="lessons_open_cancel">Cancel</string>
+    <!-- Name of the project of a lesson: position in the whole library, then the lesson's title. -->
+    <string name="lessons_project_name">Lesson %1$d · %2$s</string>
 </resources>
