@@ -48,20 +48,20 @@ interface Mp4Exporter {
 }
 ```
 
-`require(options.format == ExportFormat.MP4)`. File tên `animation.mp4`. Hủy hay lỗi thì đóng mọi thứ, xóa mọi file của lần gọi, ném lại. Lớp nối với Android (dưới) đổi `IllegalStateException` (gồm `MediaCodec.CodecException`) và `IllegalArgumentException` (`configure` với định dạng máy không nhận, `writeSampleData`) thành `IOException`, để T-045 bắt một loại; `CancellationException` ném nguyên (nó cũng là `IllegalStateException`, nên bắt trước). Các `require` của exporter không bị đổi loại.
+`require(options.format == ExportFormat.MP4)`. File tên `animation.mp4`. Hủy hay lỗi thì đóng mọi thứ, xóa mọi file của lần gọi, ném lại. Việc xóa và dòng log nằm ngoài `withContext`, trong `NonCancellable`: hủy đúng lúc file vừa xong chỉ lộ ra khi `withContext` trả về. Lớp nối với Android (dưới) đổi `IllegalStateException` (gồm `MediaCodec.CodecException`) và `IllegalArgumentException` (`configure` với định dạng máy không nhận, `writeSampleData`) thành `IOException`, để T-045 bắt một loại; `CancellationException` ném nguyên (nó cũng là `IllegalStateException`, nên bắt trước). Các `require` của exporter không bị đổi loại.
 
 **Ba phần tách nhau**, để phần nhiều logic nhất không cần `MediaCodec`:
 
-1. `DefaultMp4Exporter`: vòng lặp chính, nhận `FrameRenderer`, `WatermarkPainter`, `SoundFiles`, `Mp4Writer.Factory`, `PcmDecoder.Factory`, dispatcher, logger.
+1. `DefaultMp4Exporter`: vòng lặp chính, nhận `FrameRenderer`, `WatermarkPainter`, `SoundFiles`, `Mp4Writer.Factory`, `PcmDecoder`, dispatcher, logger.
 2. `Mp4Writer` (interface) và `MediaCodecMp4Writer`: hai bộ nén và `MediaMuxer`.
-3. `PcmDecoder` (interface) và `MediaCodecPcmDecoder`: giải mã một file âm thành PCM; `SoundMixer`: trộn, không biết Android.
+3. `PcmDecoder` (interface) và `MediaCodecPcmDecoder`: giải mã một file âm thành PCM trong một lời gọi, tự mở và đóng bộ giải mã; `SoundMixer`: trộn, không biết Android.
 
 **Khung hình.**
 
 - Kích thước `RenderSize.forExport`. Một `Bitmap` ARGB_8888 và một mảng `IntArray` dùng lại cho mọi khung, vẽ như `DefaultGifPngExporter.drawFrame` (nền có, `opaquePill = false`).
 - Tốc độ khung cố định: khung giữ `hold` nhịp thì đưa vào bộ nén `hold` lần, mỗi nhịp một ảnh, mốc `u × 1 000 000 / fps` micro giây (`ExportTimeline.unitStartMicros(u)`, hàm mới). Không dùng một mẫu dài cho khung giữ lâu, vì trình phát và app chỉnh video hay hiểu sai video có nhịp không đều. Dự án chỉ có một nhịp thì đưa cùng ảnh hai lần, ở mốc 0 và ở nửa thời lượng: bộ ghi của Android cũ lấy độ dài mẫu cuối theo mẫu trước nó, nên một mẫu duy nhất có thể dài 0.
 - Đổi ARGB sang YUV 4:2:0 theo BT.709, dải giới hạn (`Yuv420.kt`, hàm thuần) ra một mảng I420 liền dùng lại, một lần cho mỗi khung; rồi mỗi nhịp chép mảng đó vào ba mặt phẳng của bộ nén, theo `rowStride`, `pixelStride` bất kỳ, không ghi quá dòng cuối (dòng cuối của mặt phẳng thật có thể ngắn hơn `rowStride`). Ghi vào ảnh của `MediaCodec.getInputImage`, là dạng `COLOR_FormatYUV420Flexible` mà mọi bộ nén H.264 của Android phải nhận. Chọn cách này thay cho Surface với OpenGL: mốc thời gian đặt được trực tiếp, không cần viết phần OpenGL, và phần đổi màu kiểm được trên JVM. Đổi lại, đổi màu bằng CPU (số đo ở mục 4.1).
-- Bộ nén: `video/avc`, 5 Mbps ở 720p, 8 Mbps ở 1080p, bit thay đổi (VBR), khung chính mỗi giây, ghi rõ chuẩn màu BT.709, dải giới hạn. Hỏi `MediaCodecList.findEncoderForFormat` trước khi vẽ khung nào; máy không nén được cỡ đã chọn thì ném `VideoSizeNotSupportedException` (con của `IOException`), không tự hạ độ phân giải (câu hỏi 6).
+- Bộ nén: `video/avc`, 5 Mbps ở 720p, 8 Mbps ở 1080p, bit thay đổi (VBR), khung chính mỗi giây, ghi rõ chuẩn màu BT.709, dải giới hạn. Hỏi `MediaCodecList.findEncoderForFormat` trước khi vẽ khung nào; hỏi thêm khổ xoay ngang, vì có bộ nén chỉ khai báo 1920 × 1080 dù nén được khổ dọc. Không có cả hai, hay bộ nén chỉ khai báo khổ xoay mà không khởi động được với khổ thật, thì ném `VideoSizeNotSupportedException` (con của `IOException`), không tự hạ độ phân giải (câu hỏi 6).
 
 **Âm thanh.**
 
@@ -71,14 +71,15 @@ interface Mp4Exporter {
 - Đọc file âm qua `SoundFiles` (interface công khai, `suspend fun read(projectId, clip): ByteArray?`, cài đặt bằng `ProjectStore.readFile`), chép ra `sound-<số>.src` trong `workDir`, rồi giải mã từ file, nên bộ nhớ giữ tối đa một file âm (tới 32 MB). File `.src` xóa ngay khi giải mã xong; mọi file tạm luôn xóa ở `finally`.
 - `PcmDecoder` đổi về dạng trên: một kênh thì nhân đôi, hơn hai kênh thì lấy hai kênh đầu, tần số khác thì nội suy tuyến tính, PCM `float` thì đổi sang 16 bit, kiểu PCM khác thì coi là âm hỏng. Tần số, số kênh, kiểu mẫu lấy từ định dạng đầu ra của bộ giải mã, không từ file.
 - `SoundMixer` đọc các file PCM và cho ra từng khối 1024 mẫu: cộng các âm bằng `Int` rồi kẹp vào khoảng của `Short`.
-- Nén AAC-LC 128 kbps, `KEY_MAX_INPUT_SIZE` 4096 byte (một khối). Không còn âm nào sau bước giải mã, kể cả khi âm duy nhất bị hỏng, thì không tạo track âm. Âm dài bằng video, phần trống là im lặng.
+- **Bù độ trễ của bộ nén AAC.** Đo thật (mục 4.1): bộ nén AAC của Android trả tiếng trễ 2048 mẫu (46,4 ms), `MediaMuxer` không ghi độ trễ đó vào file, nên tiếng trễ so với hình. `MediaCodecMp4Writer` bỏ hai khung AAC đầu và dời mốc mọi khung sau lại 2048 mẫu; lúc kết thúc đưa thêm ba khối im lặng để bộ nén trả hết phần cuối, và bỏ khung bắt đầu từ cuối dự án trở đi. Đệm kết thúc của track âm mang mốc sau phần im lặng, vì bộ nén của Android 8 có thể trả một khung mang đúng mốc đó, và mốc lùi làm `stop()` lỗi. Số 2048 là của bộ nén Google, nên chọn `c2.android.aac.encoder`, rồi `OMX.google.aac.encoder`; máy không có cả hai mới dùng bộ nén mặc định. Đổi lại, tiếng bắt đầu đúng ở mốc 0 của dự án có khoảng 11 ms đầu nhỏ dần lên, vì bộ giải mã thiếu khung đứng trước.
+- Nén AAC-LC 128 kbps, `KEY_MAX_INPUT_SIZE` 4096 byte (một khối). Không còn âm nào sau bước giải mã, kể cả khi âm duy nhất bị hỏng, thì không tạo track âm. Âm dài bằng video, dư dưới một khung AAC (23 ms); phần trống là im lặng.
 
 **Lớp nối với Android** (`CodecPorts.kt`): ba interface mỏng, mỗi interface một cài đặt chỉ chuyển lời gọi, để vòng nén và giải mã kiểm được bằng bản giả. Cần chúng vì bản giả của Robolectric không đủ (mục 4.1): `getInputImage` trả `null`, `MediaMuxer` không giữ track hay mốc, bộ nén luôn trả lời ngay.
 
-- `Encoder`: `offerImage(ptsMicros, fill: (YuvPlanes) -> Unit): Boolean`, `offerPcm(ptsMicros, samples, count): Boolean`, `offerEnd(ptsMicros): Boolean` (`false` là chưa có chỗ trống), `poll(): EncoderOutput?` (định dạng, hay mẫu kèm nguyên cờ của nó), `close()`. Trong cài đặt:
+- `Encoder`: `offerImage(ptsMicros, fill: (YuvPlanes) -> Unit): Boolean`, `offerPcm(ptsMicros, samples, count): Boolean`, `offerEnd(ptsMicros): Boolean` (`false` là chưa có chỗ trống), `poll(waitMicros): EncoderOutput?` (định dạng, hay mẫu kèm nguyên cờ của nó), `close()`. Trong cài đặt:
   - đệm của mẫu chỉ dùng được tới lần `poll()` kế, là lúc `releaseOutputBuffer` được gọi;
   - cỡ đệm lấy bằng `getInputBuffer(i)` trước khi gọi `getInputImage(i)`, vì lời gọi sau làm đối tượng trước mất hiệu lực; không chạm `Image` sau `queueInputBuffer`. `getInputImage` trả `null` thì ném `IOException`.
-- `Muxer`: `addTrack`, `start`, `write(track, sample)`, `stop`, `close`. `MediaMuxer.release()` tự gọi `stop()` khi đã bắt đầu, và lỗi của `stop()` làm nó thoát trước khi nhả phần native: `close()` bắt `IllegalStateException` rồi gọi `release()` lần nữa.
+- `Muxer`: `addTrack`, `start`, `write(track, sample)`, `stop`, `close`. `MediaMuxer.release()` tự gọi `stop()` khi đã bắt đầu, và lỗi của `stop()` làm nó thoát trước khi nhả phần native: `close()` bắt `IllegalStateException` rồi gọi `release()` lần nữa. Cách này nhả được từ Android 11; trước đó phần native chỉ được nhả khi đối tượng bị dọn.
 - `SoundReader`: đọc mẫu nén và giải mã, trả từng khối PCM kèm tần số, số kênh, kiểu mẫu. Đệm đọc theo `KEY_MAX_INPUT_SIZE` của track, không có thì 1 MB.
 
 **Ghi file** (`MediaCodecMp4Writer`):
@@ -86,13 +87,13 @@ interface Mp4Exporter {
 - `MediaMuxer` chỉ bắt đầu khi đã có định dạng của mọi track; mẫu tới trước đó được chép ra và giữ trong một hàng đợi.
 - Mẫu `BUFFER_FLAG_CODEC_CONFIG` bị bỏ, không vào bộ ghi. Cờ kết thúc có thể đi cùng một mẫu còn dữ liệu: ghi mẫu đó rồi mới coi là xong.
 - Vòng chính đưa một nhịp hình, rồi âm tới mốc của nhịp kế, để hai track xen kẽ và hàng đợi luôn ngắn.
-- Bộ nén chưa nhận (`offer…` trả `false`) thì rút đầu ra của **cả hai** bộ nén rồi mới thử lại, để track này không chờ track kia mãi. Mỗi lần chờ tối đa 10 ms, giữa hai lần chờ kiểm coroutine còn chạy (`ensureActive`).
+- Bộ nén chưa nhận (`offer…` trả `false`) thì rút đầu ra của **cả hai** bộ nén rồi mới thử lại (rút cả trước lần đưa đầu), để track này không chờ track kia mãi. Mỗi lần chờ tối đa 10 ms, giữa hai lần chờ kiểm coroutine còn chạy (`ensureActive`).
 - Chờ liền 10 giây mà cả hai bộ nén không nhận và không trả gì thì ném `IOException`. Đồng hồ đặt lại mỗi khi có tiến triển, không tính thời gian vẽ khung.
 - Xong: gửi hết dòng cho cả hai bộ nén, rút hết mẫu, ghi một mẫu rỗng mang `BUFFER_FLAG_END_OF_STREAM` cho track hình với mốc bằng thời lượng dự án, `muxer.stop()`. Android cũ có thể bỏ qua mẫu rỗng này; khi đó nhịp cuối dài bằng nhịp trước, vẫn đúng vì các nhịp đều nhau.
 - Hủy hay lỗi: đóng từng bộ nén và bộ ghi riêng, lỗi khi đóng chỉ ghi log và không thay lỗi gốc, đóng hết rồi mới xóa file.
 - `onFrameDone` gọi sau khi mọi nhịp của khung đã vào bộ nén, trên luồng nén, như `GifPngExporter`.
 
-**Log** (thẻ `Export`): "Export finished: format=MP4, frames=…, size=…, sounds=…, bytes=…", "Export cancelled", "Export failed", "Sound left out: <loại lỗi>". Không ghi tên, mã dự án, tên âm, đường dẫn.
+**Log** (thẻ `Export`): "Export finished: format=MP4, frames=…, size=…, sounds=…, bytes=…", "Export cancelled", "Export failed: <loại lỗi>", "Sound left out: <loại lỗi>". Không ghi tên, mã dự án, tên âm, đường dẫn.
 
 **Cho test emulator:** `:app` không thấy lớp `internal` của feature, nên `Mp4Exporter` có một hàm dựng công khai `createMp4Exporter(renderer, watermark, sounds, logger)`; `ExportEncodingModule` cũng gọi hàm này.
 
@@ -147,9 +148,9 @@ Bản giả: `FakeMp4Writer` nhớ từng nhịp hình (mốc, màu điểm gi�
 | KB-4: đúng tốc độ khung | Unit test | `ExportTimelineTest.unitStarts_neverDrift`: 30 fps, 300 nhịp: mốc cuối đúng `299 × 1 000 000 / 30`, không cộng dồn sai số |
 | KB-4: tỷ lệ khung, độ phân giải | Unit test (Robolectric) | `Mp4ExporterTest.size_followsRatioAndQuality`: ba tỷ lệ, hai chất lượng: bộ ghi nhận đúng `RenderSize.forExport` |
 | KB-4: tiến độ | Unit test (Robolectric) | `Mp4ExporterTest.progress_oncePerFrame`: `(1, n)` tới `(n, n)`, tăng dần, gọi sau nhịp cuối của khung |
-| KB-4: hủy | Unit test (Robolectric) | `Mp4ExporterTest.cancel_deletesEverything`: ba ca, hủy ở khung thứ hai, hủy khi bộ ghi đang chờ, hủy khi đang giải mã âm: `workDir` trống, bộ ghi và bộ giải mã đã đóng, `CancellationException` ra ngoài; đối chứng: không hủy thì có đúng `animation.mp4`. `cancel_closeThrows_stillCancelled`: bản giả ném `IllegalStateException` lúc đóng: vẫn ra `CancellationException`, `workDir` vẫn trống |
+| KB-4: hủy | Unit test (Robolectric) | `Mp4ExporterTest.cancel_deletesEverything`: ba ca, hủy ở khung thứ hai, hủy khi bộ ghi đang chờ, hủy khi đang giải mã âm: `workDir` trống, bộ ghi và bộ giải mã đã đóng, `CancellationException` ra ngoài; đối chứng: không hủy thì có đúng `animation.mp4`. `cancel_closeThrows_stillCancelled`: bản giả ném `IllegalStateException` lúc đóng: vẫn ra `CancellationException`, `workDir` vẫn trống. `cancelWhileClosing_deletesFile`: hủy khi bộ ghi đang đóng, file đã xong: không còn file |
 | Lỗi thì không để lại file | Unit test (Robolectric) | `Mp4ExporterTest.failure_deletesEverything_isIOException`: khung ném `IOException`, bộ ghi ném `IOException`, ghi file PCM lỗi: `workDir` trống, ném `IOException`; `CodecPortsTest.androidErrors_areIOException`: `IllegalStateException` và `IllegalArgumentException` của Android đổi loại |
-| Máy không nén được cỡ đã chọn | Unit test (Robolectric, `ShadowMediaCodecList`) | `CodecPortsTest.sizeNotSupported_beforeAnyFrame`: ném `VideoSizeNotSupportedException`; đối chứng: có bộ nén thì không ném |
+| Máy không nén được cỡ đã chọn | Unit test (Robolectric, `ShadowMediaCodecList`) | `Mp4ExporterTest.sizeNotSupported_beforeAnyFrame`: ném `VideoSizeNotSupportedException` trước khi vẽ và giải mã; `CodecPortsTest.sizeNotSupported_isItsOwnError`; đối chứng `CodecPortsTest.landscapeEncoder_takesPortraitToo`; `CodecPortsTest.encoderFails_sizeIsTheErrorOnlyWhenTurned` |
 | Khung giữ nhiều nhịp chỉ đổi màu một lần | Unit test (Robolectric) | `Mp4ExporterTest.heldFrame_convertedOnce`: đếm lần đổi màu với `hold` 4 |
 | Dự án một nhịp có độ dài | Unit test (Robolectric) | `Mp4ExporterTest.oneBeat_twoImages`: 12 fps: hai ảnh giống nhau ở mốc 0 và 41 666, `finish` nhận 83 333 |
 | KB-4: watermark | Unit test (Robolectric) | `Mp4ExporterTest.watermark_everyFrameOrNone`: đọc màu tại `pillPoint` của mọi nhịp, bật và tắt |
@@ -160,13 +161,15 @@ Bản giả: `FakeMp4Writer` nhớ từng nhịp hình (mốc, màu điểm gi�
 | Mỗi lúc một bộ giải mã | Unit test (Robolectric) | `Mp4ExporterTest.decoders_oneAtATime`: ba âm chồng nhau: bộ giải mã sau chỉ mở khi bộ trước đã đóng, đều xong trước khung đầu; file `.src` của âm trước đã xóa; `SoundMixerTest.overlapping_allHeard` |
 | Âm hỏng | Unit test (Robolectric) | `Mp4ExporterTest.brokenSound_leftOut`: file không có, đọc lỗi, giải mã lỗi ngay, giải mã lỗi giữa chừng, cạnh một âm tốt: video đủ nhịp, chỉ còn âm tốt, mỗi âm hỏng một dòng log không có tên âm; `onlyBrokenSound_noAudioTrack`: âm duy nhất hỏng, bắt đầu ở giữa dự án: không có track âm; `noSound_noAudioTrack` |
 | Vòng nén và ghi | Unit test (bản giả của `Encoder`, `Muxer`) | `MediaCodecMp4WriterTest.samples_inOrder_bothTracks`: bộ nén giả trả định dạng của âm muộn hơn hình ba nhịp và có lúc không nhận mẫu: mọi mẫu ra đúng track, thứ tự và mốc, bộ ghi chỉ bắt đầu sau khi có hai định dạng; `noAudio_oneTrack`; `configSamples_leftOut`, `lastSampleWithData_kept`, `queuedSamples_copied` (bản giả ghi đè đệm sau khi trả) |
-| Hai track không chờ nhau mãi | Unit test (bản giả) | `MediaCodecMp4WriterTest.fullEncoder_drainsBoth`: bộ nén giả chỉ nhận tiếp sau khi bị rút: mọi mẫu vẫn ra đủ |
+| Hai track không chờ nhau mãi | Unit test (bản giả) | `MediaCodecMp4WriterTest.fullEncoder_drainsBoth`: mỗi bộ nén giả chỉ nhận tiếp khi bộ kia đã bị rút: mọi mẫu vẫn ra đủ |
+| Phần cuối của âm | Unit test (bản giả) | `MediaCodecMp4WriterTest.soundEnd_timesNeverGoBack`: bộ nén giả trả một mẫu ở mốc kết thúc: mốc không lùi; `soundTrack_notLongerThanVideo` |
 | Đóng bộ ghi | Unit test (bản giả của `MediaMuxer`) | `CodecPortsTest.muxerClose_stopThrows_releasedAnyway`: `release()` được gọi lần hai, không lỗi nào ra ngoài |
 | Vòng nén không treo | Unit test (bản giả) | `MediaCodecMp4WriterTest.stuckEncoder_throws`: bộ nén giả không nhận, không trả, đồng hồ giả: ném `IOException` sau 10 giây; `slowFrames_notStuck`: vẽ một khung mất 11 giây thì không ném |
 | Vòng giải mã | Unit test (bản giả của `SoundReader`) | `MediaCodecPcmDecoderTest.reads_allSamples`, `formatChange_ratesFollow`, `floatPcm_converted`, `mono_bothSides`, `sixChannels_firstTwo`, `otherRate_sameLength` (22 050 và 48 000 Hz: độ dài lệch không quá một mẫu, số lần đổi dấu giữ nguyên), `onlyTheHeardPart` |
-| Lớp nối gọi đúng Android | Unit test (Robolectric, `ShadowMediaCodec`, `ShadowMediaExtractor`) | `CodecPortsTest.encoder_formatSamplesEnd`: bộ nén giả chép byte: định dạng, ba mẫu đúng mốc, kết thúc; `soundReader_noAudioTrack_isIOException`; `noInputImage_isIOException` (Robolectric trả `null`, đúng ca này) |
+| Lớp nối gọi đúng Android | Unit test (Robolectric, `ShadowMediaCodec`, `ShadowMediaExtractor`) | `CodecPortsTest.soundEncoder_formatSamplesEnd`: bộ nén giả chép byte: định dạng, ba mẫu đúng mốc, kết thúc; `soundReader_noAudioTrack_isIOException`; `noInputImage_isIOException` (Robolectric trả `null`, đúng ca này) |
 | Màu đúng | Unit test | `Yuv420Test.bt709_knownColors`: trắng 235/128/128, đen 16/128/128, đỏ 63/102/240, xanh lá 173/42/26, xanh dương 32/240/118 (sai số 1); `strides_respected`: `rowStride` lớn hơn bề rộng, `pixelStride` 1 và 2, đệm có dòng cuối ngắn hơn `rowStride`: không tràn, byte ngoài ảnh không đổi |
-| KB-4: file thật mở được, đúng số nhịp, có tiếng đúng chỗ | Test emulator (`main-guard`, job `ui-test`) | `Mp4ExportTest.mp4_readsBack`: 6 khung 720 × 720 ở 12 fps, một tiếng ngắn (WAV tự tạo) đặt ở khung thứ tư (250 ms). Track hình: `video/avc`, đúng kích thước, đúng 6 mẫu, `KEY_DURATION` lệch không quá 20 ms; khung giữa lấy bằng `MediaMetadataRetriever` gần màu gốc hơn mọi màu khung khác (không dùng ngưỡng tuyệt đối, vì emulator có thể đổi ngược bằng BT.601). Track âm: giải mã ra PCM, gần im lặng trước tiếng, có năng lượng sau đó, chỗ bắt đầu lệch không quá 60 ms (đo luôn độ trễ AAC). `m4aSound_heard`: dùng chính track âm của file vừa làm làm nguồn cho lần xuất thứ hai. Chờ có giới hạn 60 giây |
+| KB-4: file thật mở được, đúng số nhịp, có tiếng đúng chỗ | Test emulator (`main-guard`, job `ui-test`) | `Mp4ExportTest.mp4_readsBack`: 6 khung 720 × 720 ở 12 fps, một tiếng ngắn (WAV tự tạo) đặt ở khung thứ tư (250 ms). Track hình: `video/avc`, đúng kích thước, đúng 6 mẫu, `KEY_DURATION` lệch không quá 20 ms; khung giữa lấy bằng `MediaMetadataRetriever` gần màu gốc hơn mọi màu khung khác (không dùng ngưỡng tuyệt đối, vì emulator có thể đổi ngược bằng BT.601). Track âm: giải mã ra PCM, gần im lặng trước tiếng, có năng lượng sau đó, chỗ bắt đầu lệch không quá 20 ms; mốc mẫu âm đầu gần 0, mẫu cuối bắt đầu trước khi hết video. `m4aSound_heard`: dùng chính track âm của file vừa làm làm nguồn cho lần xuất thứ hai. Chờ có giới hạn 60 giây |
+| 1080p khổ dọc | Test emulator | `Mp4ExportTest.portrait1080p_readsBack`: 1080 × 1920, bốn khung đúng màu |
 | Dự án một khung một nhịp | Test emulator | `Mp4ExportTest.oneBeat_hasLength`: thời lượng lệch không quá 20 ms so với một nhịp |
 | Hình khớp tiếng, xem trong thư viện ảnh và app khác | Kiểm tra thủ công (máy thật: khác, chưa có nút xuất MP4 tới khi T-045 merge) | Sau T-045, T-046: xuất dự án có tiếng gõ ở một khung, xem tiếng rơi đúng khung đó; mở file bằng thư viện ảnh và gửi qua một app nhắn tin |
 | Thời gian xuất trên máy yếu | Kiểm tra thủ công (máy thật: FPS, khung hình) | Sau T-045: xuất 48 khung ở 1080p, ghi thời gian |
@@ -184,9 +187,16 @@ Bản giả: `FakeMp4Writer` nhớ từng nhịp hình (mốc, màu điểm gi�
   - `MediaExtractor` giả trả cả track trong một mẫu (3000 byte), đệm nhỏ hơn thì ném `BufferOverflowException`. Trên máy thật, cỡ đệm lấy từ `KEY_MAX_INPUT_SIZE`;
   - vì vậy plan có lớp nối `CodecPorts.kt` và test emulator.
 - **Đổi màu một khung 1080 × 1920 bằng CPU:** 7 tới 145 ms trên máy cloud, dao động lớn giữa các lần. Không suy ra được cho điện thoại.
-- **Chưa chứng minh được:**
-  - máy Android 8 có nén được H.264 1080p hay không, và bộ nén thật nhận `COLOR_FormatYUV420Flexible` ở cả ba tỷ lệ, 720p và 1080p (1080 không chia hết cho 16);
-  - độ trễ đầu của AAC (khoảng 48 ms với 2112 mẫu) có được `MediaMuxer` bù hay không; không bù thì tiếng trễ chừng đó so với hình.
+- **Chạy thử cả plan (2026-12-26, máy dev, theo câu hỏi 5):** code đủ ở nhánh `trial/T-043-mp4-co-am-thanh`, `Mp4ExportTest` nén file thật rồi đọc lại:
+
+  | Máy | Kết quả | Tiếng đặt ở 250 ms nghe được ở |
+  | --- | --- | --- |
+  | Emulator Android 12 (API 31), chưa bù độ trễ AAC | 3/4 | 296,5 ms; nguồn m4a (nén hai lần) 342,9 ms |
+  | Emulator Android 12 (API 31) | 4/4 | 250,1 ms; nguồn m4a 261,0 ms |
+  | Emulator Android 17 (API 37) | 4/4 | 250,1 ms; nguồn m4a 261,0 ms |
+
+- **Sau rà soát code thử (nhánh ở `2fdc7e7`):** 0 chặn, 5 nên sửa, 7 ghi chú. Năm điểm nên sửa đã sửa, cùng các ghi chú về bộ nén Google, log, mốc âm và thứ tự rút. Chạy lại: emulator Android 12 qua 4/4, tiếng ở 250,1 ms và 261,0 ms; `scripts/check.sh` qua ("Test JVM: 4816 test, 0 lỗi. Ảnh screenshot: 259", "Cổng chất lượng: QUA"). Bỏ từng phần sửa của `Mp4Writer` (mốc kết thúc âm, bỏ khung dư, rút cả hai) thì test tương ứng đỏ. Android 17 chưa chạy lại sau các sửa này.
+- **Chưa chứng minh được:** bộ nén phần cứng của điện thoại thật (emulator dùng bộ nén phần mềm `c2.android.avc.encoder`); thời gian nén 1080p trên máy yếu; Android 8 tới 11 (mốc kết thúc âm ở Android 8 suy từ mã nguồn AOSP); độ trễ AAC của bộ nén của hãng, khi máy không có bộ nén Google; 11 ms đầu nhỏ dần nghe có rõ không.
 
 ## 5. Chấm rủi ro
 
@@ -214,6 +224,8 @@ Bản giả: `FakeMp4Writer` nhớ từng nhịp hình (mốc, màu điểm gi�
 - Ảnh chuẩn nào đổi: dừng, vì plan không có giao diện.
 
 ## 8. Câu hỏi cho người duyệt
+
+Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đồng ý triển khai tiếp theo đề xuất của AI."). Đây là trả lời các câu hỏi, chưa phải lời duyệt plan.
 
 1. **Một âm của dự án bị hỏng hay máy không giải mã được thì sao?** Spec không nói.
    - Đề xuất của AI: bỏ âm đó, video vẫn làm ra, giống lúc phát thử. Phương án khác: báo xuất lỗi. Đổi lại: người dùng có thể chỉ thấy thiếu tiếng khi xem file.
