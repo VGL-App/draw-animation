@@ -1,16 +1,16 @@
 ---
 ticket: T-052
 title: Mở bài học, làm dở và quay lại
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 15.0M        # trung vị cỡ M của scripts/token-usage.py estimate (34 task)
 blocking_points: [ads, analytics] # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật               # người duyệt
+cross_reviewer: Nhật         # bắt buộc khi risk_level là high
+approved_at: 2026-12-26
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -207,7 +207,7 @@ Không có.
 
 **Code mở bài** (anh Nhật đồng ý chạy thử ngày 2026-12-26): nhánh `trial/T-052-mo-bai-hoc`, commit `77285be`, tách từ `e232bcc`. Phiên thực hiện lấy code từ nhánh này. Không merge nhánh thử.
 
-- **Kết quả:** `scripts/check.sh` qua ở `77285be` (4816 test JVM, 0 lỗi, 264 ảnh; `:feature:lessons` 93 test). Trước đó, một lượt trên cùng commit và một lượt trên `fd990bb` đỏ ở đúng hai test có từ trước, `LessonsViewModelTest.thumbnail_loadsOnce` và `thumbnail_failureTriedAgain`: mockk không tự gắn được vào JVM. Chạy cả module 4 lần thì nhánh chính `e232bcc` cũng đỏ 2 lần ở đúng hai test này, nhánh thử đỏ 2 lần. Chưa rõ nguyên nhân gốc; gặp lại thì chạy lại, không sửa test trong ticket này.
+- **Kết quả:** `scripts/check.sh` qua ở `77285be` (4816 test JVM, 0 lỗi, 264 ảnh; `:feature:lessons` 93 test). Trước đó, một lượt trên cùng commit và một lượt trên `fd990bb` đỏ ở đúng hai test có từ trước, `LessonsViewModelTest.thumbnail_loadsOnce` và `thumbnail_failureTriedAgain`: mockk không tự gắn được vào JVM. Chạy cả module 4 lần thì nhánh chính `e232bcc` cũng đỏ 2 lần ở đúng hai test này, nhánh thử đỏ 2 lần. Chưa rõ nguyên nhân gốc; gặp lại thì chạy lại, không sửa test trong ticket này (T-072).
 - **Thử làm hỏng:** bỏ từng chỗ xử lý quan trọng thì test tương ứng đỏ. Riêng lần kiểm hủy ngay sau khi lấy khóa không có test riêng: bỏ nó thì lần kiểm sau vẫn chặn được.
 - **Rà soát độc lập code thử:** 0 chặn, 5 nên sửa, 8 ghi chú. Đã sửa cả 5 điểm nên sửa và hai ghi chú; phần còn lại ở mục 6. Rà soát lại bản sửa: 0 chặn, 2 nên sửa, 4 ghi chú; đã sửa hai điểm nên sửa, có test đỏ khi bỏ từng chỗ sửa. Phần sửa cuối này (`fd990bb..77285be`) chưa được rà soát lại.
 - **Chưa thử:** máy thật và emulator (cần nội dung bài T-049).
@@ -238,7 +238,7 @@ Không có.
 - Đề xuất thứ tự chạy: trước T-053, T-054.
 - **KB-5 chỉ thấy được trên app sau T-053:** chưa code nào đánh dấu bài đã xong. Trước đó, bấm "Finish" thì về màn Bài học và bài vẫn dở ở bước cuối. Người thử staging cần biết điều này.
 - **Dành cho T-053:** `saveLayers`, `saveFrames`, `saveCamera`, `saveLessonStep` và các hàm cùng kiểu của màn vẽ đọc dự án ngoài khóa của kho rồi mới lưu, nên có thể ghi lại một dự án vừa bị xóa. Khi T-053 cho làm lại bài ngay sau khi xong, phải chờ màn vẽ lưu hết trước khi xóa dự án cũ.
-- **Giới hạn đã có từ trước:** dự án bài học có tệp hỏng vẫn hiện trong danh sách dự án, vì kho không đọc được nó là bài học. T-052 là ticket đầu tiên tạo dự án bài học trên máy, nên lỗi này có thể gặp từ đây. Đề xuất ticket riêng ở `:core:project`.
+- **Giới hạn đã có từ trước:** dự án bài học có tệp hỏng vẫn hiện trong danh sách dự án, vì kho không đọc được nó là bài học. T-052 là ticket đầu tiên tạo dự án bài học trên máy, nên lỗi này có thể gặp từ đây. Ticket riêng: T-073.
 - **Chấp nhận:** bài mở xong ở nền rồi hệ thống tắt app thì `lesson_start` đã ghi, lần mở lại ghi thêm một lần với `resumed` là đúng.
 
 ## 7. Điều kiện dừng riêng
@@ -247,7 +247,7 @@ Không có.
 
 ## 8. Câu hỏi cho người duyệt
 
-Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đồng ý triển khai tiếp theo đề xuất của AI."). Đây là trả lời các câu hỏi, chưa phải lời duyệt plan.
+Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đồng ý triển khai tiếp theo đề xuất của AI."). Lời duyệt plan ở mục 9.
 
 1. **Mở lại bài đang dở có phải tải lại gói bài trước không?** Spec chỉ nói tải khi bài chưa mở lần nào.
    - Đề xuất của AI: không. Màn vẽ mở ngay với nét đã vẽ, thẻ bước tự tải và có nút thử lại. Đổi lại: khi gói trên máy đã mất và máy chủ lỗi, người dùng vào màn vẽ mà thẻ bước báo lỗi.
@@ -268,8 +268,8 @@ Anh Nhật đồng ý cả sáu đề xuất ngày 2026-12-26 trong phiên ("Đ�
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt trong phiên ngày 2026-12-26, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ." Đó là trả lời câu hỏi: "Anh có duyệt plan T-052 (mở bài học), nhận luôn phần duyệt chéo theo ngoại lệ một dev, cho em merge PR #167 chứa plan này vào nhánh chính khi CI xanh, và tạo hai ticket nhỏ trên không?" Mọi câu hỏi ở mục 8 theo đề xuất. Hai ticket là T-072 và T-073.
 
 ## 10. Nhật ký thực hiện
