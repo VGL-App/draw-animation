@@ -197,6 +197,7 @@ Chỉ chạy thử cách chụp ảnh `opening`, vì hộp thoại là cửa s�
 
 - **Cách làm:** test tạm trong `:feature:lessons` (đã xóa), `runComposeUiTest` với `mainClock.autoAdvance = false`, một `Dialog` có `CircularProgressIndicator`, `mainClock.advanceTimeBy(500L)`, rồi `captureScreenRoboImage(<đường dẫn>)` (`@OptIn(ExperimentalRoborazziApi::class)`).
 - **Kết quả:** ảnh có cả màn nền, lớp tối của hệ thống và hộp thoại với vòng chờ. Chạy hai lần trên macOS cho hai ảnh giống nhau từng byte, mỗi lần dưới 10 giây. Chưa so với CI Linux.
+- **Lưu ý:** `scripts/check.sh` chỉ dò lệnh `captureRoboImage`, nên không tự ghi ảnh thiếu của `captureScreenRoboImage`. Ghi hai ảnh `opening` bằng lệnh ghi ảnh chuẩn ở `CLAUDE.md`, rồi xem `git status` thấy đủ năm ảnh mới.
 
 ## 5. Chấm rủi ro
 
