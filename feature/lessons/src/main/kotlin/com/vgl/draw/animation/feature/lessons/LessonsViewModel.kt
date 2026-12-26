@@ -4,19 +4,24 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vgl.draw.animation.core.analytics.Analytics
+import com.vgl.draw.animation.core.config.FeatureFlags
 import com.vgl.draw.animation.core.lessons.content.LessonIndex
 import com.vgl.draw.animation.core.lessons.content.LessonLibraryState
 import com.vgl.draw.animation.core.lessons.progress.LessonProgress
 import com.vgl.draw.animation.core.logging.AppLogger
+import com.vgl.draw.animation.feature.lessons.data.LessonOpener
 import com.vgl.draw.animation.feature.lessons.data.LessonsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -38,6 +43,9 @@ private const val KEY_GROUP = "group"
 class LessonsViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: LessonsRepository,
+    private val opener: LessonOpener,
+    private val featureFlags: FeatureFlags,
+    private val analytics: Analytics,
     private val logger: AppLogger,
 ) : ViewModel() {
     /** How many times "Try again" started a load. */
@@ -79,6 +87,20 @@ class LessonsViewModel @Inject constructor(
 
     /** Keys of the images being loaded. */
     private val loading = mutableSetOf<String>()
+
+    val opening: StateFlow<LessonOpeningUi?> = MutableStateFlow(null)
+    val ready: StateFlow<LessonToOpen?> = MutableStateFlow(null)
+    val effects: Flow<LessonsEffect> = emptyFlow()
+
+    fun onLessonClick(lessonId: String): Unit = TODO("T-052")
+
+    fun onOpenRetry(): Unit = TODO("T-052")
+
+    fun onOpenCancel(): Unit = TODO("T-052")
+
+    fun onLessonOpened(): Unit = TODO("T-052")
+
+    fun onLessonNotOpened(): Unit = TODO("T-052")
 
     /** [groupId] null is "All". */
     fun onSelectGroup(groupId: String?) {

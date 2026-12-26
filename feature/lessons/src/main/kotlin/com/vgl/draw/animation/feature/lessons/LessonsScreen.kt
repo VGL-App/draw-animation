@@ -41,8 +41,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vgl.draw.animation.core.ads.AdPlacement
+import com.vgl.draw.animation.core.ads.rememberShowFullScreenAd
 import com.vgl.draw.animation.core.designsystem.component.PrimaryButton
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import com.vgl.draw.animation.core.project.model.ProjectId
 
 // Numbers of design/context/LessonsScreen_*.md; the ones the spacing scale has are taken from Spacing.
 private val TitleStart = 20.dp
@@ -65,30 +68,46 @@ private val LowHeight = 360.dp
  */
 private val ThreeColumnsMinWidth = 504.dp
 
-/** Stateful entry point used by navigation. [onLessonClick] receives the id of the lesson whose card was tapped. */
+/**
+ * Stateful entry point used by navigation. [onOpenLesson] opens the drawing screen on a lesson project and returns
+ * false when it did not (the user left meanwhile); [onComingSoon] says that lessons cannot be opened yet (drawing
+ * screen off). [startAd] shows `lesson_start_inter` and calls
+ * `onFinished` once it closed (at once when nothing shows); tests pass a fake.
+ *
+ * The ad is asked for once per opening: the id it was asked for is saved, so a recreation while the ad still covers
+ * the screen opens the lesson at once; an `onFinished` of the composition left behind then opens nothing.
+ */
 @Composable
 fun LessonsRoute(
-    onLessonClick: (String) -> Unit,
+    onOpenLesson: (ProjectId) -> Boolean,
+    onComingSoon: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LessonsViewModel = hiltViewModel(),
+    startAd: @Composable (onFinished: () -> Unit) -> () -> Unit = {
+        rememberShowFullScreenAd(AdPlacement.LESSON_START_INTER, it)
+    },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val thumbnails by viewModel.thumbnails.collectAsStateWithLifecycle()
+    val opening by viewModel.opening.collectAsStateWithLifecycle()
     LessonsScreen(
         uiState = uiState,
         thumbnails = thumbnails,
         onSelectGroup = viewModel::onSelectGroup,
-        onLessonClick = onLessonClick,
+        onLessonClick = viewModel::onLessonClick,
         onRetry = viewModel::onRetry,
         onThumbnailNeeded = viewModel::onThumbnailNeeded,
         modifier = modifier,
+        opening = opening,
+        onOpenCancel = viewModel::onOpenCancel,
+        onOpenRetry = viewModel::onOpenRetry,
     )
 }
 
 /**
  * Stateless screen: everything it shows comes from [uiState] and [thumbnails] (by [LessonCardUi.thumbnailKey]). It
  * has no bar of its own: the navigation bar belongs to the app shell, and the grid is the last part of the column,
- * for the bottom ad bar of T-051 to wrap.
+ * for the bottom ad bar of T-051 to wrap. [opening] is the dialog of a lesson being opened, over the list.
  *
  * [gridState] and the scroll of the filter row are remembered here, outside every branch of layout and state: kept in
  * a branch, they would be lost when the phone turns or while a restored screen passes through Starting and Loading.
@@ -103,7 +122,11 @@ fun LessonsScreen(
     onThumbnailNeeded: (LessonCardUi) -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
+    opening: LessonOpeningUi? = null,
+    onOpenCancel: () -> Unit = {},
+    onOpenRetry: () -> Unit = {},
 ) {
+    if (opening != null) LessonOpenDialog(opening, onCancel = onOpenCancel, onRetry = onOpenRetry)
     val filterScroll = rememberScrollState()
     val filters = filterButtons(uiState)
     // The group shown changes: the grid starts at its top, instead of following the first card on screen by its key.
@@ -311,6 +334,10 @@ object LessonsTestTags {
     const val SKELETON = "lessons_skeleton"
     const val ERROR = "lessons_error"
     const val RETRY = "lessons_retry"
+    const val OPEN_DIALOG = "lesson_open_dialog"
+    const val OPEN_SPINNER = "lesson_open_spinner"
+    const val OPEN_CANCEL = "lesson_open_cancel"
+    const val OPEN_RETRY = "lesson_open_retry"
 
     fun filter(groupId: String): String = "lessons_filter_group_$groupId"
 

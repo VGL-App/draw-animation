@@ -1,5 +1,7 @@
 package com.vgl.draw.animation.feature.lessons
 
+import com.vgl.draw.animation.core.project.model.ProjectId
+
 /** Every state of the Lessons screen (spec lessons, KB-1, KB-2). */
 sealed interface LessonsUiState {
     /** The list kept on the device is being read: only the title shows, so a later opening never flashes a skeleton. */
@@ -50,3 +52,25 @@ data class LessonCardUi(
     val done: Boolean,
     val progress: Float?,
 )
+
+/**
+ * The dialog over the list while a lesson opens (spec lessons, KB-3). Kept apart from [LessonsUiState]: the list still
+ * shows under it.
+ */
+sealed interface LessonOpeningUi {
+    val lessonId: String
+    val title: String
+
+    data class Opening(override val lessonId: String, override val title: String) : LessonOpeningUi
+
+    data class Failed(override val lessonId: String, override val title: String) : LessonOpeningUi
+}
+
+/** A lesson whose project is on the device, waiting for the ad and the drawing screen. [group] is the group's id. */
+data class LessonToOpen(val projectId: ProjectId, val lessonId: String, val group: String, val resumed: Boolean)
+
+/** What the Lessons screen asks of the app shell once. */
+sealed interface LessonsEffect {
+    /** A card was tapped while the drawing screen is off (spec lessons, KB-10). */
+    data object ComingSoon : LessonsEffect
+}
