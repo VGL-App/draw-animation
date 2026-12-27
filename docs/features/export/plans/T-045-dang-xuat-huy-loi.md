@@ -325,7 +325,7 @@ Vẫn chạy thử các giả định của mục 3.1 bằng một test tạm (�
   - `scripts/check.sh`: "Test JVM: 4934 test, 0 lỗi. Ảnh screenshot: 272", "Cổng chất lượng: QUA".
   - `scripts/design-compare.sh export`: `exporting` 0.9%, 1.3%; `error` 2.5%, 2.7%.
   - `pr-check` 52107711648 xanh, một vòng.
-  - `main-guard`: @MG2@
+  - `main-guard`: 52109497619 xanh (guard, ui-test).
 - **Lệch so với plan:** Không có. Không tệp nào ngoài mục 3.2.
 - **Việc còn lại:** lưu file vào thư viện (T-046), quyền Android 8, 9 (T-047).
 - **Cần người xem:** các bước máy thật ở báo cáo phiên: thời gian xuất, rời app giữa chừng, máy hết chỗ, quảng cáo hiện khi đang xuất.
