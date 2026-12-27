@@ -1,16 +1,16 @@
 ---
 ticket: T-045
 title: Đang xuất, hủy, lỗi, rời app
-status: draft                # draft | approved | stopped | done
+status: approved                # draft | approved | stopped | done
 version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 14.6M        # trung vị cỡ M của scripts/token-usage.py estimate (36 task)
 blocking_points: [ads, analytics] # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật               # người duyệt
+cross_reviewer: Nhật         # bắt buộc khi risk_level là high
+approved_at: 2026-12-27
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -296,7 +296,7 @@ Vẫn chạy thử các giả định của mục 3.1 bằng một test tạm (�
    - Đề xuất của AI: giữ sáng, chỉ khi đang xuất.
 5. **Chạm vào quảng cáo của màn chờ thì việc xuất dừng, có chấp nhận không?** Chạm `export_wait_mrec` mở trình duyệt, tức là rời app, nên theo KB-7 việc xuất dừng và người dùng phải làm lại.
    - Đề xuất của AI: chấp nhận, đúng chữ của spec. Phương án khác: tắt khóa `is_show_export_wait_mrec` cho tới khi có số liệu.
-   - **Thêm ngày 2026-12-27, sau câu trả lời bên dưới, chờ người duyệt xem:** rà soát code thử thấy một trường hợp cùng loại, chưa kiểm trên máy: bấm "Watch ad", quay lại rồi bấm xuất khi quảng cáo còn đang nạp; quảng cáo che kín màn (mạng AppLovin) hiện lên thì việc xuất dừng và báo rời app. Lượt mở khóa vẫn được giữ.
+   - **Thêm ngày 2026-12-27, sau câu trả lời bên dưới; anh Nhật chấp nhận khi duyệt plan (mục 9):** rà soát code thử thấy một trường hợp cùng loại, chưa kiểm trên máy: bấm "Watch ad", quay lại rồi bấm xuất khi quảng cáo còn đang nạp; quảng cáo che kín màn (mạng AppLovin) hiện lên thì việc xuất dừng và báo rời app. Lượt mở khóa vẫn được giữ.
 
 **Trả lời (2026-12-27):** anh Nhật đồng ý cả năm đề xuất, nguyên văn: "Đồng ý triển khai tiếp theo đề xuất của AI." Đây là lời trả lời câu hỏi, chưa phải lời duyệt plan. Spec KB-6, KB-7 và câu hỏi 16, 17 đã sửa theo.
 
@@ -308,8 +308,8 @@ Vẫn chạy thử các giả định của mục 3.1 bằng một test tạm (�
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt (phiên bản 2)
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt trong phiên ngày 2026-12-27, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ." Đó là trả lời câu hỏi: "Anh có duyệt và duyệt chéo plan T-045 phiên bản 2, gồm hai điểm trên, và cho tôi merge PR #173 khi CI xanh không?" Hai điểm: quảng cáo có thưởng nạp chậm có thể làm dừng việc xuất; thông báo nằm trên nút xuất có thể đè quảng cáo ở màn chọn trên màn thấp.
 
 ## 10. Nhật ký thực hiện
