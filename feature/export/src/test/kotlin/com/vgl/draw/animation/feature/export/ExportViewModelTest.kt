@@ -6,13 +6,20 @@ import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.logging.LogLevel
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.Resolution
+import com.vgl.draw.animation.feature.export.data.ExportFailure
+import com.vgl.draw.animation.feature.export.data.ExportRunResult
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.model.ExportOptions
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,10 +31,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * [ExportViewModel] over a repository in memory (plan T-042, section 4). The main dispatcher is unconfined and the
+ * [ExportViewModel] over a repository in memory (plans T-042, T-045, section 4). The main dispatcher is unconfined and the
  * repository never waits, so the screen is open as soon as the view model is made. Robolectric: the preview is an
  * `ImageBitmap`.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class ExportViewModelTest {
     @get:Rule
@@ -36,17 +44,27 @@ class ExportViewModelTest {
     private val repository = FakeExportRepository()
     private val analytics = RecordingAnalytics()
     private val logger = RecordingAppLogger()
+    private val runner = FakeExportRunner()
+    private var now = 0L
 
     private fun savedState(id: String = SAMPLE_PROJECT_ID.value) = SavedStateHandle(mapOf("projectId" to id))
 
     private fun viewModel(savedState: SavedStateHandle = savedState()) =
-        ExportViewModel(savedState, repository, analytics, logger)
+        ExportViewModel(savedState, repository, analytics, logger, runner, { now })
 
     private fun ExportViewModel.options(): ExportUiState.Options {
         val state = uiState.value
         assertTrue("expected Options, was $state", state is ExportUiState.Options)
         return state as ExportUiState.Options
     }
+
+    private fun ExportViewModel.exporting(): ExportUiState.Exporting {
+        val state = uiState.value
+        assertTrue("expected Exporting, was $state", state is ExportUiState.Exporting)
+        return state as ExportUiState.Exporting
+    }
+
+    private fun events(name: String) = analytics.events.filter { it.name == name }
 
     /** The taps of the three locked options, each with what it asks for. */
     private val lockedTaps: List<Pair<ExportExtra, (ExportViewModel) -> Boolean>> = listOf(
@@ -265,15 +283,337 @@ class ExportViewModelTest {
     }
 
     @Test
+    fun export_exportingThenProgress() {
+        val viewModel = viewModel()
+        viewModel.onFormatClick(ExportFormat.GIF)
+        val base = viewModel.options()
+        viewModel.onExport()
+
+        assertEquals(ExportUiState.Exporting(base, null, 0, 48, null), viewModel.exporting())
+        assertEquals(0, viewModel.exporting().percent)
+        val run = runner.runs.single()
+        assertSame(repository.project, run.project)
+        assertEquals(ExportOptions(ExportFormat.GIF, Resolution.P1080, watermark = true), run.options)
+
+        run.frameDone(29, 48)
+        assertEquals(29, viewModel.exporting().framesDone)
+        assertEquals(60, viewModel.exporting().percent)
+        run.frameDone(47, 48)
+        assertEquals("rounded down", 97, viewModel.exporting().percent)
+        run.frameDone(48, 48)
+        assertEquals(100, viewModel.exporting().percent)
+
+        // Nothing is chosen, and no second export starts, meanwhile.
+        assertFalse(viewModel.onFormatClick(ExportFormat.MP4))
+        viewModel.onExport()
+        assertEquals(1, runner.runs.size)
+        assertEquals(ExportFormat.GIF, viewModel.exporting().base.options.format)
+    }
+
+    @Test
+    fun progress_neverGoesBack() {
+        val viewModel = viewModel()
+        viewModel.onExport()
+        val first = runner.runs.single()
+        listOf(1, 3, 2).forEach { first.frameDone(it, 48) }
+        assertEquals(3, viewModel.exporting().framesDone)
+
+        // The last frame of a cancelled export comes when the next one has started.
+        viewModel.onCancel()
+        viewModel.onExport()
+        first.frameDone(4, 48)
+        assertEquals(0, viewModel.exporting().framesDone)
+        runner.runs.last().frameDone(1, 48)
+        assertEquals(1, viewModel.exporting().framesDone)
+    }
+
+    @Test
+    fun secondsLeft_fromFramesDone() {
+        val viewModel = viewModel()
+        viewModel.onExport()
+        val run = runner.runs.single()
+        // The sounds take 5 s before the first frame, then each frame half a second.
+        now = 5_000L
+        run.frameDone(1, 48)
+        assertNull(viewModel.exporting().secondsLeft)
+        now += 500L
+        run.frameDone(2, 48)
+        assertNull("less than a second", viewModel.exporting().secondsLeft)
+        for (done in 3..11) {
+            now += 500L
+            run.frameDone(done, 48)
+        }
+        // 37 frames of half a second.
+        assertEquals(19, viewModel.exporting().secondsLeft)
+        now += 18_500L
+        run.frameDone(48, 48)
+        assertNull("nothing left", viewModel.exporting().secondsLeft)
+    }
+
+    @Test
+    fun preview_followsLatestFrame() = runTest {
+        val viewModel = viewModel()
+        assertEquals(listOf(0), repository.previewFrames)
+        viewModel.onExport()
+        assertNull(viewModel.exporting().framePreview)
+        val run = runner.runs.single()
+        repeat(10) {
+            run.frameDone(it + 1, 48)
+            advanceTimeBy(40L)
+        }
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals("the first frame, then the newest", listOf(0, 0, 9), repository.previewFrames)
+        assertSame(repository.image(9), viewModel.exporting().framePreview)
+
+        // Pictures that cannot be read: the one before stays, the export goes on.
+        repository.previewFails = true
+        run.frameDone(11, 48)
+        advanceTimeBy(501L)
+        repository.previewFails = false
+        repository.previewError = OutOfMemoryError("bitmap")
+        run.frameDone(12, 48)
+        advanceTimeBy(501L)
+        assertEquals(listOf(0, 0, 9, 10, 11), repository.previewFrames)
+        assertSame(repository.image(9), viewModel.exporting().framePreview)
+        assertFalse(run.cancelled)
+
+        // Read again, and no more after the export.
+        repository.previewError = null
+        run.frameDone(13, 48)
+        advanceTimeBy(501L)
+        assertSame(repository.image(12), viewModel.exporting().framePreview)
+        viewModel.onCancel()
+        run.frameDone(14, 48)
+        advanceTimeBy(2_000L)
+        assertEquals(12, repository.previewFrames.last())
+    }
+
+    @Test
+    fun cancel_backToOptions() {
+        val viewModel = viewModel()
+        viewModel.onFormatClick(ExportFormat.PNG_SEQUENCE)
+        viewModel.onExtrasGranted(adWatched = false)
+        val before = viewModel.options()
+        viewModel.onExport()
+        val run = runner.runs.single()
+        run.frameDone(29, 48)
+        assertSame(repository.image(28), viewModel.exporting().framePreview)
+
+        viewModel.onCancel()
+        assertTrue(run.cancelled)
+        assertEquals(before, viewModel.options())
+        assertSame("the first frame again", repository.image, viewModel.options().preview)
+        assertTrue(events("export_fail").isEmpty())
+        assertFalse(viewModel.stoppedNotice.value)
+        // Nothing to cancel any more.
+        viewModel.onCancel()
+        assertEquals(before, viewModel.options())
+    }
+
+    /** The runner failed at the moment of the cancel: the screen stays where the user went. */
+    @Test
+    fun cancelled_lateResultIgnored() {
+        listOf(ExportRunResult.Failed(ExportFailure.Other), EMPTY_DONE).forEach { late ->
+            runner.ignoresCancel = true
+            val viewModel = viewModel()
+            viewModel.onExport()
+            viewModel.onCancel()
+            val before = viewModel.options()
+            runner.runs.last().result.complete(late)
+            assertEquals(before, viewModel.uiState.value)
+            assertTrue(events("export_fail").isEmpty())
+        }
+    }
+
+    @Test
+    fun exportBeforeFirstPreview_cancel_previewShows() {
+        val gate = CompletableDeferred<Unit>()
+        repository.previewGate = gate
+        val viewModel = viewModel()
+        assertNull(viewModel.options().preview)
+        viewModel.onExport()
+        gate.complete(Unit)
+        assertSame(repository.image, viewModel.exporting().base.preview)
+        viewModel.onCancel()
+        assertSame(repository.image, viewModel.options().preview)
+    }
+
+    @Test
+    fun grantedWhileExporting_kept() {
+        val saved = savedState()
+        val viewModel = viewModel(saved)
+        assertTrue(viewModel.onFormatClick(ExportFormat.PNG_SEQUENCE))
+        viewModel.onExport()
+        viewModel.onExtrasGranted(adWatched = true)
+        assertTrue(viewModel.exporting().base.extrasUnlocked)
+        assertEquals("not the running export's", ExportFormat.MP4, viewModel.exporting().base.options.format)
+        assertEquals(1, events("export_option_unlock_rewarded").size)
+
+        viewModel.onCancel()
+        assertTrue(viewModel.options().extrasUnlocked)
+        assertEquals(defaultOptions(), viewModel.options().options)
+        assertFalse(viewModel.onFormatClick(ExportFormat.PNG_SEQUENCE))
+        assertTrue(viewModel(saved).options().extrasUnlocked)
+    }
+
+    @Test
+    fun fails_error_retryFromZero() {
+        val viewModel = viewModel()
+        viewModel.onFormatClick(ExportFormat.GIF)
+        val base = viewModel.options()
+        viewModel.onExport()
+        runner.runs.single().frameDone(29, 48)
+        runner.runs.single().result.complete(ExportRunResult.Failed(ExportFailure.LowStorage(50)))
+        assertEquals(ExportUiState.Error(base, ExportFailure.LowStorage(50)), viewModel.uiState.value)
+
+        viewModel.onTryAgain()
+        assertEquals(ExportUiState.Exporting(base, null, 0, 48, null), viewModel.uiState.value)
+        assertEquals(2, runner.runs.size)
+        assertEquals(base.options, runner.runs.last().options)
+        assertEquals(2, events("export_start").size)
+
+        runner.runs.last().result.complete(ExportRunResult.Failed(ExportFailure.Other))
+        assertEquals(ExportUiState.Error(base, ExportFailure.Other), viewModel.uiState.value)
+    }
+
+    /** Trying the same size again cannot help: the options, to choose 720p (spec export, KB-6). */
+    @Test
+    fun sizeNotSupported_backToOptions() {
+        val viewModel = viewModel()
+        val base = viewModel.options()
+        viewModel.onExport()
+        runner.runs.single().result.complete(ExportRunResult.Failed(ExportFailure.SizeNotSupported))
+        assertEquals(ExportUiState.Error(base, ExportFailure.SizeNotSupported), viewModel.uiState.value)
+        assertEquals("other", events("export_fail").single().params["reason"])
+
+        viewModel.onTryAgain()
+        assertEquals(base, viewModel.uiState.value)
+        assertEquals(1, runner.runs.size)
+        assertEquals(1, events("export_start").size)
+        viewModel.onResolutionClick(Resolution.P720)
+        viewModel.onExport()
+        assertEquals(Resolution.P720, runner.runs.last().options.resolution)
+    }
+
+    @Test
+    fun events_startAndFail() {
+        val viewModel = viewModel()
+        viewModel.onExport()
+        viewModel.onExport()
+        assertEquals(
+            listOf(
+                AnalyticsEvent("export_start", mapOf("format" to "mp4", "quality" to "1080p", "watermark" to "true")),
+            ),
+            analytics.events,
+        )
+        runner.runs.last().result.complete(ExportRunResult.Failed(ExportFailure.LowStorage(10)))
+        assertEquals(
+            AnalyticsEvent("export_fail", mapOf("format" to "mp4", "reason" to "low_storage")),
+            analytics.events.last(),
+        )
+
+        val other = viewModel()
+        other.onFormatClick(ExportFormat.TRANSPARENT_GIF)
+        other.onExtrasGranted(adWatched = false)
+        other.onWatermarkChange(false)
+        other.onResolutionClick(Resolution.P720)
+        other.onExport()
+        assertEquals(
+            AnalyticsEvent(
+                "export_start",
+                mapOf("format" to "transparent_gif", "quality" to "720p", "watermark" to "false"),
+            ),
+            analytics.events.last(),
+        )
+        runner.runs.last().result.complete(ExportRunResult.Failed(ExportFailure.Other))
+        assertEquals(
+            AnalyticsEvent("export_fail", mapOf("format" to "transparent_gif", "reason" to "other")),
+            analytics.events.last(),
+        )
+
+        // Neither a cancel nor leaving the app is a failure.
+        other.onTryAgain()
+        other.onCancel()
+        other.onExport()
+        other.onLeftApp()
+        assertEquals(2, events("export_fail").size)
+        assertEquals(4, events("export_start").size)
+    }
+
+    @Test
+    fun leftApp_stopsAndNotes() {
+        val viewModel = viewModel()
+        // Nothing running: nothing to say.
+        viewModel.onLeftApp()
+        assertFalse(viewModel.stoppedNotice.value)
+
+        viewModel.onExport()
+        viewModel.onLeftApp()
+        assertTrue(runner.runs.single().cancelled)
+        assertEquals(defaultOptions(), viewModel.options().options)
+        assertTrue(viewModel.stoppedNotice.value)
+        viewModel.onStoppedNoticeShown()
+        assertFalse(viewModel.stoppedNotice.value)
+    }
+
+    @Test
+    fun killedWhileExporting_notice() {
+        val saved = savedState()
+        val first = viewModel(saved)
+        first.onFormatClick(ExportFormat.GIF)
+        first.onExport()
+
+        // The system stopped the app: a new view model over what was saved.
+        val second = viewModel(saved)
+        assertEquals(ExportFormat.GIF, second.options().options.format)
+        assertTrue(second.stoppedNotice.value)
+        second.onStoppedNoticeShown()
+        assertFalse(viewModel(saved).stoppedNotice.value)
+
+        // Control: every end of an export takes the mark away.
+        val ends: List<(ExportViewModel) -> Unit> = listOf(
+            { it.onCancel() },
+            { runner.runs.last().result.complete(EMPTY_DONE) },
+            { runner.runs.last().result.complete(ExportRunResult.Failed(ExportFailure.Other)) },
+        )
+        ends.forEach { end ->
+            val state = savedState()
+            val viewModel = viewModel(state)
+            viewModel.onExport()
+            end(viewModel)
+            assertFalse(viewModel(state).stoppedNotice.value)
+        }
+    }
+
+    @Test
+    fun opens_discardsLeftovers() {
+        assertEquals(0, runner.discards)
+        viewModel()
+        assertEquals(1, runner.discards)
+    }
+
+    @Test
     fun logs_neverHoldProjectNameOrId() {
         val viewModel = viewModel()
         viewModel.onFormatClick(ExportFormat.GIF)
         viewModel.onFormatClick(ExportFormat.PNG_SEQUENCE)
         viewModel.onExtrasGranted(adWatched = true)
         viewModel.onResolutionClick(Resolution.P720)
+        viewModel.onExport()
+        viewModel.onCancel()
+        viewModel.onExport()
+        viewModel.onLeftApp()
+        viewModel.onExport()
+        runner.runs.last().result.complete(ExportRunResult.Failed(ExportFailure.LowStorage(50)))
         repository.project = null
         viewModel.open()
         val entries = logger.entries
+        val messages = entries.map { it.message }
+        assertEquals(3, messages.count { it == "State: Exporting" })
+        assertTrue("Export cancelled by the user" in messages)
+        assertTrue("Export stopped: app left" in messages)
+        assertTrue(messages.any { it.startsWith("State: Error (LowStorage") })
         // Opening, a choice, the unlock and the failure are each logged, under the feature's tag.
         assertTrue("entries: $entries", entries.size >= 4)
         assertTrue(entries.all { it.tag == "Export" })

@@ -9,24 +9,47 @@ import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.Resolution
+import com.vgl.draw.animation.feature.export.data.ExportFailure
 import com.vgl.draw.animation.feature.export.data.ExportRepository
+import com.vgl.draw.animation.feature.export.data.ExportRunResult
+import com.vgl.draw.animation.feature.export.data.ExportRunner
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.model.ExportOptions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
+import kotlin.math.ceil
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Milliseconds that only go forward, for the time left of an export. */
+fun interface ExportClock {
+    fun elapsedRealtimeMillis(): Long
+}
 
 /**
- * The options of the Export screen (spec export, KB-1 to KB-3): format, quality and watermark of the project of the
+ * The Export screen (spec export, KB-1 to KB-7). First the options: format, quality and watermark of the project of the
  * destination. PNG sequence, Transparent GIF and turning the watermark off ([ExportExtra]) are locked until the
  * screen reports the rewarded action granted ([onExtrasGranted]); one grant opens the three for this visit of the
- * screen. Nothing is exported yet (T-045).
+ * screen. Then one export at a time, over an [ExportRunner]: it ends with the files made, an error, a cancel, or the
+ * user leaving the app ([onLeftApp]), and always goes back to the same choices. The files are not saved yet: they
+ * are thrown away and the screen says "Coming soon" (T-046).
  *
  * The choices and the unlock are kept in the saved state, so they come back after a rotation and after the system
  * stopped the app; a screen opened again starts from the defaults, locked (spec export, question 2). The screen does
@@ -39,13 +62,28 @@ class ExportViewModel @Inject constructor(
     private val repository: ExportRepository,
     private val analytics: Analytics,
     private val logger: AppLogger,
+    private val runner: ExportRunner,
+    private val clock: ExportClock,
 ) : ViewModel() {
     private val state = MutableStateFlow<ExportUiState>(ExportUiState.Loading)
     val uiState: StateFlow<ExportUiState> = state.asStateFlow()
 
+    /** True when the last export stopped because the user left the app, until the screen has said so. */
+    val stoppedNotice: StateFlow<Boolean> = savedState.getStateFlow(KEY_STOPPED, false)
+
+    private val finishedEvents = Channel<Unit>(Channel.CONFLATED)
+
+    /** An export made its files, which have no place to go yet. */
+    val finished: Flow<Unit> = finishedEvents.receiveAsFlow()
+
     private var openJob: Job? = null
+    private var exportJob: Job? = null
 
     init {
+        // The system stopped the app during an export, whose job went with it.
+        if (savedState.get<Boolean>(KEY_EXPORTING) == true) {
+            savedState[KEY_EXPORTING] = false
+        }
         open()
     }
 
@@ -71,7 +109,9 @@ class ExportViewModel @Inject constructor(
             try {
                 val preview = repository.preview(project)
                 state.update {
-                    if (it is ExportUiState.Options && it.project === project) it.copy(preview = preview) else it
+                    // An export may have started, or ended, before the picture was read.
+                    val choices = it.choices
+                    if (choices?.project === project) it.withChoices(choices.copy(preview = preview)) else it
                 }
             } catch (e: IOException) {
                 // The screen works without the picture.
@@ -98,21 +138,121 @@ class ExportViewModel @Inject constructor(
      * The rewarded action was granted: the three extras open and the one tapped last is applied, in one new state, so
      * the screen never shows the extras open with the tapped one not chosen. [adWatched]: an ad was really watched
      * for it, which alone is counted as `export_option_unlock_rewarded` (plan T-042, question 2). A second call does
-     * nothing: the dialog of a screen built again may report the same reward.
+     * nothing: the dialog of a screen built again may report the same reward. An ad that was still loading may be
+     * watched after an export started: the extras open, and the options of that export stay as they were.
      */
     fun onExtrasGranted(adWatched: Boolean) {
-        val current = state.value as? ExportUiState.Options ?: return
+        val current = (state.value as? ExportUiState.Options) ?: return
         if (current.extrasUnlocked) return
         val requested = ExportExtra.entries.firstOrNull { it.name == savedState.get<String>(KEY_REQUESTED) }
-        val options = requested?.applyTo(current.options) ?: current.options
+        val choosing = state.value is ExportUiState.Options
+        val options = if (choosing && requested != null) requested.applyTo(current.options) else current.options
         savedState[KEY_UNLOCKED] = true
         save(options)
-        state.value = current.copy(options = options, extrasUnlocked = true)
+        state.update { it.withChoices(current.copy(options = options, extrasUnlocked = true)) }
         logger.info(LOG_TAG, "Extras unlocked: ${requested?.code ?: "none"}, ad watched: $adWatched")
         if (adWatched && requested != null) {
             analytics.log(AnalyticsEvent(EVENT_EXPORT_OPTION_UNLOCK_REWARDED, mapOf(PARAM_OPTION to requested.code)))
         }
     }
+
+    /** Starts an export with the current choices, from the options or again after an error. */
+    fun onExport() {
+        TODO("T-045")
+    }
+
+    /** "Try again" of the error: the same export again, or the options when only another choice can help. */
+    fun onTryAgain() {
+        TODO("T-045")
+    }
+
+    fun onCancel() {
+        TODO("T-045")
+    }
+
+    /** The app went to the background: an export does not go on there (spec export, KB-7). */
+    fun onLeftApp() { }
+
+    fun onStoppedNoticeShown() {
+        savedState[KEY_STOPPED] = false
+    }
+
+    /** Back to the options at once; the runner deletes its files behind. False when nothing is being exported. */
+    private fun stopExport(): Boolean {
+        val current = state.value as? ExportUiState.Exporting ?: return false
+        exportJob?.cancel()
+        endExport(current.base)
+        return true
+    }
+
+    private fun endExport(next: ExportUiState) {
+        savedState[KEY_EXPORTING] = false
+        state.value = next
+    }
+
+    private suspend fun export(project: Project, options: ExportOptions) {
+        val result = withProgress(project) { progress -> runner.run(project, options, progress::onFrameDone) }
+        if (result is ExportRunResult.Done) discardFiles()
+        // The runner may come back with a result though the export was cancelled meanwhile.
+        currentCoroutineContext().ensureActive()
+        val base = state.value.choices ?: return
+        when (result) {
+            is ExportRunResult.Done -> {
+                endExport(base)
+                finishedEvents.trySend(Unit)
+            }
+            is ExportRunResult.Failed -> {
+                val reason = if (result.reason is ExportFailure.LowStorage) "low_storage" else "other"
+                analytics.log(
+                    AnalyticsEvent(
+                        EVENT_EXPORT_FAIL,
+                        mapOf(PARAM_FORMAT to options.format.code, PARAM_REASON to reason),
+                    ),
+                )
+                logger.warn(LOG_TAG, "State: Error (${result.reason})")
+                endExport(ExportUiState.Error(base, result.reason))
+            }
+        }
+    }
+
+    /** Shows the progress and the frames being made while [block] runs. */
+    private suspend fun <T> withProgress(project: Project, block: suspend (ExportProgress) -> T): T = coroutineScope {
+        val progress = ExportProgress(clock)
+        val watching = launch {
+            launch {
+                progress.latest.filter { it.framesDone > 0 }.collect { latest ->
+                    updateExporting { it.copy(framesDone = latest.framesDone, secondsLeft = latest.secondsLeft) }
+                }
+            }
+            showFrames(project, progress)
+        }
+        block(progress).also { watching.cancelAndJoin() }
+    }
+
+    /** Reads the newest frame made, at most one every [PREVIEW_PERIOD_MILLIS]: frames made meanwhile are skipped. */
+    private suspend fun showFrames(project: Project, progress: ExportProgress) {
+        progress.latest.filter { it.framesDone > 0 }.collect { latest ->
+            try {
+                val preview = repository.preview(project, latest.framesDone - 1)
+                updateExporting { it.copy(framePreview = preview) }
+            } catch (e: IOException) {
+                logger.warn(LOG_TAG, "Frame being made not read", e)
+            } catch (e: OutOfMemoryError) {
+                // Drawn next to the encoder; the picture before stays.
+                logger.warn(LOG_TAG, "Frame being made not read", e)
+            }
+            delay(PREVIEW_PERIOD_MILLIS)
+        }
+    }
+
+    private fun updateExporting(change: (ExportUiState.Exporting) -> ExportUiState) {
+        state.update { if (it is ExportUiState.Exporting) change(it) else it }
+    }
+
+    private suspend fun discardFiles() = withContext(NonCancellable) { runner.discard() }
+
+    /** The value of the `format` parameter of the events. */
+    private val ExportFormat.code: String get() = name.lowercase(Locale.ROOT)
 
     /**
      * Every choice goes through here. While [extra] is locked nothing changes: it is remembered as the one to apply
@@ -159,6 +299,16 @@ class ExportViewModel @Inject constructor(
         const val EVENT_EXPORT_OPTION_UNLOCK_REWARDED = "export_option_unlock_rewarded"
         const val PARAM_OPTION = "option"
 
+        /** An export started, also again after an error (spec export, section 6). */
+        const val EVENT_EXPORT_START = "export_start"
+
+        /** An export ended with an error (spec export, section 6). */
+        const val EVENT_EXPORT_FAIL = "export_fail"
+        const val PARAM_FORMAT = "format"
+        const val PARAM_QUALITY = "quality"
+        const val PARAM_WATERMARK = "watermark"
+        const val PARAM_REASON = "reason"
+
         /** The name of the field of `ExportDestination`: navigation fills the saved state under it. */
         const val KEY_PROJECT_ID = "projectId"
         const val KEY_FORMAT = "format"
@@ -166,5 +316,40 @@ class ExportViewModel @Inject constructor(
         const val KEY_WATERMARK = "watermark"
         const val KEY_UNLOCKED = "unlocked"
         const val KEY_REQUESTED = "requested"
+        const val KEY_EXPORTING = "exporting"
+        const val KEY_STOPPED = "stopped"
+        const val PREVIEW_PERIOD_MILLIS = 500L
+    }
+}
+
+/**
+ * The progress of one export. [onFrameDone] is called on the encoding thread; [latest] is read on the main one. Each
+ * export has its own, so a late frame of a cancelled export never shows in the next one.
+ */
+private class ExportProgress(private val clock: ExportClock) {
+    data class Value(val framesDone: Int, val secondsLeft: Int?)
+
+    private val values = MutableStateFlow(Value(framesDone = 0, secondsLeft = null))
+    val latest: StateFlow<Value> = values.asStateFlow()
+
+    /** When the first frame was done: decoding the sounds comes before it, and only once. */
+    @Volatile
+    private var firstDoneAt: Long? = null
+
+    fun onFrameDone(done: Int, total: Int) {
+        val now = clock.elapsedRealtimeMillis()
+        val first = firstDoneAt ?: now.also { firstDoneAt = it }
+        val value = Value(done, secondsLeft(done, total, now - first))
+        values.update { if (done > it.framesDone) value else it }
+    }
+
+    private fun secondsLeft(done: Int, total: Int, elapsedMillis: Long): Int? {
+        if (done < 2 || done >= total || elapsedMillis < MIN_ELAPSED_MILLIS) return null
+        return ceil(elapsedMillis.toDouble() / (done - 1) * (total - done) / MILLIS_PER_SECOND).toInt()
+    }
+
+    private companion object {
+        const val MIN_ELAPSED_MILLIS = 1_000L
+        const val MILLIS_PER_SECOND = 1_000.0
     }
 }

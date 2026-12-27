@@ -35,9 +35,16 @@ import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.ProjectKind
 import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.feature.export.data.ExportRepository
+import com.vgl.draw.animation.feature.export.data.ExportRunResult
+import com.vgl.draw.animation.feature.export.data.ExportRunner
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.model.ExportOptions
+import com.vgl.draw.animation.feature.export.model.ExportedFiles
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** The id of [sampleProject]. */
 val SAMPLE_PROJECT_ID = ProjectId("00000000-0000-0000-0000-000000000001")
@@ -100,7 +107,8 @@ fun ballPreview(): ImageBitmap {
 
 /**
  * [ExportRepository] in memory. [project] is the one saved project (null: none). [opens] and [previews] count the
- * reads; a preview throws an [IOException] while [previewFails].
+ * reads, [previewFrames] says of which frames; a preview throws an [IOException] while [previewFails], or
+ * [previewError]. With a [previewGate] a preview waits for it. Every frame has its own image; [image] is the first.
  */
 class FakeExportRepository(var project: Project? = sampleProject()) : ExportRepository {
     var opens = 0
@@ -108,19 +116,76 @@ class FakeExportRepository(var project: Project? = sampleProject()) : ExportRepo
     var previews = 0
         private set
     var previewFails = false
-    val image: ImageBitmap by lazy { ballPreview() }
+    var previewError: Throwable? = null
+    var previewGate: CompletableDeferred<Unit>? = null
+    val previewFrames = mutableListOf<Int>()
+    private val images = mutableMapOf<Int, ImageBitmap>()
+    val image: ImageBitmap get() = image(0)
+
+    fun image(frameIndex: Int): ImageBitmap = images.getOrPut(frameIndex) { ballPreview() }
 
     override suspend fun open(id: ProjectId): Project? {
         opens++
         return project?.takeIf { it.id == id }
     }
 
-    override suspend fun preview(project: Project): ImageBitmap {
+    override suspend fun preview(project: Project, frameIndex: Int): ImageBitmap {
         previews++
+        previewFrames += frameIndex
+        previewGate?.await()
         if (previewFails) throw IOException("unreadable cell")
-        return image
+        previewError?.let { throw it }
+        return image(frameIndex)
     }
 }
+
+/**
+ * [ExportRunner] whose runs wait until the test ends them. [discards] counts the calls. While [ignoresCancel] a
+ * cancelled run still comes back with its result, as a real one that failed at that moment.
+ */
+class FakeExportRunner : ExportRunner {
+    class Run(val project: Project, val options: ExportOptions, val frameDone: (Int, Int) -> Unit) {
+        val result = CompletableDeferred<ExportRunResult>()
+        var cancelled = false
+    }
+
+    val runs = mutableListOf<Run>()
+    var discards = 0
+        private set
+    var ignoresCancel = false
+
+    override suspend fun run(
+        project: Project,
+        options: ExportOptions,
+        onFrameDone: (done: Int, total: Int) -> Unit,
+    ): ExportRunResult {
+        val run = Run(project, options, onFrameDone)
+        runs += run
+        if (ignoresCancel) return withContext(NonCancellable) { run.result.await() }
+        try {
+            return run.result.await()
+        } catch (e: CancellationException) {
+            run.cancelled = true
+            throw e
+        }
+    }
+
+    override suspend fun discard() {
+        discards++
+    }
+}
+
+/** An export that made no file. */
+val EMPTY_DONE = ExportRunResult.Done(ExportedFiles(emptyList(), 0L))
+
+/** Exporting as on the design: frame 29 of 48, about 5 s left. */
+fun exportingState(
+    base: ExportUiState.Options = optionsState(),
+    framePreview: ImageBitmap? = null,
+    framesDone: Int = 29,
+    secondsLeft: Int? = 5,
+): ExportUiState.Exporting =
+    ExportUiState.Exporting(base, framePreview, framesDone, base.project.frames.size, secondsLeft)
 
 /** Records every analytics event. */
 class RecordingAnalytics : Analytics {

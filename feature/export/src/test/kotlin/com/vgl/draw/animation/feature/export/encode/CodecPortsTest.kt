@@ -7,6 +7,8 @@ import android.media.MediaMuxer
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.io.IOException
+import java.nio.BufferOverflowException
+import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 import kotlin.coroutines.cancellation.CancellationException
 import org.junit.After
@@ -43,6 +45,15 @@ class CodecPortsTest {
         }
         assertThrows(CancellationException::class.java) { codecCall { throw CancellationException("stop") } }
         assertEquals(3, codecCall { 3 })
+    }
+
+    /** A codec whose buffers are not laid out as expected: an export that failed, not a crash. */
+    @Test
+    fun bufferErrors_areIOException() {
+        for (error in listOf(BufferOverflowException(), BufferUnderflowException())) {
+            val thrown = assertThrows(IOException::class.java) { codecCall { throw error } }
+            assertEquals(error, thrown.cause)
+        }
     }
 
     @Test

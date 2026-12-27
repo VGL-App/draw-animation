@@ -73,6 +73,14 @@ class DefaultExportRepositoryTest {
     }
 
     @Test
+    fun preview_anyFrame() = runTest {
+        val renderer = FakeFrameRenderer()
+        DefaultExportRepository(store, renderer).preview(sampleProject(), frameIndex = 28)
+        assertEquals(listOf(28), renderer.calls.map { it.frameIndex })
+        assertTrue(renderer.calls.all { it.includeBackground })
+    }
+
+    @Test
     fun preview_unreadableFrame_throwsIOException() = runTest {
         val repository = DefaultExportRepository(store, FakeFrameRenderer(failAt = 0))
         val error = runCatching { repository.preview(sampleProject()) }.exceptionOrNull()

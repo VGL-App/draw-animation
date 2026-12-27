@@ -144,9 +144,15 @@ internal class AndroidEncoder private constructor(private val codec: MediaCodec)
         private const val NONE = -1
         private const val VIDEO_720P_BITS = 5_000_000
         private const val VIDEO_1080P_BITS = 8_000_000
-        private const val AUDIO_BITS = 128_000
         private const val FULL_HD_SHORT_EDGE = 1_080
+
+        /** Bits per second of the sound track. */
+        const val AUDIO_BITS = 128_000
         private val SOUND_ENCODERS = listOf("c2.android.aac.encoder", "OMX.google.aac.encoder")
+
+        /** Bits per second of a video of this size. */
+        fun videoBits(width: Int, height: Int): Int =
+            if (minOf(width, height) >= FULL_HD_SHORT_EDGE) VIDEO_1080P_BITS else VIDEO_720P_BITS
 
         /** Throws [VideoSizeNotSupportedException] when no encoder of the phone takes this video. */
         fun requireVideo(width: Int, height: Int, fps: Int) {
@@ -223,8 +229,7 @@ internal class AndroidEncoder private constructor(private val codec: MediaCodec)
 
         private fun videoFormat(width: Int, height: Int, fps: Int): MediaFormat =
             MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
-                val bits = if (minOf(width, height) >= FULL_HD_SHORT_EDGE) VIDEO_1080P_BITS else VIDEO_720P_BITS
-                setInteger(MediaFormat.KEY_BIT_RATE, bits)
+                setInteger(MediaFormat.KEY_BIT_RATE, videoBits(width, height))
                 setInteger(MediaFormat.KEY_FRAME_RATE, fps)
                 setInteger(
                     MediaFormat.KEY_COLOR_FORMAT,
