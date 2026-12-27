@@ -1,5 +1,7 @@
 package com.vgl.draw.animation.feature.export
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,24 +19,32 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.vgl.draw.animation.core.ads.AdPlacement
 import com.vgl.draw.animation.core.ads.AdSlot
 import com.vgl.draw.animation.core.ads.InContentAds
@@ -48,6 +58,7 @@ import kotlinx.coroutines.launch
 // Numbers of design/context/ExportScreen_options_*.md that have no Spacing token.
 private val MaxContentWidth = 411.dp
 private val TopBarMinHeight = 64.dp
+private val ExportingTitleStart = 20.dp
 private val ButtonBottomGap = 20.dp
 
 /** Size of the close button: the touch target the spec asks for (KB-9). */
@@ -57,12 +68,15 @@ internal val TouchTarget = 48.dp
 private val LowWindowMaxHeight = 480.dp
 private val LowTopBarMinHeight = 48.dp
 
+private val InContentPlacements = listOf(AdPlacement.EXPORT_OPTIONS_MREC, AdPlacement.EXPORT_WAIT_MREC)
+
 /**
- * Stateful entry point used by navigation (spec export, KB-1 to KB-3). [onClose] leaves the screen; the system Back
- * is left to the navigation host. A tap on an option still locked changes nothing and starts [unlock], whose grant
+ * Stateful entry point used by navigation (spec export, KB-1 to KB-7). [onClose] leaves the screen; the system Back
+ * is left to the navigation host, except during an export, which it cancels. A tap on an option still locked changes nothing and starts [unlock], whose grant
  * goes to the view model, so it is not lost when the activity is built again under the ad. [unlock] is the rewarded
- * ad `export_rw_extra` with its dialog and [mrec] draws `export_options_mrec`; tests pass fakes for both.
- * "Export MP4" only says "Coming soon" until files are made (T-045).
+ * ad `export_rw_extra` with its dialog, [mrec] draws `export_options_mrec` and [waitMrec] `export_wait_mrec`; tests
+ * pass fakes. Leaving the app stops an export, a rotation or a fold does not; the screen stays on meanwhile, because
+ * a screen that turns itself off would stop it too. "Coming soon" shows until the files are saved (T-046).
  */
 @Composable
 internal fun ExportRoute(
@@ -75,12 +89,39 @@ internal fun ExportRoute(
         rememberExportUnlock(unlocked, onGranted)
     },
     mrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_OPTIONS_MREC, it) },
+    waitMrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_WAIT_MREC, it) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val comingSoon = stringResource(R.string.export_coming_soon)
-    val extras = unlock((uiState as? ExportUiState.Options)?.extrasUnlocked == true, viewModel::onExtrasGranted)
+    val stopped = stringResource(R.string.export_stopped)
+    val stoppedNotice by viewModel.stoppedNotice.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val activity = LocalActivity.current
+    val extras = unlock(uiState.choices?.extrasUnlocked == true, viewModel::onExtrasGranted)
+
+    BackHandler(enabled = uiState is ExportUiState.Exporting) { viewModel.onCancel() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (activity?.isChangingConfigurations != true) viewModel.onLeftApp()
+    }
+    if (uiState is ExportUiState.Exporting) KeepScreenOn()
+    LaunchedEffect(viewModel) {
+        viewModel.finished.collect {
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(comingSoon)
+            }
+        }
+    }
+    LaunchedEffect(stoppedNotice) {
+        if (!stoppedNotice) return@LaunchedEffect
+        // Covered, by an ad for coming back say, or built again: it starts over, until it was seen to its end.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snackbarHostState.showSnackbar(stopped, duration = SnackbarDuration.Long)
+            viewModel.onStoppedNoticeShown()
+        }
+    }
     ExportScreen(
         uiState = uiState,
         adRequired = extras.adRequired,
@@ -91,13 +132,24 @@ internal fun ExportRoute(
         onResolutionClick = viewModel::onResolutionClick,
         onWatermarkChange = { if (viewModel.onWatermarkChange(it)) extras.start() },
         onExport = {
-            scope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(comingSoon)
-            }
+            // A message would cover the ad of the next state.
+            snackbarHostState.currentSnackbarData?.dismiss()
+            viewModel.onExport()
         },
+        onCancel = viewModel::onCancel,
+        onTryAgain = viewModel::onTryAgain,
         mrec = mrec,
+        waitMrec = waitMrec,
     )
+}
+
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
 }
 
 /**
@@ -105,7 +157,8 @@ internal fun ExportRoute(
  * bottom, 24 dp under the scrolling part so the ad never touches it. One column at most as wide as the design,
  * centred (spec export, question 12), laid out from the space it is given. [adRequired]: a locked option would ask
  * for an ad, so the locked options carry their "Ad" marks. [mrec] sits under the card of the project. [scrollState]
- * is a parameter so screenshots can open scrolled to the end. Messages show at the bottom, over the pinned button.
+ * is a parameter so screenshots can open scrolled to the end. During an export the screen has no close button, only
+ * "Cancel" ([onCancel]), and [waitMrec]; an error has no ad. Messages show above the pinned button.
  *
  * The root is a [Surface]: it gives the texts and the close icon their color in the dark theme.
  */
@@ -121,10 +174,14 @@ internal fun ExportScreen(
     onWatermarkChange: (Boolean) -> Unit,
     onExport: () -> Unit,
     modifier: Modifier = Modifier,
+    onCancel: () -> Unit = {},
+    onTryAgain: () -> Unit = {},
     mrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_OPTIONS_MREC, it) },
+    waitMrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_WAIT_MREC, it) },
     scrollState: ScrollState = rememberScrollState(),
 ) {
-    InContentAds(listOf(AdPlacement.EXPORT_OPTIONS_MREC)) {
+    // The same list in every state: a new one would count as a new screen.
+    InContentAds(InContentPlacements) {
         Surface(
             modifier = modifier.fillMaxSize().testTag(ExportTestTags.SCREEN),
             color = MaterialTheme.colorScheme.background,
@@ -132,7 +189,12 @@ internal fun ExportScreen(
             BoxWithConstraints(contentAlignment = Alignment.TopCenter) {
                 val low = maxHeight < LowWindowMaxHeight
                 Column(Modifier.widthIn(max = MaxContentWidth).fillMaxHeight()) {
-                    ExportTopBar(minHeight = if (low) LowTopBarMinHeight else TopBarMinHeight, onClose = onClose)
+                    val topBarHeight = if (low) LowTopBarMinHeight else TopBarMinHeight
+                    if (uiState is ExportUiState.Exporting) {
+                        ExportingTopBar(minHeight = topBarHeight)
+                    } else {
+                        ExportTopBar(minHeight = topBarHeight, onClose = onClose)
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (uiState) {
                             is ExportUiState.Options -> ExportOptionsContent(
@@ -144,9 +206,13 @@ internal fun ExportScreen(
                                 mrec = mrec,
                                 scrollState = scrollState,
                             )
+                            is ExportUiState.Exporting -> ExportProgressContent(uiState, onCancel, waitMrec)
+                            is ExportUiState.Error -> ExportErrorContent(uiState.reason, low, onTryAgain, onClose)
                             ExportUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
                             ExportUiState.Loading -> Unit
                         }
+                        // Above the pinned button: one message asks to tap it.
+                        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
                     }
                     if (uiState is ExportUiState.Options) {
                         PrimaryButton(
@@ -165,9 +231,22 @@ internal fun ExportScreen(
                         )
                     }
                 }
-                SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
             }
         }
+    }
+}
+
+/** Only the title: "Cancel" is the way out of an export. */
+@Composable
+private fun ExportingTopBar(minHeight: Dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight)
+            .padding(start = ExportingTitleStart, end = Spacing.sm),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(text = stringResource(R.string.export_exporting), style = MaterialTheme.typography.headlineSmall)
     }
 }
 
@@ -228,6 +307,14 @@ object ExportTestTags {
     const val WATERMARK = "export_watermark"
     const val START = "export_start"
     const val RETRY = "export_retry"
+    const val PROGRESS = "export_progress"
+    const val CANCEL = "export_cancel"
+
+    /** The place of `export_wait_mrec`, with the space it keeps. */
+    const val WAIT_MREC = "export_wait_mrec"
+    const val ERROR = "export_error"
+    const val ERROR_RETRY = "export_error_retry"
+    const val ERROR_BACK = "export_error_back"
 
     /** `export_format_mp4`, `export_format_png_sequence`, and so on. */
     fun format(format: ExportFormat): String = "export_format_" + format.name.lowercase(Locale.ROOT)

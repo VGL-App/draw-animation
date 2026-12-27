@@ -28,6 +28,23 @@
         <item quantity="other">%1$d frames · %2$d fps · %3$.1f s</item>
     </plurals>
 
+    <string name="export_exporting">Exporting</string>
+    <string name="export_making_video">Making your video…</string>
+    <string name="export_making_gif">Making your GIF…</string>
+    <string name="export_making_images">Making your images…</string>
+    <!-- Frames done, frames of the project -->
+    <string name="export_frames_done">Frame %1$d of %2$d</string>
+    <!-- Percent done, seconds left -->
+    <string name="export_percent_time_left">%1$d%% · about %2$d s left</string>
+    <string name="export_cancel">Cancel</string>
+    <string name="export_error_title">Export didn\'t finish</string>
+    <!-- Megabytes -->
+    <string name="export_error_low_storage">Your project is safe. The phone is low on storage: free up about %1$d MB and try again.</string>
+    <string name="export_error_size">Your project is safe. This phone can\'t make a 1080p video. Go back, choose 720p and try again.</string>
+    <string name="export_error_other">Your project is safe. Something went wrong while making the file. Please try again.</string>
+    <string name="export_back_to_editor">Back to editor</string>
+    <string name="export_stopped">Export stopped because you left the app. Tap Export to start again.</string>
+
     <!-- Not on the design -->
     <string name="export_close">Close</string>
     <string name="export_coming_soon">Coming soon</string>
@@ -37,6 +54,7 @@
     <string name="export_unlock_body">Watch one ad to use PNG sequence and Transparent GIF and to turn off the watermark for this export.</string>
 
     <!-- The same in every language -->
+    <string name="export_percent" translatable="false">%1$d%%</string>
     <string name="export_quality_720p" translatable="false">720p</string>
     <string name="export_quality_1080p" translatable="false">1080p</string>
     <string name="export_ratio_9_16" translatable="false">9:16</string>

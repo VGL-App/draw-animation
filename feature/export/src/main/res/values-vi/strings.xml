@@ -24,6 +24,23 @@
         <item quantity="other">%1$d khung · %2$d fps · %3$.1f giây</item>
     </plurals>
 
+    <string name="export_exporting">Đang xuất</string>
+    <string name="export_making_video">Đang làm video…</string>
+    <string name="export_making_gif">Đang làm GIF…</string>
+    <string name="export_making_images">Đang làm ảnh…</string>
+    <!-- Frames done, frames of the project -->
+    <string name="export_frames_done">Khung %1$d trên %2$d</string>
+    <!-- Percent done, seconds left -->
+    <string name="export_percent_time_left">%1$d%% · còn khoảng %2$d giây</string>
+    <string name="export_cancel">Hủy</string>
+    <string name="export_error_title">Chưa xuất xong</string>
+    <!-- Megabytes -->
+    <string name="export_error_low_storage">Dự án của bạn vẫn an toàn. Máy sắp hết bộ nhớ: hãy giải phóng khoảng %1$d MB rồi thử lại.</string>
+    <string name="export_error_size">Dự án của bạn vẫn an toàn. Máy này không làm được video 1080p. Hãy quay lại, chọn 720p rồi thử lại.</string>
+    <string name="export_error_other">Dự án của bạn vẫn an toàn. Có lỗi khi làm file. Hãy thử lại.</string>
+    <string name="export_back_to_editor">Về màn vẽ</string>
+    <string name="export_stopped">Đã dừng xuất vì bạn rời ứng dụng. Bấm Xuất để làm lại.</string>
+
     <!-- Not on the design -->
     <string name="export_close">Đóng</string>
     <string name="export_coming_soon">Sắp ra mắt</string>

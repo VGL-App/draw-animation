@@ -1,5 +1,7 @@
 package com.vgl.draw.animation.feature.export
 
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -26,6 +29,8 @@ import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.Resolution
+import com.vgl.draw.animation.feature.export.data.ExportFailure
+import com.vgl.draw.animation.feature.export.data.ExportRunResult
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.navigation.ExportDestination
 import org.junit.Assert.assertEquals
@@ -55,6 +60,7 @@ class ExportRouteTest {
     private val repository = FakeExportRepository()
     private val analytics = RecordingAnalytics()
     private val logger = RecordingAppLogger()
+    private val runner = FakeExportRunner()
     private var closeCalls = 0
     private var realUnlock = false
     private var starts = 0
@@ -72,10 +78,15 @@ class ExportRouteTest {
             ) {
                 composable<ExportDestination> {
                     val viewModel = viewModel {
-                        ExportViewModel(createSavedStateHandle(), repository, analytics, logger)
+                        ExportViewModel(createSavedStateHandle(), repository, analytics, logger, runner, { 0L })
                     }
                     if (realUnlock) {
-                        ExportRoute(onClose = { closeCalls++ }, viewModel = viewModel, mrec = { FakeMrec(it) })
+                        ExportRoute(
+                            onClose = { closeCalls++ },
+                            viewModel = viewModel,
+                            mrec = { FakeMrec(it) },
+                            waitMrec = { FakeMrec(it) },
+                        )
                     } else {
                         ExportRoute(
                             onClose = { closeCalls++ },
@@ -88,6 +99,7 @@ class ExportRouteTest {
                                 ExportUnlock(adRequired = true, start = { starts++ })
                             },
                             mrec = { FakeMrec(it) },
+                            waitMrec = { FakeMrec(it) },
                         )
                     }
                 }
@@ -343,20 +355,188 @@ class ExportRouteTest {
         assertTrue(analytics.events.isEmpty())
     }
 
+    private fun tapExport() {
+        composeRule.onNodeWithTag(ExportTestTags.START).performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun exporting(): Boolean =
+        composeRule.onAllNodesWithTag(ExportTestTags.PROGRESS).fetchSemanticsNodes().isNotEmpty()
+
+    private fun end(result: ExportRunResult) {
+        composeRule.runOnUiThread { runner.runs.last().result.complete(result) }
+        composeRule.waitForIdle()
+    }
+
+    private fun pressBack() {
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+    }
+
+    /** False: the system Back goes on to the host of the screen. */
+    private fun backTaken(): Boolean =
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.hasEnabledCallbacks() }
+
+    private fun keepsScreenOn(): Boolean {
+        fun any(view: View): Boolean = view.keepScreenOn ||
+            (view is ViewGroup && (0 until view.childCount).any { any(view.getChildAt(it)) })
+        return composeRule.runOnUiThread { any(composeRule.activity.window.decorView) }
+    }
+
     @Test
-    fun export_showsComingSoon() {
+    fun done_showsComingSoon() {
         show()
+        assertEquals("leftovers", 1, runner.discards)
         composeRule.mainClock.autoAdvance = false
         assertTrue("no message before", !hasText("Coming soon"))
         composeRule.onNodeWithTag(ExportTestTags.START).performClick()
         composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertEquals(1, runner.runs.size)
+        assertTrue("no message while exporting", !hasText("Coming soon"))
+        assertTrue(exporting())
+
+        composeRule.runOnUiThread { runner.runs.single().result.complete(EMPTY_DONE) }
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
         assertTrue("message shown", hasText("Coming soon"))
-        // Nothing was exported or changed.
+        // The files are gone, the screen is back at the same choices.
+        assertEquals(2, runner.discards)
         composeRule.onNodeWithTag(ExportTestTags.START).assertTextEquals("Export MP4")
         assertEquals(0, closeCalls)
     }
 
+    @Test
+    fun cancelButton_backToOptions() {
+        show()
+        tap(ExportFormat.GIF)
+        tapExport()
+        assertTrue(exporting())
+        composeRule.onNodeWithTag(ExportTestTags.CANCEL).performClick()
+        composeRule.waitForIdle()
+        assertTrue(runner.runs.single().cancelled)
+        format(ExportFormat.GIF).assertIsSelected()
+        assertEquals(0, closeCalls)
+    }
+
+    @Test
+    fun back_whileExporting_cancels() {
+        show()
+        assertTrue("control: Back is the host's before", !backTaken())
+        tapExport()
+        assertTrue(backTaken())
+        pressBack()
+        assertTrue(runner.runs.single().cancelled)
+        assertTrue(!exporting())
+        assertDefaultsLocked()
+        assertEquals(0, closeCalls)
+        assertTrue("the next Back is the host's", !backTaken())
+    }
+
+    @Test
+    fun error_backToEditor_closes() {
+        show()
+        tapExport()
+        end(ExportRunResult.Failed(ExportFailure.Other))
+        assertTrue(hasText("Export didn't finish"))
+        assertTrue("Back is the host's", !backTaken())
+        composeRule.onNodeWithTag(ExportTestTags.ERROR_BACK).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closeCalls)
+        composeRule.onNodeWithTag(ExportTestTags.CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, closeCalls)
+
+        composeRule.onNodeWithTag(ExportTestTags.ERROR_RETRY).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exporting())
+        assertEquals(2, runner.runs.size)
+    }
+
+    @Test
+    fun leaveApp_stops_noticeOnReturn() {
+        show()
+        tapExport()
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertTrue(runner.runs.single().cancelled)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue(!exporting())
+        assertTrue("notice", hasText(STOPPED))
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_LONG_MILLIS)
+        assertTrue("notice gone", !hasText(STOPPED))
+
+        // Leaving again with nothing running says nothing.
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue("no second notice", !hasText(STOPPED))
+    }
+
+    /** An ad for coming back covers the screen as soon as the user is back: the notice waits for its end. */
+    @Test
+    fun noticeCovered_showsAgain() {
+        show()
+        tapExport()
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue(hasText(STOPPED))
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_LONG_MILLIS)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue("notice again", hasText(STOPPED))
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_LONG_MILLIS)
+        assertTrue("then gone", !hasText(STOPPED))
+    }
+
+    @Test
+    fun noticeShowing_exportAgain_noticeGone() {
+        show()
+        tapExport()
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue(hasText(STOPPED))
+        composeRule.onNodeWithTag(ExportTestTags.START).performClick()
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertEquals(2, runner.runs.size)
+        assertTrue(exporting())
+        assertTrue(!hasText(STOPPED))
+    }
+
+    @Test
+    fun recreate_keepsExporting() {
+        show()
+        tapExport()
+        composeRule.runOnUiThread { runner.runs.single().frameDone(29, 48) }
+        composeRule.waitForIdle()
+        assertTrue(hasText("Frame 29 of 48"))
+        recreate()
+        assertTrue(!runner.runs.single().cancelled)
+        assertTrue(hasText("Frame 29 of 48"))
+        assertTrue(!hasText(STOPPED))
+        // Control: the new screen still drives the same export.
+        composeRule.onNodeWithTag(ExportTestTags.CANCEL).performClick()
+        composeRule.waitForIdle()
+        assertTrue(runner.runs.single().cancelled)
+    }
+
+    @Test
+    fun keepsScreenOn_onlyWhileExporting() {
+        show()
+        assertTrue(!keepsScreenOn())
+        tapExport()
+        assertTrue(keepsScreenOn())
+        end(ExportRunResult.Failed(ExportFailure.Other))
+        assertTrue(!keepsScreenOn())
+    }
+
     private companion object {
         const val SNACKBAR_WAIT_MILLIS = 500L
+        const val SNACKBAR_LONG_MILLIS = 11_000L
+        const val STOPPED = "Export stopped because you left the app. Tap Export to start again."
     }
 }
