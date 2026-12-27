@@ -17,7 +17,7 @@ internal class DefaultExportRepository @Inject constructor(
 ) : ExportRepository {
     override suspend fun open(id: ProjectId): Project? = (store.read(id) as? ProjectReadResult.Ok)?.project
 
-    override suspend fun preview(project: Project): ImageBitmap =
-        renderer.render(project, frameIndex = 0, size = RenderSize.thumbnail(project), includeBackground = true)
+    override suspend fun preview(project: Project, frameIndex: Int): ImageBitmap =
+        renderer.render(project, frameIndex, size = RenderSize.thumbnail(project), includeBackground = true)
             .asImageBitmap()
 }

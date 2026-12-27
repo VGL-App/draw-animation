@@ -148,7 +148,7 @@ internal fun ExportOptionsContent(
 }
 
 /** The tallest height a slot ever had. Not a state: it changes only while the slot is measured. */
-private class HeldHeight {
+internal class HeldHeight {
     var value = 0
 }
 
@@ -156,7 +156,7 @@ private class HeldHeight {
  * Keeps the tallest height the content ever had, plus [gap] above it, so what follows does not jump when an ad that
  * showed fails to load again (`AdSlot` then takes no space). Content that never had a height takes none, and no gap.
  */
-private fun Modifier.heldSpace(held: HeldHeight, gap: Dp): Modifier = layout { measurable, constraints ->
+internal fun Modifier.heldSpace(held: HeldHeight, gap: Dp): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     held.value = maxOf(held.value, placeable.height)
     val top = if (held.value > 0) gap.roundToPx() else 0
@@ -223,8 +223,9 @@ private fun ProjectSummary(project: Project, preview: ImageBitmap?, watermark: B
     }
 }
 
+/** A frame of [project] over its background color, with the watermark as an export draws it while [watermark]. */
 @Composable
-private fun ProjectPreview(project: Project, preview: ImageBitmap?, watermark: Boolean, modifier: Modifier) {
+internal fun ProjectPreview(project: Project, preview: ImageBitmap?, watermark: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val painter = remember(context) { WatermarkPainter.create(context) }
     Box(

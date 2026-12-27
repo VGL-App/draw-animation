@@ -23,13 +23,14 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.feature.export.data.ExportFailure
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Screenshot tests (Roborazzi) of the options of the Export screen. The two named after the design images in
+ * Screenshot tests (Roborazzi) of the Export screen. The ones named after the design images in
  * docs/features/export/design/screens/ use the English texts of the design, leave the design's 28 dp for the status
  * bar at the top, and show the design's project with the extras still locked behind an ad. The ad is a box of
  * 300 x 250 dp drawn as the design's slot; the preview is the ball of the design.
@@ -88,13 +89,84 @@ class ExportScreenScreenshotTest {
         }
     }
 
+    @Test
+    fun exporting_light() {
+        captureRoboImage("src/test/screenshots/ExportScreen_exporting_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, uiState = exporting())
+        }
+    }
+
+    @Test
+    fun exporting_dark() {
+        captureRoboImage("src/test/screenshots/ExportScreen_exporting_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar, uiState = exporting())
+        }
+    }
+
+    /** The low frame: "Cancel" shows, the ad is under it in the scrolling part. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun exporting_small() {
+        captureRoboImage("src/test/screenshots/ExportScreen_exporting_small.png") {
+            Screen(darkTheme = false, uiState = exporting())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w640dp-h360dp-land-xxhdpi")
+    fun exporting_landscape() {
+        captureRoboImage("src/test/screenshots/ExportScreen_exporting_landscape.png") {
+            Screen(darkTheme = false, uiState = exporting())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
+    fun exporting_unfolded() {
+        captureRoboImage("src/test/screenshots/ExportScreen_exporting_unfolded.png") {
+            Screen(darkTheme = false, uiState = exporting())
+        }
+    }
+
+    @Test
+    fun error_light() {
+        captureRoboImage("src/test/screenshots/ExportScreen_error_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, uiState = error(ExportFailure.LowStorage(50)))
+        }
+    }
+
+    @Test
+    fun error_dark() {
+        captureRoboImage("src/test/screenshots/ExportScreen_error_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar, uiState = error(ExportFailure.LowStorage(50)))
+        }
+    }
+
+    /** The low frame with the longest text: 1080p cannot be made. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun error_small() {
+        captureRoboImage("src/test/screenshots/ExportScreen_error_small.png") {
+            Screen(darkTheme = false, uiState = error(ExportFailure.SizeNotSupported))
+        }
+    }
+
+    private fun exporting() = exportingState(framePreview = ballPreview())
+
+    private fun error(reason: ExportFailure) = ExportUiState.Error(optionsState(), reason)
+
     @Composable
-    private fun Screen(darkTheme: Boolean, statusBar: Dp = 0.dp, scrollState: ScrollState = rememberScrollState()) {
+    private fun Screen(
+        darkTheme: Boolean,
+        statusBar: Dp = 0.dp,
+        scrollState: ScrollState = rememberScrollState(),
+        uiState: ExportUiState = optionsState(preview = ballPreview()),
+    ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 Spacer(Modifier.height(statusBar))
                 ExportScreen(
-                    uiState = optionsState(preview = remember { ballPreview() }),
+                    uiState = remember { uiState },
                     adRequired = true,
                     snackbarHostState = remember { SnackbarHostState() },
                     onClose = {},
@@ -104,6 +176,7 @@ class ExportScreenScreenshotTest {
                     onWatermarkChange = {},
                     onExport = {},
                     mrec = { DesignMrec(it) },
+                    waitMrec = { DesignMrec(it) },
                     scrollState = scrollState,
                 )
             }
