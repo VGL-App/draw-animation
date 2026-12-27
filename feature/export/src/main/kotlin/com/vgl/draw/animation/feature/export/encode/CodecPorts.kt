@@ -80,6 +80,11 @@ internal inline fun <T> codecCall(block: () -> T): T = try {
     throw IOException("Media call failed", e)
 } catch (e: IllegalArgumentException) {
     throw IOException("Media call refused", e)
+} catch (e: BufferOverflowException) {
+    // A buffer or an image plane of the codec is not laid out as expected.
+    throw IOException("Media buffer too small", e)
+} catch (e: BufferUnderflowException) {
+    throw IOException("Media buffer too short", e)
 }
 
 internal class AndroidEncoder private constructor(private val codec: MediaCodec) : Encoder {

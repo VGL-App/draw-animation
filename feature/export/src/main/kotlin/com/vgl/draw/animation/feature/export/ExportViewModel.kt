@@ -83,7 +83,9 @@ class ExportViewModel @Inject constructor(
         // The system stopped the app during an export, whose job went with it.
         if (savedState.get<Boolean>(KEY_EXPORTING) == true) {
             savedState[KEY_EXPORTING] = false
+            savedState[KEY_STOPPED] = true
         }
+        viewModelScope.launch { discardFiles() }
         open()
     }
 
@@ -142,7 +144,7 @@ class ExportViewModel @Inject constructor(
      * watched after an export started: the extras open, and the options of that export stay as they were.
      */
     fun onExtrasGranted(adWatched: Boolean) {
-        val current = (state.value as? ExportUiState.Options) ?: return
+        val current = state.value.choices ?: return
         if (current.extrasUnlocked) return
         val requested = ExportExtra.entries.firstOrNull { it.name == savedState.get<String>(KEY_REQUESTED) }
         val choosing = state.value is ExportUiState.Options
@@ -157,15 +159,57 @@ class ExportViewModel @Inject constructor(
     }
 
     /** Starts an export with the current choices, from the options or again after an error. */
-    fun onExport() { TODO("T-045") }
+    fun onExport() {
+        val base = when (val current = state.value) {
+            is ExportUiState.Options -> current
+            is ExportUiState.Error -> current.base
+            else -> return
+        }
+        savedState[KEY_STOPPED] = false
+        savedState[KEY_EXPORTING] = true
+        val options = base.options
+        analytics.log(
+            AnalyticsEvent(
+                EVENT_EXPORT_START,
+                mapOf(
+                    PARAM_FORMAT to options.format.code,
+                    PARAM_QUALITY to if (options.resolution == Resolution.P1080) "1080p" else "720p",
+                    PARAM_WATERMARK to options.watermark.toString(),
+                ),
+            ),
+        )
+        logger.info(LOG_TAG, "State: Exporting")
+        state.value = ExportUiState.Exporting(
+            base = base,
+            framePreview = null,
+            framesDone = 0,
+            frameCount = base.project.frames.size,
+            secondsLeft = null,
+        )
+        exportJob = viewModelScope.launch { export(base.project, options) }
+    }
 
     /** "Try again" of the error: the same export again, or the options when only another choice can help. */
-    fun onTryAgain() { TODO("T-045") }
+    fun onTryAgain() {
+        val error = state.value as? ExportUiState.Error ?: return
+        if (error.reason == ExportFailure.SizeNotSupported) {
+            logger.info(LOG_TAG, "State: Options")
+            state.value = error.base
+        } else {
+            onExport()
+        }
+    }
 
-    fun onCancel() { TODO("T-045") }
+    fun onCancel() {
+        if (stopExport()) logger.info(LOG_TAG, "Export cancelled by the user")
+    }
 
     /** The app went to the background: an export does not go on there (spec export, KB-7). */
-    fun onLeftApp() {  }
+    fun onLeftApp() {
+        if (!stopExport()) return
+        savedState[KEY_STOPPED] = true
+        logger.info(LOG_TAG, "Export stopped: app left")
+    }
 
     fun onStoppedNoticeShown() {
         savedState[KEY_STOPPED] = false

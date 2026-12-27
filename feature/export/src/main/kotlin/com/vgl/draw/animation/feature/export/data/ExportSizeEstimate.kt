@@ -12,7 +12,20 @@ import com.vgl.draw.animation.feature.export.model.ExportOptions
 /** About how much space an export takes, to tell the user how much to free up (plan T-045, question 3). */
 internal object ExportSizeEstimate {
     /** The files, twice because they are copied into the gallery, and the decoded sounds of an MP4. */
-    fun bytes(project: Project, options: ExportOptions): Long { TODO("T-045") }
+    fun bytes(project: Project, options: ExportOptions): Long {
+        val size = RenderSize.forExport(project, options.resolution)
+        val pixels = size.width.toLong() * size.height * project.frames.size
+        return when (options.format) {
+            ExportFormat.MP4 -> {
+                val timeline = ExportTimeline(project.frames.map { it.hold }, project.frameRate.fps)
+                val bits = AndroidEncoder.videoBits(size.width, size.height) + AndroidEncoder.AUDIO_BITS
+                val file = bits * timeline.durationMicros / MICROS_PER_SECOND / BITS_PER_BYTE
+                COPIES * file + soundSchedule(project, timeline).sumOf { it.sampleCount } * BYTES_PER_SAMPLE
+            }
+            ExportFormat.GIF, ExportFormat.TRANSPARENT_GIF -> COPIES * pixels / GIF_PIXELS_PER_BYTE
+            ExportFormat.PNG_SEQUENCE -> COPIES * pixels / PNG_PIXELS_PER_BYTE
+        }
+    }
 
     private const val COPIES = 2L
     private const val MICROS_PER_SECOND = 1_000_000L
