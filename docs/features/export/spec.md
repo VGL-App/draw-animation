@@ -7,7 +7,7 @@ requests:
   - requests/2026-11-21-ban-dau.md
 design: design/README.md
 created: 2026-11-21
-confirmed: 2026-11-22
+confirmed: 2026-12-27
 ---
 
 # SPEC: XUẤT HOẠT HÌNH
@@ -115,7 +115,8 @@ Tiêu chí chấp nhận:
 - [ ] Khi xuất không xong thì màn chuyển sang trạng thái lỗi: biểu tượng báo lỗi, "Export didn't finish", lời giải thích có câu "Your project is safe.", nút "Try again" và "Back to editor".
 - [ ] Khi lỗi vì máy thiếu bộ nhớ thì lời giải thích nói máy sắp hết bộ nhớ và nêu số MB ước tính cần giải phóng, như "Your project is safe. The phone is low on storage: free up about 50 MB and try again."
 - [ ] Khi lỗi vì lý do khác thì lời giải thích dùng câu chung "Your project is safe. Something went wrong while making the file. Please try again." (câu hỏi 6).
-- [ ] Khi bấm "Try again" thì app xuất lại với đúng lựa chọn cũ, quay về trạng thái đang xuất từ 0%.
+- [ ] Khi lỗi vì máy không làm được video 1080p thì lời giải thích là "Your project is safe. This phone can't make a 1080p video. Go back, choose 720p and try again.", và "Try again" đưa về trạng thái chọn với lựa chọn cũ để người dùng chọn 720p. Máy không làm được cả video 720p thì dùng câu chung (câu hỏi 16).
+- [ ] Khi bấm "Try again" ở các lỗi khác thì app xuất lại với đúng lựa chọn cũ, quay về trạng thái đang xuất từ 0%.
 - [ ] Khi bấm "Back to editor", nút đóng, hay nút quay lại của hệ thống ở trạng thái lỗi thì app về màn đã mở màn Xuất, không có quảng cáo toàn màn hình.
 - [ ] Khi xuất lỗi thì không có file dở trong thư viện máy.
 
@@ -127,6 +128,7 @@ Tiêu chí chấp nhận:
 
 - [ ] Khi người dùng về màn hình chính của máy, chuyển app khác, hay tắt màn hình lúc đang xuất thì việc xuất dừng, không file nào được lưu, không để lại file dở.
 - [ ] Khi người dùng quay lại app sau đó thì màn Xuất ở trạng thái chọn tùy chọn, lựa chọn và tùy chọn đã mở giữ nguyên, có thông báo ngắn rằng việc xuất đã dừng vì rời app, "Export stopped because you left the app. Tap Export to start again." (câu hỏi 3, 6); bấm xuất là làm lại từ đầu.
+- [ ] Khi đang xuất thì màn hình máy không tự tắt (câu hỏi 17).
 - [ ] Khi máy dừng hẳn app lúc đang ở nền thì lần mở sau dự án vẫn nguyên vẹn, không có file dở trong thư viện.
 
 ### KB-8. Quyền lưu vào thư viện trên Android 9 trở xuống
@@ -291,6 +293,14 @@ Không có.
 15. **Bỏ luật "trước nét vẽ đầu tiên"** (yêu cầu thay đổi của anh Nhật ngày 2026-11-22: "Việc thiết lập quảng cáo sẽ cần linh hoạt tuỳ theo kịch bản kinh doanh"). Luật này giữ `export_options_mrec`, `export_wait_mrec`, `export_done_native` và `export_interstitial` tới khi người dùng vẽ nét đầu tiên. Bỏ luật thì mỗi vị trí chỉ theo khóa `is_show_<mã>` và các tham số Remote Config, luật kinh doanh sẵn có.
     - Trả lời: Bỏ hẳn luật, giữ mốc nét vẽ đầu tiên làm dữ liệu dự phòng (anh Nhật, 2026-11-22, trong phiên).
 
+16. **Máy không làm được video 1080p thì báo gì?** Câu chung làm người dùng thử lại mãi vẫn lỗi (plan T-045, câu hỏi 2).
+    - Đề xuất của AI: câu riêng khuyên chọn 720p, "Try again" đưa về trạng thái chọn (KB-6). `reason` của `export_fail` vẫn là `other`.
+    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-27, trong phiên).
+
+17. **Giữ màn hình sáng trong lúc xuất?** Không giữ thì máy tự tắt màn hình và việc xuất dừng theo KB-7 dù người dùng không làm gì (plan T-045, câu hỏi 4).
+    - Đề xuất của AI: giữ sáng, chỉ khi đang xuất.
+    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-27, trong phiên).
+
 ## 10. Lịch sử
 
 | Ngày | Người | Nội dung |
@@ -303,3 +313,4 @@ Không có.
 | 2026-11-21 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "xác nhận 6 spec" |
 | 2026-11-22 | AI | Bỏ luật quảng cáo trước nét vẽ đầu tiên: sửa ghi chú ở mục 5, bỏ việc đọc mốc ở mục 6, thêm câu hỏi 15; chuyển `changed`. Theo lời anh Nhật trong phiên: bỏ luật trước nét vẽ đầu tiên, giữ mốc làm dữ liệu dự phòng; chờ xác nhận lại |
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
+| 2026-12-27 | AI | Thêm câu lỗi khuyên chọn 720p (KB-6), giữ màn hình sáng khi xuất (KB-7), câu hỏi 16, 17. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Đồng ý triển khai tiếp theo đề xuất của AI.", trả lời câu hỏi "Anh có đồng ý cả năm đề xuất của T-045, gồm việc thêm câu khuyên chọn 720p vào spec xuất, không?" |
