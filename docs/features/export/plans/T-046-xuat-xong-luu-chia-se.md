@@ -224,7 +224,7 @@ Bản giả: `FakeGallerySaver` giữ lượt lưu tới khi test cho xong và g
 ### 4.1. Chạy thử
 
 - **Đã chạy thử:** 2026-12-27, phiên cloud, test tạm `GalleryTrialTest` (4 test, không commit) trong `:feature:export` trên `origin/main` `34eadb7`. Chưa viết code của plan.
-- **Lệnh:** `./gradlew :feature:export:testDebugUnitTest --tests '*GalleryTrialTest'`: qua. `scripts/check.sh` với test tạm: chưa chạy xong lúc ghi dòng này.
+- **Lệnh:** `./gradlew :feature:export:testDebugUnitTest --tests '*GalleryTrialTest'`: qua. `scripts/check.sh` với test tạm: qua ("Test JVM: 4938 test, 0 lỗi. Ảnh screenshot: 272", "Cổng chất lượng: QUA").
 - **Kết quả:**
   - `ContentProvider` giả ở `MediaStore.AUTHORITY` chạy được với `ContentResolver` thật của Robolectric SDK 35: `insert`, `openOutputStream`, `query`, `update` `IS_PENDING`, `delete`;
   - `Formatter.formatShortFileSize` cho "2.4 MB" với 2 400 000 byte, đúng chữ của thiết kế; 12 345 byte là "12 kB";
