@@ -310,6 +310,7 @@ class ExportProgressScreenTest {
     }
 
     private companion object {
-        const val SIZE = "Your project is safe. This phone can't make a 1080p video. Go back, choose 720p and try again."
+        const val SIZE = "Your project is safe. This phone can't make a 1080p video. " +
+            "Go back, choose 720p and try again."
     }
 }

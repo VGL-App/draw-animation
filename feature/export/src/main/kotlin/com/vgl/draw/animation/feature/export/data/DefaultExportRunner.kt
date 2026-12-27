@@ -75,7 +75,9 @@ internal class DefaultExportRunner(
             // At 720p there is no smaller size to suggest.
             return if (options.resolution > Resolution.P720) ExportFailure.SizeNotSupported else ExportFailure.Other
         }
-        val missing = ExportSizeEstimate.bytes(project, options) - freeBytes(root)
+        // A folder that is gone has no free space.
+        val folder = generateSequence(root) { it.parentFile }.firstOrNull { it.exists() } ?: root
+        val missing = ExportSizeEstimate.bytes(project, options) - freeBytes(folder)
         // MediaMuxer does not say that the phone is full, so the free space is looked at too.
         val full = causes.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
         return if (full || missing > 0) ExportFailure.LowStorage(megabytesToFree(missing)) else ExportFailure.Other

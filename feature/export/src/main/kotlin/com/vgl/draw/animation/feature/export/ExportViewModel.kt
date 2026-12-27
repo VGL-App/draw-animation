@@ -118,6 +118,9 @@ class ExportViewModel @Inject constructor(
             } catch (e: IOException) {
                 // The screen works without the picture.
                 logger.warn(LOG_TAG, "Preview not read", e)
+            } catch (e: OutOfMemoryError) {
+                // An export may already be running next to it.
+                logger.warn(LOG_TAG, "Preview not read", e)
             }
         }
     }
@@ -229,8 +232,10 @@ class ExportViewModel @Inject constructor(
     }
 
     private suspend fun export(project: Project, options: ExportOptions) {
-        val result = withProgress(project) { progress -> runner.run(project, options, progress::onFrameDone) }
-        if (result is ExportRunResult.Done) discardFiles()
+        val result = withProgress(project) { progress ->
+            // Deleted in here: a cancel while the last picture is still being read would lose the result.
+            runner.run(project, options, progress::onFrameDone).also { if (it is ExportRunResult.Done) discardFiles() }
+        }
         // The runner may come back with a result though the export was cancelled meanwhile.
         currentCoroutineContext().ensureActive()
         val base = state.value.choices ?: return
@@ -274,10 +279,11 @@ class ExportViewModel @Inject constructor(
                 val preview = repository.preview(project, latest.framesDone - 1)
                 updateExporting { it.copy(framePreview = preview) }
             } catch (e: IOException) {
-                logger.warn(LOG_TAG, "Frame being made not read", e)
-            } catch (e: OutOfMemoryError) {
+                // Only the type: the message may hold a path.
+                logger.warn(LOG_TAG, "Frame being made not read: ${e.javaClass.simpleName}")
+            } catch (_: OutOfMemoryError) {
                 // Drawn next to the encoder; the picture before stays.
-                logger.warn(LOG_TAG, "Frame being made not read", e)
+                logger.warn(LOG_TAG, "Frame being made not read: out of memory")
             }
             delay(PREVIEW_PERIOD_MILLIS)
         }

@@ -472,6 +472,25 @@ class ExportRouteTest {
         assertTrue("no second notice", !hasText(STOPPED))
     }
 
+    /** An ad for coming back covers the screen as soon as the user is back: the notice waits for its end. */
+    @Test
+    fun noticeCovered_showsAgain() {
+        show()
+        tapExport()
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue(hasText(STOPPED))
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_LONG_MILLIS)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue("notice again", hasText(STOPPED))
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_LONG_MILLIS)
+        assertTrue("then gone", !hasText(STOPPED))
+    }
+
     @Test
     fun noticeShowing_exportAgain_noticeGone() {
         show()
