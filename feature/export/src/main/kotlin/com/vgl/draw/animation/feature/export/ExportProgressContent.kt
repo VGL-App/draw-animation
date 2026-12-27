@@ -1,17 +1,25 @@
 package com.vgl.draw.animation.feature.export
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,12 +30,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.vgl.draw.animation.core.designsystem.component.PrimaryButton
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.canvasSize
@@ -64,7 +75,18 @@ internal fun ExportProgressContent(
     waitMrec: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TODO("T-045")
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val pinned = maxHeight >= AdSpace + AroundPreview + PinnedPreviewMinHeight
+        val previewRoom = maxHeight - AroundPreview - if (pinned) AdSpace else 0.dp
+        val preview = previewSize(state.base.project, maxWidth - Spacing.lg * 2, minOf(previewRoom, PreviewMaxHeight))
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Progress(state, preview, onCancel)
+                if (!pinned) WaitAd(waitMrec)
+            }
+            if (pinned) WaitAd(waitMrec)
+        }
+    }
 }
 
 @Composable
@@ -144,7 +166,68 @@ internal fun ExportErrorContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TODO("T-045")
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.fillMaxSize().testTag(ExportTestTags.ERROR)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier.size(ErrorCircle).background(colors.errorContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_export_error),
+                    contentDescription = null,
+                    modifier = Modifier.size(ErrorIcon),
+                    tint = colors.onErrorContainer,
+                )
+            }
+            Text(
+                text = stringResource(R.string.export_error_title),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = when (reason) {
+                    is ExportFailure.LowStorage ->
+                        stringResource(R.string.export_error_low_storage, reason.freeUpMegabytes)
+                    ExportFailure.SizeNotSupported -> stringResource(R.string.export_error_size)
+                    ExportFailure.Other -> stringResource(R.string.export_error_other)
+                },
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Column(
+            modifier = Modifier.padding(
+                start = Spacing.md,
+                top = Spacing.sm,
+                end = Spacing.md,
+                bottom = if (low) Spacing.xs else Spacing.lg,
+            ),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            PrimaryButton(
+                text = stringResource(R.string.export_retry),
+                onClick = onTryAgain,
+                modifier = Modifier.fillMaxWidth().testTag(ExportTestTags.ERROR_RETRY),
+                icon = rememberVectorPainter(Icons.Rounded.Refresh),
+            )
+            PlainButton(
+                text = stringResource(R.string.export_back_to_editor),
+                onClick = onBack,
+                modifier = Modifier.testTag(ExportTestTags.ERROR_BACK),
+            )
+        }
+    }
 }
 
 @Composable

@@ -154,6 +154,17 @@ class ExportViewModelTest {
         assertTrue("error kept: ${warning.error}", warning.error is IOException)
     }
 
+    /** An export may run next to this read: too little memory for the picture is no reason to stop the app. */
+    @Test
+    fun previewOutOfMemory_optionsStillWork() {
+        repository.previewError = OutOfMemoryError("bitmap")
+        val viewModel = viewModel()
+        assertNull(viewModel.options().preview)
+        assertEquals("Preview not read", logger.entries.single { it.level == LogLevel.WARN }.message)
+        viewModel.onExport()
+        assertEquals(1, runner.runs.size)
+    }
+
     @Test
     fun newViewModel_sameSavedState_keepsChoicesAndUnlock() {
         val saved = savedState()
@@ -420,8 +431,11 @@ class ExportViewModelTest {
             viewModel.onExport()
             viewModel.onCancel()
             val before = viewModel.options()
+            val discards = runner.discards
             runner.runs.last().result.complete(late)
             assertEquals(before, viewModel.uiState.value)
+            // The runner keeps the files of an export that finished: the screen has them deleted.
+            assertEquals(if (late == EMPTY_DONE) discards + 1 else discards, runner.discards)
             assertTrue(events("export_fail").isEmpty())
         }
     }

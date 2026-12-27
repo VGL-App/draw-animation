@@ -52,7 +52,13 @@ class DefaultExportRunnerTest {
     private val gifPng = FakeExporter()
     private var afterWrite: suspend (File) -> Unit = {}
     private var free = Long.MAX_VALUE / 2
-    private val runner by lazy { DefaultExportRunner(root, mp4, gifPng, Dispatchers.Unconfined) { free } }
+    private var measured: File? = null
+    private val runner by lazy {
+        DefaultExportRunner(root, mp4, gifPng, Dispatchers.Unconfined) {
+            measured = it
+            free
+        }
+    }
 
     private val options = defaultOptions()
 
@@ -204,6 +210,17 @@ class DefaultExportRunnerTest {
         assertEquals(ExportFailure.LowStorage(10), reasonOf(error))
         missing(0L)
         assertEquals(ExportFailure.Other, reasonOf(error))
+    }
+
+    /** The space of a folder that is gone reads as 0, which would say that the phone is full. */
+    @Test
+    fun rootGone_spaceOfItsParent() = runTest {
+        afterWrite = {
+            root.deleteRecursively()
+            throw IOException("Media call failed")
+        }
+        assertEquals(ExportRunResult.Failed(ExportFailure.Other), run())
+        assertEquals(tmp.root, measured)
     }
 
     @Test

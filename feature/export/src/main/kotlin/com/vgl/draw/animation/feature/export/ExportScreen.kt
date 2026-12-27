@@ -44,7 +44,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.withResumed
+import androidx.lifecycle.repeatOnLifecycle
 import com.vgl.draw.animation.core.ads.AdPlacement
 import com.vgl.draw.animation.core.ads.AdSlot
 import com.vgl.draw.animation.core.ads.InContentAds
@@ -101,24 +101,24 @@ internal fun ExportRoute(
     val activity = LocalActivity.current
     val extras = unlock(uiState.choices?.extrasUnlocked == true, viewModel::onExtrasGranted)
 
-    fun show(message: String, duration: SnackbarDuration = SnackbarDuration.Short) {
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message, duration = duration)
-        }
-    }
-
     BackHandler(enabled = uiState is ExportUiState.Exporting) { viewModel.onCancel() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         if (activity?.isChangingConfigurations != true) viewModel.onLeftApp()
     }
     if (uiState is ExportUiState.Exporting) KeepScreenOn()
-    LaunchedEffect(viewModel) { viewModel.finished.collect { show(comingSoon) } }
+    LaunchedEffect(viewModel) {
+        viewModel.finished.collect {
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(comingSoon)
+            }
+        }
+    }
     LaunchedEffect(stoppedNotice) {
-        if (stoppedNotice) {
-            // Not while the app is still behind: the message would be gone when the user is back.
-            lifecycle.withResumed {}
-            show(stopped, SnackbarDuration.Long)
+        if (!stoppedNotice) return@LaunchedEffect
+        // Covered, by an ad for coming back say, or built again: it starts over, until it was seen to its end.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snackbarHostState.showSnackbar(stopped, duration = SnackbarDuration.Long)
             viewModel.onStoppedNoticeShown()
         }
     }
