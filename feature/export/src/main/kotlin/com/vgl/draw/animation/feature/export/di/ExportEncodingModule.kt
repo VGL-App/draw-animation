@@ -1,12 +1,16 @@
 package com.vgl.draw.animation.feature.export.di
 
 import android.content.Context
+import android.os.SystemClock
 import com.vgl.draw.animation.core.logging.AppLogger
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.render.FrameRenderer
 import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.core.project.storage.ProjectStore
+import com.vgl.draw.animation.feature.export.ExportClock
+import com.vgl.draw.animation.feature.export.data.DefaultExportRunner
+import com.vgl.draw.animation.feature.export.data.ExportRunner
 import com.vgl.draw.animation.feature.export.encode.DefaultGifPngExporter
 import com.vgl.draw.animation.feature.export.encode.GifPngExporter
 import com.vgl.draw.animation.feature.export.encode.Mp4Exporter
@@ -18,6 +22,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 
@@ -48,4 +53,13 @@ internal object ExportEncodingModule {
         },
         logger,
     )
+
+    /** One for the app: it owns the folder of temporary files. */
+    @Provides
+    @Singleton
+    fun exportRunner(@ApplicationContext context: Context, mp4: Mp4Exporter, gifPng: GifPngExporter): ExportRunner =
+        DefaultExportRunner(File(context.cacheDir, "export"), mp4, gifPng, Dispatchers.IO)
+
+    @Provides
+    fun exportClock(): ExportClock = ExportClock { SystemClock.elapsedRealtime() }
 }

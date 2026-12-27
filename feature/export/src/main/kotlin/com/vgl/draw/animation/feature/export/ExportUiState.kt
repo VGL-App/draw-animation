@@ -2,10 +2,11 @@ package com.vgl.draw.animation.feature.export
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.vgl.draw.animation.core.project.model.Project
+import com.vgl.draw.animation.feature.export.data.ExportFailure
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.model.ExportOptions
 
-/** Every state of the Export screen (spec export, KB-1 to KB-3). Later tickets add the states of an export. */
+/** Every state of the Export screen (spec export, KB-1 to KB-7). */
 sealed interface ExportUiState {
     data object Loading : ExportUiState
 
@@ -22,6 +23,41 @@ sealed interface ExportUiState {
         val options: ExportOptions,
         val extrasUnlocked: Boolean,
     ) : ExportUiState
+
+    /**
+     * Files are being made with the choices of [base], which the screen goes back to. [framePreview] is a frame just
+     * made, null until one is read. [secondsLeft] is null while it cannot be told.
+     */
+    data class Exporting(
+        val base: Options,
+        val framePreview: ImageBitmap?,
+        val framesDone: Int,
+        val frameCount: Int,
+        val secondsLeft: Int?,
+    ) : ExportUiState {
+        /** Rounded down, so 100 means that every frame is made. */
+        val percent: Int get() = framesDone * 100 / frameCount
+    }
+
+    /** The export with the choices of [base] did not finish. */
+    data class Error(val base: Options, val reason: ExportFailure) : ExportUiState
+}
+
+/** The choices behind this state, null when no project is open. */
+internal val ExportUiState.choices: ExportUiState.Options?
+    get() = when (this) {
+        is ExportUiState.Options -> this
+        is ExportUiState.Exporting -> base
+        is ExportUiState.Error -> base
+        ExportUiState.Loading, ExportUiState.Failed -> null
+    }
+
+/** The same state with other [choices]; unchanged when no project is open. */
+internal fun ExportUiState.withChoices(choices: ExportUiState.Options): ExportUiState = when (this) {
+    is ExportUiState.Options -> choices
+    is ExportUiState.Exporting -> copy(base = choices)
+    is ExportUiState.Error -> copy(base = choices)
+    ExportUiState.Loading, ExportUiState.Failed -> this
 }
 
 /**
