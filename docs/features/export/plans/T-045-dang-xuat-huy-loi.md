@@ -1,7 +1,7 @@
 ---
 ticket: T-045
 title: Đang xuất, hủy, lỗi, rời app
-status: approved                # draft | approved | stopped | done
+status: done                    # draft | approved | stopped | done
 version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -313,3 +313,19 @@ Vẫn chạy thử các giả định của mục 3.1 bằng một test tạm (�
 - **Ghi chú:** Duyệt trong phiên ngày 2026-12-27, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ." Đó là trả lời câu hỏi: "Anh có duyệt và duyệt chéo plan T-045 phiên bản 2, gồm hai điểm trên, và cho tôi merge PR #173 khi CI xanh không?" Hai điểm: quảng cáo có thưởng nạp chậm có thể làm dừng việc xuất; thông báo nằm trên nút xuất có thể đè quảng cáo ở màn chọn trên màn thấp.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261227-02, phiên bản plan 2
+
+- **Kết quả:** đã merge (PR #177, commit merge `31d227f`, 2026-12-27 12:36 UTC).
+- **Nhánh, PR:** `claude/T-045-dang-xuat`, PR #177. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng, lấy code từ nhánh thử theo danh sách chạy: test và khung rỗng `b268a75` (khác `e0de0e6` ở định dạng của các khung rỗng và chỗ ngắt dòng của hằng `SIZE`), code `5416e65`, trùng `e1126c0`, ảnh so sánh `3efa080`. Tám ảnh chuẩn vẽ lại trên Linux, không ảnh cũ nào đổi.
+- **Test viết trước:** 49 trong 193 test của module đỏ đúng lý do, đúng số của plan. Test JVM mọi module trên khung rỗng: không test nào ngoài 49 test đó đỏ. Ba test (`previewOutOfMemory_optionsStillWork`, `noticeCovered_showsAgain`, `rootGone_spaceOfItsParent`) và một câu kiểm ở `cancelled_lateResultIgnored` vào cùng commit code, như danh sách chạy ghi; phiên không chạy lại đối chứng.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 6 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
+- **Kết quả CI:**
+  - `scripts/check.sh`: "Test JVM: 4934 test, 0 lỗi. Ảnh screenshot: 272", "Cổng chất lượng: QUA".
+  - `scripts/design-compare.sh export`: `exporting` 0.9%, 1.3%; `error` 2.5%, 2.7%.
+  - `pr-check` 52107711648 xanh, một vòng.
+  - `main-guard`: 52109497619 xanh (guard, ui-test).
+- **Lệch so với plan:** Không có. Không tệp nào ngoài mục 3.2.
+- **Việc còn lại:** lưu file vào thư viện (T-046), quyền Android 8, 9 (T-047).
+- **Cần người xem:** các bước máy thật ở báo cáo phiên: thời gian xuất, rời app giữa chừng, máy hết chỗ, quảng cáo hiện khi đang xuất.
