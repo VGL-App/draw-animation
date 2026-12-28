@@ -213,6 +213,20 @@ class MergedManifestTest {
         assertEquals(expectedActions, actions)
     }
 
+    /** Without it Android 11 and later hide the gallery apps, and a video may open in a music player (plan T-046). */
+    @Test
+    fun mergedManifest_seesGalleryApps() {
+        val intents = manifest.getElementsByTagName("intent")
+        val seen = (0 until intents.length).map { intents.item(it) as Element }.filter { intent ->
+            val names = listOf("action", "category").map { tag ->
+                (intent.getElementsByTagName(tag).item(0) as? Element)?.getAttributeNS(ANDROID_NS, "name")
+            }
+            intent.parentNode.nodeName == "queries" &&
+                names == listOf("android.intent.action.MAIN", "android.intent.category.APP_GALLERY")
+        }
+        assertEquals(1, seen.size)
+    }
+
     @Test
     fun mergedManifest_keepsBackupOff() {
         val application = manifest.getElementsByTagName("application").item(0) as Element

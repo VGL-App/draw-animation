@@ -12,7 +12,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ExportDestination(val projectId: String)
 
-/** [onClose] leaves the screen (close button); the system Back is left to the navigation host. */
+/**
+ * [onClose] leaves the screen. The system Back is left to the navigation host, except during an export and once the
+ * files are saved, where the screen takes it.
+ */
 fun NavGraphBuilder.exportScreen(onClose: () -> Unit) {
     composable<ExportDestination> {
         ExportRoute(onClose = onClose)
