@@ -738,10 +738,13 @@ class ExportViewModelTest {
         assertEquals(1, runner.runs.size)
 
         saver.cleanGate = null
+        val discardGate = CompletableDeferred<Unit>()
+        runner.discardGate = discardGate
         gate.complete(Unit)
+        assertEquals("the temporary files are still there", 1, runner.runs.size)
+        discardGate.complete(Unit)
         assertEquals("the first cleaned up", 2, runner.discards)
         assertEquals(2, runner.runs.size)
-        assertEquals("before the new one started", 2, runner.runs.last().discardsBefore)
         runner.runs.last().result.complete(made)
         saver.saves.last().result.complete(GallerySaveResult.Saved(savedExport()))
         assertTrue(viewModel.uiState.value is ExportUiState.Done)
@@ -761,10 +764,13 @@ class ExportViewModelTest {
         assertEquals("waits", 1, runner.runs.size)
         saver.cleanGate = null
         val discards = runner.discards
+        val discardGate = CompletableDeferred<Unit>()
+        runner.discardGate = discardGate
         gate.complete(Unit)
+        assertEquals("the temporary files are still there", 1, runner.runs.size)
+        discardGate.complete(Unit)
         assertEquals("the old one cleaned up", discards + 1, runner.discards)
         assertEquals(2, runner.runs.size)
-        assertEquals("before the new one started", discards + 1, runner.runs.last().discardsBefore)
         runner.runs.last().result.complete(made)
         saver.saves.last().result.complete(GallerySaveResult.Saved(savedExport()))
         assertTrue(new.uiState.value is ExportUiState.Done)

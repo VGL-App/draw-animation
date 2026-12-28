@@ -152,13 +152,7 @@ class FakeExportRepository(var project: Project? = sampleProject()) : ExportRepo
 class FakeExportRunner : ExportRunner {
     override val turn = Mutex()
 
-    /** [discardsBefore]: how many [discard]s had ended when it started. */
-    class Run(
-        val project: Project,
-        val options: ExportOptions,
-        val discardsBefore: Int,
-        val frameDone: (Int, Int) -> Unit,
-    ) {
+    class Run(val project: Project, val options: ExportOptions, val frameDone: (Int, Int) -> Unit) {
         val result = CompletableDeferred<ExportRunResult>()
         var cancelled = false
     }
@@ -176,7 +170,7 @@ class FakeExportRunner : ExportRunner {
         options: ExportOptions,
         onFrameDone: (done: Int, total: Int) -> Unit,
     ): ExportRunResult {
-        val run = Run(project, options, discards, onFrameDone)
+        val run = Run(project, options, onFrameDone)
         runs += run
         if (ignoresCancel) return withContext(NonCancellable) { run.result.await() }
         try {
