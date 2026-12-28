@@ -46,6 +46,9 @@
     <string name="export_saved">Saved to Gallery</string>
     <string name="export_share">Share</string>
     <string name="export_open_gallery">Open in Gallery</string>
+    <string name="export_storage_refused">Allow storage access to save your animation to the Gallery.</string>
+    <string name="export_storage_allow">Allow</string>
+    <string name="export_storage_settings">Open settings</string>
     <string name="export_stopped">Export stopped because you left the app. Tap Export to start again.</string>
 
     <!-- Not on the design -->

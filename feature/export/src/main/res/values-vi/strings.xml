@@ -42,6 +42,9 @@
     <string name="export_saved">Đã lưu vào Thư viện</string>
     <string name="export_share">Chia sẻ</string>
     <string name="export_open_gallery">Mở trong Thư viện</string>
+    <string name="export_storage_refused">Hãy cho phép truy cập bộ nhớ để lưu hoạt hình vào Thư viện.</string>
+    <string name="export_storage_allow">Cho phép</string>
+    <string name="export_storage_settings">Mở cài đặt</string>
     <string name="export_stopped">Đã dừng xuất vì bạn rời ứng dụng. Bấm Xuất để làm lại.</string>
 
     <!-- Not on the design -->

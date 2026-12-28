@@ -92,3 +92,9 @@ enum class ExportExtra(val code: String) {
         }
     }
 }
+
+/**
+ * Saving to the gallery was refused. With [canAskAgain] the system asks once more, else only the settings help. Each
+ * refusal is its own object, so a new one shows again while the message of the last is still closing.
+ */
+class StorageRefusal(val canAskAgain: Boolean)

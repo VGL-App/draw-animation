@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,6 +90,8 @@ private val InContentPlacements =
  * Every way out of the saved state shows [leaveAd] first, which calls `onFinished` once it closed, at once when
  * nothing shows. That the user is leaving is saved: built again under the ad, the screen closes without another one.
  *
+ * On Android 8 and 9 an export starts only once saving is allowed: [storageAccess] asks at the tap.
+ *
  * [unlock] is the rewarded ad `export_rw_extra` with its dialog, [mrec] draws `export_options_mrec`, [waitMrec]
  * `export_wait_mrec`, [doneNative] `export_done_native`, [leaveAd] shows `export_interstitial`, and [onLeftApp] tells
  * the ads that the user went to another app from here. Tests pass fakes.
@@ -112,6 +115,7 @@ internal fun ExportRoute(
         rememberShowFullScreenAd(AdPlacement.EXPORT_INTERSTITIAL, it)
     },
     onLeftApp: () -> Unit = rememberMarkLeavingApp(),
+    storageAccess: @Composable (ExportStorageCallbacks) -> ExportStorageAccess = { rememberExportStorageAccess(it) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -148,6 +152,16 @@ internal fun ExportRoute(
             viewModel.onStoppedNoticeShown()
         }
     }
+    val storage = storageAccess(
+        ExportStorageCallbacks(viewModel::onStorageAnswer, viewModel::onStorageSettingsReturn),
+    )
+    StorageRefusalMessage(viewModel, snackbarHostState, storage)
+    // Every start of an export asks first, also "Try again".
+    val withStorage: (() -> Unit) -> Unit = { start ->
+        // A message would cover the ad of the next state.
+        snackbarHostState.currentSnackbarData?.dismiss()
+        if (storage.granted()) start() else storage.ask()
+    }
     ExportScreen(
         uiState = uiState,
         adRequired = extras.adRequired,
@@ -157,13 +171,9 @@ internal fun ExportRoute(
         onFormatClick = { if (viewModel.onFormatClick(it)) extras.start() },
         onResolutionClick = viewModel::onResolutionClick,
         onWatermarkChange = { if (viewModel.onWatermarkChange(it)) extras.start() },
-        onExport = {
-            // A message would cover the ad of the next state.
-            snackbarHostState.currentSnackbarData?.dismiss()
-            viewModel.onExport()
-        },
+        onExport = { withStorage(viewModel::onExport) },
         onCancel = viewModel::onCancel,
-        onTryAgain = viewModel::onTryAgain,
+        onTryAgain = { withStorage(viewModel::onTryAgain) },
         onShare = {
             (uiState as? ExportUiState.Done)?.let { done ->
                 context.shareExport(done.saved).also(viewModel::onShared).also(afterOpening)
@@ -178,6 +188,32 @@ internal fun ExportRoute(
         waitMrec = waitMrec,
         doneNative = doneNative,
     )
+}
+
+/** Says why nothing was exported after a refusal, with the way to allow it (spec export, KB-8). */
+@Composable
+private fun StorageRefusalMessage(
+    viewModel: ExportViewModel,
+    snackbarHostState: SnackbarHostState,
+    storage: ExportStorageAccess,
+) {
+    val refusal by viewModel.storageRefusal.collectAsStateWithLifecycle()
+    val message = stringResource(R.string.export_storage_refused)
+    val allow = stringResource(R.string.export_storage_allow)
+    val settings = stringResource(R.string.export_storage_settings)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(refusal) {
+        val shown = refusal ?: return@LaunchedEffect
+        // Built again, or covered: it starts over, until it was answered or seen to its end.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val label = if (shown.canAskAgain) allow else settings
+            val result = snackbarHostState.showSnackbar(message, label, duration = SnackbarDuration.Long)
+            viewModel.onStorageRefusalShown(shown)
+            if (result == SnackbarResult.ActionPerformed) {
+                if (shown.canAskAgain) storage.ask() else storage.openSettings()
+            }
+        }
+    }
 }
 
 /** An action that shows [leaveAd] and then calls [onClose], once however often it is called. */

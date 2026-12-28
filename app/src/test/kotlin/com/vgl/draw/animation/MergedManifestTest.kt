@@ -112,11 +112,22 @@ class MergedManifestTest {
             "android.permission.RECORD_AUDIO",
             "android.permission.VIBRATE",
             "android.permission.WAKE_LOCK",
+            // Saving an export on Android 8 and 9 (spec export, KB-8, section 6; plan T-047).
+            "android.permission.WRITE_EXTERNAL_STORAGE",
             "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
             "com.google.android.gms.permission.AD_ID",
             "com.vgl.draw.animation.staging.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         )
         assertEquals(expected, names("uses-permission").sorted())
+    }
+
+    /** Android 10 and later save without a permission, so the store must not list one for them. */
+    @Test
+    fun mergedManifest_storagePermissionEndsAtAndroid9() {
+        val nodes = manifest.getElementsByTagName("uses-permission")
+        val storage = (0 until nodes.length).map { nodes.item(it) as Element }
+            .filter { it.getAttributeNS(ANDROID_NS, "name") == "android.permission.WRITE_EXTERNAL_STORAGE" }
+        assertEquals(listOf("28"), storage.map { it.getAttributeNS(ANDROID_NS, "maxSdkVersion") })
     }
 
     @Test

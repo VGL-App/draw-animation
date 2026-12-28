@@ -119,6 +119,7 @@ fun ballPreview(): ImageBitmap {
 class FakeExportRepository(var project: Project? = sampleProject()) : ExportRepository {
     var opens = 0
         private set
+    var openGate: CompletableDeferred<Unit>? = null
     var previews = 0
         private set
     var previewFails = false
@@ -132,6 +133,7 @@ class FakeExportRepository(var project: Project? = sampleProject()) : ExportRepo
 
     override suspend fun open(id: ProjectId): Project? {
         opens++
+        openGate?.await()
         return project?.takeIf { it.id == id }
     }
 
@@ -287,4 +289,31 @@ fun FakeNative(modifier: Modifier, height: Dp = 250.dp) {
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .testTag(FAKE_NATIVE_TAG),
     )
+}
+
+/** [ExportStorageAccess] whose question waits for [answer], or with [answerAtOnce] is answered at once. */
+internal class FakeStorageAccess : ExportStorageAccess {
+    var isGranted = true
+    var asks = 0
+    var settings = 0
+    var callbacks: ExportStorageCallbacks? = null
+
+    /** Not null: refused at once, with this as whether it can ask again. */
+    var answerAtOnce: Boolean? = null
+
+    override fun granted() = isGranted
+
+    override fun ask() {
+        asks++
+        answerAtOnce?.let { answer(granted = false, canAskAgain = it) }
+    }
+
+    override fun openSettings() {
+        settings++
+    }
+
+    fun answer(granted: Boolean, canAskAgain: Boolean) {
+        isGranted = granted
+        callbacks!!.onAnswer(granted, canAskAgain)
+    }
 }
