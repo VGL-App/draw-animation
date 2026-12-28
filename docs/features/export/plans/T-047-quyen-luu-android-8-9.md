@@ -1,7 +1,7 @@
 ---
 ticket: T-047
 title: Quyền lưu vào thư viện trên Android 9 trở xuống
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -206,3 +206,19 @@ Phần sửa sau rà soát chỉ mới qua test JVM; luồng quyền trên máy 
 **Phiên bản 1** đã được Nhật duyệt và duyệt chéo ngày 2026-12-28, trong phiên. Phiên bản 2 thay nó sau khi thử trên điện thoại thật.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261228-01, phiên bản plan 2
+
+- **Kết quả:** đã merge (PR #184, commit merge `9a0ba83`, 2026-12-28 16:17 UTC).
+- **Nhánh, PR:** `claude/T-047-quyen-luu`, PR #184. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng. Áp phần chênh giữa hai nhánh thử (`5b29458..6e5f39c`) thay vì chép cả file, để giữ câu kiểm mà T-046 thêm sau rà soát. Test và khung rỗng `0219f75`, code `54f90bb` (trùng nhánh thử ở mọi file chính). Một ảnh chuẩn mới vẽ trên Linux, không ảnh cũ nào đổi.
+- **Test viết trước:** 19 trong 282 test của `:feature:export` và 2 test của `:app` đỏ đúng lý do. Hai test trong số đó (`storage_granted_neverAsked`, `granted_withoutPermission_fromAndroid10`) ban đầu qua ngay, được thêm đối chứng rồi đỏ. Test ảnh không đỏ vì ảnh chuẩn chưa có.
+- **Rà soát độc lập:** 0 chặn, 2 nên sửa, 5 ghi chú; rà soát lại: 0 chặn, 0 nên sửa. Đã sửa: thêm câu kiểm "Open settings" vào `storage_refusedAgainAtOnce_messageAgain` (đột biến cố định nhãn "Allow" làm đỏ test này, `storage_refusedForGood_opensSettings` và `storage_refused_messageOnce`); cách áp code thử, như trên.
+- **File test đổi sau commit test:** không có, chỉ thêm ảnh chuẩn.
+- **Kết quả CI:**
+  - `scripts/check.sh`: "Test JVM: 5022 test, 0 lỗi. Ảnh screenshot: 278", "Cổng chất lượng: QUA". Manifest gộp chỉ có `WRITE_EXTERNAL_STORAGE`, `maxSdkVersion` 28.
+  - `pr-check` 52331977226 xanh, một vòng.
+  - `main-guard`: 52334971701 xanh (guard, ui-test).
+- **Lệch so với plan:** Không có. Không tệp nào ngoài mục 3.2.
+- **Việc còn lại:** không có trong ticket này.
+- **Cần người xem:** luồng quyền trên máy Android 8 hay 9 và ghi chú của rà soát, ở báo cáo phiên.

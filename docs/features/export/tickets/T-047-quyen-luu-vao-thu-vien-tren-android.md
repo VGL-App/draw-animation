@@ -5,7 +5,7 @@ feature: export
 spec: features/export/spec.md
 scenarios: [KB-8]
 owner: Nhật
-status: approved
+status: on-staging
 risk: high
 size: S
 depends_on: [T-046]
