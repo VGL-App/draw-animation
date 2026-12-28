@@ -1,16 +1,16 @@
 ---
 ticket: T-047
 title: Quyền lưu vào thư viện trên Android 9 trở xuống
-status: draft                # draft | approved | stopped | done
+status: approved                # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 5.6M         # trung vị cỡ S của scripts/token-usage.py estimate (14 task)
 blocking_points: [permission] # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật               # người duyệt
+cross_reviewer: Nhật         # bắt buộc khi risk_level là high
+approved_at: 2026-12-28
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -180,8 +180,10 @@ Test JVM chạy ở SDK 35, nên `rememberExportStorageAccess` nhận `sdkInt` t
 
 1. **Người dùng cho quyền trong trang cài đặt rồi quay lại app thì có xuất ngay không?** Spec nói "cho quyền thì xuất ngay, không cần bấm lại", nhưng viết cho hộp hỏi quyền.
    - Đề xuất của AI: có, xuất ngay với lựa chọn đang có. Người dùng vừa đi cho quyền để xuất. Câu thêm vào spec (KB-8) khi duyệt: "Khi người dùng cho quyền trong trang cài đặt mở từ thông báo rồi quay lại app thì việc xuất bắt đầu ngay."
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
 2. **"Try again" khi quyền đã bị thu lại thì hỏi lại quyền, có được không?** Spec chỉ nói về nút xuất. Trường hợp này hiếm.
    - Đề xuất của AI: có. Không hỏi thì lần thử lại chắc chắn lỗi. Từ chối thì về trạng thái chọn, có cùng thông báo. Câu thêm vào spec (KB-8) khi duyệt: "Khi bấm "Try again" mà chưa có quyền thì app cũng hỏi như khi bấm nút xuất."
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
 
 **Rà soát độc lập code thử (2026-12-28, agent mới, chỉ đọc):** 0 chặn, 2 nên sửa, 3 ghi chú. Đã sửa: cho phép xong mà không xuất khi app bị tắt giữa chừng; thiếu test cho thông báo hiện lại (thử đối chứng: bỏ dòng đánh dấu thì test mới đỏ); chạm đúp nút xuất; không mở được hộp hỏi. Không sửa: "Try again" ở lỗi 1080p sau khi quyền bị thu lại thì xuất lại thay vì về màn chọn, gần như không xảy ra vì thu quyền làm hệ thống tắt app; phần nối mặc định với `rememberAdSuppression` chỉ mới kiểm trên máy ảo, chưa có test.
 
@@ -193,8 +195,8 @@ Phần sửa sau rà soát chỉ mới qua test JVM; luồng quyền trên máy 
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tên, nếu rủi ro cao>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt (phiên bản 1)
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt trong phiên ngày 2026-12-28, AI ghi theo lời đồng ý nguyên văn: "Tôi đã cắm điện thoại. Duyệt toàn bộ. Hãy triển khai tiếp theo đề xuất của AI." Đó là trả lời câu hỏi: "Anh có duyệt toàn bộ các mục trên và cho tôi merge PR #179 và #181 vào nhánh chính không?", các mục gồm ba đề xuất (câu 7 của T-046; câu 1, 2 của T-047), duyệt và duyệt chéo plan T-046 bản 2 và T-047 bản 1. Hai câu thêm vào KB-8 đã ghi vào spec.
 
 ## 10. Nhật ký thực hiện
