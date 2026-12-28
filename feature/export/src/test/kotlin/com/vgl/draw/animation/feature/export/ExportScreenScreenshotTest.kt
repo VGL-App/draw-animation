@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -194,6 +196,23 @@ class ExportScreenScreenshotTest {
         }
     }
 
+    /** Refused on Android 8 or 9: the longest message with its button, in the low frame. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun options_storage_small() {
+        captureRoboImage("src/test/screenshots/ExportScreen_options_storage_small.png") {
+            val snackbar = remember { SnackbarHostState() }
+            LaunchedEffect(Unit) {
+                snackbar.showSnackbar(
+                    "Allow storage access to save your animation to the Gallery.",
+                    "Open settings",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            Screen(darkTheme = false, snackbarHostState = snackbar)
+        }
+    }
+
     private fun exporting() = exportingState(framePreview = ballPreview())
 
     private fun error(reason: ExportFailure) = ExportUiState.Error(optionsState(), reason)
@@ -204,6 +223,7 @@ class ExportScreenScreenshotTest {
         statusBar: Dp = 0.dp,
         scrollState: ScrollState = rememberScrollState(),
         uiState: ExportUiState = optionsState(preview = ballPreview()),
+        snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -211,7 +231,7 @@ class ExportScreenScreenshotTest {
                 ExportScreen(
                     uiState = remember { uiState },
                     adRequired = true,
-                    snackbarHostState = remember { SnackbarHostState() },
+                    snackbarHostState = snackbarHostState,
                     onClose = {},
                     onRetry = {},
                     onFormatClick = {},

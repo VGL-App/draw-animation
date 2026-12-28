@@ -3,14 +3,18 @@ package com.vgl.draw.animation.feature.export
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
@@ -22,6 +26,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
@@ -70,6 +75,7 @@ class ExportRouteTest {
     private val logger = RecordingAppLogger()
     private val runner = FakeExportRunner()
     private val saver = FakeGallerySaver()
+    private val storage = FakeStorageAccess()
     private var closeCalls = 0
     private var leftAppCalls = 0
 
@@ -99,6 +105,7 @@ class ExportRouteTest {
     @Composable
     private fun Content() {
         AppTheme(darkTheme = false) {
+            snackbarAction = MaterialTheme.colorScheme.inversePrimary.toArgb()
             NavHost(
                 navController = rememberNavController(),
                 startDestination = ExportDestination(SAMPLE_PROJECT_ID.value),
@@ -118,6 +125,7 @@ class ExportRouteTest {
                                 doneNative = { FakeNative(it) },
                                 leaveAd = { fakeLeaveAd(it) },
                                 onLeftApp = { leftAppCalls++ },
+                                storageAccess = { callbacks -> storage.also { it.callbacks = callbacks } },
                             )
                         } else {
                             ExportRoute(
@@ -135,6 +143,7 @@ class ExportRouteTest {
                                 doneNative = { FakeNative(it) },
                                 leaveAd = { fakeLeaveAd(it) },
                                 onLeftApp = { leftAppCalls++ },
+                                storageAccess = { callbacks -> storage.also { it.callbacks = callbacks } },
                             )
                         }
                     }
@@ -148,6 +157,8 @@ class ExportRouteTest {
      * `onCreate`: the keys of saved state follow where the content lambda is written.
      */
     private val content: @Composable () -> Unit = { Content() }
+
+    private var snackbarAction = 0
 
     private fun show() {
         composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
@@ -562,6 +573,182 @@ class ExportRouteTest {
         assertEquals("the ads are not told", 0, leftAppCalls)
     }
 
+    private fun answer(granted: Boolean, canAskAgain: Boolean = true) {
+        composeRule.runOnUiThread { storage.answer(granted, canAskAgain) }
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+    }
+
+    private fun tapText(text: String) {
+        composeRule.onNodeWithText(text).performClick()
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+    }
+
+    @Test
+    fun storage_askedAtExport_grantedStarts() {
+        storage.isGranted = false
+        show()
+        assertEquals("not when the screen opens", 0, storage.asks)
+        tapExport()
+        assertEquals(1, storage.asks)
+        assertTrue("not before the answer", !exporting())
+        assertEquals(0, runner.runs.size)
+
+        composeRule.runOnUiThread { storage.answer(granted = true, canAskAgain = true) }
+        composeRule.waitForIdle()
+        assertTrue("without another tap", exporting())
+        assertEquals(1, runner.runs.size)
+    }
+
+    /** Android 10 and later, or allowed before. */
+    @Test
+    fun storage_granted_neverAsked() {
+        show()
+        tapExport()
+        assertTrue(exporting())
+        assertEquals(0, storage.asks)
+
+        // Control: taken back meanwhile, the next tap asks.
+        click(ExportTestTags.CANCEL)
+        storage.isGranted = false
+        tapExport()
+        assertEquals(1, storage.asks)
+        assertTrue(!exporting())
+    }
+
+    @Test
+    fun storage_refused_messageAsksAgain() {
+        storage.isGranted = false
+        show()
+        tapExport()
+        composeRule.mainClock.autoAdvance = false
+        answer(granted = false)
+        assertTrue(hasText(REFUSED))
+        assertTrue(!hasText("Open settings"))
+        assertTrue(!exporting())
+        assertEquals(0, runner.runs.size)
+
+        tapText("Allow")
+        assertEquals(2, storage.asks)
+        assertTrue("answered", !hasText(REFUSED))
+        answer(granted = true)
+        assertTrue(exporting())
+    }
+
+    /** Not the color of a text button on the screen, which is hard to read on the dark message. */
+    @Test
+    fun storage_messageButton_color() {
+        storage.isGranted = false
+        show()
+        tapExport()
+        composeRule.mainClock.autoAdvance = false
+        answer(granted = false)
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        val bounds = composeRule.onNodeWithText("Allow", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+        val view = composeRule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        composeRule.runOnUiThread { view.draw(Canvas(bitmap)) }
+        val colors = (bounds.top.toInt() until bounds.bottom.toInt()).flatMap { y ->
+            (bounds.left.toInt() until bounds.right.toInt()).map { x -> bitmap.getPixel(x, y) }
+        }
+        assertTrue(snackbarAction in colors)
+    }
+
+    @Test
+    fun storage_refusedForGood_opensSettings() {
+        storage.isGranted = false
+        show()
+        tapExport()
+        composeRule.mainClock.autoAdvance = false
+        answer(granted = false, canAskAgain = false)
+        assertTrue(hasText(REFUSED))
+        assertTrue(!hasText("Allow"))
+        tapText("Open settings")
+        assertEquals(1, storage.settings)
+        assertEquals("not asked", 1, storage.asks)
+
+        // Back without it: nothing starts. Back with it: the export the user wanted.
+        composeRule.runOnUiThread { storage.callbacks!!.onSettingsReturn(false) }
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue(!exporting())
+        composeRule.runOnUiThread { storage.callbacks!!.onSettingsReturn(true) }
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue(exporting())
+    }
+
+    /** Refused for good, the system answers at once, while the message before is still closing. */
+    @Test
+    fun storage_refusedAgainAtOnce_messageAgain() {
+        storage.isGranted = false
+        storage.answerAtOnce = false
+        show()
+        composeRule.mainClock.autoAdvance = false
+        repeat(3) {
+            composeRule.onNodeWithTag(ExportTestTags.START).performClick()
+            composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+            assertEquals(it + 1, storage.asks)
+            assertTrue("tap ${it + 1}", hasText(REFUSED))
+        }
+
+        // Refused once more, then for good from "Allow": the new message sends to the settings.
+        storage.answerAtOnce = true
+        composeRule.onNodeWithTag(ExportTestTags.START).performClick()
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue(hasText("Allow"))
+        assertTrue(!hasText("Open settings"))
+        storage.answerAtOnce = false
+        tapText("Allow")
+        assertTrue("for good", hasText(REFUSED))
+        assertTrue(hasText("Open settings"))
+        assertTrue(!hasText("Allow"))
+    }
+
+    /** Seen to its end, or answered: not again at every return to the screen. */
+    @Test
+    fun storage_refused_messageOnce() {
+        storage.isGranted = false
+        show()
+        composeRule.mainClock.autoAdvance = false
+        for (tapped in listOf(false, true)) {
+            composeRule.onNodeWithTag(ExportTestTags.START).performClick()
+            answer(granted = false, canAskAgain = false)
+            assertTrue("shows, tapped $tapped", hasText(REFUSED))
+            if (tapped) tapText("Open settings") else composeRule.mainClock.advanceTimeBy(SNACKBAR_LONG_MILLIS)
+            assertTrue("gone, tapped $tapped", !hasText(REFUSED))
+            composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+            assertTrue("not again, tapped $tapped", !hasText(REFUSED))
+        }
+    }
+
+    @Test
+    fun storage_refusedWhileBuiltAgain_messageShows() {
+        storage.isGranted = false
+        show()
+        tapExport()
+        composeRule.mainClock.autoAdvance = false
+        answer(granted = false)
+        assertTrue(hasText(REFUSED))
+        composeRule.activityRule.scenario.recreate()
+        composeRule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue("once more", hasText(REFUSED))
+    }
+
+    @Test
+    fun storage_tryAgain_asksToo() {
+        show()
+        tapExport()
+        end(ExportRunResult.Failed(ExportFailure.Other))
+        storage.isGranted = false
+        click(ExportTestTags.ERROR_RETRY)
+        assertEquals(1, storage.asks)
+        assertEquals(1, runner.runs.size)
+        composeRule.runOnUiThread { storage.answer(granted = true, canAskAgain = true) }
+        composeRule.waitForIdle()
+        assertEquals(2, runner.runs.size)
+    }
+
     @Test
     fun fileDeletedMeanwhile_message() {
         showDone()
@@ -718,6 +905,7 @@ class ExportRouteTest {
     private companion object {
         const val SNACKBAR_WAIT_MILLIS = 500L
         const val SNACKBAR_LONG_MILLIS = 11_000L
+        const val REFUSED = "Allow storage access to save your animation to the Gallery."
         const val STOPPED = "Export stopped because you left the app. Tap Export to start again."
     }
 }
