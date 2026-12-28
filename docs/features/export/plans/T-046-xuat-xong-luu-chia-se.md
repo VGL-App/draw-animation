@@ -120,7 +120,7 @@ data class SavedExport(val uris: List<Uri>, val mimeType: String, val path: Stri
 
 **Chữ mới** (tiếng Anh, tiếng Việt): "Saved to Gallery" ("Đã lưu vào Thư viện"), "%1$s · %2$s" (không dịch), "Share" ("Chia sẻ"), "Open in Gallery" ("Mở trong Thư viện"), "No app on this phone can open this file." ("Máy không có ứng dụng nào mở được file này."; câu hỏi 3), "This file is no longer in the Gallery." ("File này không còn trong Thư viện."; câu hỏi 7). "Back to editor" dùng lại `export_back_to_editor`.
 
-**Log** (thẻ `Export`): "State: Done (<số file>)", "Save to gallery failed: <tên loại lỗi>", "Share: <OpenResult>", "Open in gallery: <OpenResult>". Không ghi tên dự án, đường dẫn hay `content://`.
+**Log** (thẻ `Export`): "State: Done (<số file>)", "State: Done (again)" khi dựng lại màn xong, "Save to gallery failed: <tên loại lỗi>", "Share: <OpenResult>", "Open in gallery: <OpenResult>". Không ghi tên dự án, đường dẫn hay `content://`.
 
 ### 3.2. Danh sách file
 
@@ -155,6 +155,7 @@ data class SavedExport(val uris: List<Uri>, val mimeType: String, val path: Stri
 | Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/ExportScreenScreenshotTest.kt` | Ảnh trạng thái xong |
 | Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/Fakes.kt` | `FakeGallerySaver`, `doneState()`, native giả |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/navigation/ExportNavigation.kt` | KDoc: back của hệ thống ở màn xong do màn Xuất xử lý |
+| Sửa | `app/src/test/kotlin/com/vgl/draw/animation/MergedManifestTest.kt` | Test giữ khối `<queries>` của app thư viện |
 | Tạo | `app/src/androidTest/kotlin/com/vgl/draw/animation/GallerySaverTest.kt` | Test lưu thật trên emulator, chạy ở `ui-test` của `main-guard` |
 | Tạo | `app/src/deviceScenarios/T-046-xuat-xong.txt` | Kịch bản xuất MP4 tới màn xong |
 | Tạo | `feature/export/src/test/screenshots/ExportScreen_done_light.png` | Ảnh chuẩn |
@@ -216,8 +217,9 @@ Bản giả: `FakeGallerySaver` giữ lượt lưu tới khi test cho xong và g
 | KB-5: "Open in Gallery" | Unit test | `GalleryIntentsTest.open_first`; `open_galleryAppFirst`, `open_defaultGalleryFirst`; `open_galleryRefuses_nextThenAnyApp`: app thư viện không nhận hay từ chối thì tới app kế, cuối cùng để hệ thống chọn; `open_noApp` với `checkActivities(true)`; `deletedFile_gone`: `startActivity` ném `SecurityException` thì trả `FILE_GONE`, cho cả hai nút |
 | KB-5: chia sẻ xong vẫn ở màn xong, không quảng cáo | Compose UI test | `ExportRouteTest.share_staysOnDone`: `onLeftApp` gọi một lần sau khi mở được, activity về `CREATED` rồi `RESUMED` thì vẫn `Done`, không có quảng cáo rời màn; `open_noApp_message`: có thông báo, `onLeftApp` không được gọi; `fileDeletedMeanwhile_message` cũng vậy |
 | KB-5: rời màn | Compose UI test | `ExportRouteTest.leaveDone_adThenClose`: nút "Back to editor", nút đóng, back của hệ thống: quảng cáo giả gọi một lần, `closeCalls` là 0 tới khi quảng cáo đóng, rồi là 1; bấm hai lần vẫn 1; `leaveDone_noAd_closesAtOnce`; `leaveDone_recreatedUnderAd_closesOnce`; đối chứng: rời từ trạng thái chọn thì quảng cáo không được gọi |
+| App thấy được app thư viện (Android 11 trở lên) | Unit test | `MergedManifestTest.mergedManifest_seesGalleryApps`: manifest gộp có đúng một `queries` cho `MAIN` + `APP_GALLERY`; đối chứng: bỏ khối này thì test đỏ (đã chạy) |
 | Xoay máy ở màn xong | Compose UI test | `ExportRouteTest.recreate_keepsDone` |
-| App bị hệ thống tắt ở màn xong | Unit test | `ExportViewModelTest.killedWhenDone_showsDoneAgain`: 1, 3, 501, 600 ảnh; saved state ghi ra byte rồi đọc lại, dưới 200 000 byte; đúng `SavedExport` và lựa chọn, không thêm sự kiện, không báo "đã dừng"; đối chứng: trạng thái lỗi không được giữ |
+| App bị hệ thống tắt ở màn xong | Unit test | `ExportViewModelTest.killedWhenDone_showsDoneAgain`: 1, 3, 501, 600 ảnh; saved state ghi ra byte rồi đọc lại, dưới 200 000 byte; đúng `SavedExport` (tối đa 501 `Uri`) và lựa chọn, không thêm sự kiện, không báo "đã dừng"; đối chứng: trạng thái lỗi không được giữ |
 | Giao diện trạng thái xong | Compose UI test | `ExportDoneScreenTest.texts_andButtons`: "Movies/Frameloop/Bouncing ball.mp4 · 2.4 MB" với 2 400 000 byte, ba nút cao ít nhất 48 dp; `ad_farFromButtons`: cách nút ít nhất 24 dp ở 411 × 891, 360 × 640, 640 × 360, kể cả khi đã cuộn hết; `adOff_noSpace`; màu chữ "Back to editor" và "Open in Gallery" đo trên ảnh vẽ ra |
 | KB-9: màn thấp, chữ lớn | Compose UI test | `ExportDoneScreenTest.share_visibleWithoutScrolling` ở 360 × 640 và 640 × 360; `smallScreen_largeText_everythingReachable`: cỡ chữ 2.0, tên dự án 40 ký tự, mọi nút tới được, chữ không bị cắt |
 | Đúng thiết kế | Screenshot test, ảnh so sánh `scripts/design-compare.sh export` | `ExportScreen_done_light`, `ExportScreen_done_dark` |
@@ -232,7 +234,7 @@ Bản giả: `FakeGallerySaver` giữ lượt lưu tới khi test cho xong và g
 
 ### 4.1. Chạy thử
 
-**Code đủ:** đã viết và chạy ngày 2026-12-28 trên máy dev, nhánh `trial/T-046-luu-thu-vien` ở `faf76376af031ba5e8467e6e7d8091effdbaf8e6`, tách từ `1aaf049` (đã đẩy). Phiên lấy code bằng `git fetch origin +refs/heads/trial/T-046-luu-thu-vien:refs/remotes/origin/trial/T-046-luu-thu-vien`, rồi `git checkout origin/trial/T-046-luu-thu-vien -- <tệp>` cho từng file của mục 3.2 (trừ ảnh, `_compare.png` và `summary.md`, tự sinh lại), theo thứ tự test trước, rồi tự kiểm lại. File mà task khác đã sửa sau mốc này thì áp phần thay đổi bằng tay. Không xóa nhánh thử trước khi phiên xong.
+**Code đủ:** đã viết và chạy ngày 2026-12-28 trên máy dev, nhánh `trial/T-046-luu-thu-vien` ở `5b29458c5c61106207742ce57faf7cf396d6f268`, tách từ `1aaf049` (đã đẩy). Phiên lấy code bằng `git fetch origin +refs/heads/trial/T-046-luu-thu-vien:refs/remotes/origin/trial/T-046-luu-thu-vien`, rồi `git checkout origin/trial/T-046-luu-thu-vien -- <tệp>` cho từng file của mục 3.2 (trừ ảnh, `_compare.png` và `summary.md`, tự sinh lại), theo thứ tự test trước, rồi tự kiểm lại. File mà task khác đã sửa sau mốc này thì áp phần thay đổi bằng tay. Không xóa nhánh thử trước khi phiên xong.
 
 - **Điện thoại thật** (Xiaomi, 4 GB RAM, HyperOS, bản staging thử, 2026-12-28):
   - MP4 48 khung 720p có âm thanh: 4 giây; GIF 48 khung: 2 giây; MP4 200 khung, 5 lớp, 1080 × 1920: 51 giây, file 20 MB. Video có đủ 48 khung và âm thanh (ffprobe). Chép vào thư viện dưới một giây;
@@ -244,7 +246,7 @@ Bản giả: `FakeGallerySaver` giữ lượt lưu tới khi test cho xong và g
 - Test của module `:feature:export`: 262 test, 0 lỗi (196 test trước plan). Chưa dựng riêng lượt "test đỏ trước": phiên tự làm ở bước 3.
 - `scripts/check.sh`: chưa có lượt nào xanh trọn vẹn trên máy dev, nên các phần được chạy riêng:
   - test script: đỏ một test, "the file deadline also leaves room for the evidence". Đây là phép đo giây, và cũng không đạt trên nhánh chính ở máy này (6 trên 6 lần), không do plan. Script dừng ở đó nên phần Gradle phải chạy bằng tay;
-  - phần Gradle với cùng các task, chạy ở phiên bản 2 (phiên bản 3 chạy cùng code của T-047: 5021 test, 0 lỗi): 4996 test; chỉ đỏ `LessonsViewModelTest.thumbnail_loadsOnce`, `thumbnail_failureTriedAgain` vì mockk ("Could not self-attach to current VM", T-072), chạy lại thì qua. ktlint, luật module, lint, build staging và so ảnh của 11 module: qua.
+  - phần Gradle với cùng các task, chạy ở phiên bản 2 (phiên bản 3 chạy cùng code của T-047: 5022 test, 0 lỗi): 4996 test; chỉ đỏ `LessonsViewModelTest.thumbnail_loadsOnce`, `thumbnail_failureTriedAgain` vì mockk ("Could not self-attach to current VM", T-072), chạy lại thì qua. ktlint, luật module, lint, build staging và so ảnh của 11 module: qua.
 - `scripts/design-compare.sh export`: `done` 3,2% (sáng), 7,5% (tối); phần lệch là tranh trong ảnh xem trước và khung quảng cáo giả.
 - `GallerySaverTest` (5 test) qua trên máy ảo Android 12 và Android 17, cùng `Mp4ExportTest`.
 - Kịch bản `T-046-xuat-xong.txt`: đạt trên Android 12 (136 giây) và Android 17 (129 giây); lần xuất thứ hai ra "My animation 1 (2).mp4". Lần chạy đầu trên Android 17 lỗi ở bước đóng quảng cáo của kịch bản, đã sửa kịch bản.
@@ -271,7 +273,7 @@ Bản giả: `FakeGallerySaver` giữ lượt lưu tới khi test cho xong và g
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
 | A. Phạm vi thay đổi | 2 | Nhiều phần của `:feature:export`, không chạm module khác |
-| B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đã duyệt; sáu câu hỏi ở mục 8 và câu 7 đã trả lời |
+| B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đã duyệt; câu hỏi 1 tới 7 ở mục 8 đã trả lời, câu 8 và 9 trả lời cùng lời duyệt phiên bản 3 |
 | C. Khả năng kiểm chứng tự động | 3 | Thư viện thật, app nhận chia sẻ và phiên bản Android chỉ thấy trên máy |
 | D. Ảnh hưởng chéo | 2 | T-047, cùng đợt, sửa tiếp `ExportScreen.kt`, `ExportViewModel.kt` |
 | E. Độ mới của kỹ thuật | 2 | `MediaStore` và chia sẻ file lần đầu dùng trong dự án |
@@ -292,7 +294,7 @@ Bản giả: `FakeGallerySaver` giữ lượt lưu tới khi test cho xong và g
 
 ## 8. Câu hỏi cho người duyệt
 
-Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên văn: "Tôi đồng ý cả sáu đề xuất. Triển khai tiếp theo đề xuất của AI." Hai câu thêm vào spec (câu 3 và 5) đã ghi ở KB-5. Câu 7 có từ lúc rà soát code thử, trả lời cùng lời duyệt (mục 9).
+Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên văn: "Tôi đồng ý cả sáu đề xuất. Triển khai tiếp theo đề xuất của AI." Hai câu thêm vào spec (câu 3 và 5) đã ghi ở KB-5. Câu 7 có từ lúc rà soát code thử, trả lời cùng lời duyệt phiên bản 2. Câu 8 và 9 mới ở phiên bản 3; câu 9 thay câu 4.
 
 1. **Trên Android 8, 9, trước khi có T-047, app làm gì khi xuất xong?** Chưa có quyền nên không lưu được.
    - Đề xuất của AI: báo lỗi chung và xóa file; chỉ bản staging thấy, và duyệt T-046, T-047 trong cùng một đợt để khoảng này chỉ dài một task.
@@ -306,6 +308,7 @@ Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên v�
 4. **App bị hệ thống tắt khi đang ở màn xong (hay gặp lúc đang chia sẻ sang app khác) thì mở lại thấy gì?**
    - Đề xuất của AI: trạng thái chọn; file đã nằm trong thư viện. Phương án khác: lưu lại đường dẫn để dựng lại màn xong, thêm khoảng một test và vài dòng.
    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
+   - **Đã thay bằng câu 9 (phiên bản 3).**
 5. **Chuỗi PNG hơn 500 ảnh thì "Share" làm gì?** Hệ thống giới hạn dữ liệu của một lần chia sẻ khoảng 1 MB, còn spec KB-5 ghi "Share" chia sẻ mọi ảnh cùng lúc.
    - Đề xuất của AI: mở ảnh đầu trong thư viện để người dùng tự chọn. 500 khung ở 12 fps là khoảng 42 giây hoạt hình. Câu này đã thêm vào spec.
    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
@@ -320,13 +323,15 @@ Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên v�
    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
 
 8. **"Open in Gallery" ưu tiên app thư viện, có được không?** Trên máy Xiaomi, để hệ thống tự chọn thì MP4 mở trong trình nghe nhạc.
-   - Đề xuất của AI: có, cho mọi định dạng. App thư viện mặc định của người dùng được thử trước. Đổi lại, người đã đặt một trình phát video làm mặc định vẫn thấy app thư viện. Sửa spec KB-5 khi duyệt: "Khi bấm "Open in Gallery" thì file vừa xuất mở trong ứng dụng thư viện của máy; không có ứng dụng thư viện nào mở được thì mở trong ứng dụng xem ảnh, video mà máy chọn."
+   - Đề xuất của AI: có, cho mọi định dạng. App thư viện mặc định của người dùng được thử trước. Đổi lại, người đã đặt một trình phát video làm mặc định vẫn thấy app thư viện. Câu KB-5 mới đã viết trong spec (trạng thái `changed`): "Khi bấm "Open in Gallery" thì file vừa xuất mở trong ứng dụng thư viện của máy; không có ứng dụng thư viện nào mở được thì mở trong ứng dụng xem ảnh, video mà máy chọn."
    - Trả lời:
 9. **Giữ màn xong khi hệ thống tắt app, thay câu trả lời ở câu 4?** Câu 4 chọn về trạng thái chọn vì cho là ít gặp. Trên máy 4 GB RAM, chỉ mở Google Photos là app bị tắt, nên người dùng quay lại không còn nút "Share".
-   - Đề xuất của AI: giữ màn xong. Thêm tiêu chí KB-5 khi duyệt: "Khi hệ thống tắt app lúc đang ở màn xong thì mở lại app vẫn thấy màn xong với file đó."
+   - Đề xuất của AI: giữ màn xong. Tiêu chí KB-5 mới đã viết trong spec (trạng thái `changed`): "Khi hệ thống tắt app lúc đang ở màn xong thì mở lại app vẫn thấy màn xong với file đó."
    - Trả lời:
 
 **Rà soát phần sửa của phiên bản 3 (2026-12-28, agent mới, chỉ đọc, trên code):** 0 chặn, 3 nên sửa, 5 ghi chú. Đã sửa: app thư viện mặc định lên trước; một app từ chối thì thử app kế; test đi qua byte thật; plan và chú thích. Không sửa: thư viện nhận file mà không phát được thì app không biết; Android 8, 9 thu hồi quyền khi đang ở màn xong thì hai nút có thể báo nhầm là file không còn.
+
+**Rà soát cả đợt (2026-12-28, agent mới, chỉ đọc):** 0 chặn, 4 nên sửa, 7 ghi chú; các điểm nên sửa đã sửa. Cho plan này: thêm `mergedManifest_seesGalleryApps`, ghi rõ câu 9 thay câu 4, đưa câu spec mới vào PR.
 
 **Rà soát độc lập (2026-12-27, agent mới, chỉ đọc, trên plan):** 2 chặn, 11 nên sửa, 6 ghi chú. Đã sửa cả 13 điểm chặn và nên sửa cùng các ghi chú trong plan; phần sửa chưa được rà soát lại. Hai điểm chặn: hủy lúc đang chép rồi xuất lại ngay thì lượt mới mất file; thiếu test cũ `killedWhileExporting_notice` ở mục 3.5.
 

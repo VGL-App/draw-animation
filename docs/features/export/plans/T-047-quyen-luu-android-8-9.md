@@ -116,6 +116,8 @@ Không có.
 | "Try again" là xuất lại ngay | Như trên | `ExportRouteTest.error_backToEditor_closes` và các test trạng thái lỗi | Giữ |
 | Manifest gộp có danh sách quyền cố định | Thêm một quyền | `MergedManifestTest.mergedManifest_permissionsAreExactlyTheAllowedSet` | Câu so danh sách giữ nguyên; danh sách mong đợi thêm đúng một dòng `android.permission.WRITE_EXTERNAL_STORAGE`. `READ_EXTERNAL_STORAGE` không có trong danh sách |
 
+Các test khác mà `scripts/existing-tests.py` liệt kê chỉ trùng tên `Loading`, không liên quan.
+
 ## 4. Kiểm thử
 
 Test JVM chạy ở SDK 35, nên `rememberExportStorageAccess` nhận `sdkInt` từ ngoài; test truyền 28 và 29.
@@ -140,12 +142,12 @@ Test JVM chạy ở SDK 35, nên `rememberExportStorageAccess` nhận `sdkInt` t
 
 ### 4.1. Chạy thử
 
-**Code đủ:** đã viết và chạy ngày 2026-12-28 trên máy dev, nhánh `trial/T-047-quyen-luu` ở `93c0b37b85c28bfe84f9b0215db05f4ae9c33757`, đã gộp code thử của T-046 (`faf7637`). Phiên lấy code bằng `git fetch origin +refs/heads/trial/T-047-quyen-luu:refs/remotes/origin/trial/T-047-quyen-luu`, rồi `git checkout origin/trial/T-047-quyen-luu -- <tệp>` cho từng file của mục 3.2 (trừ ảnh, `_compare.png` và `summary.md`, tự sinh lại), theo thứ tự test trước, rồi tự kiểm lại. File mà task khác đã sửa sau mốc này thì áp phần thay đổi bằng tay. Không xóa nhánh thử trước khi phiên xong. Chỉ bắt đầu sau khi T-046 đã merge.
+**Code đủ:** đã viết và chạy ngày 2026-12-28 trên máy dev, nhánh `trial/T-047-quyen-luu` ở `6e5f39cc9a0dbd190d79037e50b88c74d79fa015`, đã gộp code thử của T-046 (`5b29458`). Phiên lấy code bằng `git fetch origin +refs/heads/trial/T-047-quyen-luu:refs/remotes/origin/trial/T-047-quyen-luu`, rồi `git checkout origin/trial/T-047-quyen-luu -- <tệp>` cho từng file của mục 3.2 (trừ ảnh, `_compare.png` và `summary.md`, tự sinh lại), theo thứ tự test trước, rồi tự kiểm lại. File mà task khác đã sửa sau mốc này thì áp phần thay đổi bằng tay. Không xóa nhánh thử trước khi phiên xong. Chỉ bắt đầu sau khi T-046 đã merge.
 
 - Test của `:feature:export`: 282 test, 0 lỗi (gồm 262 của T-046). `:app` cũng qua.
 - `scripts/check.sh`: chưa có lượt nào xanh trọn vẹn trên máy dev, nên các phần được chạy riêng:
   - test script: (chạy ở T-046, plan này không đổi script) đỏ một test, "the file deadline also leaves room for the evidence". Đây là phép đo giây, và cũng không đạt trên nhánh chính ở máy này (6 trên 6 lần), không do plan. Script dừng ở đó nên phần Gradle phải chạy bằng tay;
-  - phần Gradle với cùng các task, chạy lại ở phiên bản 2: 5021 test, 0 lỗi. ktlint, luật module, lint, build staging và so ảnh của 11 module: qua.
+  - phần Gradle với cùng các task, chạy lại ở phiên bản 2: 5022 test, 0 lỗi. ktlint, luật module, lint, build staging và so ảnh của 11 module: qua.
 - Trước khi thêm dòng xóa quyền đọc, `mergedManifest_permissionsAreExactlyTheAllowedSet` đỏ vì `READ_EXTERNAL_STORAGE`: test có sẵn bắt đúng lỗi này.
 - Máy ảo Android 9, bản staging, quảng cáo thử của Google:
   - bấm "Export MP4": hộp hỏi quyền; từ chối: thông báo có "Allow"; bấm: hỏi lại, có ô "Don't ask again"; từ chối hẳn: nút thành "Open settings", mở đúng trang của app;

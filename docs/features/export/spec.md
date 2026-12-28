@@ -1,6 +1,6 @@
 ---
 feature: export
-status: confirmed
+status: changed
 owner: Nhật
 product_owner: Nhật
 requests:
@@ -104,7 +104,8 @@ Tiêu chí chấp nhận:
 - [ ] Khi xuất GIF thì file lưu ở "Pictures/Frameloop/"; khi xuất chuỗi PNG thì các ảnh "<tên dự án>_001.png"... lưu trong "Pictures/Frameloop/<tên dự án>/", dòng kết quả ghi thư mục và tổng dung lượng, "Share" chia sẻ mọi ảnh cùng lúc (hơn 500 ảnh thì theo câu hỏi 19), "Open in Gallery" mở ảnh đầu tiên (câu hỏi 5).
 - [ ] Khi mở ứng dụng thư viện ảnh của máy sau khi xuất xong thì thấy file vừa xuất.
 - [ ] Khi bấm "Share" thì bảng chia sẻ của máy mở với file vừa xuất; đóng bảng chia sẻ thì vẫn ở màn xong, không có quảng cáo toàn màn hình.
-- [ ] Khi bấm "Open in Gallery" thì file vừa xuất mở trong ứng dụng xem ảnh, video của máy.
+- [ ] Khi bấm "Open in Gallery" thì file vừa xuất mở trong ứng dụng thư viện của máy; không có ứng dụng thư viện nào mở được thì mở trong ứng dụng xem ảnh, video mà máy chọn (plan T-046, câu hỏi 8).
+- [ ] Khi hệ thống tắt app lúc đang ở màn xong thì mở lại app vẫn thấy màn xong với file đó (plan T-046, câu hỏi 9).
 - [ ] Khi không ứng dụng nào trên máy mở được file thì vẫn ở màn xong, có thông báo ngắn "No app on this phone can open this file." (câu hỏi 18).
 - [ ] Khi file đã bị xóa khỏi thư viện mà bấm "Share" hay "Open in Gallery" thì vẫn ở màn xong, có thông báo ngắn "This file is no longer in the Gallery." (câu hỏi 20).
 - [ ] Khi chuỗi PNG có hơn 500 ảnh thì "Share" mở ảnh đầu tiên trong ứng dụng thư viện để người dùng tự chọn, vì hệ thống không nhận một lần chia sẻ lớn như vậy (câu hỏi 19).
@@ -224,7 +225,7 @@ Không ghi tên dự án, nội dung tranh, âm thanh hay đường dẫn file.
 
 - `WRITE_EXTERNAL_STORAGE` chỉ trên Android 9 trở xuống (khai báo `maxSdkVersion=28`, bản đề xuất Q5), để lưu file vào thư viện máy. Hỏi khi người dùng bấm nút xuất, trước khi bắt đầu; bị từ chối thì không xuất, báo vì sao cần quyền, từ chối hẳn thì có nút mở cài đặt của app (KB-8, câu hỏi 8).
 - Android 10 trở lên: không cần quyền nào để lưu vào thư viện.
-- Chia sẻ qua bảng chia sẻ của hệ thống, mở file bằng ứng dụng xem của máy: không cần quyền.
+- Chia sẻ qua bảng chia sẻ của hệ thống, mở file bằng ứng dụng thư viện hay ứng dụng xem của máy: không cần quyền.
 - Không thêm dịch vụ hay SDK bên ngoài ngoài quảng cáo và phân tích đã có.
 
 ## 7. File tĩnh trên R2
@@ -334,3 +335,4 @@ Không có.
 | 2026-12-28 | AI | Thêm hai tiêu chí KB-5 (không ứng dụng nào mở được file; "Share" với hơn 500 ảnh PNG), câu hỏi 18, 19. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời sáu câu hỏi của plan T-046: "Tôi đồng ý cả sáu đề xuất. Triển khai tiếp theo đề xuất của AI." |
 | 2026-12-28 | AI | Thêm tiêu chí KB-5 khi file đã bị xóa khỏi thư viện (câu hỏi 20); KB-5 dẫn câu hỏi 19; mục 5: cửa sổ thấp chỉ ghim "Share". Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Tôi đã cắm điện thoại. Duyệt toàn bộ. Hãy triển khai tiếp theo đề xuất của AI." |
 | 2026-12-28 | AI | Thêm hai tiêu chí KB-8 (cho quyền trong cài đặt rồi quay lại thì xuất ngay; "Try again" cũng hỏi quyền), theo câu hỏi 1, 2 của plan T-047. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Tôi đã cắm điện thoại. Duyệt toàn bộ. Hãy triển khai tiếp theo đề xuất của AI." |
+| 2026-12-28 | AI | Sửa tiêu chí "Open in Gallery" của KB-5, thêm tiêu chí giữ màn xong khi hệ thống tắt app, theo hai câu hỏi 8, 9 còn chờ trả lời của plan T-046 và kết quả thử trên điện thoại thật; chuyển `changed`, chờ anh Nhật xác nhận lại |
