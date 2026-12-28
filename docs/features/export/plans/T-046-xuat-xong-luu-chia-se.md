@@ -1,16 +1,16 @@
 ---
 ticket: T-046
 title: Xuất xong: lưu vào thư viện, chia sẻ, mở
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 3                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 14.4M        # trung vị cỡ M của scripts/token-usage.py estimate (37 task)
 blocking_points: [ads, analytics] # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật               # người duyệt
+cross_reviewer: Nhật         # bắt buộc khi risk_level là high
+approved_at: 2026-12-28
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -324,11 +324,11 @@ Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên v�
    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
 
 8. **"Open in Gallery" ưu tiên app thư viện, có được không?** Trên máy Xiaomi, để hệ thống tự chọn thì MP4 mở trong trình nghe nhạc.
-   - Đề xuất của AI: có, cho mọi định dạng. App thư viện mặc định của người dùng được thử trước. Đổi lại, người đã đặt một trình phát video làm mặc định vẫn thấy app thư viện. Câu KB-5 mới đã viết trong spec (trạng thái `changed`): "Khi bấm "Open in Gallery" thì file vừa xuất mở trong ứng dụng thư viện của máy; không có ứng dụng thư viện nào mở được thì mở trong ứng dụng xem ảnh, video mà máy chọn."
-   - Trả lời:
+   - Đề xuất của AI: có, cho mọi định dạng. App thư viện mặc định của người dùng được thử trước. Đổi lại, người đã đặt một trình phát video làm mặc định vẫn thấy app thư viện. Câu KB-5 mới đã ghi trong spec: "Khi bấm "Open in Gallery" thì file vừa xuất mở trong ứng dụng thư viện của máy; không có ứng dụng thư viện nào mở được thì mở trong ứng dụng xem ảnh, video mà máy chọn."
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
 9. **Giữ màn xong khi hệ thống tắt app, thay câu trả lời ở câu 4?** Câu 4 chọn về trạng thái chọn vì cho là ít gặp. Trên máy 4 GB RAM, chỉ mở Google Photos là app bị tắt, nên người dùng quay lại không còn nút "Share".
-   - Đề xuất của AI: giữ màn xong. Tiêu chí KB-5 mới đã viết trong spec (trạng thái `changed`): "Khi hệ thống tắt app lúc đang ở màn xong thì mở lại app vẫn thấy màn xong với file đó."
-   - Trả lời:
+   - Đề xuất của AI: giữ màn xong. Tiêu chí KB-5 mới đã ghi trong spec: "Khi hệ thống tắt app lúc đang ở màn xong thì mở lại app vẫn thấy màn xong với file đó."
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
 
 **Rà soát phần sửa của phiên bản 3 (2026-12-28, agent mới, chỉ đọc, trên code):** 0 chặn, 3 nên sửa, 5 ghi chú. Đã sửa: app thư viện mặc định lên trước; một app từ chối thì thử app kế; test đi qua byte thật; plan và chú thích. Không sửa: thư viện nhận file mà không phát được thì app không biết; Android 8, 9 thu hồi quyền khi đang ở màn xong thì hai nút có thể báo nhầm là file không còn.
 
@@ -346,9 +346,9 @@ Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên v�
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tên, nếu rủi ro cao>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt (phiên bản 3)
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt trong phiên ngày 2026-12-28, AI ghi theo lời đồng ý nguyên văn: "Đồng ý. Duyệt toàn bộ." Đó là trả lời câu hỏi: "Anh có đồng ý cả hai đề xuất, xác nhận lại spec xuất, duyệt và duyệt chéo plan T-046 bản 3 và T-047 bản 2, duyệt danh sách RUN-20261228-01, và cho tôi merge PR #182 vào nhánh chính để phiên bắt đầu ngay không?"
 
 **Phiên bản 2** đã được Nhật duyệt và duyệt chéo ngày 2026-12-28, trong phiên. Phiên bản 3 thay nó sau khi thử trên điện thoại thật.
 

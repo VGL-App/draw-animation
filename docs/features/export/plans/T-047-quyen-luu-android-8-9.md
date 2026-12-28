@@ -1,16 +1,16 @@
 ---
 ticket: T-047
 title: Quyền lưu vào thư viện trên Android 9 trở xuống
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 5.6M         # trung vị cỡ S của scripts/token-usage.py estimate (14 task)
 blocking_points: [permission] # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật               # người duyệt
+cross_reviewer: Nhật         # bắt buộc khi risk_level là high
+approved_at: 2026-12-28
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -199,9 +199,9 @@ Phần sửa sau rà soát chỉ mới qua test JVM; luồng quyền trên máy 
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tên, nếu rủi ro cao>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt (phiên bản 2)
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt trong phiên ngày 2026-12-28, AI ghi theo lời đồng ý nguyên văn: "Đồng ý. Duyệt toàn bộ." Đó là trả lời câu hỏi: "Anh có đồng ý cả hai đề xuất, xác nhận lại spec xuất, duyệt và duyệt chéo plan T-046 bản 3 và T-047 bản 2, duyệt danh sách RUN-20261228-01, và cho tôi merge PR #182 vào nhánh chính để phiên bắt đầu ngay không?"
 
 **Phiên bản 1** đã được Nhật duyệt và duyệt chéo ngày 2026-12-28, trong phiên. Phiên bản 2 thay nó sau khi thử trên điện thoại thật.
 

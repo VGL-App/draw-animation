@@ -1,6 +1,6 @@
 ---
 feature: export
-status: changed
+status: confirmed
 owner: Nhật
 product_owner: Nhật
 requests:
@@ -104,8 +104,8 @@ Tiêu chí chấp nhận:
 - [ ] Khi xuất GIF thì file lưu ở "Pictures/Frameloop/"; khi xuất chuỗi PNG thì các ảnh "<tên dự án>_001.png"... lưu trong "Pictures/Frameloop/<tên dự án>/", dòng kết quả ghi thư mục và tổng dung lượng, "Share" chia sẻ mọi ảnh cùng lúc (hơn 500 ảnh thì theo câu hỏi 19), "Open in Gallery" mở ảnh đầu tiên (câu hỏi 5).
 - [ ] Khi mở ứng dụng thư viện ảnh của máy sau khi xuất xong thì thấy file vừa xuất.
 - [ ] Khi bấm "Share" thì bảng chia sẻ của máy mở với file vừa xuất; đóng bảng chia sẻ thì vẫn ở màn xong, không có quảng cáo toàn màn hình.
-- [ ] Khi bấm "Open in Gallery" thì file vừa xuất mở trong ứng dụng thư viện của máy; không có ứng dụng thư viện nào mở được thì mở trong ứng dụng xem ảnh, video mà máy chọn (plan T-046, câu hỏi 8).
-- [ ] Khi hệ thống tắt app lúc đang ở màn xong thì mở lại app vẫn thấy màn xong với file đó (plan T-046, câu hỏi 9).
+- [ ] Khi bấm "Open in Gallery" thì file vừa xuất mở trong ứng dụng thư viện của máy; không có ứng dụng thư viện nào mở được thì mở trong ứng dụng xem ảnh, video mà máy chọn (câu hỏi 21).
+- [ ] Khi hệ thống tắt app lúc đang ở màn xong thì mở lại app vẫn thấy màn xong với file đó (câu hỏi 22).
 - [ ] Khi không ứng dụng nào trên máy mở được file thì vẫn ở màn xong, có thông báo ngắn "No app on this phone can open this file." (câu hỏi 18).
 - [ ] Khi file đã bị xóa khỏi thư viện mà bấm "Share" hay "Open in Gallery" thì vẫn ở màn xong, có thông báo ngắn "This file is no longer in the Gallery." (câu hỏi 20).
 - [ ] Khi chuỗi PNG có hơn 500 ảnh thì "Share" mở ảnh đầu tiên trong ứng dụng thư viện để người dùng tự chọn, vì hệ thống không nhận một lần chia sẻ lớn như vậy (câu hỏi 19).
@@ -319,6 +319,13 @@ Không có.
     - Đề xuất của AI: thông báo ngắn "This file is no longer in the Gallery.", vẫn ở màn xong (KB-5).
     - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
 
+21. **"Open in Gallery" có ưu tiên ứng dụng thư viện không?** Trên máy Xiaomi, để hệ thống tự chọn thì video mở trong trình nghe nhạc (plan T-046, câu hỏi 8).
+    - Đề xuất của AI: có, cho mọi định dạng; ứng dụng thư viện mặc định của người dùng được thử trước (KB-5).
+    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
+22. **Hệ thống tắt app lúc đang ở màn xong thì mở lại thấy gì?** Trên máy 4 GB RAM, chỉ mở thư viện là app bị tắt (plan T-046, câu hỏi 9).
+    - Đề xuất của AI: vẫn là màn xong với file đó (KB-5).
+    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
+
 ## 10. Lịch sử
 
 | Ngày | Người | Nội dung |
@@ -336,3 +343,4 @@ Không có.
 | 2026-12-28 | AI | Thêm tiêu chí KB-5 khi file đã bị xóa khỏi thư viện (câu hỏi 20); KB-5 dẫn câu hỏi 19; mục 5: cửa sổ thấp chỉ ghim "Share". Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Tôi đã cắm điện thoại. Duyệt toàn bộ. Hãy triển khai tiếp theo đề xuất của AI." |
 | 2026-12-28 | AI | Thêm hai tiêu chí KB-8 (cho quyền trong cài đặt rồi quay lại thì xuất ngay; "Try again" cũng hỏi quyền), theo câu hỏi 1, 2 của plan T-047. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Tôi đã cắm điện thoại. Duyệt toàn bộ. Hãy triển khai tiếp theo đề xuất của AI." |
 | 2026-12-28 | AI | Sửa tiêu chí "Open in Gallery" của KB-5, thêm tiêu chí giữ màn xong khi hệ thống tắt app, theo hai câu hỏi 8, 9 còn chờ trả lời của plan T-046 và kết quả thử trên điện thoại thật; chuyển `changed`, chờ anh Nhật xác nhận lại |
+| 2026-12-28 | AI | Ghi câu hỏi 21, 22; chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Đồng ý. Duyệt toàn bộ.", trả lời câu hỏi có phần "xác nhận lại spec xuất" |
