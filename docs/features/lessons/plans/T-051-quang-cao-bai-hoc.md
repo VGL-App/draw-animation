@@ -18,7 +18,7 @@ lane:                        # để trống: phiên tự chạy; quick: đườ
 
 ## 1. Tóm tắt
 
-Đặt hai vị trí đã khai báo (T-007) vào trạng thái danh sách của màn Bài học: ô `lessons_grid` sau mỗi 4 thẻ bài, không đếm tiêu đề nhóm, và thanh đáy `lessons_bottom`. Làm theo mẫu của danh sách dự án (T-010). Lưới bài học có tiêu đề nhóm nên `:core:ads` cần thêm một tham số `isHeader` cho hàm chèn quảng cáo vào lưới. Code thử đã chạy; kiểm chứng bằng test giao diện đo vị trí, unit test và ảnh chuẩn.
+Đặt hai vị trí đã khai báo (T-007) vào trạng thái danh sách của màn Bài học: ô `lessons_grid` sau mỗi 4 thẻ bài, không đếm tiêu đề nhóm, và thanh đáy `lessons_bottom`. Làm theo mẫu của danh sách dự án (T-010). Lưới bài học có tiêu đề nhóm, nên feature tự chèn ô theo vị trí mà `:core:ads` cho, không sửa cơ chế của `:core:ads`. Code thử đã chạy; kiểm chứng bằng test giao diện đo vị trí, unit test và ảnh chuẩn.
 
 ## 2. Hiểu yêu cầu
 
@@ -41,46 +41,62 @@ ADR liên quan: ADR-0001 (feature chỉ phụ thuộc core), ADR-0020 (thiết k
 
 ### 3.1. Cách làm
 
-**`:core:ads`, lưới có tiêu đề nhóm.** `itemsWithInListAds` của lưới đếm mọi mục của danh sách và mỗi mục chiếm một ô, nên chưa dùng được cho lưới chia nhóm. Gọi hàm này riêng cho từng nhóm thì sai: số thứ tự ô bắt đầu lại từ 0, khóa bị trùng, và nhịp 4 thẻ đếm lại ở mỗi nhóm. Vì vậy:
+**Chèn ô vào lưới có tiêu đề nhóm.** `itemsWithInListAds` đếm mọi mục và mỗi mục chiếm một ô, nên không dùng được cho lưới chia nhóm. Gọi hàm này riêng cho từng nhóm thì nhịp 4 thẻ đếm lại ở mỗi nhóm và khóa của ô bị trùng. `:core:ads` có sẵn lối cho trường hợp này: `InListAds.positions(số mục)` dành cho feature tự đặt quảng cáo, và `NativeAdCell` vẽ một ô lấy từ pool. Feature hỏi vị trí theo **số thẻ**, rồi tự dựng danh sách gồm tiêu đề, thẻ và ô. Không sửa cơ chế của `:core:ads`, vì phần đó thuộc dự án mẫu (`docs/ops/to-app.md`, mục 2).
 
-- `itemsWithInListAds` (lưới, có `InListAds`), `itemsWithFixedAds` và hàm `internal` mà hai hàm đó gọi nhận thêm `isHeader: ((item: T) -> Boolean)? = null`. Mục là tiêu đề thì chiếm cả hàng và không được đếm. Không truyền thì hành vi như cũ, kể cả `span` của lưới (`null`).
-- Vị trí tính qua hai hàm mới. Hàm đầu ở `InListAdPositions.kt`, hàm sau là hàm `private` ở `InListAds.kt`, dùng ở hai chỗ đang gọi `gridInListPositions`:
+**`AdPlacement.LESSONS_GRID`** (tệp riêng của app trong `:core:ads`) thêm `keepSpaceWhenPoolEmpty = true`, vẫn trên một dòng (câu hỏi 2). `docs/remote-config-keys.md` không đổi, vì thuộc tính không sinh khóa.
+
+**Tệp mới `LessonsAds.kt`:**
+
+- `internal sealed interface LessonsGridEntry`: `Header(section)`, `Card(card)`, `Ad(slot)`; khóa `header_<id>`, `lesson_<id>` như hiện nay, và `ad_<slot>`;
+- hàm thuần dựng danh sách:
 
 ```kotlin
-internal fun inListAdPositionsWithHeaders(positions: List<Int>, isHeader: List<Boolean>): List<Int> {
-    val items = isHeader.indices.filterNot { isHeader[it] }
-    // The slot-th ad follows (position - slot) items: the ads before it are in the position.
-    return positions.mapIndexed { slot, position -> items[position - slot - 1] + 1 + slot }
-}
-
-private fun <T> gridPositions(
-    items: List<T>,
-    isHeader: ((item: T) -> Boolean)?,
-    format: AdFormat,
-    every: Int,
-    columns: Int,
-): List<Int> {
-    if (isHeader == null) return gridInListPositions(format, items.size, every, columns)
-    val headers = items.map(isHeader)
-    return inListAdPositionsWithHeaders(gridInListPositions(format, headers.count { !it }, every, columns), headers)
-}
+internal fun lessonsGridEntries(sections: List<LessonSectionUi>, adPositions: List<Int>): List<LessonsGridEntry> =
+    buildList {
+        val ads = adPositions.toSet()
+        var place = 0
+        var slot = 0
+        sections.forEach { section ->
+            add(LessonsGridEntry.Header(section))
+            section.cards.forEach { card ->
+                add(LessonsGridEntry.Card(card))
+                place++
+                if (place in ads) {
+                    add(LessonsGridEntry.Ad(slot++))
+                    place++
+                }
+            }
+        }
+    }
 ```
 
-- Trong hàm `internal`, nhánh `InListRun.Items` truyền `span = isHeader?.let { header -> { index -> GridItemSpan(if (header(items[run.start + index])) maxLineSpan else 1) } }`.
-- KDoc của ba hàm ghi thêm: ô quảng cáo đứng ngay sau thẻ nó theo, nên trước tiêu đề của nhóm kế. Định dạng chiếm cả hàng (small, medium) làm tròn N theo số cột mà không biết chỗ xuống hàng của từng nhóm, nên `isHeader` dành cho thẻ một ô.
-
-**`AdPlacement.LESSONS_GRID`** thêm `keepSpaceWhenPoolEmpty = true`, vẫn trên một dòng (câu hỏi 2). `docs/remote-config-keys.md` không đổi, vì thuộc tính không sinh khóa.
-
-**Tệp mới `LessonsAds.kt`**, theo `ProjectsAds.kt`:
-
-- `sealed interface LessonsGridEntry` với `Header(section)` và `Card(card)`, `key` là `header_<id>` và `lesson_<id>` như khóa hiện nay của lưới;
 - `interface LessonsAdSlots`: `BottomBar(content: @Composable (PaddingValues) -> Unit)` và `rememberGridAds(): LessonsGridAds`;
-- `interface LessonsGridAds`: `entries(scope, entries, columns, itemContent)`;
-- `object DefaultLessonsAdSlots`: `BottomAdBarScaffold(AdPlacement.LESSONS_BOTTOM, ...)` và `rememberInListAds(AdPlacement.LESSONS_GRID)`, chèn bằng `itemsWithInListAds(..., isHeader = { it is LessonsGridEntry.Header })`;
+- `interface LessonsGridAds`: `positions(cardCount): List<Int>` và `Cell(modifier)`;
+- `object DefaultLessonsAdSlots`: `BottomAdBarScaffold(AdPlacement.LESSONS_BOTTOM, ...)`; `rememberInListAds(AdPlacement.LESSONS_GRID)` cho vị trí. `Cell` là `NativeAdCell(AdPlacement.LESSONS_GRID, cardHeight = LESSONS_GRID_AD_HEIGHT)` trong một `Box` cao đúng 228 dp, vì `NativeAdCell` cao 0 ở khung hình đầu;
 - `internal val LESSONS_GRID_AD_HEIGHT = 228.dp`, như lưới dự án: media đo được 122 dp ở mọi bề rộng đã thử, sàn là 120 dp;
 - `fun lessonsInContentAds() = listOf(AdPlacement.LESSONS_GRID)`: danh sách cho `InContentAds` (MC-13).
 
-**`LessonsGrid.kt`:** nhận `ads: LessonsGridAds`, `bottomPadding: Dp`; dựng một danh sách phẳng `entries` bằng `remember(sections)` rồi gọi `ads.entries(...)` thay cho vòng lặp từng nhóm. Lề dưới của lưới cộng thêm `bottomPadding`.
+**`LessonsGrid.kt`:** nhận `ads: LessonsGridAds`, `bottomPadding: Dp`, `firstEntry: MutableState<String?>`. Một lời gọi `items(entries, key, span, contentType)` thay cho vòng lặp từng nhóm; tiêu đề có `span` hết hàng. Lề dưới của lưới cộng thêm `bottomPadding`.
+
+**Giữ vị trí cuộn khi màn dựng lại.** Lưới lưu vị trí bằng số thứ tự, tính cả ô quảng cáo. Khi xoay máy hay từ màn vẽ quay về, khung hình đầu chưa biết quảng cáo có được phép không nên chưa có ô nào: cùng số thứ tự đó trỏ vào thẻ ở dưới, và danh sách trôi xuống mỗi lần (tái hiện được bằng test, mục 4.1). Vì vậy `LessonsScreen` lưu thêm khóa của tiêu đề hay thẻ đầu đang thấy (`rememberSaveable`, đặt ngoài mọi nhánh như `gridState`), và lưới mới bắt đầu từ mục đó:
+
+```kotlin
+@Composable
+private fun KeepFirstEntry(state: LazyGridState, entries: List<LessonsGridEntry>, firstEntry: MutableState<String?>) {
+    remember(state) {
+        val index = entries.indexOfFirst { it.key == firstEntry.value }
+        if (index >= 0 && index != state.firstVisibleItemIndex) {
+            state.requestScrollToItem(index, state.firstVisibleItemScrollOffset)
+        }
+        firstEntry
+    }
+    val current by rememberUpdatedState(entries)
+    LaunchedEffect(state) {
+        snapshotFlow { current.drop(state.firstVisibleItemIndex).firstOrNull { it !is LessonsGridEntry.Ad }?.key }
+            .collect { key -> if (key != null) firstEntry.value = key }
+    }
+}
+```
 
 **`LessonsScreen.kt`:**
 
@@ -90,9 +106,9 @@ private fun <T> gridPositions(
 - Cửa sổ thấp (`low`, dưới 360 dp) thì dựng lưới không có thanh đáy (câu hỏi 1). `gridState` đã ở ngoài mọi nhánh nên vị trí cuộn còn khi xoay máy.
 - Thẻ, tiêu đề, ảnh nhỏ, hộp thoại mở bài không đổi. KDoc bỏ câu nhắc T-051.
 
-Hệ thống tắt app rồi mở lại: lưới dựng trước khi biết quảng cáo có được phép không, nên vị trí cuộn lưu theo số mục có thể lệch vài thẻ. Chấp nhận.
-
 Không đổi ViewModel, chữ, `:app`. Log và số liệu quảng cáo do `:core:ads` ghi.
+
+Thanh đáy cao 106 dp theo `:core:ads`, cao hơn khung trên thiết kế, như ở danh sách dự án; đây là khác biệt đã biết khi so ảnh.
 
 Thông báo "Coming soon" của vỏ app (khi cờ màn vẽ tắt) hiện ngay trên thanh điều hướng, nên che thanh quảng cáo vài giây. Chấp nhận, vì chỉ gặp khi màn vẽ bị tắt từ xa.
 
@@ -100,17 +116,13 @@ Thông báo "Coming soon" của vỏ app (khi cờ màn vẽ tắt) hiện ngay 
 
 | Thao tác | Đường dẫn | Nội dung thay đổi |
 | --- | --- | --- |
-| Sửa | `core/ads/src/main/kotlin/com/vgl/draw/animation/core/ads/InListAdPositions.kt` | `inListAdPositionsWithHeaders` |
-| Sửa | `core/ads/src/main/kotlin/com/vgl/draw/animation/core/ads/InListAds.kt` | `isHeader` cho lưới, `gridPositions` |
 | Sửa | `core/ads/src/main/kotlin/com/vgl/draw/animation/core/ads/AdPlacement.kt` | `LESSONS_GRID` thêm `keepSpaceWhenPoolEmpty = true`, một câu KDoc |
-| Sửa | `core/ads/src/test/kotlin/com/vgl/draw/animation/core/ads/InListAdPositionsTest.kt` | Test vị trí khi có tiêu đề |
-| Sửa | `core/ads/src/test/kotlin/com/vgl/draw/animation/core/ads/InListAdsTest.kt` | Test lưới thật có tiêu đề |
 | Tạo | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonsAds.kt` | Khe quảng cáo, mục của lưới, danh sách vị trí trong nội dung |
-| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonsGrid.kt` | Danh sách phẳng, lề dưới |
-| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonsScreen.kt` | `adSlots`, `InContentAds`, thanh đáy |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonsGrid.kt` | Danh sách phẳng có ô quảng cáo, lề dưới, giữ mục đầu |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonsScreen.kt` | `adSlots`, `InContentAds`, thanh đáy, `firstEntry`, tag `gridAd` |
 | Tạo | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/FakeLessonsAdSlots.kt` | Khe giả vẽ `NativeAdCard` |
 | Tạo | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsAdsTest.kt` | Test vị trí, chiều cao, trạng thái |
-| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsScreenScreenshotTest.kt` | Khung truyền khe giả |
+| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsScreenScreenshotTest.kt` | Khung truyền khe giả; sửa câu KDoc còn nói thanh đáy là của T-051 |
 | Sửa | `feature/lessons/src/test/screenshots/LessonsScreen_list_light.png` | Ghi lại: có thanh đáy |
 | Sửa | `feature/lessons/src/test/screenshots/LessonsScreen_list_dark.png` | Ghi lại: có thanh đáy |
 | Sửa | `feature/lessons/src/test/screenshots/LessonsScreen_list_small.png` | Ghi lại: có thanh đáy |
@@ -129,9 +141,9 @@ Thông báo "Coming soon" của vỏ app (khi cờ màn vẽ tắt) hiện ngay 
 | Sửa | `docs/features/lessons/design/review/LessonsScreen_open-failed_light_compare.png` | Ảnh so sánh, script sinh |
 | Sửa | `docs/features/lessons/design/review/LessonsScreen_open-failed_dark_compare.png` | Ảnh so sánh, script sinh |
 
-`LessonsScreen_list_landscape.png`, `_loading_*`, `_error_*` không đổi: các trạng thái này không có quảng cáo. `summary.md` của feature khác không bị ảnh hưởng.
+`LessonsScreen_list_landscape.png`, `_loading_*`, `_error_*` không đổi: các trạng thái này không có quảng cáo. Các file khác chỉ nhắc tên `summary.md` (`.github/workflows/device-session.yml`, `scripts/design-compare/DesignCompare.java`, `scripts/device-session.sh`, `scripts/tests/run.sh`) không bị ảnh hưởng: plan chỉ đổi số đo trong bản của `lessons`.
 
-Nơi đọc `AdPlacement.kt`: `scripts/ads-plan.py`, `scripts/status.py`, `scripts/release.sh` đọc khai báo một dòng, nên giữ một dòng.
+Nơi đọc `AdPlacement.kt`: `scripts/ads-plan.py`, `scripts/status.py`, `scripts/release.sh` đọc khai báo một dòng, nên giữ một dòng. `scripts/tests/run.sh` có nhắc tệp này nhưng không kiểm thuộc tính đang thêm, nên không bị ảnh hưởng (đã chạy với code thử).
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
@@ -152,35 +164,34 @@ Test JVM không có `AdsController`, nên khe mặc định không vẽ quảng 
 
 | Hành vi cũ | Hành vi mới (câu của mục 3.1) | Test có sẵn khẳng định hành vi cũ | Giữ, hay câu khẳng định mới |
 | --- | --- | --- | --- |
-| Lưới chèn tiêu đề và thẻ theo từng nhóm | Chèn một danh sách phẳng qua khe quảng cáo, khóa của từng mục như cũ | `LessonsScreenTest.small_oneRowVisible`, `LessonsScreenTest.columns_followWidth`, `LessonsScreenTest.restored_afterLoading_keepsScroll`, `LessonsScreenTest.cardClick_reportsLesson`, `LessonsScreenTest.low_titleAndFiltersShareRow` | Giữ, đã chạy và qua với code thử |
+| Lưới chèn tiêu đề và thẻ theo từng nhóm | Một danh sách phẳng, khóa của tiêu đề và thẻ như cũ; có thêm phần giữ mục đầu | `LessonsScreenTest.small_oneRowVisible`, `LessonsScreenTest.columns_followWidth`, `LessonsScreenTest.restored_afterLoading_keepsScroll`, `LessonsScreenTest.cardClick_reportsLesson`, `LessonsScreenTest.low_titleAndFiltersShareRow` | Giữ, đã chạy và qua với code thử |
 | Ảnh danh sách và hộp thoại mở bài không có quảng cáo (plan T-050, T-052) | Có thanh đáy giả, thêm ô trong lưới ở khung gập | `LessonsScreenScreenshotTest.list_light`, `list_dark`, `list_small`, `list_light_unfolded`, `opening_light`, `opening_dark`, `openFailed_light`, `openFailed_dark`, `openFailed_small` | Ghi lại chín ảnh của mục 3.2 |
 | Ảnh xoay ngang | Không đổi, vì màn thấp không có thanh và ô đầu nằm dưới phần nhìn thấy | `LessonsScreenScreenshotTest.list_landscape` | Giữ |
 | `LESSONS_GRID` biến mất khỏi lưới khi pool cạn | Giữ khung chờ | `FrameloopPlacementsTest.grids_nativeEvery`, `AdPlacementTest.keepSpaceWhenPoolEmpty_onlyPooledFormats` (không câu nào kiểm giá trị của `LESSONS_GRID`) | Giữ; câu mới ở `LessonsAdsTest.placements_matchSpec` |
-| Lưới của `:core:ads` đếm mọi mục, mỗi mục một ô | Như cũ khi không truyền `isHeader` | `InListAdsTest.fixedAds_gridPositions_oneCellAndFullWidth`, `InListAdsTest.grid_inCollection_adTakesOneCell_everyNItems`, `InListAdsTest.lazyGrid_twoColumnsEveryThree_adSpansFullWidthAfterItem4`, `InListAdsTest.grid_fullWidthRow_poolExhausted_keepsZeroHeightRow` | Giữ, đã chạy và qua với code thử |
 
-`scripts/existing-tests.py` (2026-12-28): 1433 test dùng tên hay tag của các file này. 16 test ở "Cần xem trước" đều của `:core:ads`: bốn test lưới ở bảng trên, ba test của danh sách dọc (`InListAdsTest.alternatingPlacements_takeTurns`, `lazyColumn_sevenItemsEveryThree_adRowsAfterItems3And6`, `positions_followEvery`, không qua hàm của lưới), còn lại chỉ trùng tên `AdPlacement`, `AdFormat`. Nhóm "Nên xem" (413 test) là test của `:core:ads`, `:core:config` và `:feature:loading` dùng chung các tên đó; không đọc từng test, mà dựa vào lượt `scripts/check.sh` của code thử (mục 4.1).
+`scripts/existing-tests.py` (2026-12-28): 1110 test dùng tên hay tag của các file này. 12 test ở "Cần xem trước" đều của `:core:ads` và chỉ khớp vì tên `AdPlacement`, `AdFormat`; plan chỉ đổi dòng `LESSONS_GRID`, nên giữ. Nhóm "Nên xem" (408 test) khớp cùng các tên đó; không đọc từng test, mà dựa vào lượt `scripts/check.sh` của code thử (mục 4.1).
 
 ## 4. Kiểm thử
 
-`LessonsAdsTest` dựng `LessonsScreen` với `FakeLessonsAdSlots` trong cửa sổ `en-w900dp-h3000dp-xxhdpi`, màn đặt trong một `Box` có kích thước do test chọn, để cả 18 thẻ và 4 ô cùng có trong cây. Dữ liệu là `readyState()` có sẵn: nhóm 5, 4, 5, 4 bài. Khe giả dùng `itemsWithFixedAds`, cùng phép tính vị trí với khe thật.
+`LessonsAdsTest` dựng `LessonsScreen` với `FakeLessonsAdSlots` trong cửa sổ `en-w900dp-h3000dp-xxhdpi`, màn đặt trong một `Box` có kích thước do test chọn, để cả 18 thẻ và 4 ô cùng có trong cây. Dữ liệu là `readyState()` có sẵn: nhóm 5, 4, 5, 4 bài. Khe giả tính vị trí bằng `inListAdPositions` công khai, cùng phép tính mà `InListAds.positions` dùng; `lessonsGridEntries` là code thật.
 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
-| KB-9: sau mỗi 4 thẻ, không đếm tiêu đề | Unit test | `InListAdPositionsTest.withHeaders_countItemsOnly`: nhóm 5, 4, 5, 4, mỗi 4 mục: vị trí 5, 11, 17, 23; ô sau thẻ cuối của nhóm đứng trước tiêu đề kế; không có tiêu đề thì như cũ |
+| KB-9: sau mỗi 4 thẻ, không đếm tiêu đề | Unit test | `LessonsAdsTest.entries_headersNotCounted`: hai nhóm 2 và 1 thẻ, vị trí `[2]`: H, thẻ, thẻ, ô, H, thẻ (ô đứng trước tiêu đề kế); vị trí rỗng thì không có ô; mọi khóa khác nhau |
 | KB-9: ô ở đúng chỗ trong lưới | Compose UI test | `LessonsAdsTest.gridAd_afterEveryFourthCard_headersNotCounted`: ở 411 dp (2 cột) và 577 dp (3 cột), thứ tự đọc của 22 ô có quảng cáo ở chỗ 4, 9, 14, 19; tiêu đề nhóm vẫn rộng hết hàng |
-| KB-9: lưới thật (có `InListAds`) cũng bỏ qua tiêu đề | Compose UI test | `InListAdsTest.grid_inCollection_headersSpanRow_notCounted`: dựng như các test `grid_inCollection_*` có sẵn, mục 0 và mục 5 là tiêu đề, N là 4: `inlist_ad_0` đứng sau mục thường thứ tư, tiêu đề rộng bằng lưới; đối chứng: không truyền `isHeader` thì ô đứng sớm hơn một mục |
+| KB-1, KB-3: xoay máy, quay lại từ màn vẽ thì danh sách không trôi | Compose UI test | `LessonsAdsTest.builtAgain_keepsPlace_whenAdsComeLate`: `StateRestorationTester`, khe giả chưa có ô ở khung hình đầu, cuộn tới mục 16, dựng lại ba lần: cùng thứ tự thẻ, thẻ đầu lệch tối đa 1 px |
 | KB-9: lọc thì đếm lại, nhóm 4 bài không có ô | Compose UI test | `LessonsAdsTest.gridAd_countsTheFilteredList`: "Basics" (5 bài) có một ô ở chỗ 4; "Motion" (4 bài) không có ô nào |
 | Media của thẻ quảng cáo ít nhất 120 dp | Compose UI test | `LessonsAdsTest.gridAd_mediaFloor` ở bề rộng 360, 411, 504, 577 dp (số đo thử: 122 dp ở cả bốn); đối chứng: cùng thẻ cao bằng thẻ bài thì media dưới 120 dp |
 | KB-9: thanh đáy chỉ ở trạng thái danh sách, thẻ cuối cuộn lên trên thanh | Compose UI test | `LessonsAdsTest.bottomBar_onlyInList_lastCardAbove` ở 360 × 488 dp (chỗ mà vỏ app để lại ở khung 360 × 640): đang ở danh sách có một thanh; cuộn hết thì đáy thẻ "Fireworks" không thấp hơn đỉnh thanh; `Loading`, `Error`, `Starting` không có thanh, không có ô |
-| KB-1: màn thấp 360 × 640 vẫn thấy một hàng thẻ | Compose UI test | Cùng test: trước khi cuộn, đáy hàng thẻ đầu ở trên đỉnh thanh (số đo thử: 317 và @BAR@ dp) |
+| KB-1: màn thấp 360 × 640 vẫn thấy một hàng thẻ | Compose UI test | Cùng test: trước khi cuộn, đáy hàng thẻ đầu ở trên đỉnh thanh (số đo thử: 317 và 366 dp) |
 | Xoay ngang: không có thanh, vị trí cuộn còn | Compose UI test | `LessonsAdsTest.low_noBottomBar_scrollKept`: 411 × 700 cuộn tới "Rain" rồi đổi sang 640 × 232: không có thanh, mục đầu đang thấy lệch tối đa 2; đối chứng: trước khi đổi có một thanh |
-| KB-9: vị trí tắt thì không để khoảng trống | Compose UI test | `LessonsAdsTest.placementsOff_nothingKept`: khe mặc định không có `AdsController`: không có ô, lưới cao hết phần còn lại; đối chứng: với khe giả, cuộn hết thì có khoảng chừa 122 dp dưới thẻ cuối |
+| KB-9: vị trí tắt thì không để khoảng trống | Compose UI test | `LessonsAdsTest.placementsOff_nothingKept`: khe mặc định không có `AdsController`: không có ô, cuộn hết thì thẻ cuối cách đáy lưới đúng 16 dp; đối chứng: với khe giả thì cách 138 dp (16 + 122). Khóa tắt giữa chừng: `InListAds.positions` trả rỗng, đã có `InListAdsTest.loadedSlots_destroyedWhenEveryBecomesNull_andLoadAgainWhenBack` |
 | Khai báo vị trí, MC-13 | Unit test | `LessonsAdsTest.placements_matchSpec`: `LESSONS_GRID` là `NATIVE_IN_COLLECTION`, N là 4, `keepSpaceWhenPoolEmpty` là đúng (câu đỏ trước); `LESSONS_BOTTOM` là `NATIVE_SMALL`; `lessonsInContentAds()` đúng một phần tử `LESSONS_GRID` |
 | Pool hết quảng cáo thì ô giữ khung chờ | Test có sẵn | `InListAdsTest.grid_inCollection_keepSpace_keepsStaticPlaceholder`; plan chỉ khai báo thuộc tính |
 | Đúng thiết kế | Screenshot test, ảnh so sánh `scripts/design-compare.sh lessons` | `LessonsScreen_list_light`, `LessonsScreen_list_dark`, `LessonsScreen_opening_light`, `LessonsScreen_opening_dark`, `LessonsScreen_open-failed_light`, `LessonsScreen_open-failed_dark` |
-| Ảnh có sẵn, không đổi | Screenshot test | `LessonsScreen_loading_light`, `LessonsScreen_loading_dark`, `LessonsScreen_error_light`, `LessonsScreen_error_dark` |
+| Ảnh thiết kế của ticket khác (T-050): `LessonsScreen_loading_light`, `LessonsScreen_loading_dark`, `LessonsScreen_error_light`, `LessonsScreen_error_dark` | Screenshot test | Đã có, không đổi |
 | Màn thấp, máy gập, ô trong lưới | Screenshot test | `LessonsScreen_list_small.png`, `LessonsScreen_listGridAd_small.png` (khung `w360dp-h640dp-xxhdpi`), `LessonsScreen_list_light_unfolded.png` (khung `w673dp-h841dp-xxhdpi`) |
-| Quảng cáo thật trên màn Bài học | Kiểm tra thủ công (máy thật: quảng cáo thật) | Sau T-054 (cờ Bài học bật trên staging): bật `is_show_lessons_grid`, `is_show_lessons_bottom`, mở "Lessons", cuộn hết danh sách, lọc từng nhóm, xoay máy |
+| Quảng cáo thật trên màn Bài học | Kiểm tra thủ công (máy thật: quảng cáo thật) | Sau T-054 (cờ Bài học bật trên staging): bật `is_show_lessons_grid`, `is_show_lessons_bottom`, mở "Lessons", cuộn hết danh sách, lọc từng nhóm, xoay máy, mở một bài rồi quay lại, tắt khóa khi màn đang mở |
 
 Ảnh thiết kế của ticket khác (T-053): `LessonDoneScreen_default_light`, `LessonDoneScreen_default_dark`, `LessonDoneScreen_last-lesson_light`, `LessonDoneScreen_last-lesson_dark`.
 
@@ -190,40 +201,49 @@ Không có kịch bản emulator: màn Bài học đang tắt trên staging.
 
 ### 4.1. Chạy thử
 
-- **Đã chạy thử:** 2026-12-28, phiên cloud, code và test tạm của cả plan (không commit) trên `origin/main` `f0e4dd7`. Chưa viết: `InListAdsTest.grid_inCollection_headersSpanRow_notCounted`, `placements_matchSpec`, ảnh `LessonsScreen_listGridAd_small`, và các câu đối chứng của `gridAd_mediaFloor`, `placementsOff_nothingKept`.
-- **Lệnh:** `./gradlew :feature:lessons:recordRoborazziDebug :feature:lessons:testDebugUnitTest`, `:core:ads:testDebugUnitTest --tests '*InListAd*'`, rồi `scripts/check.sh`.
+- **Đã chạy thử:** 2026-12-28, phiên cloud, code và test tạm của cả plan (không commit) trên `origin/main` `f0e4dd7`. Chưa viết: `entries_headersNotCounted`, `placements_matchSpec` (hai câu của nó đang nằm trong test khác), ảnh `LessonsScreen_listGridAd_small`, câu "tiêu đề rộng hết hàng", câu "đáy hàng thẻ đầu ở trên đỉnh thanh" và đối chứng của `gridAd_mediaFloor`.
+- **Lệnh:** `./gradlew :feature:lessons:recordRoborazziDebug :feature:lessons:testDebugUnitTest`, rồi `scripts/check.sh`.
 - **Kết quả:**
-@TRIAL@
-- **Chưa chứng minh được:** quảng cáo thật trong lưới, vì JVM không có `AdsController` thật và màn này chưa bật trên staging.
+  - `scripts/check.sh`: "Test JVM: 5029 test, 0 lỗi. Ảnh screenshot: 278", "Cổng chất lượng: QUA". Mọi test có sẵn qua mà không sửa;
+  - ô quảng cáo đứng sau thẻ 4, 8, 12, 16 ở cả hai và ba cột; "Basics" một ô, "Motion" không có ô;
+  - media của thẻ quảng cáo 122 dp ở bề rộng 360, 411, 504, 577 dp; thẻ bài cao 165 tới 184 dp, thẻ quảng cáo 228 dp, nên hàng có ô cao hơn hàng thường;
+  - ở 360 × 488 dp: đáy hàng thẻ đầu ở 317 dp, đỉnh thanh đáy ở 366 dp. Ở 640 × 232 dp: lưới cao 184 dp;
+  - khoảng dưới thẻ cuối: 16 dp khi không có quảng cáo, 138 dp khi có thanh;
+  - vị trí cuộn trôi: bỏ `KeepFirstEntry` thì `builtAgain_keepsPlace_whenAdsComeLate` đỏ (thẻ đang xem không còn trên màn sau khi dựng lại); có nó thì ba lần dựng lại vẫn đúng chỗ;
+  - đột biến đếm cả tiêu đề nhóm: bốn test của `LessonsAdsTest` đỏ;
+  - `scripts/design-compare.sh lessons`: `list` 2.9% (sáng), 7.4% (tối); `opening` 2.4%, 2.8%; `open-failed` 3.4%, 3.4%. Phần tăng so với trước là thẻ quảng cáo giả.
+- **Chưa chứng minh được:** quảng cáo thật trong lưới, và phần nối của `DefaultLessonsAdSlots` (đúng mã vị trí, chiều cao), vì JVM không có `AdsController` thật và màn này chưa bật trên staging. Bước 6 rà soát phần nối bằng mắt.
 
 ## 5. Chấm rủi ro
 
-**Điểm chặn bị chạm:** 1 (đặt hai vị trí quảng cáo vào màn), 7 (sửa `:core:ads`).
+**Điểm chặn bị chạm:** 1 (đặt hai vị trí quảng cáo vào màn), 7 (một dòng khai báo ở `:core:ads`).
 
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
-| A. Phạm vi thay đổi | 3 | `:feature:lessons` và `:core:ads` |
+| A. Phạm vi thay đổi | 2 | `:feature:lessons`, một dòng ở `:core:ads` |
 | B. Độ rõ của yêu cầu | 1 | Spec đã trả lời cách đếm; ba câu hỏi ở mục 8 |
 | C. Khả năng kiểm chứng tự động | 1 | Vị trí và trạng thái có test; quảng cáo thật xem trên máy sau T-054 |
-| D. Ảnh hưởng chéo | 2 | Hàm chèn quảng cáo vào lưới dùng chung với danh sách dự án và màn xem thử quảng cáo |
-| E. Độ mới của kỹ thuật | 1 | Theo mẫu T-010, thêm phần tiêu đề nhóm |
-| **Tổng** | 8 | **Mức: Cao** vì chạm điểm chặn |
+| D. Ảnh hưởng chéo | 1 | Dùng hàm chung của `:core:ads`, không đổi hành vi của chúng |
+| E. Độ mới của kỹ thuật | 1 | Theo mẫu T-010; tự chèn ô và giữ mục đầu là phần mới |
+| **Tổng** | 6 | **Mức: Cao** vì chạm điểm chặn |
 
 ## 6. Ảnh hưởng chéo
 
-- File hoặc thành phần dùng chung bị chạm: `InListAds.kt`, `InListAdPositions.kt` thuộc `:core:ads`. Tham số mới có mặc định, nên `ProjectsAds.kt` và màn xem thử quảng cáo không phải đổi. Phần này có ích cho mọi app: đề xuất về dự án mẫu (`docs/ops/from-app.md`), ghi vào mô tả PR.
+- File hoặc thành phần dùng chung bị chạm: `AdPlacement.kt`, chỉ dòng `LESSONS_GRID`.
+- Danh sách dự án (T-010) cũng lưu vị trí cuộn bằng số thứ tự có tính ô quảng cáo, nên nhiều khả năng cũng trôi khi dựng lại (suy từ code, chưa thử). Không sửa ở đây; câu hỏi 4.
 - Task khác trong sprint có thể xung đột: T-053 sửa `:feature:lessons` (màn mới) nhưng không sửa ba tệp của màn danh sách; T-008 (PR #32) sửa dải native của màn vẽ, có thể cùng sửa `AdPlacement.kt`.
 - Đề xuất thứ tự chạy: độc lập, trước hay sau T-053 đều được.
 
 ## 7. Điều kiện dừng riêng
 
-- Phải đổi hành vi của lưới không có tiêu đề (danh sách dự án, màn xem thử) thì dừng.
+- Phải sửa `:core:ads` ngoài dòng `LESSONS_GRID` thì dừng.
 - Một ảnh chuẩn ngoài mục 3.2 đổi thì dừng.
 
 ## 8. Câu hỏi cho người duyệt
 
 1. **Xoay ngang thì có thanh đáy không?** Trên điện thoại xoay ngang (640 × 360 dp), lưới chỉ còn cao 184 dp; thanh đáy chiếm 122 dp thì còn khoảng 62 dp để xem bài. Spec chưa nói trường hợp này.
    - Đề xuất của AI: bỏ thanh đáy khi phần màn dành cho Bài học thấp dưới 360 dp; ô trong lưới vẫn có. Câu thêm vào spec (KB-9) khi duyệt: "Khi phần màn dành cho Bài học thấp dưới 360 dp (điện thoại xoay ngang) thì không có thanh quảng cáo đáy."
+   - Lưu ý: chia đôi màn hình, phần màn cao khoảng 360 tới 439 dp thì có thanh nhưng không thấy trọn một hàng thẻ. Muốn tránh thì nâng ngưỡng lên 440 dp.
    - Phương án khác: giữ thanh ở mọi cỡ màn, như danh sách dự án.
    - Trả lời:
 2. **Hết quảng cáo thì ô trong lưới giữ khung chờ hay biến mất?** Mặc định của `:core:ads` là biến mất rồi hiện lại khi có quảng cáo, làm các thẻ bài dời chỗ ngay dưới ngón tay người dùng.
@@ -233,7 +253,18 @@ Không có kịch bản emulator: màn Bài học đang tắt trên staging.
    - Đề xuất của AI: đúng, vì spec ghi trong ngoặc "danh sách cuộn được tới thẻ cuối", và danh sách dự án đang làm như vậy.
    - Trả lời:
 
-@REVIEW@
+4. **Có mở ticket để kiểm việc trôi vị trí cuộn ở danh sách dự án không?** Màn đó dùng cùng cách lưu vị trí.
+   - Đề xuất của AI: có, một ticket nhỏ, tách khỏi plan này.
+   - Trả lời:
+
+**Rà soát độc lập (2026-12-28, agent mới, chỉ đọc, trên bản đầu của plan và code thử):** 0 chặn, 3 nên sửa, 6 ghi chú.
+
+- Đã sửa cả ba điểm nên sửa:
+  - vị trí cuộn trôi khi dựng lại màn: tái hiện bằng test, thêm phần giữ mục đầu;
+  - bản đầu sửa cơ chế của `:core:ads`, phần thuộc dự án mẫu: chuyển sang tự chèn ô trong feature;
+  - `placementsOff_nothingKept` không bắt được khoảng trống còn sót: đo khoảng cách dưới thẻ cuối.
+- Đã sửa theo các ghi chú: khung đo 360 × 488, số liệu mục 3.5, ngưỡng ở câu hỏi 1, chiều cao thanh so với thiết kế, câu KDoc cũ, phần nối chưa có test.
+- **Phần sửa này chưa được rà soát lại.** Đây là phần lớn của mục 3.1, nên cần một lần rà soát nữa trước khi duyệt.
 
 ## 9. Quyết định duyệt
 
