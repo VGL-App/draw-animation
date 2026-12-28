@@ -321,6 +321,7 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Nguồn:** RUN-20261221-01, T-033 (PR #131).
 - **Chuyện gì:** `EditorEffectsTest.effectPicked_twiceAtOnce_addsOnce` của plan chạm hai hiệu ứng liền nhau và mong chỉ một được thêm. Dispatcher của test chạy ngay và kho giả trả lời ngay, nên lần chạm đầu xong hẳn trước lần hai; lần hai bị bỏ vì danh sách đã đóng, không phải vì `soundBusy`. Bỏ `soundBusy` thì test vẫn qua, trong khi trên máy thật chạm đúp sẽ thêm hai hiệu ứng. Phiên con thấy điều này khi chạy đối chứng, rà soát độc lập xác nhận, phiên thêm một test giữ lần đọc đầu lại.
 - **Bằng chứng:** đột biến bỏ `current.soundBusy ||` trong `onEffectPicked`: `effectPicked_twiceAtOnce_addsOnce` qua, `effectPicked_secondTapWhileReading_addsOnce` đỏ; commit `59f297a`.
+- **Bằng chứng thêm (RUN-20261228-01, T-046):** `exportAgain_waitsForCleaning`, `exportOnNewScreen_waitsForCleaning` so tổng số lần xóa, vẫn xanh khi đưa phần xóa ra ngoài khóa, vì `discard` giả chạy một mạch. Giữ `discard` bằng một cổng thì cả hai đỏ.
 - **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan, ý về hai yêu cầu chồng nhau: test phải giữ thao tác đầu chưa xong (bản giả có `hold`, `release`), và mục 4 ghi một lần đột biến bỏ điều kiện chặn thì test đỏ.
 - **Áp dụng:**
 - **Kiểm chứng:**
