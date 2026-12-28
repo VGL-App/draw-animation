@@ -5,12 +5,12 @@ feature: export
 spec: features/export/spec.md
 scenarios: [KB-5]
 owner: Nhật
-status: backlog
+status: approved
 risk: high
 size: M
 depends_on: [T-045]
 sprint:
-plan:
+plan: features/export/plans/T-046-xuat-xong-luu-chia-se.md
 auto_run:
 created: 2026-11-22
 ---
