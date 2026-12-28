@@ -5,12 +5,12 @@ feature: export
 spec: features/export/spec.md
 scenarios: [KB-8]
 owner: Nhật
-status: backlog
+status: approved
 risk: high
 size: S
 depends_on: [T-046]
 sprint:
-plan:
+plan: features/export/plans/T-047-quyen-luu-android-8-9.md
 auto_run:
 created: 2026-11-22
 ---

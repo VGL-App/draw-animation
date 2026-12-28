@@ -142,6 +142,8 @@ Tiêu chí chấp nhận:
 - [ ] Khi máy chạy Android 8 hay 9 và chưa cho quyền lưu thì app hỏi quyền khi người dùng bấm nút xuất, trước khi bắt đầu xuất (câu hỏi 8).
 - [ ] Khi người dùng cho quyền thì việc xuất bắt đầu ngay, không cần bấm lại.
 - [ ] Khi người dùng từ chối thì việc xuất không bắt đầu, màn giữ trạng thái chọn tùy chọn và có thông báo "Allow storage access to save your animation to the Gallery." với nút "Allow"; từ chối hẳn thì nút đổi thành "Open settings", mở trang cài đặt của app (câu hỏi 6, 8).
+- [ ] Khi người dùng cho quyền trong trang cài đặt mở từ thông báo rồi quay lại app thì việc xuất bắt đầu ngay.
+- [ ] Khi bấm "Try again" mà chưa có quyền thì app cũng hỏi như khi bấm nút xuất.
 
 ### KB-9. Màn hình thấp, máy gập, chế độ tối
 
@@ -331,3 +333,4 @@ Không có.
 | 2026-12-27 | AI | Thêm câu lỗi khuyên chọn 720p (KB-6), giữ màn hình sáng khi xuất (KB-7), câu hỏi 16, 17. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Đồng ý triển khai tiếp theo đề xuất của AI.", trả lời câu hỏi "Anh có đồng ý cả năm đề xuất của T-045, gồm việc thêm câu khuyên chọn 720p vào spec xuất, không?" |
 | 2026-12-28 | AI | Thêm hai tiêu chí KB-5 (không ứng dụng nào mở được file; "Share" với hơn 500 ảnh PNG), câu hỏi 18, 19. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời sáu câu hỏi của plan T-046: "Tôi đồng ý cả sáu đề xuất. Triển khai tiếp theo đề xuất của AI." |
 | 2026-12-28 | AI | Thêm tiêu chí KB-5 khi file đã bị xóa khỏi thư viện (câu hỏi 20); KB-5 dẫn câu hỏi 19; mục 5: cửa sổ thấp chỉ ghim "Share". Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Tôi đã cắm điện thoại. Duyệt toàn bộ. Hãy triển khai tiếp theo đề xuất của AI." |
+| 2026-12-28 | AI | Thêm hai tiêu chí KB-8 (cho quyền trong cài đặt rồi quay lại thì xuất ngay; "Try again" cũng hỏi quyền), theo câu hỏi 1, 2 của plan T-047. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Tôi đã cắm điện thoại. Duyệt toàn bộ. Hãy triển khai tiếp theo đề xuất của AI." |
