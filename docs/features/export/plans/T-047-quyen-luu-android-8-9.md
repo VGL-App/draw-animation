@@ -218,7 +218,7 @@ Phần sửa sau rà soát chỉ mới qua test JVM; luồng quyền trên máy 
 - **Kết quả CI:**
   - `scripts/check.sh`: "Test JVM: 5022 test, 0 lỗi. Ảnh screenshot: 278", "Cổng chất lượng: QUA". Manifest gộp chỉ có `WRITE_EXTERNAL_STORAGE`, `maxSdkVersion` 28.
   - `pr-check` 52331977226 xanh, một vòng.
-  - `main-guard`: @MG47@
+  - `main-guard`: 52334971701 xanh (guard, ui-test).
 - **Lệch so với plan:** Không có. Không tệp nào ngoài mục 3.2.
 - **Việc còn lại:** không có trong ticket này.
 - **Cần người xem:** luồng quyền trên máy Android 8 hay 9 và ghi chú của rà soát, ở báo cáo phiên.
