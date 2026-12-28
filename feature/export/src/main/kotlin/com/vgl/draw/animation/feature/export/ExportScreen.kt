@@ -112,6 +112,7 @@ internal fun ExportRoute(
         rememberShowFullScreenAd(AdPlacement.EXPORT_INTERSTITIAL, it)
     },
     onLeftApp: () -> Unit = rememberMarkLeavingApp(),
+    storageAccess: @Composable (ExportStorageCallbacks) -> ExportStorageAccess = { rememberExportStorageAccess(it) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -148,6 +149,7 @@ internal fun ExportRoute(
             viewModel.onStoppedNoticeShown()
         }
     }
+    storageAccess(ExportStorageCallbacks(viewModel::onStorageAnswer, viewModel::onStorageSettingsReturn))
     ExportScreen(
         uiState = uiState,
         adRequired = extras.adRequired,

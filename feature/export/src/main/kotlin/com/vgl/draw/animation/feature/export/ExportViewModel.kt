@@ -76,6 +76,8 @@ class ExportViewModel @Inject constructor(
     /** True when the last export stopped because the user left the app, until the screen has said so. */
     val stoppedNotice: StateFlow<Boolean> = savedState.getStateFlow(KEY_STOPPED, false)
 
+    val storageRefusal: StateFlow<StorageRefusal?> = MutableStateFlow(null)
+
     private var openJob: Job? = null
     private var exportJob: Job? = null
 
@@ -303,6 +305,15 @@ class ExportViewModel @Inject constructor(
         logger.warn(LOG_TAG, "State: Error ($reason)")
         endExport(ExportUiState.Error(base, reason))
     }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onStorageAnswer(granted: Boolean, canAskAgain: Boolean) = Unit
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onStorageSettingsReturn(granted: Boolean) = Unit
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onStorageRefusalShown(refusal: StorageRefusal) = Unit
 
     /** "Share" was tapped. */
     fun onShared(result: OpenResult) = logger.info(LOG_TAG, "Share: $result")

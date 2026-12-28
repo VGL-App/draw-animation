@@ -812,6 +812,73 @@ class ExportViewModelTest {
     }
 
     @Test
+    fun storageAnswer_startsOrSaysWhy() {
+        val viewModel = viewModel()
+        viewModel.onStorageAnswer(granted = false, canAskAgain = true)
+        val first = viewModel.storageRefusal.value!!
+        assertTrue(first.canAskAgain)
+        assertTrue(viewModel.uiState.value is ExportUiState.Options)
+        assertTrue(runner.runs.isEmpty())
+        assertTrue("nothing started", events("export_start").isEmpty())
+
+        // The end of an old message does not take the new one away.
+        viewModel.onStorageAnswer(granted = false, canAskAgain = false)
+        viewModel.onStorageRefusalShown(first)
+        assertFalse(viewModel.storageRefusal.value!!.canAskAgain)
+
+        viewModel.onStorageSettingsReturn(granted = false)
+        assertTrue(runner.runs.isEmpty())
+        viewModel.onStorageSettingsReturn(granted = true)
+        assertEquals(1, runner.runs.size)
+        assertNull("the message goes", viewModel.storageRefusal.value)
+        assertEquals(1, events("export_start").size)
+    }
+
+    /** "Try again" asks too. */
+    @Test
+    fun storageRefused_onError_backToOptions() {
+        val viewModel = viewModel()
+        viewModel.onFormatClick(ExportFormat.GIF)
+        viewModel.onExport()
+        runner.runs.single().result.complete(ExportRunResult.Failed(ExportFailure.Other))
+        assertTrue(viewModel.uiState.value is ExportUiState.Error)
+        viewModel.onStorageAnswer(granted = false, canAskAgain = true)
+        assertEquals(ExportFormat.GIF, viewModel.options().options.format)
+        assertTrue(viewModel.storageRefusal.value!!.canAskAgain)
+    }
+
+    /** The system stopped the app under its question or the settings: allowed before the project is open again. */
+    @Test
+    fun storageAllowed_whileOpening_startsOnceOpen() {
+        val allow = listOf<(ExportViewModel) -> Unit>(
+            { it.onStorageAnswer(granted = true, canAskAgain = true) },
+            { it.onStorageSettingsReturn(granted = true) },
+        )
+        allow.forEachIndexed { index, answer ->
+            repository.openGate = CompletableDeferred()
+            val viewModel = viewModel()
+            answer(viewModel)
+            assertEquals("not before it is open", index, runner.runs.size)
+            repository.openGate!!.complete(Unit)
+            assertEquals(index + 1, runner.runs.size)
+            assertTrue(viewModel.uiState.value is ExportUiState.Exporting)
+            // Once: opened again, it does not start by itself.
+            viewModel.onCancel()
+            viewModel.open()
+            assertEquals(index + 1, runner.runs.size)
+        }
+
+        // Left again before it was open.
+        repository.openGate = CompletableDeferred()
+        val left = viewModel()
+        left.onStorageSettingsReturn(granted = true)
+        left.onLeftApp()
+        repository.openGate!!.complete(Unit)
+        assertTrue(left.uiState.value is ExportUiState.Options)
+        assertEquals(2, runner.runs.size)
+    }
+
+    @Test
     fun success_event() {
         fun event(project: Project): AnalyticsEvent {
             repository.project = project
