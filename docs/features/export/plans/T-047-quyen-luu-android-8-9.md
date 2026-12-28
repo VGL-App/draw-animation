@@ -1,16 +1,16 @@
 ---
 ticket: T-047
 title: Quyền lưu vào thư viện trên Android 9 trở xuống
-status: approved                # draft | approved | stopped | done
-version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
+status: draft                # draft | approved | stopped | done
+version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 5.6M         # trung vị cỡ S của scripts/token-usage.py estimate (14 task)
 blocking_points: [permission] # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer: Nhật               # người duyệt
-cross_reviewer: Nhật         # bắt buộc khi risk_level là high
-approved_at: 2026-12-28
+reviewer:                    # người duyệt
+cross_reviewer:              # bắt buộc khi risk_level là high
+approved_at:
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -19,6 +19,8 @@ lane:                        # để trống: phiên tự chạy; quick: đườ
 ## 1. Tóm tắt
 
 Trên Android 8 và 9, bấm nút xuất thì hỏi quyền lưu trước, cho phép thì xuất ngay, từ chối thì báo vì sao kèm nút "Allow" hay "Open settings". Android 10 trở lên không hỏi gì và không khai quyền nào. Code đã viết thử và chạy trọn luồng trên máy ảo Android 9; phần sửa sau rà soát mới qua test JVM.
+
+**Phiên bản 2** chỉ đi theo T-046 phiên bản 3: manifest của module đã có sẵn nên đổi từ Tạo sang Sửa, và mốc code thử mới. Hành vi không đổi.
 
 ## 2. Hiểu yêu cầu
 
@@ -39,7 +41,7 @@ ADR liên quan: ADR-0001 (feature chỉ phụ thuộc core), ADR-0019 (log), ADR
 
 ### 3.1. Cách làm
 
-**Manifest của `:feature:export`** (file mới):
+**Manifest của `:feature:export`** (T-046 tạo, giữ nguyên khối `<queries>`):
 
 - `WRITE_EXTERNAL_STORAGE` với `maxSdkVersion="28"`.
 - `READ_EXTERNAL_STORAGE` với `tools:node="remove"`: công cụ gộp manifest tự thêm quyền đọc khi thấy quyền ghi, và thêm **không có** `maxSdkVersion`, nên trang Play sẽ ghi app đọc bộ nhớ trên mọi máy. Đã đo trên manifest gộp: dòng xóa đặt ở `:feature:export` là đủ. Android 8, 9 xếp hai quyền cùng nhóm, có quyền ghi thì đọc được.
@@ -78,7 +80,7 @@ internal interface ExportStorageAccess {
 
 | Thao tác | Đường dẫn | Nội dung thay đổi |
 | --- | --- | --- |
-| Tạo | `feature/export/src/main/AndroidManifest.xml` | Quyền ghi tới Android 9, bỏ quyền đọc tự thêm |
+| Sửa | `feature/export/src/main/AndroidManifest.xml` | Quyền ghi tới Android 9, bỏ quyền đọc tự thêm |
 | Tạo | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportStorageAccess.kt` | Hỏi quyền, mở cài đặt, giữ quảng cáo |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportScreen.kt` | Hỏi trước khi xuất, thông báo khi bị từ chối |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportUiState.kt` | `StorageRefusal` |
@@ -138,12 +140,12 @@ Test JVM chạy ở SDK 35, nên `rememberExportStorageAccess` nhận `sdkInt` t
 
 ### 4.1. Chạy thử
 
-**Code đủ:** đã viết và chạy ngày 2026-12-28 trên máy dev, nhánh `trial/T-047-quyen-luu` ở `7e9f27850f59e677a5677644031ee0edbeb9bc57`, trên code thử của T-046 (`fc8bb9a`). Phiên lấy code bằng `git fetch origin trial/T-047-quyen-luu`, rồi `git show FETCH_HEAD:<tệp> > <tệp>` cho từng file của mục 3.2 (trừ ảnh, `_compare.png` và `summary.md`, tự sinh lại), theo thứ tự test trước, rồi tự kiểm lại. File mà task khác đã sửa sau mốc này thì áp phần thay đổi bằng tay. Không xóa nhánh thử trước khi phiên xong. Chỉ bắt đầu sau khi T-046 đã merge.
+**Code đủ:** đã viết và chạy ngày 2026-12-28 trên máy dev, nhánh `trial/T-047-quyen-luu` ở `93c0b37b85c28bfe84f9b0215db05f4ae9c33757`, đã gộp code thử của T-046 (`faf7637`). Phiên lấy code bằng `git fetch origin +refs/heads/trial/T-047-quyen-luu:refs/remotes/origin/trial/T-047-quyen-luu`, rồi `git checkout origin/trial/T-047-quyen-luu -- <tệp>` cho từng file của mục 3.2 (trừ ảnh, `_compare.png` và `summary.md`, tự sinh lại), theo thứ tự test trước, rồi tự kiểm lại. File mà task khác đã sửa sau mốc này thì áp phần thay đổi bằng tay. Không xóa nhánh thử trước khi phiên xong. Chỉ bắt đầu sau khi T-046 đã merge.
 
-- Test của `:feature:export`: 278 test, 0 lỗi (gồm 258 của T-046). `:app` cũng qua.
+- Test của `:feature:export`: 282 test, 0 lỗi (gồm 262 của T-046). `:app` cũng qua.
 - `scripts/check.sh`: chưa có lượt nào xanh trọn vẹn trên máy dev, nên các phần được chạy riêng:
   - test script: (chạy ở T-046, plan này không đổi script) đỏ một test, "the file deadline also leaves room for the evidence". Đây là phép đo giây, và cũng không đạt trên nhánh chính ở máy này (6 trên 6 lần), không do plan. Script dừng ở đó nên phần Gradle phải chạy bằng tay;
-  - phần Gradle với cùng các task: 5017 test; chỉ đỏ `LessonsViewModelTest.thumbnail_loadsOnce`, `thumbnail_failureTriedAgain` vì mockk ("Could not self-attach to current VM", T-072), chạy lại thì qua. ktlint, luật module, lint, build staging và so ảnh của 11 module: qua.
+  - phần Gradle với cùng các task, chạy lại ở phiên bản 2: 5021 test, 0 lỗi. ktlint, luật module, lint, build staging và so ảnh của 11 module: qua.
 - Trước khi thêm dòng xóa quyền đọc, `mergedManifest_permissionsAreExactlyTheAllowedSet` đỏ vì `READ_EXTERNAL_STORAGE`: test có sẵn bắt đúng lỗi này.
 - Máy ảo Android 9, bản staging, quảng cáo thử của Google:
   - bấm "Export MP4": hộp hỏi quyền; từ chối: thông báo có "Allow"; bấm: hỏi lại, có ô "Don't ask again"; từ chối hẳn: nút thành "Open settings", mở đúng trang của app;
@@ -195,8 +197,10 @@ Phần sửa sau rà soát chỉ mới qua test JVM; luồng quyền trên máy 
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Duyệt (phiên bản 1)
-- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
-- **Ghi chú:** Duyệt trong phiên ngày 2026-12-28, AI ghi theo lời đồng ý nguyên văn: "Tôi đã cắm điện thoại. Duyệt toàn bộ. Hãy triển khai tiếp theo đề xuất của AI." Đó là trả lời câu hỏi: "Anh có duyệt toàn bộ các mục trên và cho tôi merge PR #179 và #181 vào nhánh chính không?", các mục gồm ba đề xuất (câu 7 của T-046; câu 1, 2 của T-047), duyệt và duyệt chéo plan T-046 bản 2 và T-047 bản 1. Hai câu thêm vào KB-8 đã ghi vào spec.
+- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
+- **Người duyệt:** <tên>, **duyệt chéo:** <tên, nếu rủi ro cao>
+- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+
+**Phiên bản 1** đã được Nhật duyệt và duyệt chéo ngày 2026-12-28, trong phiên. Phiên bản 2 thay nó sau khi thử trên điện thoại thật.
 
 ## 10. Nhật ký thực hiện
