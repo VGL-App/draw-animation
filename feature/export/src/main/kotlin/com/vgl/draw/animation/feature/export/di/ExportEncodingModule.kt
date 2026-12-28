@@ -11,6 +11,8 @@ import com.vgl.draw.animation.core.project.storage.ProjectStore
 import com.vgl.draw.animation.feature.export.ExportClock
 import com.vgl.draw.animation.feature.export.data.DefaultExportRunner
 import com.vgl.draw.animation.feature.export.data.ExportRunner
+import com.vgl.draw.animation.feature.export.data.GallerySaver
+import com.vgl.draw.animation.feature.export.data.createGallerySaver
 import com.vgl.draw.animation.feature.export.encode.DefaultGifPngExporter
 import com.vgl.draw.animation.feature.export.encode.GifPngExporter
 import com.vgl.draw.animation.feature.export.encode.Mp4Exporter
@@ -59,6 +61,10 @@ internal object ExportEncodingModule {
     @Singleton
     fun exportRunner(@ApplicationContext context: Context, mp4: Mp4Exporter, gifPng: GifPngExporter): ExportRunner =
         DefaultExportRunner(File(context.cacheDir, "export"), mp4, gifPng, Dispatchers.IO)
+
+    @Provides
+    fun gallerySaver(@ApplicationContext context: Context, logger: AppLogger): GallerySaver =
+        createGallerySaver(context, logger)
 
     @Provides
     fun exportClock(): ExportClock = ExportClock { SystemClock.elapsedRealtime() }

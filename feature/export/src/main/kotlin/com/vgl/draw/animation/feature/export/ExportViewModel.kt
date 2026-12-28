@@ -13,6 +13,7 @@ import com.vgl.draw.animation.feature.export.data.ExportFailure
 import com.vgl.draw.animation.feature.export.data.ExportRepository
 import com.vgl.draw.animation.feature.export.data.ExportRunResult
 import com.vgl.draw.animation.feature.export.data.ExportRunner
+import com.vgl.draw.animation.feature.export.data.GallerySaver
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.model.ExportOptions
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -64,6 +65,7 @@ class ExportViewModel @Inject constructor(
     private val logger: AppLogger,
     private val runner: ExportRunner,
     private val clock: ExportClock,
+    private val saver: GallerySaver,
 ) : ViewModel() {
     private val state = MutableStateFlow<ExportUiState>(ExportUiState.Loading)
     val uiState: StateFlow<ExportUiState> = state.asStateFlow()
@@ -257,6 +259,12 @@ class ExportViewModel @Inject constructor(
             }
         }
     }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onShared(result: OpenResult) = Unit
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onGalleryOpened(result: OpenResult) = Unit
 
     /** Shows the progress and the frames being made while [block] runs. */
     private suspend fun <T> withProgress(project: Project, block: suspend (ExportProgress) -> T): T = coroutineScope {

@@ -90,6 +90,9 @@ internal fun ExportRoute(
     },
     mrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_OPTIONS_MREC, it) },
     waitMrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_WAIT_MREC, it) },
+    doneNative: @Composable (Modifier) -> Unit = {},
+    leaveAd: @Composable (onFinished: () -> Unit) -> () -> Unit = { it },
+    onLeftApp: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -177,7 +180,10 @@ internal fun ExportScreen(
     onCancel: () -> Unit = {},
     onTryAgain: () -> Unit = {},
     mrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_OPTIONS_MREC, it) },
+    onShare: () -> Unit = {},
+    onOpenGallery: () -> Unit = {},
     waitMrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_WAIT_MREC, it) },
+    doneNative: @Composable (Modifier) -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
 ) {
     // The same list in every state: a new one would count as a new screen.
@@ -209,6 +215,7 @@ internal fun ExportScreen(
                             is ExportUiState.Exporting -> ExportProgressContent(uiState, onCancel, waitMrec)
                             is ExportUiState.Error -> ExportErrorContent(uiState.reason, low, onTryAgain, onClose)
                             ExportUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
+                            is ExportUiState.Done -> Unit
                             ExportUiState.Loading -> Unit
                         }
                         // Above the pinned button: one message asks to tap it.
@@ -315,6 +322,13 @@ object ExportTestTags {
     const val ERROR = "export_error"
     const val ERROR_RETRY = "export_error_retry"
     const val ERROR_BACK = "export_error_back"
+    const val DONE = "export_done"
+    const val SHARE = "export_share"
+    const val OPEN_GALLERY = "export_open_gallery"
+    const val DONE_BACK = "export_done_back"
+
+    /** The place of `export_done_native`, with the space it keeps. */
+    const val DONE_NATIVE = "export_done_native"
 
     /** `export_format_mp4`, `export_format_png_sequence`, and so on. */
     fun format(format: ExportFormat): String = "export_format_" + format.name.lowercase(Locale.ROOT)

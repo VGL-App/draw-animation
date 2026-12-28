@@ -3,9 +3,11 @@ package com.vgl.draw.animation.feature.export
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +39,9 @@ import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.feature.export.data.ExportRepository
 import com.vgl.draw.animation.feature.export.data.ExportRunResult
 import com.vgl.draw.animation.feature.export.data.ExportRunner
+import com.vgl.draw.animation.feature.export.data.GallerySaveResult
+import com.vgl.draw.animation.feature.export.data.GallerySaver
+import com.vgl.draw.animation.feature.export.data.SavedExport
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.model.ExportOptions
 import com.vgl.draw.animation.feature.export.model.ExportedFiles
@@ -44,6 +49,7 @@ import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 /** The id of [sampleProject]. */
@@ -144,7 +150,15 @@ class FakeExportRepository(var project: Project? = sampleProject()) : ExportRepo
  * cancelled run still comes back with its result, as a real one that failed at that moment.
  */
 class FakeExportRunner : ExportRunner {
-    class Run(val project: Project, val options: ExportOptions, val frameDone: (Int, Int) -> Unit) {
+    override val turn = Mutex()
+
+    /** [discardsBefore]: how many [discard]s had ended when it started. */
+    class Run(
+        val project: Project,
+        val options: ExportOptions,
+        val discardsBefore: Int,
+        val frameDone: (Int, Int) -> Unit,
+    ) {
         val result = CompletableDeferred<ExportRunResult>()
         var cancelled = false
     }
@@ -154,12 +168,15 @@ class FakeExportRunner : ExportRunner {
         private set
     var ignoresCancel = false
 
+    /** With it, [discard] waits for it before it counts. */
+    var discardGate: CompletableDeferred<Unit>? = null
+
     override suspend fun run(
         project: Project,
         options: ExportOptions,
         onFrameDone: (done: Int, total: Int) -> Unit,
     ): ExportRunResult {
-        val run = Run(project, options, onFrameDone)
+        val run = Run(project, options, discards, onFrameDone)
         runs += run
         if (ignoresCancel) return withContext(NonCancellable) { run.result.await() }
         try {
@@ -171,12 +188,53 @@ class FakeExportRunner : ExportRunner {
     }
 
     override suspend fun discard() {
+        discardGate?.await()
         discards++
     }
 }
 
 /** An export that made no file. */
 val EMPTY_DONE = ExportRunResult.Done(ExportedFiles(emptyList(), 0L))
+
+/**
+ * [GallerySaver] whose saves wait until the test ends them. With a [cleanGate] a cancelled one waits for it, as a real
+ * one that is still deleting.
+ */
+class FakeGallerySaver : GallerySaver {
+    class Save(val project: Project, val options: ExportOptions, val files: ExportedFiles) {
+        val result = CompletableDeferred<GallerySaveResult>()
+        var cancelled = false
+    }
+
+    val saves = mutableListOf<Save>()
+    var cleanGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun save(project: Project, options: ExportOptions, files: ExportedFiles): GallerySaveResult {
+        val save = Save(project, options, files)
+        saves += save
+        try {
+            return save.result.await()
+        } catch (e: CancellationException) {
+            save.cancelled = true
+            withContext(NonCancellable) { cleanGate?.await() }
+            throw e
+        }
+    }
+}
+
+/** The file of the design: "Movies/Frameloop/Bouncing ball.mp4", 2.4 MB. */
+fun savedExport(
+    count: Int = 1,
+    path: String = "Movies/Frameloop/Bouncing ball.mp4",
+    mimeType: String = "video/mp4",
+): SavedExport =
+    SavedExport(List(count) { Uri.parse("content://media/external/file/${it + 1}") }, mimeType, path, 2_400_000L)
+
+/** Saved as on the design. */
+fun doneState(
+    base: ExportUiState.Options = optionsState(preview = ballPreview()),
+    saved: SavedExport = savedExport(),
+): ExportUiState.Done = ExportUiState.Done(base, saved)
 
 /** Exporting as on the design: frame 29 of 48, about 5 s left. */
 fun exportingState(
@@ -220,4 +278,19 @@ fun FakeMrec(modifier: Modifier, height: Dp = 250.dp) {
             }
         }
     }
+}
+
+/** Tag of the card inside [FakeNative]. */
+const val FAKE_NATIVE_TAG = "fake_native"
+
+/** An ad [height] high and as wide as it is given; at 0 dp it takes no space, as a placement switched off. */
+@Composable
+fun FakeNative(modifier: Modifier, height: Dp = 250.dp) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .testTag(FAKE_NATIVE_TAG),
+    )
 }

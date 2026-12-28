@@ -1,15 +1,20 @@
 package com.vgl.draw.animation.feature.export
 
+import android.os.Parcel
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.logging.LogLevel
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
+import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.feature.export.data.ExportFailure
 import com.vgl.draw.animation.feature.export.data.ExportRunResult
+import com.vgl.draw.animation.feature.export.data.GallerySaveResult
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.model.ExportOptions
+import com.vgl.draw.animation.feature.export.model.ExportedFiles
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -44,13 +49,14 @@ class ExportViewModelTest {
     private val repository = FakeExportRepository()
     private val analytics = RecordingAnalytics()
     private val logger = RecordingAppLogger()
-    private val runner = FakeExportRunner()
+    private var runner = FakeExportRunner()
+    private val saver = FakeGallerySaver()
     private var now = 0L
 
     private fun savedState(id: String = SAMPLE_PROJECT_ID.value) = SavedStateHandle(mapOf("projectId" to id))
 
     private fun viewModel(savedState: SavedStateHandle = savedState()) =
-        ExportViewModel(savedState, repository, analytics, logger, runner, { now })
+        ExportViewModel(savedState, repository, analytics, logger, runner, { now }, saver)
 
     private fun ExportViewModel.options(): ExportUiState.Options {
         val state = uiState.value
@@ -437,6 +443,7 @@ class ExportViewModelTest {
             // The runner keeps the files of an export that finished: the screen has them deleted.
             assertEquals(if (late == EMPTY_DONE) discards + 1 else discards, runner.discards)
             assertTrue(events("export_fail").isEmpty())
+            assertTrue("not saved", saver.saves.isEmpty())
         }
     }
 
@@ -578,7 +585,8 @@ class ExportViewModelTest {
         first.onFormatClick(ExportFormat.GIF)
         first.onExport()
 
-        // The system stopped the app: a new view model over what was saved.
+        // The system stopped the app: a new view model over what was saved, and nothing of the old process.
+        runner = FakeExportRunner()
         val second = viewModel(saved)
         assertEquals(ExportFormat.GIF, second.options().options.format)
         assertTrue(second.stoppedNotice.value)
@@ -588,8 +596,15 @@ class ExportViewModelTest {
         // Control: every end of an export takes the mark away.
         val ends: List<(ExportViewModel) -> Unit> = listOf(
             { it.onCancel() },
-            { runner.runs.last().result.complete(EMPTY_DONE) },
+            {
+                runner.runs.last().result.complete(EMPTY_DONE)
+                saver.saves.last().result.complete(GallerySaveResult.Saved(savedExport()))
+            },
             { runner.runs.last().result.complete(ExportRunResult.Failed(ExportFailure.Other)) },
+            {
+                runner.runs.last().result.complete(EMPTY_DONE)
+                saver.saves.last().result.complete(GallerySaveResult.Failed(ExportFailure.Other))
+            },
         )
         ends.forEach { end ->
             val state = savedState()
@@ -597,6 +612,236 @@ class ExportViewModelTest {
             viewModel.onExport()
             end(viewModel)
             assertFalse(viewModel(state).stoppedNotice.value)
+        }
+
+        // Made but not saved yet: still an export the system stopped.
+        val state = savedState()
+        viewModel(state).onExport()
+        runner.runs.last().result.complete(EMPTY_DONE)
+        assertTrue(viewModel(state).stoppedNotice.value)
+    }
+
+    /** What a new process gets: the saved state written to bytes and read again. */
+    private fun throughParcel(state: SavedStateHandle): SavedStateHandle {
+        val written = Parcel.obtain()
+        val read = Parcel.obtain()
+        try {
+            written.writeBundle(state.savedStateProvider().saveState())
+            val bytes = written.marshall()
+            assertTrue("${bytes.size} bytes", bytes.size < 200_000)
+            read.unmarshall(bytes, 0, bytes.size)
+            read.setDataPosition(0)
+            return SavedStateHandle.createHandle(read.readBundle(javaClass.classLoader), null)
+        } finally {
+            written.recycle()
+            read.recycle()
+        }
+    }
+
+    /** Opening the gallery is enough for a phone with little memory to stop the app. */
+    @Test
+    fun killedWhenDone_showsDoneAgain() {
+        for (count in listOf(1, 3, 501, 600)) {
+            val state = savedState()
+            val first = viewModel(state)
+            first.onFormatClick(ExportFormat.GIF)
+            first.exportMade()
+            val export = savedExport(count = count, path = "Pictures/Frameloop/Ball/", mimeType = "image/png")
+            saver.saves.last().result.complete(GallerySaveResult.Saved(export))
+            val events = analytics.events.size
+
+            val again = viewModel(throughParcel(state))
+            assertFalse(again.stoppedNotice.value)
+            val done = again.uiState.value as ExportUiState.Done
+            // Above the most one share holds, the rest is never used: not kept, so the saved state stays small.
+            assertEquals(export.copy(uris = export.uris.take(MAX_SHARED_FILES + 1)), done.saved)
+            assertEquals(ExportFormat.GIF, done.base.options.format)
+            assertEquals("counted once", events, analytics.events.size)
+        }
+        // Control: an error is not kept.
+        val state = savedState()
+        viewModel(state).onExport()
+        runner.runs.last().result.complete(ExportRunResult.Failed(ExportFailure.Other))
+        assertTrue(viewModel(state).uiState.value is ExportUiState.Options)
+    }
+
+    private val made = ExportRunResult.Done(ExportedFiles(listOf(File("animation.mp4")), 2_400_000L))
+
+    private fun ExportViewModel.exportMade() {
+        onExport()
+        runner.runs.last().result.complete(made)
+    }
+
+    @Test
+    fun done_savesThenShows() {
+        val viewModel = viewModel()
+        viewModel.onFormatClick(ExportFormat.GIF)
+        val base = viewModel.options()
+        viewModel.onExport()
+        runner.runs.single().frameDone(29, 48)
+        assertTrue(saver.saves.isEmpty())
+        runner.runs.single().result.complete(made)
+
+        val save = saver.saves.single()
+        assertEquals(made.files, save.files)
+        assertEquals(repository.project, save.project)
+        assertEquals(base.options, save.options)
+        // Copying: every frame is made, and no time is told.
+        assertEquals(48, viewModel.exporting().framesDone)
+        assertNull(viewModel.exporting().secondsLeft)
+        assertEquals("the files are still needed", 1, runner.discards)
+
+        save.result.complete(GallerySaveResult.Saved(savedExport()))
+        assertEquals(ExportUiState.Done(base, savedExport()), viewModel.uiState.value)
+        assertEquals(2, runner.discards)
+        // Nothing to cancel, nothing to export from here.
+        viewModel.onCancel()
+        viewModel.onLeftApp()
+        viewModel.onExport()
+        assertEquals(ExportUiState.Done(base, savedExport()), viewModel.uiState.value)
+        assertFalse(viewModel.stoppedNotice.value)
+        assertEquals(1, runner.runs.size)
+    }
+
+    @Test
+    fun cancelWhileSaving_backToOptions() {
+        val ways: List<(ExportViewModel) -> Unit> = listOf({ it.onCancel() }, { it.onLeftApp() })
+        ways.forEachIndexed { index, leave ->
+            val viewModel = viewModel()
+            viewModel.exportMade()
+            val discards = runner.discards
+            leave(viewModel)
+            assertTrue(saver.saves.last().cancelled)
+            assertEquals(defaultOptions(), viewModel.options().options)
+            assertEquals(discards + 1, runner.discards)
+            assertEquals(index == 1, viewModel.stoppedNotice.value)
+        }
+        assertTrue(events("export_success").isEmpty())
+        assertTrue(events("export_fail").isEmpty())
+    }
+
+    /** The files of the new export must not go with those of the cancelled one, still being deleted. */
+    @Test
+    fun exportAgain_waitsForCleaning() {
+        val viewModel = viewModel()
+        viewModel.exportMade()
+        val gate = CompletableDeferred<Unit>()
+        saver.cleanGate = gate
+        viewModel.onCancel()
+        viewModel.onExport()
+        assertEquals("shows at once", 0, viewModel.exporting().framesDone)
+        assertEquals("but waits", 1, runner.runs.size)
+        assertEquals(1, runner.discards)
+        // One more that is cancelled while it waits, and the third still waits for the first.
+        viewModel.onCancel()
+        viewModel.onExport()
+        assertEquals(1, runner.runs.size)
+
+        saver.cleanGate = null
+        gate.complete(Unit)
+        assertEquals("the first cleaned up", 2, runner.discards)
+        assertEquals(2, runner.runs.size)
+        assertEquals("before the new one started", 2, runner.runs.last().discardsBefore)
+        runner.runs.last().result.complete(made)
+        saver.saves.last().result.complete(GallerySaveResult.Saved(savedExport()))
+        assertTrue(viewModel.uiState.value is ExportUiState.Done)
+        assertEquals(3, runner.discards)
+    }
+
+    /** The screen closed and opened again is another view model over the same runner. */
+    @Test
+    fun exportOnNewScreen_waitsForCleaning() {
+        val old = viewModel()
+        old.exportMade()
+        val gate = CompletableDeferred<Unit>()
+        saver.cleanGate = gate
+        old.onCancel()
+        val new = viewModel()
+        new.onExport()
+        assertEquals("waits", 1, runner.runs.size)
+        saver.cleanGate = null
+        val discards = runner.discards
+        gate.complete(Unit)
+        assertEquals("the old one cleaned up", discards + 1, runner.discards)
+        assertEquals(2, runner.runs.size)
+        assertEquals("before the new one started", discards + 1, runner.runs.last().discardsBefore)
+        runner.runs.last().result.complete(made)
+        saver.saves.last().result.complete(GallerySaveResult.Saved(savedExport()))
+        assertTrue(new.uiState.value is ExportUiState.Done)
+    }
+
+    /** Saved is saved: a cancel while the temporary files are being deleted changes nothing. */
+    @Test
+    fun saved_doneBeforeDiscard() {
+        val viewModel = viewModel()
+        viewModel.exportMade()
+        val gate = CompletableDeferred<Unit>()
+        runner.discardGate = gate
+        saver.saves.single().result.complete(GallerySaveResult.Saved(savedExport()))
+        assertEquals("discard waits", 1, runner.discards)
+        assertTrue(viewModel.uiState.value is ExportUiState.Done)
+        viewModel.onCancel()
+        viewModel.onLeftApp()
+        assertTrue(viewModel.uiState.value is ExportUiState.Done)
+        gate.complete(Unit)
+        assertEquals(2, runner.discards)
+        assertEquals(1, events("export_success").size)
+    }
+
+    @Test
+    fun saveFails_error() {
+        val viewModel = viewModel()
+        val base = viewModel.options()
+        viewModel.exportMade()
+        saver.saves.single().result.complete(GallerySaveResult.Failed(ExportFailure.LowStorage(20)))
+        assertEquals(ExportUiState.Error(base, ExportFailure.LowStorage(20)), viewModel.uiState.value)
+        assertEquals("low_storage", events("export_fail").single().params["reason"])
+        assertTrue(events("export_success").isEmpty())
+        assertEquals(2, runner.discards)
+
+        // The files are gone: from the first frame again.
+        viewModel.onTryAgain()
+        assertEquals(ExportUiState.Exporting(base, null, 0, 48, null), viewModel.uiState.value)
+        assertEquals(2, runner.runs.size)
+    }
+
+    @Test
+    fun success_event() {
+        fun event(project: Project): AnalyticsEvent {
+            repository.project = project
+            viewModel().exportMade()
+            saver.saves.last().result.complete(GallerySaveResult.Saved(savedExport()))
+            return events("export_success").last()
+        }
+        assertEquals(
+            mapOf("format" to "mp4", "frame_count" to "48", "duration_ms" to "4000"),
+            event(sampleProject()).params,
+        )
+        // Held frames last longer and are still one frame each.
+        assertEquals(
+            mapOf("format" to "mp4", "frame_count" to "3", "duration_ms" to "500"),
+            event(sampleProject(holds = listOf(1, 4, 1))).params,
+        )
+        assertEquals(2, events("export_success").size)
+    }
+
+    @Test
+    fun logs_saveNeverHoldNamePathOrUri() {
+        val viewModel = viewModel()
+        viewModel.exportMade()
+        saver.saves.last().result.complete(GallerySaveResult.Failed(ExportFailure.Other))
+        viewModel.onTryAgain()
+        runner.runs.last().result.complete(made)
+        saver.saves.last().result.complete(GallerySaveResult.Saved(savedExport()))
+        OpenResult.entries.forEach {
+            viewModel.onShared(it)
+            viewModel.onGalleryOpened(it)
+        }
+        val messages = logger.entries.map { it.message }
+        assertTrue("$messages", "State: Done (1)" in messages)
+        assertTrue(messages.containsAll(listOf("Share: OPENED", "Open in gallery: FILE_GONE")))
+        for (secret in listOf("Bouncing", "Frameloop/", "content://", "animation.mp4")) {
+            assertTrue("$secret in $messages", messages.none { secret in it })
         }
     }
 

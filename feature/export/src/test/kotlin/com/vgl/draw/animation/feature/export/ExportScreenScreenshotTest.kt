@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.vgl.draw.animation.core.ads.NativeAdAssets
+import com.vgl.draw.animation.core.ads.NativeAdCard
+import com.vgl.draw.animation.core.ads.NativeAdSize
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.feature.export.data.ExportFailure
 import org.junit.Test
@@ -151,6 +154,46 @@ class ExportScreenScreenshotTest {
         }
     }
 
+    @Test
+    fun done_light() {
+        captureRoboImage("src/test/screenshots/ExportScreen_done_light.png") {
+            Screen(darkTheme = false, statusBar = DesignStatusBar, uiState = doneState())
+        }
+    }
+
+    @Test
+    fun done_dark() {
+        captureRoboImage("src/test/screenshots/ExportScreen_done_dark.png") {
+            Screen(darkTheme = true, statusBar = DesignStatusBar, uiState = doneState())
+        }
+    }
+
+    /** The low frame: the ad scrolls, the three buttons are pinned. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun done_small() {
+        captureRoboImage("src/test/screenshots/ExportScreen_done_small.png") {
+            Screen(darkTheme = false, uiState = doneState())
+        }
+    }
+
+    /** A phone on its side: only "Share" is pinned. */
+    @Test
+    @Config(qualifiers = "en-w640dp-h360dp-land-xxhdpi")
+    fun done_landscape() {
+        captureRoboImage("src/test/screenshots/ExportScreen_done_landscape.png") {
+            Screen(darkTheme = false, uiState = doneState())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
+    fun done_unfolded() {
+        captureRoboImage("src/test/screenshots/ExportScreen_done_unfolded.png") {
+            Screen(darkTheme = false, uiState = doneState())
+        }
+    }
+
     private fun exporting() = exportingState(framePreview = ballPreview())
 
     private fun error(reason: ExportFailure) = ExportUiState.Error(optionsState(), reason)
@@ -177,6 +220,7 @@ class ExportScreenScreenshotTest {
                     onExport = {},
                     mrec = { DesignMrec(it) },
                     waitMrec = { DesignMrec(it) },
+                    doneNative = { NativeAdCard(DesignNative, NativeAdSize.MEDIUM, it) },
                     scrollState = scrollState,
                 )
             }
@@ -204,5 +248,14 @@ class ExportScreenScreenshotTest {
     private companion object {
         /** Height of the status bar on the design images. */
         val DesignStatusBar = 28.dp
+
+        val DesignNative = NativeAdAssets(
+            headline = "Sponsored app name",
+            advertiser = "Advertiser",
+            body = null,
+            callToAction = "Install",
+            icon = null,
+            hasMedia = true,
+        )
     }
 }

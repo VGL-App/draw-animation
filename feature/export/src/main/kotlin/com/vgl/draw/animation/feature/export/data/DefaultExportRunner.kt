@@ -32,6 +32,8 @@ internal class DefaultExportRunner(
     private val ioDispatcher: CoroutineDispatcher,
     private val freeBytes: (File) -> Long = File::getUsableSpace,
 ) : ExportRunner {
+    override val turn = Mutex()
+
     private val mutex = Mutex()
 
     override suspend fun run(
