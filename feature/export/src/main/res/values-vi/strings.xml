@@ -39,11 +39,15 @@
     <string name="export_error_size">Dự án của bạn vẫn an toàn. Máy này không làm được video 1080p. Hãy quay lại, chọn 720p rồi thử lại.</string>
     <string name="export_error_other">Dự án của bạn vẫn an toàn. Có lỗi khi làm file. Hãy thử lại.</string>
     <string name="export_back_to_editor">Về màn vẽ</string>
+    <string name="export_saved">Đã lưu vào Thư viện</string>
+    <string name="export_share">Chia sẻ</string>
+    <string name="export_open_gallery">Mở trong Thư viện</string>
     <string name="export_stopped">Đã dừng xuất vì bạn rời ứng dụng. Bấm Xuất để làm lại.</string>
 
     <!-- Not on the design -->
     <string name="export_close">Đóng</string>
-    <string name="export_coming_soon">Sắp ra mắt</string>
+    <string name="export_file_gone">File này không còn trong Thư viện.</string>
+    <string name="export_no_app">Máy không có ứng dụng nào mở được file này.</string>
     <string name="export_open_failed">Không mở được dự án này.</string>
     <string name="export_retry">Thử lại</string>
     <string name="export_unlock_title">Mở thêm tùy chọn?</string>

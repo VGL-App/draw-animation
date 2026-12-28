@@ -231,7 +231,7 @@ internal fun ExportErrorContent(
 }
 
 @Composable
-private fun PlainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PlainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     TextButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = TouchTarget),

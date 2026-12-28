@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.export
 
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,9 +14,13 @@ import com.vgl.draw.animation.feature.export.data.ExportFailure
 import com.vgl.draw.animation.feature.export.data.ExportRepository
 import com.vgl.draw.animation.feature.export.data.ExportRunResult
 import com.vgl.draw.animation.feature.export.data.ExportRunner
+import com.vgl.draw.animation.feature.export.data.GallerySaveResult
 import com.vgl.draw.animation.feature.export.data.GallerySaver
+import com.vgl.draw.animation.feature.export.data.SavedExport
+import com.vgl.draw.animation.feature.export.encode.ExportTimeline
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.model.ExportOptions
+import com.vgl.draw.animation.feature.export.model.ExportedFiles
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.util.Locale
@@ -24,19 +29,17 @@ import kotlin.math.ceil
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Milliseconds that only go forward, for the time left of an export. */
@@ -48,11 +51,11 @@ fun interface ExportClock {
  * The Export screen (spec export, KB-1 to KB-7). First the options: format, quality and watermark of the project of the
  * destination. PNG sequence, Transparent GIF and turning the watermark off ([ExportExtra]) are locked until the
  * screen reports the rewarded action granted ([onExtrasGranted]); one grant opens the three for this visit of the
- * screen. Then one export at a time, over an [ExportRunner]: it ends with the files made, an error, a cancel, or the
- * user leaving the app ([onLeftApp]), and always goes back to the same choices. The files are not saved yet: they
- * are thrown away and the screen says "Coming soon" (T-046).
+ * screen. Then one export at a time, over an [ExportRunner] and a [GallerySaver]: it ends with the files in the
+ * gallery, an error, a cancel, or the user leaving the app ([onLeftApp]). All but the first go back to the same
+ * choices and leave nothing in the gallery.
  *
- * The choices and the unlock are kept in the saved state, so they come back after a rotation and after the system
+ * The choices, the unlock and a finished export are kept in the saved state, so they come back after the system
  * stopped the app; a screen opened again starts from the defaults, locked (spec export, question 2). The screen does
  * not read the Export flag: a flag going off never interrupts a visit (KB-10); the drawing screen hides its way in.
  * Logs never hold the id or the name of the project (ADR-0019).
@@ -72,11 +75,6 @@ class ExportViewModel @Inject constructor(
 
     /** True when the last export stopped because the user left the app, until the screen has said so. */
     val stoppedNotice: StateFlow<Boolean> = savedState.getStateFlow(KEY_STOPPED, false)
-
-    private val finishedEvents = Channel<Unit>(Channel.CONFLATED)
-
-    /** An export made its files, which have no place to go yet. */
-    val finished: Flow<Unit> = finishedEvents.receiveAsFlow()
 
     private var openJob: Job? = null
     private var exportJob: Job? = null
@@ -103,19 +101,21 @@ class ExportViewModel @Inject constructor(
                 state.value = ExportUiState.Failed
                 return@launch
             }
-            state.value = ExportUiState.Options(
+            val choices = ExportUiState.Options(
                 project = project,
                 preview = null,
                 options = savedOptions(project),
                 extrasUnlocked = savedState.get<Boolean>(KEY_UNLOCKED) == true,
             )
-            logger.info(LOG_TAG, "State: Options")
+            val saved = keptExport()
+            state.value = if (saved == null) choices else ExportUiState.Done(choices, saved)
+            logger.info(LOG_TAG, if (saved == null) "State: Options" else "State: Done (again)")
             try {
                 val preview = repository.preview(project)
                 state.update {
                     // An export may have started, or ended, before the picture was read.
-                    val choices = it.choices
-                    if (choices?.project === project) it.withChoices(choices.copy(preview = preview)) else it
+                    val current = it.choices
+                    if (current?.project === project) it.withChoices(current.copy(preview = preview)) else it
                 }
             } catch (e: IOException) {
                 // The screen works without the picture.
@@ -220,7 +220,10 @@ class ExportViewModel @Inject constructor(
         savedState[KEY_STOPPED] = false
     }
 
-    /** Back to the options at once; the runner deletes its files behind. False when nothing is being exported. */
+    /**
+     * Back to the options at once; the runner and the saver delete their files behind. False when nothing is being
+     * exported.
+     */
     private fun stopExport(): Boolean {
         val current = state.value as? ExportUiState.Exporting ?: return false
         exportJob?.cancel()
@@ -233,38 +236,79 @@ class ExportViewModel @Inject constructor(
         state.value = next
     }
 
-    private suspend fun export(project: Project, options: ExportOptions) {
-        val result = withProgress(project) { progress ->
-            // Deleted in here: a cancel while the last picture is still being read would lose the result.
-            runner.run(project, options, progress::onFrameDone).also { if (it is ExportRunResult.Done) discardFiles() }
-        }
-        // The runner may come back with a result though the export was cancelled meanwhile.
-        currentCoroutineContext().ensureActive()
-        val base = state.value.choices ?: return
-        when (result) {
-            is ExportRunResult.Done -> {
-                endExport(base)
-                finishedEvents.trySend(Unit)
+    /**
+     * One at a time, from the first frame to the last file deleted: an export started right after a cancel waits until
+     * the one before has cleaned the gallery and thrown away its temporary files, else those of the new one would go.
+     */
+    private suspend fun export(project: Project, options: ExportOptions) = runner.turn.withLock {
+        var made = false
+        try {
+            val result = withProgress(project) { progress ->
+                // Noted in here: a cancel while the last picture is still being read would lose the result.
+                runner.run(project, options, progress::onFrameDone).also { made = it is ExportRunResult.Done }
             }
-            is ExportRunResult.Failed -> {
-                val reason = if (result.reason is ExportFailure.LowStorage) "low_storage" else "other"
-                analytics.log(
-                    AnalyticsEvent(
-                        EVENT_EXPORT_FAIL,
-                        mapOf(PARAM_FORMAT to options.format.code, PARAM_REASON to reason),
-                    ),
-                )
-                logger.warn(LOG_TAG, "State: Error (${result.reason})")
-                endExport(ExportUiState.Error(base, result.reason))
+            // The runner may come back with a result though the export was cancelled meanwhile.
+            currentCoroutineContext().ensureActive()
+            when (result) {
+                is ExportRunResult.Done -> save(project, options, result.files)
+                is ExportRunResult.Failed -> showError(options, result.reason)
+            }
+        } finally {
+            if (made) discardFiles()
+        }
+    }
+
+    private suspend fun save(project: Project, options: ExportOptions, files: ExportedFiles) {
+        // Every frame is made; the copy takes a moment more.
+        updateExporting { it.copy(framesDone = it.frameCount, secondsLeft = null) }
+        when (val result = saver.save(project, options, files)) {
+            // At once, with nothing that waits in between: a cancel now would leave the files in the gallery.
+            is GallerySaveResult.Saved -> showDone(project, options, result.export)
+            is GallerySaveResult.Failed -> {
+                currentCoroutineContext().ensureActive()
+                showError(options, result.reason)
             }
         }
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun onShared(result: OpenResult) = Unit
+    private fun showDone(project: Project, options: ExportOptions, saved: SavedExport) {
+        val base = state.value.choices ?: return
+        keep(saved)
+        endExport(ExportUiState.Done(base, saved))
+        logger.info(LOG_TAG, "State: Done (${saved.uris.size})")
+        val timeline = ExportTimeline(project.frames.map { it.hold }, project.frameRate.fps)
+        analytics.log(
+            AnalyticsEvent(
+                EVENT_EXPORT_SUCCESS,
+                mapOf(
+                    PARAM_FORMAT to options.format.code,
+                    PARAM_FRAME_COUNT to project.frames.size.toString(),
+                    PARAM_DURATION_MS to (timeline.durationMicros / MICROS_PER_MILLI).toString(),
+                ),
+            ),
+        )
+    }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun onGalleryOpened(result: OpenResult) = Unit
+    private fun showError(options: ExportOptions, reason: ExportFailure) {
+        val base = state.value.choices ?: return
+        analytics.log(
+            AnalyticsEvent(
+                EVENT_EXPORT_FAIL,
+                mapOf(
+                    PARAM_FORMAT to options.format.code,
+                    PARAM_REASON to if (reason is ExportFailure.LowStorage) "low_storage" else "other",
+                ),
+            ),
+        )
+        logger.warn(LOG_TAG, "State: Error ($reason)")
+        endExport(ExportUiState.Error(base, reason))
+    }
+
+    /** "Share" was tapped. */
+    fun onShared(result: OpenResult) = logger.info(LOG_TAG, "Share: $result")
+
+    /** "Open in Gallery" was tapped. */
+    fun onGalleryOpened(result: OpenResult) = logger.info(LOG_TAG, "Open in gallery: $result")
 
     /** Shows the progress and the frames being made while [block] runs. */
     private suspend fun <T> withProgress(project: Project, block: suspend (ExportProgress) -> T): T = coroutineScope {
@@ -332,6 +376,27 @@ class ExportViewModel @Inject constructor(
         savedState[KEY_WATERMARK] = options.watermark
     }
 
+    /**
+     * Keeps the export for a screen that comes back after the system stopped the app: on a phone with little memory,
+     * opening the gallery is enough. The done state is left only with the screen, whose saved state goes with it.
+     */
+    private fun keep(export: SavedExport) {
+        // Above the most one share holds only the first is opened; one more than that still tells there are too many.
+        savedState[KEY_DONE_URIS] = ArrayList(export.uris.take(MAX_SHARED_FILES + 1))
+        savedState[KEY_DONE_MIME_TYPE] = export.mimeType
+        savedState[KEY_DONE_BYTES] = export.totalBytes
+        savedState[KEY_DONE_PATH] = export.path
+    }
+
+    private fun keptExport(): SavedExport? {
+        return SavedExport(
+            uris = savedState.get<ArrayList<Uri>>(KEY_DONE_URIS) ?: return null,
+            mimeType = savedState.get<String>(KEY_DONE_MIME_TYPE) ?: return null,
+            path = savedState.get<String>(KEY_DONE_PATH) ?: return null,
+            totalBytes = savedState.get<Long>(KEY_DONE_BYTES) ?: return null,
+        )
+    }
+
     /** What was chosen before the system stopped the app; the defaults when the screen opens. */
     private fun savedOptions(project: Project): ExportOptions {
         val format = savedState.get<String>(KEY_FORMAT)
@@ -356,6 +421,11 @@ class ExportViewModel @Inject constructor(
 
         /** An export ended with an error (spec export, section 6). */
         const val EVENT_EXPORT_FAIL = "export_fail"
+
+        /** An export is in the gallery (spec export, section 6). */
+        const val EVENT_EXPORT_SUCCESS = "export_success"
+        const val PARAM_FRAME_COUNT = "frame_count"
+        const val PARAM_DURATION_MS = "duration_ms"
         const val PARAM_FORMAT = "format"
         const val PARAM_QUALITY = "quality"
         const val PARAM_WATERMARK = "watermark"
@@ -370,7 +440,12 @@ class ExportViewModel @Inject constructor(
         const val KEY_REQUESTED = "requested"
         const val KEY_EXPORTING = "exporting"
         const val KEY_STOPPED = "stopped"
+        const val KEY_DONE_URIS = "done_uris"
+        const val KEY_DONE_MIME_TYPE = "done_mime_type"
+        const val KEY_DONE_BYTES = "done_bytes"
+        const val KEY_DONE_PATH = "done_path"
         const val PREVIEW_PERIOD_MILLIS = 500L
+        private const val MICROS_PER_MILLI = 1_000L
     }
 }
 

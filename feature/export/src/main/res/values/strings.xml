@@ -43,11 +43,15 @@
     <string name="export_error_size">Your project is safe. This phone can\'t make a 1080p video. Go back, choose 720p and try again.</string>
     <string name="export_error_other">Your project is safe. Something went wrong while making the file. Please try again.</string>
     <string name="export_back_to_editor">Back to editor</string>
+    <string name="export_saved">Saved to Gallery</string>
+    <string name="export_share">Share</string>
+    <string name="export_open_gallery">Open in Gallery</string>
     <string name="export_stopped">Export stopped because you left the app. Tap Export to start again.</string>
 
     <!-- Not on the design -->
     <string name="export_close">Close</string>
-    <string name="export_coming_soon">Coming soon</string>
+    <string name="export_file_gone">This file is no longer in the Gallery.</string>
+    <string name="export_no_app">No app on this phone can open this file.</string>
     <string name="export_open_failed">Can\'t open this project.</string>
     <string name="export_retry">Try again</string>
     <string name="export_unlock_title">Unlock extra options?</string>
@@ -60,6 +64,8 @@
     <string name="export_ratio_9_16" translatable="false">9:16</string>
     <string name="export_ratio_16_9" translatable="false">16:9</string>
     <string name="export_ratio_1_1" translatable="false">1:1</string>
+    <!-- Path of the saved file or folder, its size -->
+    <string name="export_saved_path" translatable="false">%1$s · %2$s</string>
     <!-- Aspect ratio, width and height in pixels -->
     <string name="export_canvas" translatable="false">%1$s · %2$d × %3$d</string>
 </resources>
