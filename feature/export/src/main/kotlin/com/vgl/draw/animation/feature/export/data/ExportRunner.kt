@@ -3,9 +3,16 @@ package com.vgl.draw.animation.feature.export.data
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.feature.export.model.ExportOptions
 import com.vgl.draw.animation.feature.export.model.ExportedFiles
+import kotlinx.coroutines.sync.Mutex
 
 /** Runs one export at a time and owns its temporary files (spec export, KB-4, KB-6, KB-7). */
 interface ExportRunner {
+    /**
+     * Held from the first frame of an export until its files are saved or deleted. Here and not in the screen: a
+     * screen closed and opened again must also wait for the one before to clean up, which [discard]s.
+     */
+    val turn: Mutex
+
     /**
      * Makes the files of [project]. [onFrameDone] is called after each frame with (done, total), on the encoding
      * thread. Throws only cancellation, and then leaves no file. The files of [ExportRunResult.Done] stay until

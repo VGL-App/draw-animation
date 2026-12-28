@@ -29,10 +29,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -48,6 +53,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.vgl.draw.animation.core.ads.AdPlacement
 import com.vgl.draw.animation.core.ads.AdSlot
 import com.vgl.draw.animation.core.ads.InContentAds
+import com.vgl.draw.animation.core.ads.NativeAdSlot
+import com.vgl.draw.animation.core.ads.rememberMarkLeavingApp
+import com.vgl.draw.animation.core.ads.rememberShowFullScreenAd
 import com.vgl.draw.animation.core.designsystem.component.PrimaryButton
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
 import com.vgl.draw.animation.core.project.model.Resolution
@@ -68,15 +76,22 @@ internal val TouchTarget = 48.dp
 private val LowWindowMaxHeight = 480.dp
 private val LowTopBarMinHeight = 48.dp
 
-private val InContentPlacements = listOf(AdPlacement.EXPORT_OPTIONS_MREC, AdPlacement.EXPORT_WAIT_MREC)
+private val InContentPlacements =
+    listOf(AdPlacement.EXPORT_OPTIONS_MREC, AdPlacement.EXPORT_WAIT_MREC, AdPlacement.EXPORT_DONE_NATIVE)
 
 /**
  * Stateful entry point used by navigation (spec export, KB-1 to KB-7). [onClose] leaves the screen; the system Back
- * is left to the navigation host, except during an export, which it cancels. A tap on an option still locked changes nothing and starts [unlock], whose grant
- * goes to the view model, so it is not lost when the activity is built again under the ad. [unlock] is the rewarded
- * ad `export_rw_extra` with its dialog, [mrec] draws `export_options_mrec` and [waitMrec] `export_wait_mrec`; tests
- * pass fakes. Leaving the app stops an export, a rotation or a fold does not; the screen stays on meanwhile, because
- * a screen that turns itself off would stop it too. "Coming soon" shows until the files are saved (T-046).
+ * is left to the navigation host, except during an export, which it cancels, and once the files are saved. A tap on
+ * an option still locked changes nothing and starts [unlock], whose grant goes to the view model, so it is not lost
+ * when the activity is built again under the ad. Leaving the app stops an export, a rotation or a fold does not; the
+ * screen stays on meanwhile, because a screen that turns itself off would stop it too.
+ *
+ * Every way out of the saved state shows [leaveAd] first, which calls `onFinished` once it closed, at once when
+ * nothing shows. That the user is leaving is saved: built again under the ad, the screen closes without another one.
+ *
+ * [unlock] is the rewarded ad `export_rw_extra` with its dialog, [mrec] draws `export_options_mrec`, [waitMrec]
+ * `export_wait_mrec`, [doneNative] `export_done_native`, [leaveAd] shows `export_interstitial`, and [onLeftApp] tells
+ * the ads that the user went to another app from here. Tests pass fakes.
  */
 @Composable
 internal fun ExportRoute(
@@ -90,15 +105,24 @@ internal fun ExportRoute(
     },
     mrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_OPTIONS_MREC, it) },
     waitMrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_WAIT_MREC, it) },
+    doneNative: @Composable (Modifier) -> Unit = {
+        NativeAdSlot(AdPlacement.EXPORT_DONE_NATIVE, it, keepSpaceWhenEmpty = true)
+    },
+    leaveAd: @Composable (onFinished: () -> Unit) -> () -> Unit = {
+        rememberShowFullScreenAd(AdPlacement.EXPORT_INTERSTITIAL, it)
+    },
+    onLeftApp: () -> Unit = rememberMarkLeavingApp(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val comingSoon = stringResource(R.string.export_coming_soon)
+    val noApp = stringResource(R.string.export_no_app)
+    val fileGone = stringResource(R.string.export_file_gone)
     val stopped = stringResource(R.string.export_stopped)
     val stoppedNotice by viewModel.stoppedNotice.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val activity = LocalActivity.current
+    val context = LocalContext.current
     val extras = unlock(uiState.choices?.extrasUnlocked == true, viewModel::onExtrasGranted)
 
     BackHandler(enabled = uiState is ExportUiState.Exporting) { viewModel.onCancel() }
@@ -106,12 +130,14 @@ internal fun ExportRoute(
         if (activity?.isChangingConfigurations != true) viewModel.onLeftApp()
     }
     if (uiState is ExportUiState.Exporting) KeepScreenOn()
-    LaunchedEffect(viewModel) {
-        viewModel.finished.collect {
-            scope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(comingSoon)
-            }
+    val leaveDone = rememberLeaveOnce(onClose, leaveAd)
+    BackHandler(enabled = uiState is ExportUiState.Done) { leaveDone() }
+    val afterOpening: (OpenResult) -> Unit = { result ->
+        snackbarHostState.currentSnackbarData?.dismiss()
+        when (result) {
+            OpenResult.OPENED -> onLeftApp()
+            OpenResult.NO_APP -> scope.launch { snackbarHostState.showSnackbar(noApp) }
+            OpenResult.FILE_GONE -> scope.launch { snackbarHostState.showSnackbar(fileGone) }
         }
     }
     LaunchedEffect(stoppedNotice) {
@@ -126,7 +152,7 @@ internal fun ExportRoute(
         uiState = uiState,
         adRequired = extras.adRequired,
         snackbarHostState = snackbarHostState,
-        onClose = onClose,
+        onClose = { if (uiState is ExportUiState.Done) leaveDone() else onClose() },
         onRetry = viewModel::open,
         onFormatClick = { if (viewModel.onFormatClick(it)) extras.start() },
         onResolutionClick = viewModel::onResolutionClick,
@@ -138,9 +164,55 @@ internal fun ExportRoute(
         },
         onCancel = viewModel::onCancel,
         onTryAgain = viewModel::onTryAgain,
+        onShare = {
+            (uiState as? ExportUiState.Done)?.let { done ->
+                context.shareExport(done.saved).also(viewModel::onShared).also(afterOpening)
+            }
+        },
+        onOpenGallery = {
+            (uiState as? ExportUiState.Done)?.let { done ->
+                context.openInGallery(done.saved).also(viewModel::onGalleryOpened).also(afterOpening)
+            }
+        },
         mrec = mrec,
         waitMrec = waitMrec,
+        doneNative = doneNative,
     )
+}
+
+/** An action that shows [leaveAd] and then calls [onClose], once however often it is called. */
+@Composable
+private fun rememberLeaveOnce(
+    onClose: () -> Unit,
+    leaveAd: @Composable (onFinished: () -> Unit) -> () -> Unit,
+): () -> Unit {
+    val currentOnClose by rememberUpdatedState(onClose)
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    // Not a state: nothing is drawn from it. Set once closed, and when this composition leaves: an onFinished it handed
+    // to the ad must then not close the screen that came after it.
+    val closed = remember { ClosedMark() }
+    DisposableEffect(Unit) { onDispose { closed.value = true } }
+    val close: () -> Unit = {
+        if (!closed.value) {
+            closed.value = true
+            currentOnClose()
+        }
+    }
+    val showAd = leaveAd(close)
+    val leavingAtStart = remember { leaving }
+    LaunchedEffect(Unit) {
+        if (leavingAtStart) close()
+    }
+    return {
+        if (!leaving) {
+            leaving = true
+            showAd()
+        }
+    }
+}
+
+private class ClosedMark {
+    var value = false
 }
 
 @Composable
@@ -158,7 +230,8 @@ private fun KeepScreenOn() {
  * centred (spec export, question 12), laid out from the space it is given. [adRequired]: a locked option would ask
  * for an ad, so the locked options carry their "Ad" marks. [mrec] sits under the card of the project. [scrollState]
  * is a parameter so screenshots can open scrolled to the end. During an export the screen has no close button, only
- * "Cancel" ([onCancel]), and [waitMrec]; an error has no ad. Messages show above the pinned button.
+ * "Cancel" ([onCancel]), and [waitMrec]; an error has no ad; files saved have [doneNative]. Messages show above the
+ * pinned buttons.
  *
  * The root is a [Surface]: it gives the texts and the close icon their color in the dark theme.
  */
@@ -176,8 +249,13 @@ internal fun ExportScreen(
     modifier: Modifier = Modifier,
     onCancel: () -> Unit = {},
     onTryAgain: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onOpenGallery: () -> Unit = {},
     mrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_OPTIONS_MREC, it) },
     waitMrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_WAIT_MREC, it) },
+    doneNative: @Composable (Modifier) -> Unit = {
+        NativeAdSlot(AdPlacement.EXPORT_DONE_NATIVE, it, keepSpaceWhenEmpty = true)
+    },
     scrollState: ScrollState = rememberScrollState(),
 ) {
     // The same list in every state: a new one would count as a new screen.
@@ -208,11 +286,16 @@ internal fun ExportScreen(
                             )
                             is ExportUiState.Exporting -> ExportProgressContent(uiState, onCancel, waitMrec)
                             is ExportUiState.Error -> ExportErrorContent(uiState.reason, low, onTryAgain, onClose)
+                            is ExportUiState.Done ->
+                                ExportDoneContent(uiState, low, onOpenGallery, onBack = onClose, doneNative)
                             ExportUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
                             ExportUiState.Loading -> Unit
                         }
                         // Above the pinned button: one message asks to tap it.
                         SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+                    }
+                    if (uiState is ExportUiState.Done) {
+                        ExportDoneButtons(low, onShare, onOpenGallery, onBack = onClose)
                     }
                     if (uiState is ExportUiState.Options) {
                         PrimaryButton(
@@ -315,6 +398,13 @@ object ExportTestTags {
     const val ERROR = "export_error"
     const val ERROR_RETRY = "export_error_retry"
     const val ERROR_BACK = "export_error_back"
+    const val DONE = "export_done"
+    const val SHARE = "export_share"
+    const val OPEN_GALLERY = "export_open_gallery"
+    const val DONE_BACK = "export_done_back"
+
+    /** The place of `export_done_native`, with the space it keeps. */
+    const val DONE_NATIVE = "export_done_native"
 
     /** `export_format_mp4`, `export_format_png_sequence`, and so on. */
     fun format(format: ExportFormat): String = "export_format_" + format.name.lowercase(Locale.ROOT)

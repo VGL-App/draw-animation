@@ -3,6 +3,7 @@ package com.vgl.draw.animation.feature.export
 import androidx.compose.ui.graphics.ImageBitmap
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.feature.export.data.ExportFailure
+import com.vgl.draw.animation.feature.export.data.SavedExport
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.model.ExportOptions
 
@@ -41,6 +42,9 @@ sealed interface ExportUiState {
 
     /** The export with the choices of [base] did not finish. */
     data class Error(val base: Options, val reason: ExportFailure) : ExportUiState
+
+    /** The export with the choices of [base] is in the gallery. */
+    data class Done(val base: Options, val saved: SavedExport) : ExportUiState
 }
 
 /** The choices behind this state, null when no project is open. */
@@ -49,6 +53,7 @@ internal val ExportUiState.choices: ExportUiState.Options?
         is ExportUiState.Options -> this
         is ExportUiState.Exporting -> base
         is ExportUiState.Error -> base
+        is ExportUiState.Done -> base
         ExportUiState.Loading, ExportUiState.Failed -> null
     }
 
@@ -57,6 +62,7 @@ internal fun ExportUiState.withChoices(choices: ExportUiState.Options): ExportUi
     is ExportUiState.Options -> choices
     is ExportUiState.Exporting -> copy(base = choices)
     is ExportUiState.Error -> copy(base = choices)
+    is ExportUiState.Done -> copy(base = choices)
     ExportUiState.Loading, ExportUiState.Failed -> this
 }
 

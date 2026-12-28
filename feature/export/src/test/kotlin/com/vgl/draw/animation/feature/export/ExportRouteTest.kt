@@ -1,11 +1,17 @@
 package com.vgl.draw.animation.feature.export
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -31,6 +37,7 @@ import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.feature.export.data.ExportFailure
 import com.vgl.draw.animation.feature.export.data.ExportRunResult
+import com.vgl.draw.animation.feature.export.data.GallerySaveResult
 import com.vgl.draw.animation.feature.export.model.ExportFormat
 import com.vgl.draw.animation.feature.export.navigation.ExportDestination
 import org.junit.Assert.assertEquals
@@ -38,6 +45,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -61,13 +69,32 @@ class ExportRouteTest {
     private val analytics = RecordingAnalytics()
     private val logger = RecordingAppLogger()
     private val runner = FakeExportRunner()
+    private val saver = FakeGallerySaver()
     private var closeCalls = 0
+    private var leftAppCalls = 0
+
+    /** How often the ad for leaving was asked for; it stays open until the test calls [adClosed]. */
+    private var leaveAds = 0
+    private var adClosed: (() -> Unit)? = null
+    private var noLeaveAd = false
     private var realUnlock = false
     private var starts = 0
 
     /** What the route handed to the unlock of its latest composition. */
     private var onGranted: ((Boolean) -> Unit)? = null
     private var unlockedGiven: Boolean? = null
+
+    private fun fakeLeaveAd(onFinished: () -> Unit): () -> Unit = {
+        leaveAds++
+        if (noLeaveAd) onFinished() else adClosed = onFinished
+    }
+
+    /** Thrown by the next start of an activity. */
+    private var openError: RuntimeException? = null
+
+    private inner class Opening(base: Context) : ContextWrapper(base) {
+        override fun startActivity(intent: Intent) = openError?.let { throw it } ?: super.startActivity(intent)
+    }
 
     @Composable
     private fun Content() {
@@ -78,29 +105,38 @@ class ExportRouteTest {
             ) {
                 composable<ExportDestination> {
                     val viewModel = viewModel {
-                        ExportViewModel(createSavedStateHandle(), repository, analytics, logger, runner, { 0L })
+                        ExportViewModel(createSavedStateHandle(), repository, analytics, logger, runner, { 0L }, saver)
                     }
-                    if (realUnlock) {
-                        ExportRoute(
-                            onClose = { closeCalls++ },
-                            viewModel = viewModel,
-                            mrec = { FakeMrec(it) },
-                            waitMrec = { FakeMrec(it) },
-                        )
-                    } else {
-                        ExportRoute(
-                            onClose = { closeCalls++ },
-                            viewModel = viewModel,
-                            unlock = { unlocked, granted ->
-                                SideEffect {
-                                    onGranted = granted
-                                    unlockedGiven = unlocked
-                                }
-                                ExportUnlock(adRequired = true, start = { starts++ })
-                            },
-                            mrec = { FakeMrec(it) },
-                            waitMrec = { FakeMrec(it) },
-                        )
+                    val base = LocalContext.current
+                    CompositionLocalProvider(LocalContext provides remember(base) { Opening(base) }) {
+                        if (realUnlock) {
+                            ExportRoute(
+                                onClose = { closeCalls++ },
+                                viewModel = viewModel,
+                                mrec = { FakeMrec(it) },
+                                waitMrec = { FakeMrec(it) },
+                                doneNative = { FakeNative(it) },
+                                leaveAd = { fakeLeaveAd(it) },
+                                onLeftApp = { leftAppCalls++ },
+                            )
+                        } else {
+                            ExportRoute(
+                                onClose = { closeCalls++ },
+                                viewModel = viewModel,
+                                unlock = { unlocked, granted ->
+                                    SideEffect {
+                                        onGranted = granted
+                                        unlockedGiven = unlocked
+                                    }
+                                    ExportUnlock(adRequired = true, start = { starts++ })
+                                },
+                                mrec = { FakeMrec(it) },
+                                waitMrec = { FakeMrec(it) },
+                                doneNative = { FakeNative(it) },
+                                leaveAd = { fakeLeaveAd(it) },
+                                onLeftApp = { leftAppCalls++ },
+                            )
+                        }
                     }
                 }
             }
@@ -383,25 +419,170 @@ class ExportRouteTest {
         return composeRule.runOnUiThread { any(composeRule.activity.window.decorView) }
     }
 
+    private fun exists(tag: String) = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    private fun click(tag: String) {
+        composeRule.onNodeWithTag(tag).performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun endSave(result: GallerySaveResult = GallerySaveResult.Saved(savedExport())) {
+        composeRule.runOnUiThread { saver.saves.last().result.complete(result) }
+        composeRule.waitForIdle()
+    }
+
+    /** An export, saved. */
+    private fun showDone() {
+        show()
+        tapExport()
+        end(EMPTY_DONE)
+        endSave()
+        assertTrue(exists(ExportTestTags.DONE))
+    }
+
     @Test
-    fun done_showsComingSoon() {
+    fun done_showsSaved() {
         show()
         assertEquals("leftovers", 1, runner.discards)
-        composeRule.mainClock.autoAdvance = false
-        assertTrue("no message before", !hasText("Coming soon"))
-        composeRule.onNodeWithTag(ExportTestTags.START).performClick()
-        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        tapExport()
         assertEquals(1, runner.runs.size)
-        assertTrue("no message while exporting", !hasText("Coming soon"))
-        assertTrue(exporting())
+        assertTrue(!hasText("Saved to Gallery"))
+        end(EMPTY_DONE)
+        assertTrue("still copying", exporting())
+        assertTrue(!hasText("Saved to Gallery"))
+        assertEquals(1, runner.discards)
 
-        composeRule.runOnUiThread { runner.runs.single().result.complete(EMPTY_DONE) }
-        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
-        assertTrue("message shown", hasText("Coming soon"))
-        // The files are gone, the screen is back at the same choices.
+        endSave()
+        assertTrue(hasText("Saved to Gallery"))
+        assertTrue(hasText("Movies/Frameloop/Bouncing ball.mp4 · 2.4 MB"))
+        assertTrue(!exists(ExportTestTags.START))
         assertEquals(2, runner.discards)
-        composeRule.onNodeWithTag(ExportTestTags.START).assertTextEquals("Export MP4")
         assertEquals(0, closeCalls)
+        assertEquals(0, leaveAds)
+    }
+
+    @Test
+    fun leaveDone_adThenClose() {
+        showDone()
+        // Each way out, twice as an impatient user, asks for one ad and closes once it is closed.
+        click(ExportTestTags.DONE_BACK)
+        click(ExportTestTags.CLOSE)
+        assertTrue(backTaken())
+        pressBack()
+        assertEquals(1, leaveAds)
+        assertEquals("under the ad", 0, closeCalls)
+        composeRule.runOnUiThread {
+            adClosed!!()
+            adClosed!!()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, closeCalls)
+    }
+
+    @Test
+    fun leaveDone_closeButton() {
+        showDone()
+        click(ExportTestTags.CLOSE)
+        assertEquals(1, leaveAds)
+        assertEquals(0, closeCalls)
+    }
+
+    @Test
+    fun leaveDone_systemBack() {
+        showDone()
+        pressBack()
+        assertEquals(1, leaveAds)
+        assertEquals(0, closeCalls)
+    }
+
+    @Test
+    fun leaveDone_noAd_closesAtOnce() {
+        noLeaveAd = true
+        showDone()
+        click(ExportTestTags.DONE_BACK)
+        assertEquals(1, closeCalls)
+    }
+
+    @Test
+    fun leaveDone_recreatedUnderAd_closesOnce() {
+        showDone()
+        click(ExportTestTags.DONE_BACK)
+        val ofOldScreen = adClosed!!
+        assertEquals(0, closeCalls)
+        recreate()
+        assertEquals("closed without another ad", 1, closeCalls)
+        composeRule.runOnUiThread { ofOldScreen() }
+        composeRule.waitForIdle()
+        assertEquals(1, closeCalls)
+        assertEquals(1, leaveAds)
+    }
+
+    /** Only the saved state has an ad on the way out. */
+    @Test
+    fun leaveOthers_noAd() {
+        show()
+        click(ExportTestTags.CLOSE)
+        assertEquals(1, closeCalls)
+        tapExport()
+        end(ExportRunResult.Failed(ExportFailure.Other))
+        click(ExportTestTags.ERROR_BACK)
+        assertEquals(2, closeCalls)
+        assertEquals(0, leaveAds)
+    }
+
+    private fun startedActivity() = shadowOf(composeRule.activity).nextStartedActivity
+
+    @Test
+    fun share_staysOnDone() {
+        showDone()
+        click(ExportTestTags.SHARE)
+        assertEquals(Intent.ACTION_CHOOSER, startedActivity().action)
+        assertEquals(1, leftAppCalls)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+        assertTrue(hasText("Saved to Gallery"))
+        assertTrue(!hasText(STOPPED))
+
+        click(ExportTestTags.OPEN_GALLERY)
+        assertEquals(Intent.ACTION_VIEW, startedActivity().action)
+        assertEquals(2, leftAppCalls)
+        assertEquals(0, leaveAds)
+        assertEquals(0, closeCalls)
+    }
+
+    @Test
+    fun open_noApp_message() {
+        showDone()
+        shadowOf(composeRule.activity.application).checkActivities(true)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag(ExportTestTags.OPEN_GALLERY).performClick()
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue(hasText("No app on this phone can open this file."))
+        assertEquals("the ads are not told", 0, leftAppCalls)
+    }
+
+    @Test
+    fun fileDeletedMeanwhile_message() {
+        showDone()
+        composeRule.mainClock.autoAdvance = false
+        openError = SecurityException("no permission")
+        composeRule.onNodeWithTag(ExportTestTags.SHARE).performClick()
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        assertTrue(hasText("This file is no longer in the Gallery."))
+        assertEquals(0, leftAppCalls)
+    }
+
+    @Test
+    fun recreate_keepsDone() {
+        showDone()
+        recreate()
+        assertTrue(hasText("Saved to Gallery"))
+        assertEquals(0, closeCalls)
+        assertTrue(!keepsScreenOn())
+        // Control: the new screen leaves as the old one.
+        click(ExportTestTags.DONE_BACK)
+        assertEquals(1, leaveAds)
     }
 
     @Test

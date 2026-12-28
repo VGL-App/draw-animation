@@ -1,0 +1,58 @@
+ticket: T-046
+criterion: Vẽ một chấm rồi xuất MP4 thật từ nút "Export": màn xong hiện "Saved to Gallery" với đường dẫn trong Movies/Frameloop; xoay máy vẫn ở màn xong; "Back to editor" về màn vẽ; xuất lần nữa lưu file thứ hai có " (2)" (ảnh `done_again`)
+timeout: 300
+# Same entry as T-011: through onboarding to a new project.
+fresh
+consent decline 30
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" | id=loading_retry 60
+tap_if id=loading_retry
+wait id=onboarding_screen | text="Continue to app" | desc="Continue to app" 60
+tap_if text="Continue to app" | desc="Continue to app"
+wait id=onboarding_screen 30
+tap id=onboarding_button
+wait text="2 / 4" 10
+tap id=onboarding_button
+wait text="3 / 4" 10
+tap id=onboarding_button
+wait text="4 / 4" 10
+tap id=onboarding_button
+wait id=projects_screen 30
+tap id=projects_new
+wait id=new_project_screen 15
+wait id=new_project_create enabled=true 15
+tap id=new_project_create
+wait id=editor_canvas 30
+wait id=editor_tour_skip 10
+tap id=editor_tour_skip
+wait id=editor_toolbar 10
+tap id=editor_canvas
+wait text="Frame 1 / 1" 10
+tap id=editor_export
+wait id=export_start enabled=true 20
+tap id=export_start
+wait id=export_done 60
+expect text="Saved to Gallery"
+expect id=export_share
+expect id=export_open_gallery
+shot done
+device rotate landscape
+wait id=export_done 20
+expect id=export_share
+shot done_landscape
+device rotate portrait
+wait id=export_done_back 20
+tap id=export_done_back
+# The ad on the way out, when it is on and loaded: full screen, with a close button of its own (a text or a description,
+# by the version of its WebView). "Test Ad" first: the Export screen under it has a "Close" too.
+wait id=editor_canvas | id=nativeFullScreenClose | text="Test Ad" 30
+tap_if text="Close"
+tap_if desc="Close"
+wait id=editor_canvas | id=nativeFullScreenClose 20
+tap_if id=nativeFullScreenClose
+wait id=editor_canvas 20
+# Again: the file of the first time stays, this one gets a number.
+tap id=editor_export
+wait id=export_start enabled=true 20
+tap id=export_start
+wait id=export_done 60
+shot done_again
