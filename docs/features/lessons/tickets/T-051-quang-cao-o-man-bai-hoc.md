@@ -5,12 +5,12 @@ feature: lessons
 spec: features/lessons/spec.md
 scenarios: [KB-9]
 owner: Nhật
-status: backlog
+status: planned
 risk: high
 size: S
 depends_on: [T-007, T-050]
 sprint:
-plan:
+plan: features/lessons/plans/T-051-quang-cao-bai-hoc.md
 auto_run:
 created: 2026-11-22
 ---
