@@ -1,7 +1,7 @@
 ---
 ticket: T-046
 title: Xuất xong: lưu vào thư viện, chia sẻ, mở
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 3                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -353,3 +353,22 @@ Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên v�
 **Phiên bản 2** đã được Nhật duyệt và duyệt chéo ngày 2026-12-28, trong phiên. Phiên bản 3 thay nó sau khi thử trên điện thoại thật.
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261228-01, phiên bản plan 3
+
+- **Kết quả:** đã merge (PR #183, commit merge `7d3556e`, 2026-12-28 15:49 UTC).
+- **Nhánh, PR:** `claude/T-046-luu-thu-vien`, PR #183. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng, lấy code từ nhánh thử theo danh sách chạy. Test và khung rỗng `e0ac2da`, siết test `548f39d`, code `5ccec15` (trùng nhánh thử ở mọi file chính), ảnh so sánh `39ee1f0`. Năm ảnh chuẩn mới vẽ trên Linux, không ảnh cũ nào đổi.
+- **Test viết trước:** 60 trong 262 test của `:feature:export` và 1 test của `:app` đỏ đúng lý do. Hai test qua ngay (`noFreeName_failed`, `longestName_fits`) được thêm đối chứng rồi đỏ đúng lý do; `leaveOthers_noAd` là đối chứng mà mục 4 nêu, nên giữ. Năm test ảnh không đỏ vì ảnh chuẩn chưa có.
+- **Rà soát độc lập:** 0 chặn, 1 nên sửa, 5 ghi chú; rà soát lại phần sửa: 0 chặn, 0 nên sửa. Điểm nên sửa: `exportAgain_waitsForCleaning`, `exportOnNewScreen_waitsForCleaning` không kiểm thứ tự "`discard` của lượt 1 trước, rồi lượt 2 mới chạy".
+  - Lần siết đầu (đếm số lần `discard` khi lượt 2 bắt đầu) vẫn xanh khi đột biến, vì `discard` giả chạy một mạch.
+  - Lần hai giữ `discard` bằng cổng: đột biến đưa `discardFiles()` ra ngoài `runner.turn.withLock` làm đỏ cả hai test ("the temporary files are still there expected:<1> but was:<2>"), code thật thì xanh.
+- **File test đổi sau commit test:** `ExportViewModelTest.kt`, `Fakes.kt`, đúng thay đổi vừa nêu; bỏ hai câu đếm của chính phiên, không câu nào của mục 4 bị nới.
+- **Kết quả CI:**
+  - `scripts/check.sh`: "Test JVM: 5001 test, 0 lỗi. Ảnh screenshot: 277", "Cổng chất lượng: QUA".
+  - `scripts/design-compare.sh export`: `done` 3.2% (sáng), 7.5% (tối).
+  - `pr-check` 52326213347 xanh, một vòng.
+  - `main-guard`: đang chạy lúc ghi nhật ký này
+- **Lệch so với plan:** Không có. Không tệp nào ngoài mục 3.2.
+- **Việc còn lại:** quyền Android 8, 9 (T-047); nút "Back" khi mở từ bài học (T-053).
+- **Cần người xem:** các bước máy thật và ghi chú của rà soát, ở báo cáo phiên.
