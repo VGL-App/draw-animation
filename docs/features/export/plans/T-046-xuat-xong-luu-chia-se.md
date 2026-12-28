@@ -368,7 +368,7 @@ Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên v�
   - `scripts/check.sh`: "Test JVM: 5001 test, 0 lỗi. Ảnh screenshot: 277", "Cổng chất lượng: QUA".
   - `scripts/design-compare.sh export`: `done` 3.2% (sáng), 7.5% (tối).
   - `pr-check` 52326213347 xanh, một vòng.
-  - `main-guard`: đang chạy lúc ghi nhật ký này
+  - `main-guard`: 52329910306 xanh (guard, ui-test).
 - **Lệch so với plan:** Không có. Không tệp nào ngoài mục 3.2.
 - **Việc còn lại:** quyền Android 8, 9 (T-047); nút "Back" khi mở từ bài học (T-053).
 - **Cần người xem:** các bước máy thật và ghi chú của rà soát, ở báo cáo phiên.
