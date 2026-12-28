@@ -1,16 +1,16 @@
 ---
 ticket: T-046
 title: Xuất xong: lưu vào thư viện, chia sẻ, mở
-status: draft                # draft | approved | stopped | done
+status: approved                # draft | approved | stopped | done
 version: 2                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 14.4M        # trung vị cỡ M của scripts/token-usage.py estimate (37 task)
 blocking_points: [ads, analytics] # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật               # người duyệt
+cross_reviewer: Nhật         # bắt buộc khi risk_level là high
+approved_at: 2026-12-28
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -116,7 +116,7 @@ data class SavedExport(val uris: List<Uri>, val mimeType: String, val path: Stri
 - Icon: `Icons.Rounded.PhotoLibrary` không có trong bộ icon lõi mà module dùng, và `Icons.Rounded.CheckCircle` là bản tô kín, khác thiết kế; hai icon này là tệp vector riêng, vẽ theo Material Symbols (Rounded, không tô).
 - `testTag` mới: `export_done`, `export_share`, `export_open_gallery`, `export_done_back`, `export_done_native`.
 
-**Chữ mới** (tiếng Anh, tiếng Việt): "Saved to Gallery" ("Đã lưu vào Thư viện"), "%1$s · %2$s" (không dịch), "Share" ("Chia sẻ"), "Open in Gallery" ("Mở trong Thư viện"), "No app on this phone can open this file." ("Máy không có ứng dụng nào mở được file này."; câu hỏi 3), "This file is no longer in the Gallery." ("File này không còn trong Thư viện."; câu hỏi 7, chưa duyệt). "Back to editor" dùng lại `export_back_to_editor`.
+**Chữ mới** (tiếng Anh, tiếng Việt): "Saved to Gallery" ("Đã lưu vào Thư viện"), "%1$s · %2$s" (không dịch), "Share" ("Chia sẻ"), "Open in Gallery" ("Mở trong Thư viện"), "No app on this phone can open this file." ("Máy không có ứng dụng nào mở được file này."; câu hỏi 3), "This file is no longer in the Gallery." ("File này không còn trong Thư viện."; câu hỏi 7). "Back to editor" dùng lại `export_back_to_editor`.
 
 **Log** (thẻ `Export`): "State: Done (<số file>)", "Save to gallery failed: <tên loại lỗi>", "Share: <OpenResult>", "Open in gallery: <OpenResult>". Không ghi tên dự án, đường dẫn hay `content://`.
 
@@ -260,7 +260,7 @@ Bản giả: `FakeGallerySaver` giữ lượt lưu tới khi test cho xong và g
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
 | A. Phạm vi thay đổi | 2 | Nhiều phần của `:feature:export`, không chạm module khác |
-| B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đã duyệt; sáu câu hỏi ở mục 8 đã trả lời, còn câu 7 |
+| B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đã duyệt; sáu câu hỏi ở mục 8 và câu 7 đã trả lời |
 | C. Khả năng kiểm chứng tự động | 3 | Thư viện thật, app nhận chia sẻ và phiên bản Android chỉ thấy trên máy |
 | D. Ảnh hưởng chéo | 2 | T-047, cùng đợt, sửa tiếp `ExportScreen.kt`, `ExportViewModel.kt` |
 | E. Độ mới của kỹ thuật | 2 | `MediaStore` và chia sẻ file lần đầu dùng trong dự án |
@@ -281,7 +281,7 @@ Bản giả: `FakeGallerySaver` giữ lượt lưu tới khi test cho xong và g
 
 ## 8. Câu hỏi cho người duyệt
 
-Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên văn: "Tôi đồng ý cả sáu đề xuất. Triển khai tiếp theo đề xuất của AI." Hai câu thêm vào spec (câu 3 và 5) đã ghi ở KB-5. Câu 7 mới, có từ lúc rà soát code thử.
+Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên văn: "Tôi đồng ý cả sáu đề xuất. Triển khai tiếp theo đề xuất của AI." Hai câu thêm vào spec (câu 3 và 5) đã ghi ở KB-5. Câu 7 có từ lúc rà soát code thử, trả lời cùng lời duyệt (mục 9).
 
 1. **Trên Android 8, 9, trước khi có T-047, app làm gì khi xuất xong?** Chưa có quyền nên không lưu được.
    - Đề xuất của AI: báo lỗi chung và xóa file; chỉ bản staging thấy, và duyệt T-046, T-047 trong cùng một đợt để khoảng này chỉ dài một task.
@@ -306,6 +306,7 @@ Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên v�
      - KB-5, tiêu chí mới: "Khi file đã bị xóa khỏi thư viện mà bấm "Share" hay "Open in Gallery" thì vẫn ở màn xong, có thông báo ngắn "This file is no longer in the Gallery."";
      - KB-5, tiêu chí chuỗi PNG: sau "Share" chia sẻ mọi ảnh cùng lúc" thêm "(hơn 500 ảnh thì theo câu hỏi 19)", để khớp câu 5;
      - mục 5, `export_done_native`: sau "các nút ghim đáy" thêm "(cửa sổ thấp dưới 480 dp chỉ ghim "Share")", để khớp câu 6.
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
 
 **Rà soát độc lập (2026-12-27, agent mới, chỉ đọc, trên plan):** 2 chặn, 11 nên sửa, 6 ghi chú. Đã sửa cả 13 điểm chặn và nên sửa cùng các ghi chú trong plan; phần sửa chưa được rà soát lại. Hai điểm chặn: hủy lúc đang chép rồi xuất lại ngay thì lượt mới mất file; thiếu test cũ `killedWhileExporting_notice` ở mục 3.5.
 
@@ -319,8 +320,8 @@ Câu 1 tới 6: anh Nhật trả lời trong phiên ngày 2026-12-28, nguyên v�
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tên, nếu rủi ro cao>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt (phiên bản 2)
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt trong phiên ngày 2026-12-28, AI ghi theo lời đồng ý nguyên văn: "Tôi đã cắm điện thoại. Duyệt toàn bộ. Hãy triển khai tiếp theo đề xuất của AI." Đó là trả lời câu hỏi: "Anh có duyệt toàn bộ các mục trên và cho tôi merge PR #179 và #181 vào nhánh chính không?", các mục gồm ba đề xuất (câu 7 của T-046; câu 1, 2 của T-047), duyệt và duyệt chéo plan T-046 bản 2 và T-047 bản 1. Ba chỗ sửa spec của câu 7 đã ghi vào spec.
 
 ## 10. Nhật ký thực hiện
