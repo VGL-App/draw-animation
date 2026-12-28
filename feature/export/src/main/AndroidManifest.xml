@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Saving an export to the gallery on Android 8 and 9 only, asked for at the tap on "Export" (spec export, KB-8,
+         section 6; plan T-047). Later versions save without any permission. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <!-- The manifest merger adds it beside the one above, for every version of Android. Allowed to write, Android 8 and
+         9 let the app read too. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        tools:node="remove" />
 
     <!-- Android 11 and later hide the gallery apps from the app without this. Not a permission. -->
     <queries>

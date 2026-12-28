@@ -76,7 +76,10 @@ class ExportViewModel @Inject constructor(
     /** True when the last export stopped because the user left the app, until the screen has said so. */
     val stoppedNotice: StateFlow<Boolean> = savedState.getStateFlow(KEY_STOPPED, false)
 
-    val storageRefusal: StateFlow<StorageRefusal?> = MutableStateFlow(null)
+    private val refusals = MutableStateFlow<StorageRefusal?>(null)
+
+    /** The user did not allow saving; said once, on the options. */
+    val storageRefusal: StateFlow<StorageRefusal?> = refusals.asStateFlow()
 
     private var openJob: Job? = null
     private var exportJob: Job? = null
@@ -98,6 +101,7 @@ class ExportViewModel @Inject constructor(
         openJob = viewModelScope.launch {
             val id = savedState.get<String>(KEY_PROJECT_ID)?.let(ProjectId::parseOrNull)
             val project = id?.let { repository.open(it) }
+            val allowedMeanwhile = savedState.remove<Boolean>(KEY_ALLOWED) == true
             if (project == null || project.frames.isEmpty()) {
                 logger.warn(LOG_TAG, "State: Failed (project not opened)")
                 state.value = ExportUiState.Failed
@@ -112,6 +116,7 @@ class ExportViewModel @Inject constructor(
             val saved = keptExport()
             state.value = if (saved == null) choices else ExportUiState.Done(choices, saved)
             logger.info(LOG_TAG, if (saved == null) "State: Options" else "State: Done (again)")
+            if (allowedMeanwhile) onExport()
             try {
                 val preview = repository.preview(project)
                 state.update {
@@ -174,6 +179,7 @@ class ExportViewModel @Inject constructor(
         }
         savedState[KEY_STOPPED] = false
         savedState[KEY_EXPORTING] = true
+        refusals.value = null
         val options = base.options
         analytics.log(
             AnalyticsEvent(
@@ -196,6 +202,36 @@ class ExportViewModel @Inject constructor(
         exportJob = viewModelScope.launch { export(base.project, options) }
     }
 
+    /**
+     * The system answered whether files may be saved (Android 8 and 9), asked for by a tap on the export button: the
+     * export starts, or [storageRefusal] says why not, on the options: on the error it would cover the buttons.
+     */
+    fun onStorageAnswer(granted: Boolean, canAskAgain: Boolean) {
+        logger.info(LOG_TAG, "Storage permission: granted=$granted, canAskAgain=$canAskAgain")
+        if (granted) {
+            exportAllowed()
+        } else {
+            state.update { if (it is ExportUiState.Error) it.base else it }
+            refusals.value = StorageRefusal(canAskAgain)
+        }
+    }
+
+    /** Back from the settings of the app, opened from the message: the export the user wanted starts. */
+    fun onStorageSettingsReturn(granted: Boolean) {
+        logger.info(LOG_TAG, "Back from the settings: storage granted=$granted")
+        if (granted) exportAllowed()
+    }
+
+    /** The system may have stopped the app meanwhile: the export then waits until the project is open again. */
+    private fun exportAllowed() {
+        if (state.value is ExportUiState.Loading) savedState[KEY_ALLOWED] = true else onExport()
+    }
+
+    /** The message about [refusal] was answered, or shown to its end. */
+    fun onStorageRefusalShown(refusal: StorageRefusal) {
+        refusals.compareAndSet(refusal, null)
+    }
+
     /** "Try again" of the error: the same export again, or the options when only another choice can help. */
     fun onTryAgain() {
         val error = state.value as? ExportUiState.Error ?: return
@@ -213,6 +249,7 @@ class ExportViewModel @Inject constructor(
 
     /** The app went to the background: an export does not go on there (spec export, KB-7). */
     fun onLeftApp() {
+        savedState.remove<Boolean>(KEY_ALLOWED)
         if (!stopExport()) return
         savedState[KEY_STOPPED] = true
         logger.info(LOG_TAG, "Export stopped: app left")
@@ -305,15 +342,6 @@ class ExportViewModel @Inject constructor(
         logger.warn(LOG_TAG, "State: Error ($reason)")
         endExport(ExportUiState.Error(base, reason))
     }
-
-    @Suppress("UNUSED_PARAMETER")
-    fun onStorageAnswer(granted: Boolean, canAskAgain: Boolean) = Unit
-
-    @Suppress("UNUSED_PARAMETER")
-    fun onStorageSettingsReturn(granted: Boolean) = Unit
-
-    @Suppress("UNUSED_PARAMETER")
-    fun onStorageRefusalShown(refusal: StorageRefusal) = Unit
 
     /** "Share" was tapped. */
     fun onShared(result: OpenResult) = logger.info(LOG_TAG, "Share: $result")
@@ -450,6 +478,7 @@ class ExportViewModel @Inject constructor(
         const val KEY_UNLOCKED = "unlocked"
         const val KEY_REQUESTED = "requested"
         const val KEY_EXPORTING = "exporting"
+        const val KEY_ALLOWED = "storage_allowed"
         const val KEY_STOPPED = "stopped"
         const val KEY_DONE_URIS = "done_uris"
         const val KEY_DONE_MIME_TYPE = "done_mime_type"
