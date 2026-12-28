@@ -7,7 +7,7 @@ requests:
   - requests/2026-11-21-ban-dau.md
 design: design/README.md
 created: 2026-11-21
-confirmed: 2026-12-27
+confirmed: 2026-12-28
 ---
 
 # SPEC: XUẤT HOẠT HÌNH
@@ -105,6 +105,8 @@ Tiêu chí chấp nhận:
 - [ ] Khi mở ứng dụng thư viện ảnh của máy sau khi xuất xong thì thấy file vừa xuất.
 - [ ] Khi bấm "Share" thì bảng chia sẻ của máy mở với file vừa xuất; đóng bảng chia sẻ thì vẫn ở màn xong, không có quảng cáo toàn màn hình.
 - [ ] Khi bấm "Open in Gallery" thì file vừa xuất mở trong ứng dụng xem ảnh, video của máy.
+- [ ] Khi không ứng dụng nào trên máy mở được file thì vẫn ở màn xong, có thông báo ngắn "No app on this phone can open this file." (câu hỏi 18).
+- [ ] Khi chuỗi PNG có hơn 500 ảnh thì "Share" mở ảnh đầu tiên trong ứng dụng thư viện để người dùng tự chọn, vì hệ thống không nhận một lần chia sẻ lớn như vậy (câu hỏi 19).
 - [ ] Khi bấm "Back to editor", nút đóng, hay nút quay lại của hệ thống ở màn xong thì app rời màn Xuất về màn đã mở nó; mở từ màn Hoàn thành bài học thì về màn đó và nút ghi "Back" (câu hỏi 9), có thể kèm một quảng cáo toàn màn hình theo mục 5.
 - [ ] Khi trùng tên với file đã có trong thư viện thì file cũ không bị ghi đè; file mới thêm " (2)", " (3)"... vào tên (câu hỏi 5).
 
@@ -301,6 +303,14 @@ Không có.
     - Đề xuất của AI: giữ sáng, chỉ khi đang xuất.
     - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-27, trong phiên).
 
+18. **Không ứng dụng nào mở được file vừa xuất thì báo gì?** Thiết kế không có chữ cho trường hợp này (plan T-046, câu hỏi 3).
+    - Đề xuất của AI: thông báo ngắn "No app on this phone can open this file.", vẫn ở màn xong (KB-5).
+    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
+
+19. **Chuỗi PNG hơn 500 ảnh thì "Share" làm gì?** Hệ thống giới hạn dữ liệu của một lần chia sẻ khoảng 1 MB (plan T-046, câu hỏi 5).
+    - Đề xuất của AI: mở ảnh đầu trong ứng dụng thư viện để người dùng tự chọn (KB-5). 500 khung ở 12 fps là khoảng 42 giây.
+    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-28, trong phiên).
+
 ## 10. Lịch sử
 
 | Ngày | Người | Nội dung |
@@ -314,3 +324,4 @@ Không có.
 | 2026-11-22 | AI | Bỏ luật quảng cáo trước nét vẽ đầu tiên: sửa ghi chú ở mục 5, bỏ việc đọc mốc ở mục 6, thêm câu hỏi 15; chuyển `changed`. Theo lời anh Nhật trong phiên: bỏ luật trước nét vẽ đầu tiên, giữ mốc làm dữ liệu dự phòng; chờ xác nhận lại |
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
 | 2026-12-27 | AI | Thêm câu lỗi khuyên chọn 720p (KB-6), giữ màn hình sáng khi xuất (KB-7), câu hỏi 16, 17. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Đồng ý triển khai tiếp theo đề xuất của AI.", trả lời câu hỏi "Anh có đồng ý cả năm đề xuất của T-045, gồm việc thêm câu khuyên chọn 720p vào spec xuất, không?" |
+| 2026-12-28 | AI | Thêm hai tiêu chí KB-5 (không ứng dụng nào mở được file; "Share" với hơn 500 ảnh PNG), câu hỏi 18, 19. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời sáu câu hỏi của plan T-046: "Tôi đồng ý cả sáu đề xuất. Triển khai tiếp theo đề xuất của AI." |
