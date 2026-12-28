@@ -32,7 +32,8 @@ Ticket xử lý các kịch bản sau trong `features/export/spec.md`:
 | KB-5 | MP4 ở "Movies/Frameloop/", GIF ở "Pictures/Frameloop/", chuỗi PNG ở "Pictures/Frameloop/<tên>/"; dòng kết quả của PNG ghi thư mục và tổng dung lượng | GIF trong suốt như GIF. Tên file theo mục 3.1 |
 | KB-5 | Mở thư viện thì thấy file | `IS_PENDING` về 0 sau khi chép xong (Android 10 trở lên); `MediaScannerConnection` trên Android 8, 9 |
 | KB-5 | "Share": bảng chia sẻ với file vừa xuất, mọi ảnh với PNG; đóng thì vẫn ở màn xong, không quảng cáo toàn màn hình | `rememberMarkLeavingApp()` chặn quảng cáo quay lại app, như màn Cài đặt |
-| KB-5 | "Open in Gallery": mở file, với PNG thì ảnh đầu | `ACTION_VIEW`; không app nào mở được thì báo (câu hỏi 3) |
+| KB-5 | "Open in Gallery" (app thư viện trước, câu hỏi 8): mở file, với PNG thì ảnh đầu | `ACTION_VIEW`; không app nào mở được thì báo (câu hỏi 3) |
+| KB-5 | Hệ thống tắt app lúc ở màn xong thì mở lại vẫn thấy màn xong (câu hỏi 9) | Giữ kết quả trong `SavedStateHandle` |
 | KB-5 | "Back to editor", nút đóng, back của hệ thống: rời màn, có thể kèm quảng cáo toàn màn hình | Ba đường cùng đi qua một hàm |
 | KB-5 | Trùng tên thì thêm " (2)", " (3)", không ghi đè | Với PNG, số nằm ở tên thư mục (câu hỏi 2) |
 | KB-4, KB-7 | Hủy hay rời app lúc đang chép: không file nào trong thư viện | Xóa cả phần đã chép |
@@ -272,7 +273,7 @@ Bản giả: `FakeGallerySaver` giữ lượt lưu tới khi test cho xong và g
 
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
-| A. Phạm vi thay đổi | 2 | Nhiều phần của `:feature:export`, không chạm module khác |
+| A. Phạm vi thay đổi | 2 | Nhiều phần của `:feature:export`; ở `:app` chỉ thêm test và kịch bản, manifest gộp thêm một khối `<queries>` |
 | B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đã duyệt; câu hỏi 1 tới 7 ở mục 8 đã trả lời, câu 8 và 9 trả lời cùng lời duyệt phiên bản 3 |
 | C. Khả năng kiểm chứng tự động | 3 | Thư viện thật, app nhận chia sẻ và phiên bản Android chỉ thấy trên máy |
 | D. Ảnh hưởng chéo | 2 | T-047, cùng đợt, sửa tiếp `ExportScreen.kt`, `ExportViewModel.kt` |
