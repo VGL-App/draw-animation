@@ -84,8 +84,8 @@ Cài đặt dùng `ProjectStore.read`, `FrameRenderer.render` với `RenderSize.
 - Đánh dấu lỗi (`IOException`): ghi log, `notSaved` thành đúng, màn vẫn hiện, có thông báo kèm "Try again" (câu hỏi 2). Bấm lại thì đánh dấu lại; chưa lưu được thì chưa ghi sự kiện.
 - `uiState`:
   - `Loading`: chỉ có thanh trên với nút đóng, chưa có nút đáy, để nút không dời chỗ sau đó.
-  - `Ready(title, preview, frameCount, seconds, aspectRatio, background, next: String?, allDone, canExport, notSaved)`. Hiện ngay với `preview` là `null`, có ảnh thì cập nhật, như màn Xuất.
-- Tiêu đề dựng từ danh sách bài (`libraryNumber`, `title`) bằng chuỗi `lessons_project_name` có sẵn. Không có danh sách thì dùng tên dự án. Không lấy tên dự án trước, vì tên đó bị cắt còn 40 ký tự và giữ ngôn ngữ của lúc mở bài.
+  - `Ready(number: Int?, name: String?, animation: AnimationUi?, next: String?, allDone, canExport, notSaved)`; `AnimationUi(preview, frameCount, seconds, aspectRatio, background)` là `null` khi dự án không đọc được. Hiện ngay với `preview` là `null`, có ảnh thì cập nhật, như màn Xuất.
+- Tiêu đề: ViewModel đưa số bài và tên bài từ danh sách (`libraryNumber`, `title`), màn hình ghép bằng `stringResource(R.string.lessons_project_name, ...)`. Không có danh sách thì `number` là `null` và `name` là tên dự án. Thiếu cả hai thì thanh trên chỉ có nút đóng. Không lấy tên dự án trước, vì tên đó bị cắt còn 40 ký tự và giữ ngôn ngữ của lúc mở bài.
 - Dự án không đọc được thì bỏ ảnh, số liệu và nút xuất.
 - `allDone` theo dõi `LessonsRepository.progress`, chỉ đúng khi mọi bài của danh sách nằm trong `completed`, kể cả bài này. Vì vậy câu "You finished every lesson" không hiện khi dấu "đã xong" chưa lưu được.
 - Số khung là `frames.size`. Thời lượng là tổng `hold` (mỗi khung giới hạn từ 1 đến 4) chia tốc độ khung, một chữ số thập phân. Màn Xuất tính như vậy trong `ExportTimeline`, nhưng feature này không gọi được lớp đó.
@@ -101,11 +101,11 @@ Cài đặt dùng `ProjectStore.read`, `FrameRenderer.render` với `RenderSize.
 - Cửa sổ thấp hơn 480 dp (xoay ngang): hai nút nằm cạnh nhau trên một hàng, để còn chỗ xem nội dung.
 - Quảng cáo là tham số `doneNative`, mặc định `NativeAdSlot(AdPlacement.LESSON_DONE_NATIVE, it, keepSpaceWhenEmpty = true)`. Khoảng cách 12 dp phía trên chỉ có khi ô quảng cáo có chiều cao, nên vị trí tắt thì không để khoảng trống. Gốc màn bọc `InContentAds(listOf(AdPlacement.LESSON_DONE_NATIVE))`, dùng một danh sách cố định.
 - Phần giữ chỗ quảng cáo của màn Xuất (`HeldHeight`) là `internal` của feature đó, nên viết lại phần cần dùng ở đây, không sửa màn Xuất.
-- Thông báo "Your progress wasn't saved": `Snackbar` nằm trong vùng nội dung, ngay trên vùng nút ghim, như màn Xuất. Không tự ẩn khi `notSaved` còn đúng, không che nút và không làm nút dời chỗ. "Try again" truyền `colors` rõ.
+- Thông báo "Your progress wasn't saved": `Snackbar` ở một hàng riêng giữa vùng cuộn và vùng nút ghim. Vùng cuộn co lại, nên thông báo không đè quảng cáo ở vị trí cuộn nào, và nút không dời chỗ. Không tự ẩn khi `notSaved` còn đúng. "Try again" truyền `colors` rõ.
 - Vị trí quảng cáo mặc định của `LessonDoneRoute` và `LessonDoneScreen` lấy từ hai hằng `internal` `LESSON_DONE_AD`, `LESSON_NEXT_AD`, là hai hằng mà test kiểm.
-- Hộp thoại mở bài dùng lại `LessonOpenDialog`.
+- Hộp thoại mở bài dùng lại `LessonOpenDialog`. `opening` đọc bằng `collectAsState()`, không theo vòng đời, như `LessonsRoute`: nếu không, hộp thoại còn phủ lên màn vẽ khi màn này đang mờ đi.
 
-**Màn Xuất.** `ExportDestination` thêm `fromLesson: Boolean = false`. Khi đúng, nút rời màn ở trạng thái xong và lỗi ghi "Back" thay cho "Back to editor", đúng spec export KB-5, câu hỏi 9. Lời lỗi, quảng cáo và luồng khác không đổi.
+**Màn Xuất.** `ExportDestination` thêm `fromLesson: Boolean = false`. `ExportViewModel` đọc nó từ `SavedStateHandle`, như đang đọc mã dự án, và đưa ra cho `ExportRoute`. Khi đúng, nút rời màn ở trạng thái xong và lỗi ghi "Back" thay cho "Back to editor", đúng spec export KB-5, câu hỏi 9. Lời lỗi, quảng cáo và luồng khác không đổi.
 
 **Log** (thẻ `Lessons`): "done: marked", "done: already marked", "done: not saved <lớp lỗi>", "done: project not read", "done: preview not read". Không ghi tên bài hay mã dự án.
 
@@ -131,6 +131,7 @@ Cài đặt dùng `ProjectStore.read`, `FrameRenderer.render` với `RenderSize.
 | Sửa | `feature/lessons/src/main/res/values/strings.xml` | Chữ của màn Hoàn thành |
 | Sửa | `feature/lessons/src/main/res/values-vi/strings.xml` | Bản tiếng Việt |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/navigation/ExportNavigation.kt` | `ExportDestination.fromLesson` |
+| Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportViewModel.kt` | Đọc `fromLesson` |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportScreen.kt` | Truyền nhãn nút rời màn |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportDoneContent.kt` | Nhãn "Back" khi mở từ bài học |
 | Sửa | `feature/export/src/main/kotlin/com/vgl/draw/animation/feature/export/ExportProgressContent.kt` | Nhãn "Back" ở trạng thái lỗi |
@@ -142,7 +143,7 @@ Cài đặt dùng `ProjectStore.read`, `FrameRenderer.render` với `RenderSize.
 | Tạo | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonDoneRouteTest.kt` | Test quảng cáo, dựng lại, ra nền |
 | Tạo | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonDoneScreenScreenshotTest.kt` | Ảnh chuẩn |
 | Tạo | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/DefaultLessonResultsTest.kt` | Test đọc dự án, ảnh, đánh dấu xong |
-| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/Fakes.kt` | `FakeLessonResults`; cờ `EXPORT`; `complete` của kho tiến độ giả |
+| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/Fakes.kt` | `FakeLessonResults`; cờ `EXPORT`; `FakeLessonOpener` ghi thêm phiên bản, giữ `calls`; `complete` của kho tiến độ giả |
 | Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/ExportRouteTest.kt` | Test `fromLesson` qua điều hướng thật |
 | Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/ExportDoneScreenTest.kt` | Test nhãn "Back" |
 | Sửa | `feature/export/src/test/kotlin/com/vgl/draw/animation/feature/export/ExportProgressScreenTest.kt` | Test nhãn "Back" ở lỗi |
@@ -180,30 +181,31 @@ Không có.
 | Hành vi cũ | Hành vi mới (câu của mục 3.1) | Test có sẵn khẳng định hành vi cũ | Giữ, hay câu khẳng định mới |
 | --- | --- | --- | --- |
 | "Finish" bỏ màn vẽ, về màn đã mở bài | Mở màn Hoàn thành, màn vẽ rời ngăn xếp | `AppNavHostTest.lessonDone_leavesTheEditor` | Viết lại tại chỗ thành `lessonDone_replacesTheEditor`: gọi hai lần liền thì có đúng một màn Hoàn thành với đúng mã bài và mã dự án, không còn màn vẽ; back thì về màn trước màn vẽ. Giữ nguyên phần "không mở khi màn Xuất đang ở trên" |
+| Màn vẽ mở màn Xuất | Không đổi; `fromLesson` mặc định là sai | `AppNavHostTest.export_opensFromEditor` | Giữ mọi câu cũ, thêm một câu kiểm `fromLesson` là sai |
 | `LessonsViewModel` tự giữ phần mở bài | Chuyển tiếp vào `LessonOpening`, API không đổi | `LessonsViewModelTest.open_showsOpening_thenReady`, `openFails_retry_opens`, `openCancelled_backToList`, `retry_lessonGoneFromList_dialogStays`, `failedCancelled_closesDialog`, `cancelAfterReady_ignored`, `secondTap_ignored`, `opened_logsLessonStart`, `readyRestored_opensAndLogs`, `editorOff_comingSoon` | Giữ, không sửa dòng nào |
 | `LessonsRoute` tự giữ phần quảng cáo rồi mở | Dùng `rememberLessonOpenGate` | Mọi test của `LessonsRouteTest` | Giữ, không sửa dòng nào |
 | Màn Xuất luôn ghi "Back to editor" | "Back" khi mở từ bài học | `ExportDoneScreenTest`, `ExportProgressScreenTest`, ảnh chuẩn có sẵn của `:feature:export` | Giữ: mặc định vẫn là "Back to editor", không ảnh nào đổi |
 
-`scripts/existing-tests.py` (2026-12-30): 695 test dùng tên hay tag của các file này, không test nào ở "Cần xem trước". Bốn test ở "Nên xem" (`LessonsScreenScreenshotTest.openFailed_small`, `LessonsViewModelTest.cachedList_neverLoading`, `LessonsViewModelTest.eachFailure_isError`, `LessonsViewModelTest.thumbnail_failureTriedAgain`) chỉ khớp vì tên lớp: giữ.
+`scripts/existing-tests.py` (2026-12-30): 1053 test dùng tên hay tag của các file này. 22 test ở "Cần xem trước" chỉ khớp vì tên chung `open` hay `onExport`, không kiểm hành vi mà plan đổi: giữ. Trong đó ba test của màn Xuất (`ExportDoneScreenTest.ad_farFromButtons`, `ExportDoneScreenTest.buttons_colorsOfTheme`, `ExportScreenScreenshotTest.options_storage_small`) mở màn không từ bài học, nên vẫn thấy "Back to editor".
 
 ## 4. Kiểm thử
 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
 | KB-5: màn hiện sau bước cuối, đóng thì về màn Bài học | Compose UI test (vỏ app, màn giả) | `AppNavHostTest.lessonDone_replacesTheEditor`; `lessonDone_close_backToLessons`: mở bài từ màn Bài học, xong, đóng bằng nút và bằng back: về màn Bài học, không có màn vẽ |
-| KB-5: tiêu đề, tóm tắt | Unit test | `LessonDoneViewModelTest.ready_fromProject`: 12 khung ở 12 khung/giây, bài 1 trên 18: tiêu đề, "Squash and stretch" là bài kế, 1,0 giây; `longTitle_notCut`: tên bài 40 ký tự còn nguyên trong tiêu đề; `seconds_countHolds`: `hold` 1, 2, 4 ở 8 khung/giây: 3 khung, 0,875 giây; `hold` 9 tính như 4 |
-| KB-5: chữ đúng bảng chữ của thiết kế | Compose UI test | `LessonDoneScreenTest.texts_matchDesign`: ba dạng tóm tắt, một khung thì "1 frame" |
+| KB-5: tiêu đề, tóm tắt | Unit test | `LessonDoneViewModelTest.ready_fromProject`: 12 khung ở 12 khung/giây, bài 1 trên 18: tiêu đề, "Squash and stretch" là bài kế, 1,0 giây; `longTitle_notCut`: tên bài 40 ký tự còn nguyên trong `name`; `seconds_countHolds`: `hold` 1, 2, 4 ở 8 khung/giây: 3 khung, 0,875 giây; `hold` 9 tính như 4 |
+| KB-5: chữ đúng bảng chữ của thiết kế | Compose UI test | `LessonDoneScreenTest.texts_matchDesign`: tiêu đề "Lesson 1 · Bouncing ball", ba dạng tóm tắt, một khung thì "1 frame"; `noTitle_closeStays`: thiếu cả số và tên |
 | KB-5: đánh dấu xong, sự kiện một lần | Unit test | `LessonDoneViewModelTest.opened_marksDoneAndLogsOnce`: `complete` gọi đúng mã bài, sự kiện đúng ba tham số; ViewModel mới với cùng `SavedStateHandle` và cùng kho tiến độ giả có giữ trạng thái: không có sự kiện thứ hai |
 | KB-5: làm lại rồi xong lần nữa thì ghi lần nữa | Unit test (kho tiến độ giả giữ trạng thái) | `LessonDoneViewModelTest.doneAgain_logsAgain` |
 | Đóng ngay khi vừa mở vẫn đánh dấu xong | Unit test | `LessonDoneViewModelTest.closedAtOnce_stillMarked`: `complete` giả đang chờ, xóa ViewModel, thả ra: kho đã ghi, có một sự kiện |
 | Đánh dấu lỗi | Unit test | `LessonDoneViewModelTest.markFails_retryMarks`: `IOException`: `notSaved` đúng, không có sự kiện; thử lại được thì hết báo, có một sự kiện; bấm hai lần chỉ thử một lần |
-| Thông báo lưu lỗi | Compose UI test | `LessonDoneScreenTest.notSaved_showsRetry_buttonsStay`: khung 360 × 640: thông báo nằm trên vùng nút, hai nút không dời chỗ, "Try again" gọi đúng hàm; đo màu chữ của "Try again" trên ảnh vẽ ra |
+| Thông báo lưu lỗi | Compose UI test | `LessonDoneScreenTest.notSaved_showsRetry_buttonsStay`: khung 360 × 640, quảng cáo 250 dp, cuộn hết: thông báo và quảng cáo không giao nhau, quảng cáo cách nút ít nhất 24 dp, hai nút không dời chỗ, "Try again" gọi đúng hàm; đo màu chữ của "Try again" trên ảnh vẽ ra |
 | Thao tác chồng nhau | Compose UI test | `LessonDoneRouteTest.nextThenExport_sameFrame_onlyOne`; `tapWhileLeaving_opensNothing`; `AppNavHostTest.lessonDone_exportThenClose_exportStays`; `lessonDone_closeTwice_staysOnLessons` |
 | KB-5: quay về màn Bài học thì thẻ có "Done", số đếm tăng | Test có sẵn | `LessonsViewModelTest.progress_doneAndHalfway` (màn theo dõi kho tiến độ) |
 | KB-5: xoay máy không ghi thêm | Compose UI test | `LessonDoneRouteTest.recreate_keepsScreen_noSecondEvent`: `ActivityScenario.recreate()` |
 | KB-5, KB-10 của spec export: cờ Xuất tắt | Unit test, Compose UI test | `LessonDoneViewModelTest.exportFlag_hidesButton`: tắt, bật, tắt khi đang mở; `LessonDoneScreenTest.exportOff_noButton` |
 | KB-6: bài kế qua nhóm khác | Unit test | `LessonDoneViewModelTest.next_crossesGroups`: bài cuối nhóm Basics thì bài kế là bài đầu nhóm Motion, kể cả khi bài đó đã xong; `opener` nhận đúng mã bài và phiên bản của danh sách |
-| KB-6: một quảng cáo rồi mở | Compose UI test | `LessonDoneRouteTest.next_adThenOpen`: quảng cáo giả giữ `onFinished`: chưa mở; thả ra thì mở một lần, `lesson_start` ghi một lần; `next_twiceFast_oneLesson`; `nextFails_noAd_retry`; `cancel_staysHere` |
+| KB-6: một quảng cáo rồi mở | Compose UI test | `LessonDoneRouteTest.next_adThenOpen`: quảng cáo giả giữ `onFinished`: chưa mở; thả ra thì mở một lần, `lesson_start` ghi một lần; `next_twiceFast_oneLesson`; `lessonOpens_dialogGoneWhileFadingOut`; `nextFails_noAd_retry`; `cancel_staysHere` |
 | KB-6: dựng lại, ra nền giữa lúc mở | Compose UI test | `LessonDoneRouteTest.recreate_underAd_opensOnce`; `openFinishesInBackground_noAdOnReturn` |
 | KB-6: cờ màn vẽ tắt | Unit test | `LessonDoneViewModelTest.editorOff_comingSoon`: không gọi `open`, ở lại màn; `LessonDoneRouteTest.editorOff_asksForComingSoon`; `AppNavHostTest.lessonDone_comingSoon`: vỏ app hiện "Coming soon" |
 | KB-6: bài cuối | Unit test, Compose UI test | `LessonDoneViewModelTest.lastLesson_allDone`: không có bài kế, 17 bài kia đã xong: `allDone` đúng sau khi đánh dấu; `lastLesson_notAllDone_noClaim`: còn một bài chưa xong thì `allDone` sai; `markFails_lastLesson_noClaim`: lưu lỗi thì `allDone` sai, thử lại được thì đúng; `LessonDoneScreenTest.lastLesson_exportIsPrimary` |
@@ -213,7 +215,7 @@ Không có.
 | KB-6: vỏ app mở bài kế | Compose UI test | `AppNavHostTest.nextLesson_replacesLessonDone`: màn vẽ với đúng mã; back về màn Bài học; gọi hai lần thì lần sau trả về sai |
 | KB-7: xuất rồi quay về | Compose UI test | `AppNavHostTest.lessonDone_export_backToLessonDone`: màn Xuất nhận đúng mã dự án và `fromLesson`; đóng thì về màn Hoàn thành; gọi hai lần chỉ một màn Xuất. `export_opensFromEditor` thêm câu kiểm `fromLesson` là sai |
 | KB-7: danh sách dự án vẫn không có bài học | Test có sẵn | `DefaultProjectRepositoryTest.projects_excludesLessonProjects` |
-| Nhãn "Back" ở màn Xuất | Compose UI test | `ExportRouteTest.fromLesson_labelsBack` (qua đích điều hướng thật); `ExportDoneScreenTest.fromLesson_back`; `ExportProgressScreenTest.error_fromLesson_back`. Đối chứng: không từ bài học thì "Back to editor" |
+| Nhãn "Back" ở màn Xuất | Compose UI test | `ExportRouteTest.fromLesson_labelsBack` (màn bắt đầu là `ExportDestination(id, fromLesson = true)`, ViewModel đọc từ `SavedStateHandle` do điều hướng điền, nên sai tên trường thì đỏ); `ExportDoneScreenTest.fromLesson_back`; `ExportProgressScreenTest.error_fromLesson_back`. Đối chứng: không từ bài học thì "Back to editor" |
 | KB-9: quảng cáo cách nút ít nhất 24 dp ở mọi cỡ chữ | Compose UI test | `LessonDoneScreenTest.ad_keepsGapToButtons`: khung 360 × 640, cỡ chữ 1 và 2, cuộn hết: đáy quảng cáo cách đỉnh nút đầu ít nhất 24 dp |
 | KB-9: tắt thì không để khoảng trống; nút không dời chỗ | Compose UI test | `LessonDoneScreenTest.adOff_noSpace`: ô quảng cáo cao 0 thì vùng cuộn kết thúc ở dòng tóm tắt; `ad_comesAndGoes_buttonsStay`: cao 0, 250 dp, rồi 0: vị trí hai nút không đổi |
 | KB-9, MC-13: vị trí trong nội dung | Unit test | `LessonDoneScreenTest.placements_matchSpec`: đúng một phần tử `LESSON_DONE_NATIVE`, định dạng `NATIVE_MEDIUM`, `LESSON_DONE_AD` là vị trí đó; `LESSON_NEXT_AD` là `LESSON_NEXT_INTER`. JVM không có `AdsController`, nên bước 6 phải đọc bằng mắt hai tham số mặc định và `keepSpaceWhenEmpty = true` |
@@ -253,7 +255,7 @@ Không cần (E dưới 2). Chưa có code thử của plan này.
 - File dùng chung bị chạm: `AppNavHost.kt`.
 - T-051 (PR #186) cũng sửa `LessonsScreen.kt`, ở `LessonsScreen`; plan này sửa `LessonsRoute`. Chạy T-051 trước, plan này lấy nhánh chính mới nhất.
 - T-054 (bật cờ trên staging) chạy sau plan này.
-- **Lưu muộn của màn vẽ:** T-052 dặn chờ màn vẽ lưu hết trước khi cho làm lại bài. Nét vẽ và bước của bài đã lưu xong trước khi `LessonDone` phát. Sau đó màn vẽ còn một lần lưu khi dừng và khi đóng (`onBackground`, `onCleared`), chủ yếu để ghi ảnh thu nhỏ. Lần này không ghi nhầm vào lượt làm mới, vì lượt mới có mã dự án mới.
+- **Lưu muộn của màn vẽ:** T-052 dặn chờ màn vẽ lưu hết trước khi cho làm lại bài. Nét vẽ và bước của bài đã lưu xong trước khi `LessonDone` phát. Sau đó màn vẽ còn một lần lưu khi dừng và khi đóng (`onBackground`, `onCleared`), chủ yếu để ghi ảnh thu nhỏ. Lần này không ghi nhầm vào lượt làm mới, vì lượt mới có mã dự án mới. Bước của bài lưu theo mã bài, nhưng `LessonDone` chỉ phát khi bước đó đã ghi xong, nên không còn bước nào chờ ghi.
 - **Chấp nhận:**
   - Người dùng đóng màn, chạm lại thẻ bài và dự án mới dựng xong trước khi lần lưu cuối đó kết thúc: có thể còn sót thư mục hay dự án của lượt cũ trên máy. Rất khó gặp, không mất nét vẽ nào; muốn sửa thì phải sửa màn vẽ.
   - Đóng màn rồi chạm lại đúng bài khi dấu "đã xong" chưa kịp ghi: màn vẽ mở lại ở bước cuối.
@@ -279,6 +281,8 @@ Không cần (E dưới 2). Chưa có code thử của plan này.
 Ba điều plan tự quyết theo mẫu màn Xuất, người duyệt không đồng ý thì ghi lại: ảnh xem trước là ảnh tĩnh của khung đầu; dự án không đọc được thì ẩn nút xuất; xoay ngang thì hai nút nằm cạnh nhau. Hai câu thêm vào spec ở câu hỏi 1 và 2 được ghi vào `spec.md` lúc duyệt plan, không thuộc phần việc của phiên chạy.
 
 **Rà soát độc lập (2026-12-30, agent mới, chỉ đọc, trên bản đầu của plan):** 0 chặn, 8 nên sửa, 11 ghi chú. Đã sửa cả tám điểm nên sửa (lưu muộn của màn vẽ, thao tác chồng nhau, `onClose`, tiêu đề, `allDone`, thông báo lưu lỗi, hằng của vị trí quảng cáo, test nối dây) và các ghi chú có việc phải làm.
+
+**Rà soát lại phần sửa (2026-12-30, agent mới, chỉ đọc):** 0 chặn, 3 nên sửa, 7 ghi chú. Đã sửa cả ba điểm nên sửa: thông báo lưu lỗi đè quảng cáo, test nhãn "Back" chưa qua phần đọc `fromLesson`, tiêu đề dựng trong ViewModel. Ba điểm sửa này nhỏ và chưa được rà soát lần nữa.
 
 ## 9. Quyết định duyệt
 
