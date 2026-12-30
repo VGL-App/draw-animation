@@ -221,7 +221,7 @@ Không có kịch bản emulator: màn Bài học đang tắt trên staging.
   - `LessonsGridPlaceTest`: 14 test qua, gồm mọi test nêu ở mục 4.
   - Cách của bản trước của plan (áp lại một lần, ghi ở mọi thay đổi): 5 trên 7 test đầu tiên đỏ. Không theo dõi lề dưới: 6 test đỏ.
   - Đột biến bỏ từng phần (áp lại, mục thay cho ô quảng cáo, nhóm trong phần lưu, không áp khi đang cuộn): mỗi lần đều có test đỏ.
-  - `scripts/check.sh` trên commit `a8b497e`: "", "Cổng chất lượng: QUA". Không sửa test có sẵn nào.
+  - `scripts/check.sh` trên commit `a8b497e`: chưa qua. Lượt 2026-12-30 đỏ ở `LessonsViewModelTest.thumbnail_loadsOnce` và `thumbnail_failureTriedAgain`; đang chạy lại.
 - **Chưa chứng minh được:** quảng cáo thật trong lưới, và phần nối của `DefaultLessonsAdSlots` (đúng mã vị trí, chiều cao), vì JVM không có `AdsController` thật và màn này chưa bật trên staging. Bước 6 rà soát phần nối bằng mắt.
 
 ## 5. Chấm rủi ro
