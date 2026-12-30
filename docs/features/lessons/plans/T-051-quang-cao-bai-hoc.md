@@ -78,15 +78,16 @@ internal fun lessonsGridEntries(sections: List<LessonSectionUi>, adPositions: Li
 
 **`LessonsGrid.kt`:** nhận `ads: LessonsGridAds`, `bottomPadding: Dp`, `selectedGroup`, `place: LessonsGridPlace`. Một lời gọi `items(entries, key, span, contentType)` thay cho vòng lặp từng nhóm; tiêu đề có `span` hết hàng. Ô quảng cáo gọi `ads.Cell` với thẻ kiểm thử `LessonsTestTags.gridAd(slot)`, là `"lessons_grid_ad_$slot"`. Lề dưới của lưới cộng thêm `bottomPadding`.
 
-**`LessonsGridPlace.kt`: giữ vị trí cuộn khi màn dựng lại.** Lưới lưu vị trí bằng số thứ tự, tính cả ô quảng cáo. Khi xoay máy hay từ màn vẽ quay về, khung hình đầu chưa biết quảng cáo có được phép không nên chưa có ô nào. Hai lỗi xảy ra, đều tái hiện được bằng test (mục 4.1):
+**`LessonsGridPlace.kt`: giữ vị trí cuộn khi màn dựng lại.** Lưới lưu vị trí bằng số thứ tự, tính cả ô quảng cáo. Khi xoay máy hay từ màn vẽ quay về, khung hình đầu chưa biết quảng cáo có được phép không nên chưa có ô nào. Lề của thanh đáy còn đến muộn hơn ô. Ba lỗi xảy ra, đều tái hiện được bằng test (mục 4.1):
 
 - cùng số thứ tự đó trỏ vào thẻ ở dưới, nên danh sách trôi xuống mỗi lần;
-- các thẻ chia hàng khác, nên thẻ đang đứng đầu hàng có thể thành thẻ thứ hai của hàng. Lưới khi đó nhận thẻ đứng trước làm mốc và lùi một hàng khi quảng cáo đến.
+- các thẻ chia hàng khác, nên thẻ đang đứng đầu hàng có thể thành thẻ thứ hai của hàng. Lưới khi đó nhận thẻ đứng trước làm mốc và lùi một hàng khi quảng cáo đến;
+- ở cuối danh sách, lưới bị kẹp lùi tới 122 dp vì chưa có lề của thanh đáy.
 
-Cách sửa: `LessonsGridPlace` nhớ chỗ người dùng để danh sách, gồm nhóm đang lọc, khóa của mục đầu, độ lệch cuộn, và khóa của mục đầu không phải quảng cáo. `LessonsScreen` giữ nó bằng `rememberSaveable`, đặt ngoài mọi nhánh như `gridState`. `KeepLessonsGridPlace(state, entries, columns, group, place)`:
+Cách sửa: `LessonsGridPlace` nhớ chỗ người dùng để danh sách, gồm nhóm đang lọc, khóa của mục đầu, độ lệch cuộn, và khóa của mục đầu không phải quảng cáo. `LessonsScreen` giữ nó bằng `rememberSaveable`, đặt ngoài mọi nhánh như `gridState`. `KeepLessonsGridPlace(state, entries, columns, end, group, place)`, với `end` là lề dưới của lưới:
 
-- **Chỉ ghi lại khi người dùng cuộn.** Vị trí đầu tiên sau mỗi lần dàn lại là do lưới tự chọn nên không ghi. Lần đầu mở màn (chưa có chỗ nào được nhớ) thì ghi.
-- **Áp lại mỗi khi danh sách mục hay số cột đổi**, bằng `requestScrollToItem` ngay trong lúc dựng giao diện, nên không có khung hình nào vẽ sai chỗ vì lần áp lại này. Quảng cáo đến chậm bao lâu cũng được, miễn người dùng chưa cuộn.
+- **Chỉ ghi lại khi vị trí đổi mà lưới không dàn lại**, tức là khi người dùng cuộn. Vị trí đầu tiên sau mỗi lần danh sách mục, số cột hay lề dưới đổi là do lưới tự chọn nên không ghi. Lần đầu mở màn (chưa có chỗ nào được nhớ) thì ghi.
+- **Áp lại mỗi khi danh sách mục, số cột hay lề dưới đổi**, bằng `requestScrollToItem` ngay trong lúc dựng giao diện, nên không có khung hình nào vẽ sai chỗ vì lần áp lại này. Ô quảng cáo và thanh đáy đến chậm bao lâu cũng được, miễn người dùng chưa cuộn.
 - Người dùng đã cuộn thì chỗ mới là chỗ được nhớ, nên quảng cáo đến không kéo về chỗ cũ. Đang cuộn dở thì không áp, lưới tự bám theo mục đầu.
 - Mục đầu là ô quảng cáo mà ô chưa có thì dùng mục không phải quảng cáo kế tiếp, độ lệch 0.
 - Đổi nhóm lọc thì về đầu danh sách, như hiện nay.
@@ -176,7 +177,12 @@ Test JVM không có `AdsController`, nên khe mặc định không vẽ quảng 
 | --- | --- | --- |
 | KB-9: sau mỗi 4 thẻ, không đếm tiêu đề | Unit test | `LessonsAdsTest.entries_headersNotCounted`: hai nhóm 2 và 1 thẻ, vị trí `[2]`: H, thẻ, thẻ, ô, H, thẻ (ô đứng trước tiêu đề kế); một nhóm 9 thẻ, vị trí `[4, 9]`: hai ô, sau thẻ 4 và thẻ 8; vị trí rỗng thì không có ô; mọi khóa khác nhau |
 | KB-9: ô ở đúng chỗ trong lưới | Compose UI test | `LessonsAdsTest.gridAd_afterEveryFourthCard_headersNotCounted`: ở 411 dp (2 cột) và 577 dp (3 cột), thứ tự đọc của 22 ô có quảng cáo ở chỗ 4, 9, 14, 19; tiêu đề nhóm vẫn rộng hết hàng |
-| KB-1, KB-3: xoay máy, quay lại từ màn vẽ thì danh sách không trôi | Compose UI test | `LessonsGridPlaceTest.builtAgain_everyRow_twoColumns`, `builtAgain_everyRow_threeColumns`: `StateRestorationTester`, ô quảng cáo giả hiện sau hai khung hình; cuộn tới lần lượt cả 26 mục, mỗi chỗ dựng lại hai lần: mục đầu và độ lệch y nguyên. `builtAgain_partOfARowOff_twoColumns`, `_threeColumns`: như trên, cuộn thêm 205 dp để độ lệch lớn hơn một hàng thẻ |
+| KB-1, KB-3: xoay máy, quay lại từ màn vẽ thì danh sách không trôi | Compose UI test | `LessonsGridPlaceTest.builtAgain_everyRow_twoColumns`, `builtAgain_everyRow_threeColumns`: `StateRestorationTester`, ô quảng cáo giả hiện sau hai khung hình, thanh đáy giả sau bốn; cuộn tới lần lượt cả 26 mục, mỗi chỗ dựng lại hai lần: mục đầu và độ lệch y nguyên. `builtAgain_partOfARowOff_twoColumns`, `_threeColumns`: như trên, cuộn thêm 205 dp để độ lệch lớn hơn một hàng thẻ |
+| Ở cuối danh sách, thanh đáy đến muộn hay mất rồi có lại | Compose UI test | `LessonsGridPlaceTest.builtAgain_atTheEnd_barOnly`, `barGoesAndComesBack_atTheEnd_samePlace` |
+| KB-1: đang lọc một nhóm rồi dựng lại | Compose UI test | `LessonsGridPlaceTest.builtAgain_filteredGroup_keepsPlace` |
+| Ô quảng cáo đang đứng đầu thì tắt, rồi bật lại | Compose UI test | `LessonsGridPlaceTest.adCellFirst_goesAndComesBack` |
+| Quảng cáo đến khi đang kéo hay danh sách còn trôi | Compose UI test | `LessonsGridPlaceTest.adsComeDuringADrag_dragGoesOn`, `adsComeDuringAFling_flingGoesOn` |
+| Thẻ đổi trạng thái sau khi học xong bài | Compose UI test | `LessonsGridPlaceTest.cardChanges_samePlace` |
 | Người dùng cuộn trước khi quảng cáo đến | Compose UI test | `LessonsGridPlaceTest.scrolledBeforeTheAds_notPulledBack` |
 | Đổi số cột rồi đổi lại (gập, mở máy) | Compose UI test | `LessonsGridPlaceTest.columnsChangeAndBack_samePlace` ở cả 26 mục |
 | Lọc nhóm vẫn về đầu danh sách | Compose UI test | `LessonsGridPlaceTest.filter_startsAtTheTop`: cuộn giữa danh sách, chọn "Characters", rồi "All" |
@@ -212,10 +218,10 @@ Không có kịch bản emulator: màn Bài học đang tắt trên staging.
   - đột biến đếm cả tiêu đề nhóm: bốn test của `LessonsAdsTest` đỏ;
   - `scripts/design-compare.sh lessons`: `list` 2.9% (sáng), 7.4% (tối); `opening` 2.4%, 2.8%; `open-failed` 3.4%, 3.4%. Phần tăng so với trước là thẻ quảng cáo giả.
 - **Chạy thử lại phần giữ vị trí cuộn (2026-12-30, máy dev, macOS):** code và test ở nhánh `trial/T-051-quang-cao-bai-hoc`, tách từ `69e2e9a`; có cả khe quảng cáo và thanh đáy, chưa có `LessonsAdsTest` và ảnh.
-  - `LessonsGridPlaceTest`: 7 test qua.
-  - Đột biến bỏ hẳn phần áp lại: 5 trên 7 test đỏ.
-  - Đột biến theo cách của bản trước của plan (áp lại một lần, ghi ở mọi thay đổi): cũng 5 trên 7 test đỏ, đúng lỗi mà lần rà soát thứ hai nêu.
-  - Toàn bộ test có sẵn của `:feature:lessons`, `ktlintCheck` và `lintDebug` qua mà không sửa test nào (commit `e3b3b92`). Một lượt trước đó có hai test mockk của `LessonsViewModelTest` đỏ vì lỗi máy đã biết ở T-072; chạy lại thì xanh.
+  - `LessonsGridPlaceTest`: 14 test qua, gồm mọi test nêu ở mục 4.
+  - Cách của bản trước của plan (áp lại một lần, ghi ở mọi thay đổi): 5 trên 7 test đầu tiên đỏ. Không theo dõi lề dưới: 6 test đỏ.
+  - Đột biến bỏ từng phần (áp lại, mục thay cho ô quảng cáo, nhóm trong phần lưu, không áp khi đang cuộn): mỗi lần đều có test đỏ.
+  - `scripts/check.sh` trên commit `a8b497e`: "", "Cổng chất lượng: QUA". Không sửa test có sẵn nào.
 - **Chưa chứng minh được:** quảng cáo thật trong lưới, và phần nối của `DefaultLessonsAdSlots` (đúng mã vị trí, chiều cao), vì JVM không có `AdsController` thật và màn này chưa bật trên staging. Bước 6 rà soát phần nối bằng mắt.
 
 ## 5. Chấm rủi ro
@@ -277,6 +283,8 @@ Không có kịch bản emulator: màn Bài học đang tắt trên staging.
   - T-074 dẫn theo cách sửa còn thiếu, và spec dự án chưa có tiêu chí về vị trí cuộn: đã sửa ticket;
   - ngưỡng 360 dp chưa có test ở biên: thêm `bottomBar_fromHeight360`.
 - Đã sửa theo các ghi chú: mục 5 và tiêu chí thanh đáy của spec nêu ngoại lệ màn thấp, `Modifier` của lưới, chữ ký của tag `gridAd`, ca hai ô của `entries_headersNotCounted`.
+
+**Rà soát lại lần hai (2026-12-30, agent mới, chỉ đọc, trên plan và code thử):** 0 chặn, 2 nên sửa, 5 ghi chú. Đã sửa cả hai điểm nên sửa: vị trí lệch ở cuối danh sách vì lề của thanh đáy đến muộn, và bảy test mới cho các ca chưa kiểm. Phần sửa này đã có test và thử đột biến, chưa được rà soát lần nữa vì đã hết hai vòng rà soát lại.
 
 ## 9. Quyết định duyệt
 

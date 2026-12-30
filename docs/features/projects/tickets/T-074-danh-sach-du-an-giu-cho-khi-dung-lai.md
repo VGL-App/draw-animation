@@ -26,8 +26,8 @@ Sau khi xong: màn dựng lại thì danh sách dự án vẫn ở đúng chỗ 
 ## Phạm vi
 
 - Tái hiện bằng test trước, có ô quảng cáo giả hiện chậm một khung hình. Không tái hiện được thì ghi kết quả vào ticket và đề xuất hủy ticket.
-- Test thử mọi vị trí đầu hàng, ở mọi số cột, cả khi hàng đầu đang cuộn dở một phần. Thử một vị trí là chưa đủ: ở màn Bài học, lỗi chỉ hiện ở vài vị trí.
-- Tái hiện được thì sửa theo `LessonsGridPlace.kt` của T-051: chỉ nhớ chỗ khi người dùng cuộn, áp lại mỗi khi danh sách mục hay số cột đổi. Nếu hai màn dùng chung được thì đề xuất chỗ đặt chung trong plan.
+- Test thử mọi vị trí đầu hàng, ở mọi số cột, cả khi hàng đầu đang cuộn dở một phần, và ở cuối danh sách khi lề của thanh đáy đến muộn hơn ô quảng cáo. Thử một vị trí là chưa đủ: ở màn Bài học, lỗi chỉ hiện ở vài vị trí.
+- Tái hiện được thì sửa theo `LessonsGridPlace.kt` của T-051: chỉ nhớ chỗ khi người dùng cuộn, áp lại mỗi khi danh sách mục, số cột hay lề dưới đổi. Nếu hai màn dùng chung được thì đề xuất chỗ đặt chung trong plan.
 - Spec dự án chưa có tiêu chí nào về vị trí cuộn. Plan đề xuất câu thêm vào KB-2 để anh Nhật xác nhận: "Khi màn dựng lại (xoay máy, quay về từ màn vẽ) thì danh sách ở đúng chỗ người dùng đang xem."
 
 **Không bao gồm:**
