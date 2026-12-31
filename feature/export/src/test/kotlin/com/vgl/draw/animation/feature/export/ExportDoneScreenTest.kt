@@ -179,7 +179,10 @@ class ExportDoneScreenTest {
             set(size)
             assertTrue("$size", hasText("Back"))
             assertFalse("$size", hasText("Back to editor"))
-            composeRule.onNodeWithTag(ExportTestTags.DONE_BACK).performScrollTo().performClick()
+            val back = composeRule.onNodeWithTag(ExportTestTags.DONE_BACK)
+            // Only in a low window is it in the scrolling part; else it is pinned.
+            if (size != null) back.performScrollTo()
+            back.performClick()
         }
         assertEquals(2, closeClicks)
     }

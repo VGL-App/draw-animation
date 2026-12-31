@@ -184,6 +184,7 @@ internal fun ExportRoute(
                 context.openInGallery(done.saved).also(viewModel::onGalleryOpened).also(afterOpening)
             }
         },
+        fromLesson = viewModel.fromLesson,
         mrec = mrec,
         waitMrec = waitMrec,
         doneNative = doneNative,
@@ -267,7 +268,8 @@ private fun KeepScreenOn() {
  * for an ad, so the locked options carry their "Ad" marks. [mrec] sits under the card of the project. [scrollState]
  * is a parameter so screenshots can open scrolled to the end. During an export the screen has no close button, only
  * "Cancel" ([onCancel]), and [waitMrec]; an error has no ad; files saved have [doneNative]. Messages show above the
- * pinned buttons.
+ * pinned buttons. [fromLesson]: a finished lesson opened the screen, so the button that leaves it says "Back" instead
+ * of "Back to editor" (spec export, question 9).
  *
  * The root is a [Surface]: it gives the texts and the close icon their color in the dark theme.
  */
@@ -287,7 +289,7 @@ internal fun ExportScreen(
     onTryAgain: () -> Unit = {},
     onShare: () -> Unit = {},
     onOpenGallery: () -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") fromLesson: Boolean = false,
+    fromLesson: Boolean = false,
     mrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_OPTIONS_MREC, it) },
     waitMrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_WAIT_MREC, it) },
     doneNative: @Composable (Modifier) -> Unit = {
@@ -295,6 +297,7 @@ internal fun ExportScreen(
     },
     scrollState: ScrollState = rememberScrollState(),
 ) {
+    val backLabel = stringResource(if (fromLesson) R.string.export_back else R.string.export_back_to_editor)
     // The same list in every state: a new one would count as a new screen.
     InContentAds(InContentPlacements) {
         Surface(
@@ -322,9 +325,10 @@ internal fun ExportScreen(
                                 scrollState = scrollState,
                             )
                             is ExportUiState.Exporting -> ExportProgressContent(uiState, onCancel, waitMrec)
-                            is ExportUiState.Error -> ExportErrorContent(uiState.reason, low, onTryAgain, onClose)
+                            is ExportUiState.Error ->
+                                ExportErrorContent(uiState.reason, low, backLabel, onTryAgain, onClose)
                             is ExportUiState.Done ->
-                                ExportDoneContent(uiState, low, onOpenGallery, onBack = onClose, doneNative)
+                                ExportDoneContent(uiState, low, backLabel, onOpenGallery, onBack = onClose, doneNative)
                             ExportUiState.Failed -> OpenFailed(onRetry, Modifier.align(Alignment.Center))
                             ExportUiState.Loading -> Unit
                         }
@@ -332,7 +336,7 @@ internal fun ExportScreen(
                         SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
                     }
                     if (uiState is ExportUiState.Done) {
-                        ExportDoneButtons(low, onShare, onOpenGallery, onBack = onClose)
+                        ExportDoneButtons(low, backLabel, onShare, onOpenGallery, onBack = onClose)
                     }
                     if (uiState is ExportUiState.Options) {
                         PrimaryButton(

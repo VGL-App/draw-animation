@@ -54,12 +54,14 @@ private val AdGap = Spacing.lg
 /**
  * The files are in the gallery (spec export, KB-5): the first frame, the check mark, where they are, then the ad
  * `export_done_native`. In a [low] window "Open in Gallery" and "Back to editor" are at the end of this scrolling part,
- * so something of it still shows above the pinned "Share"; else they are pinned too ([ExportDoneButtons]).
+ * so something of it still shows above the pinned "Share"; else they are pinned too ([ExportDoneButtons]). [backLabel]
+ * is the label of the latter, "Back" when a finished lesson opened the screen.
  */
 @Composable
 internal fun ExportDoneContent(
     state: ExportUiState.Done,
     low: Boolean,
+    backLabel: String,
     onOpenGallery: () -> Unit,
     onBack: () -> Unit,
     doneNative: @Composable (Modifier) -> Unit,
@@ -112,7 +114,7 @@ internal fun ExportDoneContent(
             Spacer(Modifier.height(AdGap))
             OpenGalleryButton(onOpenGallery)
             Spacer(Modifier.height(Spacing.sm))
-            BackButton(onBack)
+            BackButton(backLabel, onBack)
         }
     }
 }
@@ -126,7 +128,13 @@ private fun savedLine(saved: SavedExport): String {
 
 /** The buttons pinned under [ExportDoneContent], [AdGap] under it; only "Share" in a [low] window. */
 @Composable
-internal fun ExportDoneButtons(low: Boolean, onShare: () -> Unit, onOpenGallery: () -> Unit, onBack: () -> Unit) {
+internal fun ExportDoneButtons(
+    low: Boolean,
+    backLabel: String,
+    onShare: () -> Unit,
+    onOpenGallery: () -> Unit,
+    onBack: () -> Unit,
+) {
     Column(
         modifier = Modifier.padding(
             start = Spacing.md,
@@ -145,7 +153,7 @@ internal fun ExportDoneButtons(low: Boolean, onShare: () -> Unit, onOpenGallery:
         )
         if (!low) {
             OpenGalleryButton(onOpenGallery)
-            BackButton(onBack)
+            BackButton(backLabel, onBack)
         }
     }
 }
@@ -168,6 +176,6 @@ private fun OpenGalleryButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun BackButton(onClick: () -> Unit) {
-    PlainButton(stringResource(R.string.export_back_to_editor), onClick, Modifier.testTag(ExportTestTags.DONE_BACK))
+private fun BackButton(label: String, onClick: () -> Unit) {
+    PlainButton(label, onClick, Modifier.testTag(ExportTestTags.DONE_BACK))
 }

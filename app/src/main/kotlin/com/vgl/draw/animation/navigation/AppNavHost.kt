@@ -33,6 +33,7 @@ import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import com.vgl.draw.animation.feature.editor.navigation.editorScreen
 import com.vgl.draw.animation.feature.export.navigation.ExportDestination
 import com.vgl.draw.animation.feature.export.navigation.exportScreen
+import com.vgl.draw.animation.feature.lessons.navigation.LessonDoneDestination
 import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
 import com.vgl.draw.animation.feature.lessons.navigation.lessonDoneScreen
 import com.vgl.draw.animation.feature.lessons.navigation.lessonsScreen
@@ -74,7 +75,9 @@ import kotlinx.coroutines.launch
  * (spec lessons, KB-1, KB-8, KB-10); Back and the "Projects" tab go back to the list. The bar stays on the Lessons
  * screen when the flag goes off there, so the user keeps the way out. A lesson opens the drawing screen
  * over the Lessons screen, which Back then shows again (KB-3, KB-4); with the drawing screen off, a card shows "Coming
- * soon" (KB-10). On a wide window
+ * soon" (KB-10). After its last step the "Lesson complete" screen takes the place of the drawing screen (KB-5): its
+ * close button and Back go to the Lessons screen, "Next lesson" puts the drawing screen of the next lesson in its place
+ * (KB-6), and "Export my animation" opens the Export screen over it, which comes back to it (KB-7). On a wide window
  * ([isWideWindow], plan T-014) a navigation rail at the start replaces the bar; it takes the start inset, which the
  * content then consumes.
  * [screens] is replaced by tests with fake destinations; the default is the real feature screens.
@@ -128,6 +131,9 @@ fun AppNavHost(
         val onLessons = navController.currentDestination?.hasRoute<LessonsDestination>() == true
         if (onLessons) navController.navigate(EditorDestination(id.value))
         onLessons
+    }
+    val onLessonDoneScreen: () -> Boolean = {
+        navController.currentDestination?.hasRoute<LessonDoneDestination>() == true
     }
     val showsNavigation = showsNavigationBar(route, lessonsEnabled)
     // The bar and the rail show on the list and on the Lessons screen only: the tab selected follows the screen.
@@ -210,7 +216,31 @@ fun AppNavHost(
                 )
                 screens.lessonDone(
                     this,
-                    LessonDoneCallbacks(onClose = {}, onOpenLesson = { false }, onExport = {}, onComingSoon = {}),
+                    // Everything only from the screen itself: it still takes taps while another screen opens over it.
+                    LessonDoneCallbacks(
+                        onClose = {
+                            if (onLessonDoneScreen()) {
+                                navController.popBackStack<LessonDoneDestination>(
+                                    inclusive = true,
+                                )
+                            }
+                        },
+                        onOpenLesson = { id ->
+                            val here = onLessonDoneScreen()
+                            if (here) {
+                                navController.navigate(EditorDestination(id.value)) {
+                                    popUpTo<LessonDoneDestination> { inclusive = true }
+                                }
+                            }
+                            here
+                        },
+                        onExport = { id ->
+                            if (onLessonDoneScreen()) {
+                                navController.navigate(ExportDestination(id.value, fromLesson = true))
+                            }
+                        },
+                        onComingSoon = { showComingSoon() },
+                    ),
                 )
                 screens.newProject(
                     this,
@@ -235,11 +265,13 @@ fun AppNavHost(
                                 navController.navigate(ExportDestination(id.value))
                             }
                         },
-                        // Back to the screen that opened the lesson until the "Lesson complete" screen exists (T-053).
-                        // Only from the drawing screen itself, as "Export".
-                        onLessonDone = { _, _ ->
+                        // The drawing screen leaves the back stack: Back on the "Lesson complete" screen goes to the
+                        // screen that opened the lesson. Only from the drawing screen itself, as "Export".
+                        onLessonDone = { lessonId, id ->
                             if (navController.currentDestination?.hasRoute<EditorDestination>() == true) {
-                                navController.popBackStack<EditorDestination>(inclusive = true)
+                                navController.navigate(LessonDoneDestination(lessonId, id.value)) {
+                                    popUpTo<EditorDestination> { inclusive = true }
+                                }
                             }
                         },
                     ),
@@ -307,7 +339,7 @@ data class NewProjectCallbacks(val onClose: () -> Unit, val onOpenProject: (Proj
 /**
  * What the drawing screen asks of the shell: [onBack] goes back to the project list; [onDisabled] does the same and
  * shows "Coming soon", when the editor flag was off as the screen opened; [onExport] opens the Export screen on the
- * project being drawn; [onLessonDone] leaves the drawing screen after the last step of a lesson.
+ * project being drawn; [onLessonDone] opens the "Lesson complete" screen in its place, after the last step of a lesson.
  */
 data class EditorCallbacks(
     val onBack: () -> Unit,
