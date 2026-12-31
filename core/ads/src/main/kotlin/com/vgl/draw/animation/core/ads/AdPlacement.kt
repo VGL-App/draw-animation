@@ -247,8 +247,11 @@ enum class AdPlacement(
     /** Export, unlocks no watermark, PNG sequence, clear background for that export. Group A. allow_after_2 (q. 14). */
     EXPORT_RW_EXTRA("export_rw_extra", AdFormat.REWARDED, noAdPolicy = RewardedNoAdPolicy.AllowAfter(2)),
 
-    /** Lessons grid, one cell after every 4 cards (lessons spec, section 5). Group A. */
-    LESSONS_GRID("lessons_grid", AdFormat.NATIVE_IN_COLLECTION, nativeEvery = 4),
+    /**
+     * Lessons grid, one cell after every 4 cards (lessons spec, section 5). Group A. Keeps its placeholder while the
+     * pool is exhausted, so lesson cards never move (plan T-051).
+     */
+    LESSONS_GRID("lessons_grid", AdFormat.NATIVE_IN_COLLECTION, nativeEvery = 4, keepSpaceWhenPoolEmpty = true),
 
     /** Lessons, bottom bar (lessons spec, section 5). Group A. */
     LESSONS_BOTTOM("lessons_bottom", AdFormat.NATIVE_SMALL),

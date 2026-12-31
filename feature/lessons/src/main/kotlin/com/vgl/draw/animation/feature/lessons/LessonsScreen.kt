@@ -46,12 +46,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgl.draw.animation.core.ads.AdPlacement
+import com.vgl.draw.animation.core.ads.InContentAds
 import com.vgl.draw.animation.core.ads.rememberShowFullScreenAd
 import com.vgl.draw.animation.core.designsystem.component.PrimaryButton
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
@@ -172,8 +174,9 @@ private class Mark {
 
 /**
  * Stateless screen: everything it shows comes from [uiState] and [thumbnails] (by [LessonCardUi.thumbnailKey]). It
- * has no bar of its own: the navigation bar belongs to the app shell, and the grid is the last part of the column,
- * for the bottom ad bar of T-051 to wrap. [opening] is the dialog of a lesson being opened, over the list.
+ * has no navigation bar of its own: that belongs to the app shell. The ads of [adSlots] show with the list only, the
+ * bottom bar not in a low window, where it would leave no room for the cards (spec lessons, question 18). [opening] is
+ * the dialog of a lesson being opened, over the list.
  *
  * [gridState] and the scroll of the filter row are remembered here, outside every branch of layout and state: kept in
  * a branch, they would be lost when the phone turns or while a restored screen passes through Starting and Loading.
@@ -191,46 +194,68 @@ fun LessonsScreen(
     opening: LessonOpeningUi? = null,
     onOpenCancel: () -> Unit = {},
     onOpenRetry: () -> Unit = {},
+    adSlots: LessonsAdSlots = DefaultLessonsAdSlots,
 ) {
     if (opening != null) LessonOpenDialog(opening, onCancel = onOpenCancel, onRetry = onOpenRetry)
     val filterScroll = rememberScrollState()
+    val gridPlace = rememberSaveable(saver = LessonsGridPlace.Saver) { LessonsGridPlace() }
     val filters = filterButtons(uiState)
     // The group shown changes: the grid starts at its top, instead of following the first card on screen by its key.
     val onFilterClick: (String?) -> Unit = { groupId ->
         gridState.requestScrollToItem(0)
         onSelectGroup(groupId)
     }
-    BoxWithConstraints(
-        modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .testTag(LessonsTestTags.SCREEN),
-    ) {
-        val low = maxHeight < LowHeight
-        val columns = if (maxWidth >= ThreeColumnsMinWidth) 3 else 2
-        Column(Modifier.fillMaxSize()) {
-            if (low) {
-                Row(Modifier.heightIn(min = TouchTarget), verticalAlignment = Alignment.CenterVertically) {
-                    ScreenTitle(Modifier.padding(start = TitleStart))
-                    if (filters != null) FilterRow(filters, filterScroll, onFilterClick, Modifier.weight(1f))
+    InContentAds(lessonsInContentAds()) {
+        BoxWithConstraints(
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .testTag(LessonsTestTags.SCREEN),
+        ) {
+            val low = maxHeight < LowHeight
+            val columns = if (maxWidth >= ThreeColumnsMinWidth) 3 else 2
+            Column(Modifier.fillMaxSize()) {
+                if (low) {
+                    Row(Modifier.heightIn(min = TouchTarget), verticalAlignment = Alignment.CenterVertically) {
+                        ScreenTitle(Modifier.padding(start = TitleStart))
+                        if (filters != null) FilterRow(filters, filterScroll, onFilterClick, Modifier.weight(1f))
+                    }
+                } else {
+                    ScreenTitle(Modifier.padding(start = TitleStart, top = Spacing.md, bottom = TitleBottom))
+                    if (filters != null) FilterRow(filters, filterScroll, onFilterClick)
                 }
-            } else {
-                ScreenTitle(Modifier.padding(start = TitleStart, top = Spacing.md, bottom = TitleBottom))
-                if (filters != null) FilterRow(filters, filterScroll, onFilterClick)
-            }
-            when (uiState) {
-                LessonsUiState.Starting -> Unit
-                LessonsUiState.Loading -> LessonsSkeleton(columns = columns, modifier = Modifier.weight(1f))
-                LessonsUiState.Error -> LessonsError(compact = low, onRetry = onRetry, modifier = Modifier.weight(1f))
-                is LessonsUiState.Ready -> LessonsGrid(
-                    sections = uiState.sections,
-                    thumbnails = thumbnails,
-                    columns = columns,
-                    state = gridState,
-                    onLessonClick = onLessonClick,
-                    onThumbnailNeeded = onThumbnailNeeded,
-                    modifier = Modifier.weight(1f),
-                )
+                when (uiState) {
+                    LessonsUiState.Starting -> Unit
+                    LessonsUiState.Loading -> LessonsSkeleton(columns = columns, modifier = Modifier.weight(1f))
+                    LessonsUiState.Error -> LessonsError(
+                        compact = low,
+                        onRetry = onRetry,
+                        modifier = Modifier.weight(1f),
+                    )
+                    is LessonsUiState.Ready -> {
+                        val gridAds = adSlots.rememberGridAds()
+                        val grid: @Composable (Modifier, Dp) -> Unit = { gridModifier, bottomPadding ->
+                            LessonsGrid(
+                                sections = uiState.sections,
+                                selectedGroup = uiState.selectedGroup,
+                                thumbnails = thumbnails,
+                                columns = columns,
+                                state = gridState,
+                                place = gridPlace,
+                                ads = gridAds,
+                                onLessonClick = onLessonClick,
+                                onThumbnailNeeded = onThumbnailNeeded,
+                                modifier = gridModifier,
+                                bottomPadding = bottomPadding,
+                            )
+                        }
+                        if (low) {
+                            grid(Modifier.weight(1f), 0.dp)
+                        } else {
+                            adSlots.BottomBar { grid(Modifier.fillMaxSize(), it.calculateBottomPadding()) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -408,6 +433,8 @@ object LessonsTestTags {
     fun filter(groupId: String): String = "lessons_filter_group_$groupId"
 
     fun card(lessonId: String): String = "lesson_card_$lessonId"
+
+    fun gridAd(slot: Int): String = "lessons_grid_ad_$slot"
 
     fun progress(lessonId: String): String = "lesson_progress_$lessonId"
 }
