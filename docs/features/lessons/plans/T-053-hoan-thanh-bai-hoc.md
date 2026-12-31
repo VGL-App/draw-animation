@@ -1,7 +1,7 @@
 ---
 ticket: T-053
 title: Màn Hoàn thành bài học, sang bài tiếp, xuất hoạt hình
-status: approved                # draft | approved | stopped | done
+status: done                    # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -293,3 +293,22 @@ Ba điều plan tự quyết theo mẫu màn Xuất, người duyệt không đ�
 - **Ghi chú:** Duyệt trong phiên ngày 2026-12-31, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ. Tiếp tục theo đề xuất của AI." Đó là trả lời câu hỏi: "Anh có duyệt plan T-051 và plan T-053, nhận luôn phần duyệt chéo cho cả hai, đồng ý ba đề xuất của T-053 (gồm hai câu thêm vào spec bài học), và cho tôi merge PR #186 và PR #188 vào nhánh chính khi CI xanh không?"
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261231-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #191, commit merge `86a52cb`, 2026-12-31 04:56 UTC).
+- **Nhánh, PR:** `claude/T-053-hoan-thanh-bai-hoc`, PR #191.
+- **Đã làm:** phiên con làm bước 3 tới 5 trong worktree riêng. Tách `LessonOpening` và `rememberLessonOpenGate` (`7c45974`, `LessonsViewModelTest` và `LessonsRouteTest` xanh mà không sửa dòng nào); test và khung rỗng `9f4863a`; code `f2e9091`; bảy ảnh chuẩn `7c4ab58`; phần sửa theo rà soát `56613df`; ảnh so sánh `dc64ef2`.
+- **Test viết trước:** 62 test đỏ trên khung rỗng (lessons 52, export 3, app 7), vì màn trống, ViewModel đứng yên, vỏ app chưa nối. Bảy test ảnh xanh ở lệnh test thường vì lệnh đó không so ảnh; `verifyRoborazziDebug` đỏ cả bảy vì chưa có ảnh chuẩn. Xanh ngay theo chủ ý: `ExportRouteTest.fromEditor_labelsBackToEditor`, `AppNavHostTest.export_opensFromEditor`.
+- **Rà soát độc lập:** 0 chặn, 1 nên sửa, 6 ghi chú. Đã sửa điểm nên sửa: xoay ngang với cỡ chữ 2, "Next lesson" bị bẻ giữa từ ("Next / lesso / n", chỗ cho chữ 80,7 dp). Hai nút nay rộng bằng nhau (111,3 dp). `LessonDoneScreenTest.low_labelsBreakBetweenWords` đỏ trước, xanh sau; bản `_vi` xanh cả trên code cũ, chỉ canh giữ. Rà soát lại phần sửa: 0 chặn, 0 nên sửa, 2 ghi chú.
+- **Kết quả CI:**
+  - `scripts/check.sh`: "Test JVM: 5118 test, 0 lỗi. Ảnh screenshot: 286", "Cổng chất lượng: QUA".
+  - `pr-check` 52900630490: lần đầu đỏ vì Maven Central trả 429 khi tải thư viện của Robolectric (PB-09), chạy lại job đỏ một lần thì xanh. @@MG@@
+- **Lệch so với plan:**
+  - không có file ngoài mục 3.2;
+  - sau commit test, `ExportDoneScreenTest.fromLesson_back` chỉ cuộn ở cửa sổ thấp, vì ở cửa sổ thường nút được ghim ngoài vùng cuộn và lệnh cuộn báo lỗi; mọi câu khẳng định giữ nguyên. Thêm hai test theo điểm nên sửa;
+  - dự án không đọc được thì ẩn cả dòng tóm tắt, nên không nhắc tên bài kế; "Next lesson" vẫn có.
+- **Việc còn lại:**
+  - làm lại một bài đã xong mà lưu lỗi thì dòng "You finished every lesson" vẫn có thể hiện, vì bài đã nằm trong `completed` từ lần trước;
+  - màn thấp, chữ rất lớn, kèm thông báo lưu lỗi: vùng cuộn có thể rất thấp, chưa có test.
+- **Cần người xem:** bảy ảnh chuẩn mới, bốn ảnh so sánh; nút cao 52 dp (thiết kế 48 dp) nên "Next lesson" cao hơn thiết kế khoảng 8 dp; làm trọn một bài và quảng cáo thật trên máy thật sau T-049, T-054.
