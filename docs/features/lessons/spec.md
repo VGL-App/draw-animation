@@ -167,7 +167,8 @@ Quảng cáo theo mục 5; mọi vị trí mặc định tắt và bật từ xa
 
 Tiêu chí chấp nhận:
 
-- [ ] Khi vị trí quảng cáo thanh đáy của màn Bài học bật thì thanh quảng cáo nằm ngay trên thanh điều hướng ở trạng thái danh sách, không che thẻ bài nào (danh sách cuộn được tới thẻ cuối).
+- [ ] Khi vị trí quảng cáo thanh đáy của màn Bài học bật thì thanh quảng cáo nằm ngay trên thanh điều hướng ở trạng thái danh sách, không che thẻ bài nào (danh sách cuộn được tới thẻ cuối); trừ màn thấp ở tiêu chí kế.
+- [ ] Khi phần màn dành cho Bài học thấp dưới 360 dp (điện thoại xoay ngang) thì không có thanh quảng cáo đáy (câu hỏi 18).
 - [ ] Khi vị trí ô quảng cáo trong lưới bật thì danh sách có một ô quảng cáo sau mỗi 4 thẻ bài, ô quảng cáo tách bạch với thẻ bài (câu hỏi 11).
 - [ ] Khi vị trí quảng cáo ở màn Hoàn thành bài học bật thì quảng cáo nằm dưới dòng tóm tắt, cách nút "Next lesson" ít nhất 24 dp ở mọi cỡ chữ.
 - [ ] Khi một vị trí tắt từ xa thì chỗ của nó không còn, không để khoảng trống; thẻ bài và nút không đổi chỗ khi quảng cáo nạp xong hay nạp lỗi ở màn Hoàn thành bài học (nút ghim đáy).
@@ -213,7 +214,7 @@ Chép từ bảng 9.1 của bản đề xuất. Mọi vị trí mặc định t�
 | Vị trí | Định dạng | Màn hình | Khi nào hiển thị | Giới hạn tần suất | Khóa bật tắt |
 | --- | --- | --- | --- | --- | --- |
 | `lessons_grid` | Native trong lưới | Bài học (`list`) | Một ô sau mỗi 4 thẻ; nhóm A | Theo hành vi ô lưới của `:core:ads` | `is_show_lessons_grid` |
-| `lessons_bottom` | Thanh đáy native nhỏ | Bài học (`list`) | Trên thanh điều hướng; nhóm A | Theo hành vi thanh đáy của `:core:ads` | `is_show_lessons_bottom` |
+| `lessons_bottom` | Thanh đáy native nhỏ | Bài học (`list`), trừ màn thấp dưới 360 dp (câu hỏi 18) | Trên thanh điều hướng; nhóm A | Theo hành vi thanh đáy của `:core:ads` | `is_show_lessons_bottom` |
 | `lesson_start_inter` | Interstitial | Vào bài học (chạm thẻ bài) | Lúc người dùng chạm thẻ, trước khi màn vẽ mở bài; nhóm A | Theo `ads_interval` (30 giây, Q16) | `is_show_lesson_start_inter` |
 | `lesson_done_native` | Native medium | Hoàn thành bài học | Dưới kết quả (dòng tóm tắt), cách nút "Next lesson" ít nhất 24 dp; hai nút ghim đáy; nhóm B | Theo hành vi native medium của `:core:ads` | `is_show_lesson_done_native` |
 | `lesson_next_inter` | Interstitial | Bấm "Next lesson" | Lúc bấm, trước khi bài tiếp mở; nhóm B | Theo `ads_interval` (30 giây, Q16) | `is_show_lesson_next_inter` |
@@ -320,6 +321,9 @@ Khóa Remote Config khác (không phải cờ): `lessons_content_version`, thư 
     - Trả lời: Đồng ý đề xuất của AI.
 17. **Bỏ luật "trước nét vẽ đầu tiên"** (yêu cầu thay đổi của anh Nhật ngày 2026-11-22: "Việc thiết lập quảng cáo sẽ cần linh hoạt tuỳ theo kịch bản kinh doanh"). Luật này giữ cả năm vị trí của bài học tới khi người dùng vẽ nét đầu tiên. Bỏ luật thì mỗi vị trí chỉ theo khóa `is_show_<mã>` và các tham số Remote Config, luật kinh doanh sẵn có.
     - Trả lời: Bỏ hẳn luật, giữ mốc nét vẽ đầu tiên làm dữ liệu dự phòng (anh Nhật, 2026-11-22, trong phiên).
+18. **Xoay ngang thì màn Bài học có thanh quảng cáo đáy không?** Trên điện thoại xoay ngang (640 × 360 dp), thanh đáy chiếm gần hết phần xem bài.
+    - Đề xuất của AI: bỏ thanh đáy khi phần màn dành cho Bài học thấp dưới 360 dp; ô quảng cáo trong lưới vẫn có (plan T-051, câu hỏi 1).
+    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-30, trong phiên).
 
 ## 10. Lịch sử
 
@@ -332,3 +336,4 @@ Khóa Remote Config khác (không phải cờ): `lessons_content_version`, thư 
 | 2026-11-21 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "xác nhận 6 spec" |
 | 2026-11-22 | AI | Bỏ luật quảng cáo trước nét vẽ đầu tiên: bỏ một tiêu chí ở KB-3 (thay bằng một tiêu chí diễn lại bảng `lesson_start_inter` của mục 5) và một ở KB-9, bỏ điều kiện "đã vẽ nét đầu tiên" ở ba tiêu chí của KB-9, sửa mục 5, mục đích của mốc ở mục 6, thêm câu hỏi 17; chuyển `changed`. Theo lời anh Nhật trong phiên: bỏ luật trước nét vẽ đầu tiên, giữ mốc làm dữ liệu dự phòng; chờ xác nhận lại |
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
+| 2026-12-30 | AI | Thêm tiêu chí KB-9: màn thấp dưới 360 dp thì không có thanh quảng cáo đáy, câu hỏi 18. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời câu hỏi "Anh có đồng ý cả bốn đề xuất của T-051 và cho tôi soạn plan T-053 không?": "Đồng ý triển khai tiếp theo các đề xuất của AI." |
