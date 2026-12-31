@@ -15,4 +15,18 @@
     <string name="lessons_open_failed_message">Kiểm tra kết nối rồi thử lại. Các bài học khác của bạn vẫn còn nguyên.</string>
     <string name="lessons_open_cancel">Hủy</string>
     <string name="lessons_project_name">Bài %1$d · %2$s</string>
+    <string name="lessons_done_title">Đã hoàn thành bài học!</string>
+    <plurals name="lessons_done_summary">
+        <item quantity="other">%1$d khung · %2$.1f giây</item>
+    </plurals>
+    <plurals name="lessons_done_summary_next">
+        <item quantity="other">%1$d khung · %2$.1f giây · Tiếp theo: %3$s</item>
+    </plurals>
+    <plurals name="lessons_done_summary_finished">
+        <item quantity="other">%1$d khung · %2$.1f giây · Bạn đã học hết mọi bài</item>
+    </plurals>
+    <string name="lessons_done_next">Bài tiếp theo</string>
+    <string name="lessons_done_export">Xuất hoạt hình của tôi</string>
+    <string name="lessons_done_close">Đóng</string>
+    <string name="lessons_done_not_saved">Chưa lưu được tiến độ của bạn</string>
 </resources>

@@ -1,11 +1,21 @@
 package com.vgl.draw.animation.feature.lessons
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.core.analytics.Analytics
 import com.vgl.draw.animation.core.analytics.AnalyticsEvent
 import com.vgl.draw.animation.core.config.FeatureFlag
@@ -21,11 +31,20 @@ import com.vgl.draw.animation.core.lessons.content.LessonLoadFailure
 import com.vgl.draw.animation.core.lessons.content.LessonPack
 import com.vgl.draw.animation.core.lessons.content.LessonPackResult
 import com.vgl.draw.animation.core.lessons.content.LessonStep
+import com.vgl.draw.animation.core.lessons.progress.CompletedLesson
 import com.vgl.draw.animation.core.lessons.progress.LessonAttempt
 import com.vgl.draw.animation.core.lessons.progress.LessonProgress
 import com.vgl.draw.animation.core.lessons.progress.LessonProgressStore
+import com.vgl.draw.animation.core.project.model.AspectRatio
+import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.BackgroundColor
+import com.vgl.draw.animation.core.project.model.Frame
+import com.vgl.draw.animation.core.project.model.FrameId
+import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
+import com.vgl.draw.animation.core.project.model.ProjectKind
+import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.core.project.repository.NewProject
 import com.vgl.draw.animation.core.project.repository.ProjectFailure
 import com.vgl.draw.animation.core.project.repository.ProjectListItem
@@ -37,6 +56,7 @@ import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
 import com.vgl.draw.animation.feature.lessons.data.LessonOpenResult
 import com.vgl.draw.animation.feature.lessons.data.LessonOpener
+import com.vgl.draw.animation.feature.lessons.data.LessonResults
 import com.vgl.draw.animation.feature.lessons.data.LessonsRepository
 import java.io.File
 import kotlinx.coroutines.awaitCancellation
@@ -220,11 +240,16 @@ fun fakeThumbnail(): ImageBitmap {
     return image
 }
 
-/** Drawing screen flag, on by default. Every other flag is off. */
-class FakeFeatureFlags(editor: Boolean = true) : FeatureFlags {
+/** Drawing screen and Export flags, on by default. Every other flag is off. */
+class FakeFeatureFlags(editor: Boolean = true, export: Boolean = true) : FeatureFlags {
     val editor = MutableStateFlow(editor)
+    val export = MutableStateFlow(export)
 
-    override fun enabled(flag: FeatureFlag): Flow<Boolean> = if (flag == FeatureFlag.EDITOR) editor else flowOf(false)
+    override fun enabled(flag: FeatureFlag): Flow<Boolean> = when (flag) {
+        FeatureFlag.EDITOR -> editor
+        FeatureFlag.EXPORT -> export
+        else -> flowOf(false)
+    }
 }
 
 class RecordingAnalytics : Analytics {
@@ -238,15 +263,76 @@ class RecordingAnalytics : Analytics {
 /** A fixed project id; [n] from 1. */
 fun testProjectId(n: Int): ProjectId = ProjectId("00000000-0000-4000-8000-%012d".format(n))
 
-/** [openFor] answers every call; [calls] are the lesson ids asked for. */
+/** [openFor] answers every call; [calls] are the lesson ids asked for, [versions] their content versions. */
 class FakeLessonOpener : LessonOpener {
     val calls = mutableListOf<String>()
+    val versions = mutableListOf<String>()
     var openFor: suspend (String) -> LessonOpenResult = { LessonOpenResult.Ready(testProjectId(1), resumed = false) }
 
     override suspend fun open(version: String, index: LessonIndex, lessonId: String): LessonOpenResult {
         calls += lessonId
+        versions += version
         return openFor(lessonId)
     }
+}
+
+/**
+ * The results of a lesson over [store], which keeps its state: a lesson completes once per start. [beforeComplete]
+ * runs first in every [complete], and may throw or suspend; [now] is the time of the completion.
+ */
+class FakeLessonResults(private val store: FakeLessonProgressStore) : LessonResults {
+    var projectFor: suspend (ProjectId) -> Project? = { doneProject() }
+    var previewFor: suspend (Project) -> ImageBitmap? = { null }
+    var beforeComplete: suspend () -> Unit = {}
+    var now = 61_000L
+    val projectCalls = mutableListOf<ProjectId>()
+    val completeCalls = mutableListOf<String>()
+
+    override suspend fun project(id: ProjectId): Project? {
+        projectCalls += id
+        return projectFor(id)
+    }
+
+    override suspend fun preview(project: Project): ImageBitmap? = previewFor(project)
+
+    override suspend fun complete(lessonId: String): Long? {
+        completeCalls += lessonId
+        beforeComplete()
+        return store.complete(lessonId, now)
+    }
+}
+
+/** A finished lesson project, one frame for each of [holds]. */
+fun doneProject(
+    holds: List<Int> = List(12) { 1 },
+    frameRate: FrameRate = FrameRate.FPS_12,
+    aspectRatio: AspectRatio = AspectRatio.PORTRAIT_9_16,
+    background: Background = Background.Solid(BackgroundColor.WHITE),
+): Project = Project.create(
+    id = testProjectId(9),
+    name = "Lesson 1 · A name cut when it was made",
+    aspectRatio = aspectRatio,
+    resolution = Resolution.P720,
+    frameRate = frameRate,
+    background = background,
+    firstLayerName = "Layer",
+    nowMillis = 1L,
+    kind = ProjectKind.Lesson("bouncing-ball", 5),
+).copy(frames = holds.map { Frame(FrameId.random(), it) })
+
+/** Tag of [FakeNative]. */
+const val FAKE_NATIVE_TAG = "fake_native"
+
+/** An ad [height] high and as wide as it is given; at 0 dp it takes no space, as a placement switched off. */
+@Composable
+fun FakeNative(modifier: Modifier, height: Dp = 250.dp) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .testTag(FAKE_NATIVE_TAG),
+    )
 }
 
 /** What the fakes under [LessonOpener] were asked, in order: "file", "project", "start", "delete", "projects"... */
@@ -340,8 +426,10 @@ class FakeProjectRepository(private val store: FakeProjectStore, private val log
 }
 
 /** Progress in memory. [reads] replaces the first reads, one entry each; then [state] is read. */
-class FakeLessonProgressStore(private val log: CallLog) : LessonProgressStore {
-    val state = MutableStateFlow(LessonProgress())
+class FakeLessonProgressStore(
+    private val log: CallLog,
+    val state: MutableStateFlow<LessonProgress> = MutableStateFlow(LessonProgress()),
+) : LessonProgressStore {
     val reads = ArrayDeque<LessonProgress>()
     var onStart: suspend () -> Unit = {}
 
@@ -363,7 +451,16 @@ class FakeLessonProgressStore(private val log: CallLog) : LessonProgressStore {
         return true
     }
 
-    override suspend fun complete(lessonId: String, nowMillis: Long): Long? = error("not used")
+    override suspend fun complete(lessonId: String, nowMillis: Long): Long? {
+        val attempt = state.value.inProgress[lessonId] ?: return null
+        state.update {
+            LessonProgress(
+                completed = it.completed + (lessonId to CompletedLesson(attempt.projectId)),
+                inProgress = it.inProgress - lessonId,
+            )
+        }
+        return nowMillis - attempt.startedAtMillis
+    }
 }
 
 /** [packFor] answers [loadPack]; [packCalls] are `<version>/<lesson id>`. */

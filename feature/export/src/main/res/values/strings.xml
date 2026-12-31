@@ -43,6 +43,8 @@
     <string name="export_error_size">Your project is safe. This phone can\'t make a 1080p video. Go back, choose 720p and try again.</string>
     <string name="export_error_other">Your project is safe. Something went wrong while making the file. Please try again.</string>
     <string name="export_back_to_editor">Back to editor</string>
+    <!-- Instead of "Back to editor" when a finished lesson opened the screen -->
+    <string name="export_back">Back</string>
     <string name="export_saved">Saved to Gallery</string>
     <string name="export_share">Share</string>
     <string name="export_open_gallery">Open in Gallery</string>

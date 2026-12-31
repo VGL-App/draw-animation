@@ -65,6 +65,7 @@ class ExportProgressScreenTest {
     private val fontScale = mutableStateOf(1f)
     private val mrecHeight = mutableStateOf(250.dp)
     private val darkTheme = mutableStateOf(false)
+    private val fromLesson = mutableStateOf(false)
     private var primary = 0
     private var cancelClicks = 0
     private var tryAgainClicks = 0
@@ -92,6 +93,7 @@ class ExportProgressScreenTest {
                                 onExport = {},
                                 onCancel = { cancelClicks++ },
                                 onTryAgain = { tryAgainClicks++ },
+                                fromLesson = fromLesson.value,
                                 mrec = { FakeMrec(it, mrecHeight.value) },
                                 waitMrec = { FakeMrec(it, mrecHeight.value) },
                             )
@@ -282,6 +284,19 @@ class ExportProgressScreenTest {
         composeRule.onNodeWithTag(ExportTestTags.CLOSE).performClick()
         assertEquals(2, closeClicks)
         assertTrue(hasClickAction().matches(node(ExportTestTags.ERROR_BACK)))
+    }
+
+    /** Opened by a finished lesson, the screen does not go back to the drawing screen (spec export, question 9). */
+    @Test
+    fun error_fromLesson_back() {
+        show(ExportUiState.Error(optionsState(), ExportFailure.Other))
+        assertTrue("control", hasText("Back to editor"))
+        fromLesson.value = true
+        composeRule.waitForIdle()
+        assertTrue(hasText("Back"))
+        assertTrue(!hasText("Back to editor"))
+        composeRule.onNodeWithTag(ExportTestTags.ERROR_BACK).performClick()
+        assertEquals(1, closeClicks)
     }
 
     /** The plain buttons are drawn in the theme's primary color, in both themes. */

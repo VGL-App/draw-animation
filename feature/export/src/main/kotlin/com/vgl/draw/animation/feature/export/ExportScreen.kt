@@ -287,6 +287,7 @@ internal fun ExportScreen(
     onTryAgain: () -> Unit = {},
     onShare: () -> Unit = {},
     onOpenGallery: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") fromLesson: Boolean = false,
     mrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_OPTIONS_MREC, it) },
     waitMrec: @Composable (Modifier) -> Unit = { AdSlot(AdPlacement.EXPORT_WAIT_MREC, it) },
     doneNative: @Composable (Modifier) -> Unit = {

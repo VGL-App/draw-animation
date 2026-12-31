@@ -34,6 +34,7 @@ import com.vgl.draw.animation.feature.editor.navigation.editorScreen
 import com.vgl.draw.animation.feature.export.navigation.ExportDestination
 import com.vgl.draw.animation.feature.export.navigation.exportScreen
 import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
+import com.vgl.draw.animation.feature.lessons.navigation.lessonDoneScreen
 import com.vgl.draw.animation.feature.lessons.navigation.lessonsScreen
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.loading.navigation.loadingScreen
@@ -207,6 +208,10 @@ fun AppNavHost(
                     this,
                     LessonsCallbacks(onOpenLesson = openLesson, onComingSoon = { showComingSoon() }),
                 )
+                screens.lessonDone(
+                    this,
+                    LessonDoneCallbacks(onClose = {}, onOpenLesson = { false }, onExport = {}, onComingSoon = {}),
+                )
                 screens.newProject(
                     this,
                     NewProjectCallbacks(
@@ -279,6 +284,18 @@ data class ProjectsCallbacks(
 data class LessonsCallbacks(val onOpenLesson: (ProjectId) -> Boolean, val onComingSoon: () -> Unit)
 
 /**
+ * What the "Lesson complete" screen asks of the shell. [onClose] goes back to the Lessons screen; [onOpenLesson] opens
+ * the drawing screen on the project of the next lesson and returns false when this screen is no longer the current
+ * one; [onExport] opens the Export screen on the project just made, which comes back here; [onComingSoon] shows "Coming soon", when "Next lesson" is tapped with the editor flag off.
+ */
+data class LessonDoneCallbacks(
+    val onClose: () -> Unit,
+    val onOpenLesson: (ProjectId) -> Boolean,
+    val onExport: (ProjectId) -> Unit,
+    val onComingSoon: () -> Unit,
+)
+
+/**
  * What the Settings screen asks of the shell. [onRestoreFile] takes the uri of a backup file chosen there: the shell
  * goes back to the project list, which restores it; false when the list is not on the back stack.
  */
@@ -332,6 +349,14 @@ data class AppScreens(
     val sample: NavGraphBuilder.() -> Unit = { sampleScreen() },
     val lessons: NavGraphBuilder.(LessonsCallbacks) -> Unit = {
         lessonsScreen(onOpenLesson = it.onOpenLesson, onComingSoon = it.onComingSoon)
+    },
+    val lessonDone: NavGraphBuilder.(LessonDoneCallbacks) -> Unit = {
+        lessonDoneScreen(
+            onClose = it.onClose,
+            onOpenLesson = it.onOpenLesson,
+            onExport = it.onExport,
+            onComingSoon = it.onComingSoon,
+        )
     },
     val export: NavGraphBuilder.(ExportCallbacks) -> Unit = { exportScreen(onClose = it.onClose) },
 )
