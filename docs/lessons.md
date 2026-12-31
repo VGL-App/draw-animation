@@ -375,3 +375,23 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: màn có `Dialog` hay popup mà điều hướng đi khi nó còn hiện thì mục 4 có một test với `NavHost` thật, dừng đồng hồ giữa hiệu ứng chuyển màn, kiểm hộp thoại đã đóng; trạng thái của hộp thoại đọc bằng `collectAsState()`.
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-036. Lệnh cuộn của test ảnh treo hết một phút khi đồng hồ test dừng
+
+- **Trạng thái:** proposed. **Loại:** plan. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261231-01, T-051 (PR #190).
+- **Chuyện gì:** test ảnh `listGridAd_small` dừng đồng hồ (`mainClock.autoAdvance = false`) rồi gọi `performScrollToNode`. Lệnh cuộn chờ mãi, test đỏ sau khi hết giờ (`UncompletedCoroutinesError`), cả trên khung rỗng lẫn với code thật. Trên khung rỗng, lần đỏ đó trông như đỏ đúng lý do. Lớp test ảnh mất 556 giây.
+- **Bằng chứng:** báo cáo test của `:feature:lessons` ở `4d35ff8` và với code thật trước khi sửa test; sau khi đặt vị trí ban đầu cho `LazyGridState`, ba lớp test gồm cả lớp ảnh xong trong 26 giây.
+- **Đề xuất:** `CLAUDE.md`, mục Viết một feature mới, ý 10: test ảnh có đồng hồ dừng thì cuộn bằng vị trí ban đầu của `LazyGridState`, `LazyListState` hay `ScrollState`, không bằng lệnh `performScroll...`. `docs/auto-run.md`, bước 3: test đỏ vì hết giờ chờ không tính là đỏ đúng lý do.
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-037. Hai nút chung một hàng chỉ được kiểm ở cỡ chữ mặc định, chữ lớn bẻ giữa từ
+
+- **Trạng thái:** proposed. **Loại:** plan. **Phạm vi:** chung.
+- **Nguồn:** RUN-20261231-01, T-053 (PR #191).
+- **Chuyện gì:** plan đặt hai nút cạnh nhau khi xoay ngang và có test "chữ không bị cắt", nhưng chỉ ở cỡ chữ 1. Ở cỡ chữ 2, "Next lesson" thành "Next / lesso / n". Test kiểm chữ bị cắt không bắt được, vì chữ vẫn hiện đủ, chỉ ngắt sai chỗ. Rà soát độc lập tìm ra bằng phép tính bề rộng.
+- **Bằng chứng:** `LessonDoneScreenTest.low_labelsBreakBetweenWords` đỏ trên `7c4ab58`: "font 2.0, room 80.666664 dp: [Next , lesso, n]"; xanh trên `56613df`.
+- **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: nút chung hàng hay ô hẹp có chữ thì mục 4 có test ở cỡ chữ 1, 1,3 và 2, kiểm mỗi dòng (trừ dòng cuối) kết thúc ở dấu cách (`getLineEnd`).
+- **Áp dụng:**
+- **Kiểm chứng:**
