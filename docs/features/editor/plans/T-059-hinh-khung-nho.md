@@ -101,7 +101,7 @@ Hàm `decodeSmall` đang nằm trong `StorePlaybackFrames` được đưa ra th�
 **Giao diện.** `EditorTimelineSelection.kt` thêm `class TimelineThumbnails(val of: (FrameId) -> Bitmap? = { null }, val onShown: (List<FrameId>) -> Unit = {})`. `EditorScreen` và `EditorTimeline` nhận một tham số `thumbnails` có mặc định rỗng.
 
 - Không đặt vào `EditorTimelineActions`: `EditorScreen` thay nó bằng bản rỗng khi có màn hướng dẫn, và hình sẽ biến mất.
-- `TimelineFrames` báo khung đang thấy bằng `snapshotFlow` trên `listState.layoutInfo.visibleItemsInfo`, đổi thành id, `distinctUntilChanged`.
+- `TimelineFrames` báo khung đang thấy bằng `snapshotFlow` trên `listState.layoutInfo.visibleItemsInfo`, đổi thành id, bỏ danh sách rỗng, `distinctUntilChanged`.
 - Khung nhỏ vẽ hình trong `drawBehind`, sau `background(paper)` và trước viền. `of(id)` được đọc trong pha vẽ, nên hình mới chỉ vẽ lại ô, không dựng lại dải.
 - `EditorRoute` thu `images` bằng `collectAsStateWithLifecycle` và đọc giá trị trong lambda `of`.
 
@@ -135,6 +135,10 @@ Sửa chú thích của `TimelineFrames` ("T-059 adds the drawing") và của `t
 | Sửa | `docs/features/editor/design/review/EditorScreen_timeline-multiselect_dark_compare.png` | Như trên |
 | Sửa | `docs/features/editor/design/review/summary.md` | Như trên |
 
+Nơi khác nhắc tới `docs/features/editor/design/review/summary.md` (`.github/workflows/device-session.yml`, `scripts/design-compare/DesignCompare.java`, `scripts/device-session.sh`, `scripts/tests/run.sh`) không bị ảnh hưởng: chúng dùng tên chung `summary.md`, không đọc hai dòng `timeline-multiselect`.
+
+Ngoài `FakeEditorRepository`, không test nào cài `EditorRepository`.
+
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
 - Cờ tính năng: Không có cờ mới; nằm trong màn vẽ, sau cờ của feature editor
@@ -146,11 +150,11 @@ Sửa chú thích của `TimelineFrames` ("T-059 adds the drawing") và của `t
 
 ### 3.4. Phương án dự phòng
 
-Không có. Mọi phần kỹ thuật đã chạy thử (mục 4.1).
+Không có. Các phần kỹ thuật chính đã chạy thử (mục 4.1).
 
 ### 3.5. Hành vi đã có bị đổi
 
-`scripts/existing-tests.py` đã chạy; phần lớn dòng của nó khớp nhầm vì tên chung (`changed`, `show`, `draw`), không liên quan. Các test thật sự chạm tới phần plan đổi:
+`scripts/existing-tests.py` đã chạy: nhóm "Cần xem trước" không còn test nào plan chưa nhắc; 37 test nhóm "Nên xem" khớp vì dựng `EditorViewModel` hay kho, tên của chúng không nói về khung nhỏ (chỉ xem tên, không đọc từng thân test). Mọi test có sẵn của module qua với code thử (mục 4.1). Các test chạm tới phần plan đổi:
 
 | Hành vi cũ | Hành vi mới (câu của mục 3.1) | Test có sẵn khẳng định hành vi cũ | Giữ, hay câu khẳng định mới |
 | --- | --- | --- | --- |
@@ -195,7 +199,23 @@ Ghi lại ảnh: `./gradlew :feature:editor:recordRoborazziDebug :feature:editor
 
 ### 4.1. Chạy thử
 
-Chạy thử: đang chạy, kết quả ghi ở lần commit sau.
+E là 1 nên không bắt buộc chạy `scripts/check.sh`, và lần thử này không chạy nó. Đã thử bằng code tạm theo mục 3.1 và test tạm, không commit, ngày 2026-12-31, trên be67856, phiên cloud Linux.
+
+- **Lệnh:** `./gradlew :feature:editor:verifyRoborazziDebug :feature:editor:testDebugUnitTest --continue --max-workers=2`
+- **Kết quả:** QUA, 1324 test, 0 lỗi (gồm 7 test tạm). Không ảnh chuẩn nào lệch: tham số `thumbnails` rỗng thì màn vẽ như cũ.
+- **Nét mảnh** (bút chì, 4 nét gần nằm ngang trên canvas 1080 × 1920, đo nét đầu trên hình 144 × 256; "đứt" là số cột trắng trên 106 cột):
+
+| Cỡ nét | Thu thẳng, như `FrameRenderer` | Thu từng nửa, ảnh trong bộ nhớ | Thu từng nửa, PNG giải mã 1/2 |
+| --- | --- | --- | --- |
+| 2 px | đứt 50 | 0 | 0 |
+| 4 px | đứt 17 | 0 | 0 |
+| 8 px (mặc định) | 0 | 0 | 0 |
+
+- **Qua kho thật** (`openThumbnails`, nét 4 px của mục 4): thu thẳng đứt 17 cột; từ bộ nhớ, từ `edited`, từ ô trong kho đều 0; ảnh trong bộ nhớ không bị `recycle`.
+- **Thời gian** (JVM, trung vị 60 lần, 5 layer 1080p, mỗi PNG khoảng 340 KB): khung trong bộ nhớ 10,7 ms; từ PNG 84 ms; một layer từ PNG 17,6 ms. Máy tầm trung chưa đo. Vì vậy cả hai đường đều chạy ngoài luồng chính. Một hình 147.456 byte.
+- **ViewModel, đồng hồ giả:** hai nét cách nhau 200 ms thì 299 ms sau nét hai chưa vẽ, 301 ms vẽ đúng một lần; hoàn tác vẽ lại một lần; ẩn layer vẽ lại 8 khung; đi hết 48 khung còn 40 hình; rời khung vừa vẽ thì hình vẽ từ `edited`; cuộn đi khi đang vẽ thì khung cũ bị bỏ; hết bộ nhớ giả thì mỗi khung thử một lần; đang phát không vẽ, dừng thì vẽ.
+- **Giao diện:** dải ở khung 12 báo rỗng một lần (trước khi có layout) rồi báo khung 9 tới 16; hình đỏ làm giữa khung 12 thành `#FF0000`, viền vẫn `#3D6A00`; một lần vuốt báo khoảng 30 lần khi khung đổi. Vì vậy bỏ qua lần báo rỗng, và việc vẽ phải hủy được. Ảnh dải có quả bóng vẽ ra đã xem bằng mắt: hình nằm đúng trong góc bo, dưới viền.
+- **Chưa thử:** việc mới chờ việc bị hủy khi bản giả không dừng ngay (`cancelled_nextWaitsForItToEnd`), `EditorRouteTest.stroke_changesTheThumbnail`, ghi ba ảnh chuẩn, `scripts/design-compare.sh`, `ktlint` và `lint` trên code thử, máy thật.
 
 ## 5. Chấm rủi ro
 
