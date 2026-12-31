@@ -35,6 +35,7 @@ import com.vgl.draw.animation.core.designsystem.theme.AppTheme
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
 import com.vgl.draw.animation.feature.export.navigation.ExportDestination
+import com.vgl.draw.animation.feature.lessons.navigation.LessonDoneDestination
 import com.vgl.draw.animation.feature.lessons.navigation.LessonsDestination
 import com.vgl.draw.animation.feature.loading.navigation.LoadingDestination
 import com.vgl.draw.animation.feature.onboarding.navigation.OnboardingDestination
@@ -76,6 +77,7 @@ class AppNavHostTest {
     private var onExportClose: (() -> Unit)? = null
     private var onOpenLesson: ((ProjectId) -> Boolean)? = null
     private var onOpenLessons: (() -> Unit)? = null
+    private var lessonDoneCallbacks: LessonDoneCallbacks? = null
 
     /** True: the fake onboarding hands over at once, as the real one does with its flag off or once completed. */
     private val onboardingSkips = mutableStateOf(true)
@@ -178,6 +180,7 @@ class AppNavHostTest {
                 Box(Modifier.fillMaxSize().testTag(EXPORT)) {
                     // The project the real screen would export.
                     BasicText(EXPORT_OF + entry.toRoute<ExportDestination>().projectId)
+                    BasicText(FROM_LESSON + entry.toRoute<ExportDestination>().fromLesson)
                     Box(
                         Modifier.padding(top = 64.dp).size(48.dp).testTag(FAKE_EXPORT_CLOSE)
                             .clickable { callbacks.onClose() },
@@ -206,6 +209,20 @@ class AppNavHostTest {
                     Box(Modifier.size(48.dp).testTag(FAKE_LESSON).clickable { callbacks.onComingSoon() })
                 }
                 onOpenLesson = callbacks.onOpenLesson
+            }
+        },
+        lessonDone = { callbacks ->
+            composable<LessonDoneDestination> { entry ->
+                val destination = entry.toRoute<LessonDoneDestination>()
+                Box(Modifier.fillMaxSize().testTag(LESSON_DONE)) {
+                    // The lesson done and the project made in it.
+                    BasicText("${destination.lessonId} in ${destination.projectId}")
+                    Box(
+                        Modifier.padding(top = 64.dp).size(48.dp).testTag(FAKE_DONE_CLOSE)
+                            .clickable { callbacks.onClose() },
+                    )
+                }
+                lessonDoneCallbacks = callbacks
             }
         },
     )
@@ -985,22 +1002,29 @@ class AppNavHostTest {
         assertTrue(exists(EXPORT))
         assertFalse(exists(EDITOR))
         composeRule.onNodeWithText(EXPORT_OF + PROJECT_A.value).assertExists()
+        composeRule.onNodeWithText(FROM_LESSON + false).assertExists()
         assertFalse(exists(APP_NAVIGATION_BAR_TAG))
     }
 
-    /** Until the "Lesson complete" screen exists (T-053): back to the screen the lesson was opened from. */
+    /** The "Lesson complete" screen takes the place of the drawing screen (spec lessons, KB-5). */
     @Test
-    fun lessonDone_leavesTheEditor() {
+    fun lessonDone_replacesTheEditor() {
+        lessonsEnabled.value = true
         show()
         composeRule.onNodeWithTag(FAKE_OPEN).performClick()
         composeRule.waitForIdle()
         assertTrue(exists(EDITOR))
-        // Twice before the first navigation shows: only the drawing screen is left.
+        // Twice before the first navigation shows: one screen, for the first lesson and project.
         composeRule.runOnUiThread {
             onEditorLessonDone!!.invoke(LESSON_ID, PROJECT_A)
-            onEditorLessonDone!!.invoke(LESSON_ID, PROJECT_A)
+            onEditorLessonDone!!.invoke(LESSON_ID, PROJECT_B)
         }
         composeRule.waitForIdle()
+        assertFalse(exists(EDITOR))
+        composeRule.onNodeWithText("$LESSON_ID in ${PROJECT_A.value}").assertExists()
+        assertFalse("no bar here", exists(APP_NAVIGATION_BAR_TAG))
+        back()
+        assertFalse(exists(LESSON_DONE))
         assertFalse(exists(EDITOR))
         composeRule.onNodeWithTag(FAKE_OPEN).assertExists()
         // Not over a screen opened from the drawing screen.
@@ -1011,6 +1035,116 @@ class AppNavHostTest {
         composeRule.runOnUiThread { onEditorLessonDone!!.invoke(LESSON_ID, PROJECT_A) }
         composeRule.waitForIdle()
         assertTrue(exists(EXPORT))
+    }
+
+    /** From the Lessons screen: opens a lesson on [PROJECT_A] and finishes it. */
+    private fun showLessonDone() {
+        showLessons()
+        composeRule.runOnUiThread { onOpenLesson!!.invoke(PROJECT_A) }
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        finishLesson(PROJECT_A)
+    }
+
+    private fun finishLesson(project: ProjectId) {
+        composeRule.runOnUiThread { onEditorLessonDone!!.invoke(LESSON_ID, project) }
+        composeRule.waitForIdle()
+        assertTrue("the Lesson complete screen is open", exists(LESSON_DONE))
+    }
+
+    private fun assertOnLessonsOnly() {
+        assertTrue("on the Lessons screen", exists(LESSONS))
+        assertFalse(exists(LESSON_DONE))
+        assertFalse(exists(EDITOR))
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun lessonDone_close_backToLessons() {
+        showLessonDone()
+        composeRule.onNodeWithTag(FAKE_DONE_CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertOnLessonsOnly()
+
+        composeRule.runOnUiThread { onOpenLesson!!.invoke(PROJECT_A) }
+        composeRule.waitForIdle()
+        finishLesson(PROJECT_A)
+        back()
+        assertOnLessonsOnly()
+        // The drawing screen is not under it.
+        back()
+        assertTrue(exists(PROJECTS))
+    }
+
+    @Test
+    fun lessonDone_closeTwice_staysOnLessons() {
+        showLessonDone()
+        composeRule.runOnUiThread {
+            lessonDoneCallbacks!!.onClose()
+            lessonDoneCallbacks!!.onClose()
+        }
+        composeRule.waitForIdle()
+        assertOnLessonsOnly()
+    }
+
+    @Test
+    fun lessonDone_comingSoon() {
+        showLessonDone()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onAllNodesWithText(COMING_SOON).assertCountEquals(0)
+        composeRule.runOnUiThread { lessonDoneCallbacks!!.onComingSoon() }
+        composeRule.mainClock.advanceTimeBy(SNACKBAR_WAIT_MILLIS)
+        composeRule.onNodeWithText(COMING_SOON).assertExists()
+        assertTrue(exists(LESSON_DONE))
+    }
+
+    @Test
+    fun nextLesson_replacesLessonDone() {
+        showLessonDone()
+        composeRule.runOnUiThread {
+            assertTrue(lessonDoneCallbacks!!.onOpenLesson(PROJECT_B))
+            assertFalse("only once", lessonDoneCallbacks!!.onOpenLesson(PROJECT_A))
+        }
+        composeRule.waitForIdle()
+        assertTrue(exists(EDITOR))
+        composeRule.onNodeWithText(PROJECT_B.value).assertExists()
+        back()
+        assertOnLessonsOnly()
+    }
+
+    @Test
+    fun lessonDone_export_backToLessonDone() {
+        showLessonDone()
+        // Two taps: one Export screen.
+        composeRule.runOnUiThread {
+            lessonDoneCallbacks!!.onExport(PROJECT_A)
+            lessonDoneCallbacks!!.onExport(PROJECT_A)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(EXPORT_OF + PROJECT_A.value).assertExists()
+        composeRule.onNodeWithText(FROM_LESSON + true).assertExists()
+        composeRule.onNodeWithTag(FAKE_EXPORT_CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertFalse(exists(EXPORT))
+        composeRule.onNodeWithText("$LESSON_ID in ${PROJECT_A.value}").assertExists()
+        back()
+        assertOnLessonsOnly()
+    }
+
+    /** "Export", then the close button on the screen that still takes taps while it animates away. */
+    @Test
+    fun lessonDone_exportThenClose_exportStays() {
+        showLessonDone()
+        composeRule.runOnUiThread {
+            lessonDoneCallbacks!!.onExport(PROJECT_A)
+            lessonDoneCallbacks!!.onClose()
+            assertFalse(lessonDoneCallbacks!!.onOpenLesson(PROJECT_B))
+        }
+        composeRule.waitForIdle()
+        assertTrue(exists(EXPORT))
+        composeRule.onNodeWithTag(FAKE_EXPORT_CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(LESSON_DONE))
     }
 
     @Test
@@ -1127,6 +1261,11 @@ class AppNavHostTest {
 
         /** Before the project id on the fake Export screen, so its text differs from the fake drawing screen's. */
         const val EXPORT_OF = "export of "
+
+        /** Before `fromLesson` on the fake Export screen. */
+        const val FROM_LESSON = "from a lesson: "
+        const val LESSON_DONE = "lesson_done_screen"
+        const val FAKE_DONE_CLOSE = "fake_lesson_done_close"
         val PROJECT_A = ProjectId("00000000-0000-0000-0000-00000000000a")
         val PROJECT_B = ProjectId("00000000-0000-0000-0000-00000000000b")
         const val PROJECTS = "projects_screen"

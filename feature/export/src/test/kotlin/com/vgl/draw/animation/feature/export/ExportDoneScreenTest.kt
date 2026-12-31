@@ -58,6 +58,7 @@ class ExportDoneScreenTest {
     private val fontScale = mutableStateOf(1f)
     private val nativeHeight = mutableStateOf(250.dp)
     private val darkTheme = mutableStateOf(false)
+    private val fromLesson = mutableStateOf(false)
     private var primary = 0
     private var onSurface = 0
     private var shareClicks = 0
@@ -87,6 +88,7 @@ class ExportDoneScreenTest {
                                 onExport = {},
                                 onShare = { shareClicks++ },
                                 onOpenGallery = { openClicks++ },
+                                fromLesson = fromLesson.value,
                                 doneNative = { FakeNative(it, nativeHeight.value) },
                             )
                         }
@@ -165,6 +167,24 @@ class ExportDoneScreenTest {
         composeRule.onNodeWithTag(ExportTestTags.DONE_BACK).performClick()
         composeRule.onNodeWithTag(ExportTestTags.CLOSE).performClick()
         assertEquals(listOf(1, 1, 2), listOf(shareClicks, openClicks, closeClicks))
+    }
+
+    /** Opened by a finished lesson, the screen does not go back to the drawing screen (spec export, question 9). */
+    @Test
+    fun fromLesson_back() {
+        show()
+        assertTrue("control", hasText("Back to editor"))
+        fromLesson.value = true
+        for (size in listOf(null, DpSize(640.dp, 360.dp))) {
+            set(size)
+            assertTrue("$size", hasText("Back"))
+            assertFalse("$size", hasText("Back to editor"))
+            val back = composeRule.onNodeWithTag(ExportTestTags.DONE_BACK)
+            // Only in a low window is it in the scrolling part; else it is pinned.
+            if (size != null) back.performScrollTo()
+            back.performClick()
+        }
+        assertEquals(2, closeClicks)
     }
 
     @Test

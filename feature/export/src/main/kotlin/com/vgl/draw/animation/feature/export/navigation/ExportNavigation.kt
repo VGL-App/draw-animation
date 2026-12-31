@@ -6,11 +6,12 @@ import com.vgl.draw.animation.feature.export.ExportRoute
 import kotlinx.serialization.Serializable
 
 /**
- * Navigation destination of the Export screen (spec export, KB-1). [projectId] is the value of the project's id; the
- * view model reads it from its saved state under the name of this field.
+ * Navigation destination of the Export screen (spec export, KB-1). [projectId] is the value of the project's id;
+ * [fromLesson] is true when the "Lesson complete" screen opened it (spec lessons, KB-7), so the button that leaves
+ * says "Back". The view model reads both from its saved state under the names of these fields.
  */
 @Serializable
-data class ExportDestination(val projectId: String)
+data class ExportDestination(val projectId: String, val fromLesson: Boolean = false)
 
 /**
  * [onClose] leaves the screen. The system Back is left to the navigation host, except during an export and once the

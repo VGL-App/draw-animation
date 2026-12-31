@@ -157,11 +157,12 @@ private fun WaitAd(waitMrec: @Composable (Modifier) -> Unit) {
     Spacer(Modifier.height(AdGap))
 }
 
-/** An export that did not finish (spec export, KB-6). No ad here. */
+/** An export that did not finish (spec export, KB-6). No ad here. [backLabel] is the label of the button that leaves. */
 @Composable
 internal fun ExportErrorContent(
     reason: ExportFailure,
     low: Boolean,
+    backLabel: String,
     onTryAgain: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -222,7 +223,7 @@ internal fun ExportErrorContent(
                 icon = rememberVectorPainter(Icons.Rounded.Refresh),
             )
             PlainButton(
-                text = stringResource(R.string.export_back_to_editor),
+                text = backLabel,
                 onClick = onBack,
                 modifier = Modifier.testTag(ExportTestTags.ERROR_BACK),
             )

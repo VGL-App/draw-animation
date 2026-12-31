@@ -4,12 +4,15 @@ import android.content.Context
 import com.vgl.draw.animation.core.lessons.content.LessonContent
 import com.vgl.draw.animation.core.lessons.progress.LessonProgressStore
 import com.vgl.draw.animation.core.logging.AppLogger
+import com.vgl.draw.animation.core.project.render.FrameRenderer
 import com.vgl.draw.animation.core.project.repository.ProjectRepository
 import com.vgl.draw.animation.core.project.storage.ProjectStore
 import com.vgl.draw.animation.feature.lessons.R
 import com.vgl.draw.animation.feature.lessons.data.DefaultLessonOpener
+import com.vgl.draw.animation.feature.lessons.data.DefaultLessonResults
 import com.vgl.draw.animation.feature.lessons.data.DefaultLessonsRepository
 import com.vgl.draw.animation.feature.lessons.data.LessonOpener
+import com.vgl.draw.animation.feature.lessons.data.LessonResults
 import com.vgl.draw.animation.feature.lessons.data.LessonsRepository
 import dagger.Binds
 import dagger.Module
@@ -38,6 +41,18 @@ internal abstract class LessonsScreenModule {
         @Provides
         @LessonsIoDispatcher
         fun ioDispatcher(): CoroutineDispatcher = Dispatchers.IO
+
+        @Provides
+        fun lessonResults(
+            projectStore: ProjectStore,
+            renderer: FrameRenderer,
+            progressStore: LessonProgressStore,
+        ): LessonResults = DefaultLessonResults(
+            projects = projectStore,
+            renderer = renderer,
+            progress = progressStore,
+            clock = System::currentTimeMillis,
+        )
 
         /** One for the app: its lock keeps two openings from building at the same time. */
         @Provides
