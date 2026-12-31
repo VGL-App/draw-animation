@@ -401,6 +401,52 @@ class LessonDoneScreenTest {
     }
 
     @Test
+    fun low_labelsBreakBetweenWords() = assertLowLabels("Next lesson", "Export my animation")
+
+    @Test
+    @Config(qualifiers = "vi-w673dp-h891dp-xxhdpi")
+    fun low_labelsBreakBetweenWords_vi() = assertLowLabels("Bài tiếp theo", "Xuất hoạt hình của tôi")
+
+    /** On the shared row, at every text size: whole labels, each new line at a space, never inside a word. */
+    private fun assertLowLabels(vararg labels: String) {
+        show(size = LOW)
+        val broken = mutableListOf<String>()
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            fontScale.value = scale
+            composeRule.waitForIdle()
+            val next = rect(LessonDoneTestTags.NEXT)
+            val export = rect(LessonDoneTestTags.EXPORT)
+            assertTrue("font $scale, side by side: $next, $export", next.right <= export.left)
+            assertEquals("font $scale", next.center.y, export.center.y, 0.5f)
+            assertWholeInWindow(LessonDoneTestTags.NEXT)
+            assertWholeInWindow(LessonDoneTestTags.EXPORT)
+            for (label in labels) {
+                assertTextNotCut(label)
+                val lines = linesOf(label)
+                val room = "room ${maxTextWidth(label)} dp"
+                if (lines.dropLast(1).any { !it.endsWith(' ') }) broken += "font $scale, $room: $lines"
+            }
+        }
+        assertEquals("labels broken inside a word", emptyList<String>(), broken)
+    }
+
+    private fun layoutOf(text: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+            .config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        return layouts.single()
+    }
+
+    /** The text line by line, each with the space it ends at. */
+    private fun linesOf(text: String): List<String> = layoutOf(text).let { layout ->
+        List(layout.lineCount) { text.substring(layout.getLineStart(it), layout.getLineEnd(it)) }
+    }
+
+    /** The widest a line of the text can be, in dp. */
+    private fun maxTextWidth(text: String): Float =
+        layoutOf(text).layoutInput.constraints.maxWidth / composeRule.density.density
+
+    @Test
     fun unfolded_contentAtMost411() {
         show(size = DpSize(673.dp, 841.dp))
         val content = rect(LessonDoneTestTags.CONTENT)

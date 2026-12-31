@@ -81,9 +81,7 @@ private val ButtonCorner = 16.dp
 private val ButtonMinHeight = 52.dp
 private val ButtonIconSize = 18.dp
 
-// On a shared row: "Export my animation" is the longer label.
-private const val NEXT_SHARE = 5f
-private const val EXPORT_SHARE = 7f
+/** On a shared row the longer label, "Export my animation", gets more room inside a button of the same width. */
 private val SharedRowButtonPadding = PaddingValues(horizontal = Spacing.sm)
 
 /** A window lower than this is a phone on its side: the two buttons share a row, close to the bottom. */
@@ -350,8 +348,8 @@ private fun DoneButtons(state: LessonDoneUiState.Ready, low: Boolean, onNext: ()
     )
     if (low && hasNext && state.canExport) {
         Row(area, Arrangement.spacedBy(Spacing.sm), Alignment.CenterVertically) {
-            NextButton(onNext, Modifier.weight(NEXT_SHARE))
-            SecondaryExportButton(onExport, Modifier.weight(EXPORT_SHARE), SharedRowButtonPadding)
+            NextButton(onNext, Modifier.weight(1f))
+            SecondaryExportButton(onExport, Modifier.weight(1f), SharedRowButtonPadding)
         }
     } else {
         Column(area, Arrangement.spacedBy(Spacing.sm)) {
