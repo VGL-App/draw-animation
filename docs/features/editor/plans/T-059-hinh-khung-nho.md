@@ -1,0 +1,245 @@
+---
+ticket: T-059
+title: Hình trong khung nhỏ của dòng thời gian
+status: draft
+version: 1
+risk_score: 7
+risk_level: medium
+token_estimate: 6.0M         # trung vị cỡ S của scripts/token-usage.py estimate (16 task)
+blocking_points: []
+run_order:
+reviewer:
+cross_reviewer:
+approved_at:
+lane:
+---
+
+# PLAN T-059: HÌNH TRONG KHUNG NHỎ CỦA DÒNG THỜI GIAN
+
+## 1. Tóm tắt
+
+Mỗi khung nhỏ ở dải đáy màn vẽ hiện hình thu nhỏ của khung đó. ViewModel chỉ vẽ hình cho các khung đang thấy trong dải, mỗi lúc một hình, ngoài luồng chính, và giữ tối đa 40 hình. Nét mới, hoàn tác hay đổi layer thì hình được vẽ lại, sau khi tay nghỉ 300 ms. Kiểm bằng test ViewModel với đồng hồ giả, test kho đọc điểm ảnh, test giao diện và screenshot test.
+
+## 2. Hiểu yêu cầu
+
+Ticket xử lý các kịch bản sau trong `features/editor/spec.md`:
+
+| Kịch bản | Tiêu chí chấp nhận | Cách hiểu của AI |
+| --- | --- | --- |
+| KB-1 | Khi màn vẽ mở thì có dòng thời gian ở đáy, có dải 8 khung nhỏ và nút thêm khung, đúng thiết kế | Thiết kế vẽ hình của khung (quả bóng, mặt đất) trong khung nhỏ, đè lên nền giấy, dưới viền và dấu chọn. Cỡ khung nhỏ, số khung, viền giữ như hiện nay |
+| KB-9 | Khi chạm một khung nhỏ thì khung đó thành khung hiện tại, viền nổi bật, canvas đổi theo | Không đổi. Hình không che viền, không nhận chạm |
+| Ticket | Vẽ xong một khung thì hình nhỏ của nó đổi theo; vẽ từ ô đã lưu và nét chưa lưu; không giữ hình của mọi khung cùng lúc | Hình đổi theo mọi bước đổi điểm ảnh: nét, tẩy, tô màu, hình, chữ, vùng chọn, hoàn tác, làm lại; và theo layer hiện, ẩn, đổi thứ tự. Nét còn dưới ngón tay chưa hiện trong hình nhỏ |
+
+Màn vẽ không có chỗ đổi nền dự án: không dòng code nào của `:feature:editor` ghi `project.background`. Nền đổi ở nơi khác thì lần mở màn vẽ sau đọc lại, vì hình không được lưu xuống máy.
+
+Thiết kế tham chiếu: `features/editor/design/README.md`, ảnh `design/screens/EditorScreen_timeline-multiselect_light.png`, `..._dark.png`; số liệu ở `design/context/EditorScreen_timeline-multiselect_light.md`, `..._dark.md` (`FrameThumb` 36 × 64, "ball" 8 × 8 ở 11,42, "ground" 29 × 1 ở 4,50, tính từ góc khung nhỏ).
+
+ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0020 (thiết kế), ADR-0029, ADR-0031 (test có sẵn).
+
+## 3. Giải pháp
+
+### 3.1. Cách làm
+
+**Dùng lại gì của `:core:project`.** Dùng `FrameComposer.compose` (gộp nền và layer), như canvas, onion skin và phát thử đang dùng. Không dùng `FrameRenderer`, vì ba lý do:
+
+- nó chỉ đọc ô đã ghi trong kho, không thấy nét chưa lưu (`editedCells`, `unpackedFrames`, khung đang mở);
+- nó giải mã mỗi ô ở cỡ thật, 8 MB một ô 1080p;
+- nó thu thẳng xuống cỡ nhỏ nên nét mảnh bị đứt (số đo ở mục 4.1).
+
+Không sửa `:core:project`.
+
+**Kho vẽ hình.** `data/FrameThumbnails.kt`:
+
+```kotlin
+interface FrameThumbnails {
+    suspend fun draw(
+        frameId: FrameId,
+        layers: List<Layer>,
+        edited: Map<LayerId, ByteArray>,
+        inMemory: FrameContent?,
+    ): Bitmap
+
+    companion object { const val LONG_SIDE = 256 } // 64 dp ở 4 px mỗi dp
+}
+```
+
+`EditorRepository.openThumbnails(project): FrameThumbnails` đọc nền một lần, như `openPlayback`. `DefaultEditorRepository` cài `draw` như sau:
+
+1. Trên luồng gọi (luồng chính), lấy danh sách ảnh của `inMemory` theo layer. Phần còn lại chạy trên `Dispatchers.Default`.
+2. Tạo ảnh tạm cỡ `canvas / PlaybackFrames.sampleSize` (1080p: 540 × 960, 2 MB), vẽ nền, rồi từng layer `visible` từ dưới lên bằng `FrameComposer.compose` với `CAMERA_ORIGIN`.
+3. Ô lấy từ `inMemory` nếu có, rồi PNG của `edited`, rồi ô trong kho. PNG giải mã với `inSampleSize` của bước 2, lần lượt từng ô, vẽ xong thì `recycle()`. Trước mỗi ô kiểm `ensureActive()`. Ô hỏng thì bỏ qua kèm log. Ảnh của `inMemory` không bao giờ bị `recycle()`.
+4. Thu ảnh tạm xuống mỗi lần một nửa tới khi cạnh dài là 256 px. Mỗi ảnh trung gian `recycle()` ngay; lỗi hay hủy giữa chừng cũng `recycle()` (`try`/`catch` như `shadow`).
+
+Hàm `decodeSmall` đang nằm trong `StorePlaybackFrames` được đưa ra thành hàm chung của lớp, thêm tham số `sample`. Phát thử chạy như cũ.
+
+**Hàng việc và bộ đệm.** `EditorThumbnails.kt`, `internal class EditorThumbnails(scope, logger, draw: suspend (FrameId) -> Bitmap?)`, chạy trên luồng chính, ViewModel sở hữu:
+
+- `images: StateFlow<Map<FrameId, Bitmap>>`: tách khỏi `uiState`, để hình nhỏ vẽ xong không làm cả màn vẽ dựng lại.
+- `show(ids)`: các khung đang thấy. Khung chưa có hình hay có hình cũ được vẽ theo thứ tự trong dải. Hình đang vẽ của khung đã ra khỏi dải thì bị hủy.
+- Mỗi lúc chỉ một hình được vẽ. Việc mới chờ việc vừa bị hủy dừng hẳn (`join`) rồi mới bắt đầu, vì một lần giải mã đang chạy không dừng ngay được.
+- `changed(id)`: chờ 300 ms (`SETTLE_MILLIS`) không có thay đổi nào nữa mới coi hình là cũ và vẽ lại. Hình cũ vẫn hiện cho tới khi có hình mới. Khung không ở trong dải thì vẽ lại lúc nó hiện ra.
+- `changedAll()`: mọi hình đang giữ thành cũ, vẽ lại ngay các khung đang thấy.
+- `pause(on)`: không bắt đầu hình mới. Hết tạm dừng thì vẽ tiếp.
+- `clear()`: khi ViewModel mở lại dự án: hủy việc, bỏ mọi hình.
+- Giữ tối đa 40 hình (`MAX_KEPT`), bỏ hình lâu không thấy nhất. Hình của khung đang thấy không bị bỏ. Hình 9:16 là 144 × 256, 147 KB, nên 40 hình khoảng 6 MB; dự án 1:1 khoảng 10,5 MB. Không `recycle()` hình đã bỏ: Compose có thể còn vẽ nó.
+- `IOException`, `OutOfMemoryError`: khung giữ nền giấy hay hình cũ, log cảnh báo "Thumbnails: not drawn <lớp lỗi>", không báo người dùng, không tự thử lại liên tục. Thử lại khi khung đổi, hay khi nó ra khỏi dải rồi hiện lại.
+
+**ViewModel.** `onFramesShown(ids)` gọi `show`. Hàm vẽ của ViewModel: khung đang mở thì đưa `FrameContent` trong bộ nhớ; khung khác thì chờ `packJobs` của nó xong, rồi đưa `unpackedFrames[id]` và `editedCells[id]`, như `loadOnion`. Các chỗ gọi:
+
+| Chỗ | Gọi | Vì sao |
+| --- | --- | --- |
+| `pushStep` | `changed(step.frameId)` | Mọi nét, tẩy, tô, hình, chữ, thao tác vùng chọn đều đi qua đây |
+| `applyStep`, khi `applied` | `changed(frame.frameId)` | Hoàn tác, làm lại một bước của khung |
+| `applyLayers` | `changedAll()`, chỉ khi dãy id các layer đang hiện khác trước | Ẩn, hiện, đổi thứ tự, thêm layer, và hoàn tác việc thêm |
+| Hàm mở dự án của ViewModel | `clear()` | Mở lại dự án, kể cả "Try again" |
+| `startPlayback`, `endPlayback` | `pause(true)`, `pause(false)` | Nhường máy cho việc vẽ khung phát (KB-10, 95% đúng nhịp) |
+
+`applyFrames` không gọi gì: thêm, xóa, dán, nhân bản không đổi điểm ảnh của khung cũ, còn khung mới có id mới nên chưa có hình. Bốn chỗ đầu cùng `applyFrames` là mọi chỗ tăng `revision` trong ViewModel hiện nay.
+
+**Không làm chậm việc vẽ.** Luồng chính không vẽ và không chép ảnh nào. Hình của khung đang mở được đọc từ chính ảnh trong bộ nhớ ở luồng nền, như lúc phát thử. Nét đặt xuống đúng lúc đó có thể chỉ vào hình một phần; bước của nét gọi `changed`, nên hình được vẽ lại sau 300 ms và luôn đúng khi tay nghỉ.
+
+**Giao diện.** `EditorTimelineSelection.kt` thêm `class TimelineThumbnails(val of: (FrameId) -> Bitmap? = { null }, val onShown: (List<FrameId>) -> Unit = {})`. `EditorScreen` và `EditorTimeline` nhận một tham số `thumbnails` có mặc định rỗng.
+
+- Không đặt vào `EditorTimelineActions`: `EditorScreen` thay nó bằng bản rỗng khi có màn hướng dẫn, và hình sẽ biến mất.
+- `TimelineFrames` báo khung đang thấy bằng `snapshotFlow` trên `listState.layoutInfo.visibleItemsInfo`, đổi thành id, `distinctUntilChanged`.
+- Khung nhỏ vẽ hình trong `drawBehind`, sau `background(paper)` và trước viền. `of(id)` được đọc trong pha vẽ, nên hình mới chỉ vẽ lại ô, không dựng lại dải.
+- `EditorRoute` thu `images` bằng `collectAsStateWithLifecycle` và đọc giá trị trong lambda `of`.
+
+Sửa chú thích của `TimelineFrames` ("T-059 adds the drawing") và của `timelineMultiselect_light` cho đúng.
+
+**Không làm:** lưu hình xuống máy; nét đang vẽ dưới ngón tay; onion skin, ảnh vẽ theo trong hình nhỏ; ảnh thu nhỏ của dự án ở danh sách.
+
+### 3.2. Danh sách file
+
+| Thao tác | Đường dẫn | Nội dung thay đổi |
+| --- | --- | --- |
+| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/FrameThumbnails.kt` | Interface vẽ hình nhỏ |
+| Tạo | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorThumbnails.kt` | Hàng việc và bộ đệm |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/EditorRepository.kt` | `openThumbnails` |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/data/DefaultEditorRepository.kt` | Cài `openThumbnails`; `decodeSmall` thành hàm chung |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorViewModel.kt` | `thumbnails`, `onFramesShown`, các chỗ gọi ở mục 3.1 |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorTimelineSelection.kt` | `TimelineThumbnails` |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorTimeline.kt` | Vẽ hình, báo khung đang thấy |
+| Sửa | `feature/editor/src/main/kotlin/com/vgl/draw/animation/feature/editor/EditorScreen.kt` | Nối `thumbnails` ở `EditorRoute`, `EditorScreen` |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/Fakes.kt` | `FakeEditorRepository.openThumbnails`, danh sách lần vẽ, giữ và nhả, lỗi giả |
+| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorThumbnailsTest.kt` | Test ViewModel, hàng việc, bộ đệm |
+| Tạo | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorTimelineThumbnailsTest.kt` | Test giao diện của dải |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/DefaultEditorRepositoryTest.kt` | Test vẽ hình từ kho |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorRouteTest.kt` | Nét trên canvas đổi khung nhỏ |
+| Sửa | `feature/editor/src/test/kotlin/com/vgl/draw/animation/feature/editor/EditorScreenScreenshotTest.kt` | Tham số hình nhỏ cho `Screen`; ảnh mới |
+| Tạo | `feature/editor/src/test/screenshots/EditorScreen_timeline-thumbnails_small.png` | Dải có hình ở khung thấp |
+| Sửa | `feature/editor/src/test/screenshots/EditorScreen_timeline-multiselect_light.png` | Ghi lại: khung nhỏ có quả bóng, như thiết kế |
+| Sửa | `feature/editor/src/test/screenshots/EditorScreen_timeline-multiselect_dark.png` | Như trên |
+| Sửa | `feature/editor/src/test/screenshots/EditorScreen_timeline-multiselect_small.png` | Như trên |
+| Sửa | `docs/features/editor/design/review/EditorScreen_timeline-multiselect_light_compare.png` | `scripts/design-compare.sh editor` sinh lại |
+| Sửa | `docs/features/editor/design/review/EditorScreen_timeline-multiselect_dark_compare.png` | Như trên |
+| Sửa | `docs/features/editor/design/review/summary.md` | Như trên |
+
+### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
+
+- Cờ tính năng: Không có cờ mới; nằm trong màn vẽ, sau cờ của feature editor
+- Quảng cáo: Không chạm
+- Sự kiện phân tích: Không chạm
+- File R2: Không chạm
+- **Quyền truy cập:** Không thêm
+- **Thư viện và SDK:** Không thêm
+
+### 3.4. Phương án dự phòng
+
+Không có. Mọi phần kỹ thuật đã chạy thử (mục 4.1).
+
+### 3.5. Hành vi đã có bị đổi
+
+`scripts/existing-tests.py` đã chạy; phần lớn dòng của nó khớp nhầm vì tên chung (`changed`, `show`, `draw`), không liên quan. Các test thật sự chạm tới phần plan đổi:
+
+| Hành vi cũ | Hành vi mới (câu của mục 3.1) | Test có sẵn khẳng định hành vi cũ | Giữ, hay câu khẳng định mới |
+| --- | --- | --- | --- |
+| Khung nhỏ chỉ có màu giấy | Khung nhỏ hiện hình khi `thumbnails` có hình | `EditorScreenScreenshotTest.timelineMultiselect_light`, `timelineMultiselect_dark`, `timelineMultiselect_small` | Test truyền hình giả vào `Screen`; ba ảnh chuẩn ghi lại (mục 3.2). Mọi screenshot test khác không truyền, giữ nguyên ảnh |
+| Dải khung: vị trí, cuộn, chọn, viền, dấu chọn | Không đổi | `EditorTimelineSelectionTest`, `EditorPlaybackScreenTest`, `EditorScreenTest`, `EditorRouteTest.longPressDrag_duplicate_doublesFrames`, `EditorScreenScreenshotTest.guides_small` | Giữ mọi câu |
+| Phát thử giải mã ô bằng `decodeSmall` của lớp trong | Cùng code, thành hàm chung của kho | `DefaultEditorRepositoryTest.openPlayback_1080p_halfSize_visibleLayersOverBackground`, `openPlayback_720p_wholeSize`, `openPlayback_drawsOverWhatTheImageHeld`, `openPlayback_throughTheCamera_offAtTheOrigin`, `openPlayback_prefersEditedAndInMemory` | Giữ mọi câu |
+| Mở màn vẽ không vẽ gì ngoài khung mở và onion skin | Thêm việc vẽ hình nhỏ khi dải báo khung đang thấy | Test ViewModel không gọi `onFramesShown` nên không có lần vẽ nào; `EditorRouteTest`, `EditorSoundRouteTest` có, qua kho giả | Giữ mọi câu: kho giả ghi lần vẽ hình nhỏ vào danh sách riêng, không vào `calls` hay `rendered` |
+
+## 4. Kiểm thử
+
+Đo trên code hiện tại (dải không có hình, khung `w411dp-h891dp-xxhdpi`): giữa khung 12 là `#FFFFFF`, viền là `#3D6A00`. Test viết trước về hình trong khung thất bại vì điểm giữa vẫn là màu giấy.
+
+`EditorThumbnailsTest` dựng `EditorViewModel` với `FakeEditorRepository` và đồng hồ của `runTest`, như `EditorOnionTest`. Kho giả ghi mỗi lần vẽ: khung, id layer đang hiện, id layer trong `edited`, có `inMemory` hay không.
+
+| Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
+| --- | --- | --- |
+| Chỉ vẽ khung đang thấy | Unit test | `EditorThumbnailsTest.nothingShown_drawsNothing`; `shown_drawsThoseFramesOnly_inOrder`: `onFramesShown` khung 1 tới 8 của 48 thì đúng 8 lần vẽ, `openThumbnails` một lần, khung mở có `inMemory`, bảy khung kia không |
+| Một hình mỗi lúc, kể cả khi hủy | Unit test | `oneAtATime`: giữ lần vẽ đầu thì chỉ có một lần vẽ; nhả thì có lần hai. `cancelled_nextWaitsForItToEnd`: bản giả giữ cả sau khi bị hủy (`NonCancellable`), cuộn đi thì lần vẽ mới chỉ bắt đầu sau khi nhả |
+| Khung cuộn ra ngoài thì thôi vẽ | Unit test | `scrolledAway_drawingCancelled`: đang giữ khung 11, báo khung 21 tới 28; nhả ra thì khung 11 không có trong `images`, khung 21 tới 28 có |
+| Số hình giữ có giới hạn | Unit test | `keepsAtMost40`: đi hết 48 khung, mỗi lần 8 khung, `images` có 40, khung 1 không còn, khung cuối còn; quay lại khung 1 thì vẽ lại. `shownNeverDropped`: báo 45 khung cùng lúc thì cả 45 có hình và không vẽ lặp |
+| Đổi theo nét chưa lưu | Unit test | `stroke_redrawsAfterSettle`: hai nét cách nhau 200 ms: 299 ms sau nét hai chưa vẽ, 301 ms thì vẽ đúng một lần, chỉ khung đó, có `inMemory`; `repository.saves` rỗng |
+| Rời khung khi vừa vẽ | Unit test | `leftWithStrokes_waitsForPacking`: giữ `packEdited`, sang khung 4, quá 300 ms chưa vẽ; nhả thì vẽ với `edited` có layer vừa vẽ, `inMemory` không có. `unpackedFrame_drawnFromMemory`: `packFails` thì lần vẽ có `inMemory` |
+| Đổi theo hoàn tác, làm lại | Unit test | `undoRedo_redraw`: mỗi lần một hình, đúng khung của bước; hoàn tác bước của khung khác thì khung đó được vẽ lại |
+| Đổi theo layer | Unit test | `layerHidden_redrawsShown_withoutIt`; `layerOrder_redraws`; `hiddenLayerMoved_drawsNothing`: đổi chỗ layer ẩn mà thứ tự các layer hiện giữ nguyên thì không vẽ |
+| Khung thêm, xóa, nhân bản | Unit test | `framesAdded_drawsOnlyTheNew`; `deletedThenUndone_keepsItsImage`: không vẽ lại |
+| Đổi trong lúc đang vẽ | Unit test | `changedWhileDrawing_drawnAgain`: giữ lần vẽ, thêm nét, nhả: hình đầu hiện, sau 300 ms có lần vẽ hai, `images` là hình hai |
+| Lỗi đọc, hết bộ nhớ | Unit test | `ioError_logged_othersGoOn`, `outOfMemory_logged_othersGoOn`: mỗi khung thử một lần, log một dòng cảnh báo không có id; khung ra khỏi dải rồi hiện lại thì thử lại và có hình |
+| Phát thử không bị chen | Unit test | `playing_startsNoDrawing_thenGoesOn`: đang phát, báo khung khác thì không vẽ; dừng thì vẽ. Đường phát tự hết (tắt "Loop") và phát lỗi (`playbackFails`) cũng vẽ tiếp: mỗi đường một test |
+| Mở lại dự án | Unit test | `openAgain_dropsImages`: mở lại thì `images` rỗng, kho mở lại nguồn hình |
+| Hình đúng điểm ảnh | Unit test (Robolectric `NATIVE`) | `DefaultEditorRepositoryTest`: `thumbnail_size` (9:16: 144 × 256, 1:1: 256 × 256, 16:9: 256 × 144, cả 720p); `thumbnail_visibleLayersOverBackground` (layer trên đè layer dưới, layer ẩn không được đọc); `thumbnail_prefersMemoryThenEditedThenStore` (ảnh trong bộ nhớ không bị `recycle`); `thumbnail_photoReadOnce`; `thumbnail_ignoresCamera`; `thumbnail_brokenCell_leftOut`; `thumbnail_storeFails_throwsIOException` |
+| Nét mảnh không đứt | Unit test (Robolectric `NATIVE`) | `DefaultEditorRepositoryTest.thumbnail_thinLineWhole`: nét 4 px từ (100, 301) tới (980, 310) trên canvas 1080 × 1920, từ ô PNG và từ bộ nhớ: mọi cột 20 tới 125 của hình có điểm tối hơn 250 ở hàng 30 tới 50. Đối chứng trong test: thu thẳng bằng `FrameComposer.compose` thì có cột trắng (số đo ở mục 4.1) |
+| Hình hiện trong khung, dưới viền | Compose UI test | `EditorTimelineThumbnailsTest.image_overPaper_underBorder`: đọc điểm ảnh cửa sổ: giữa khung 12 từ màu giấy thành màu của hình, viền vẫn màu `primary`; khung không có hình giữ màu giấy |
+| Báo khung đang thấy | Compose UI test | `EditorTimelineThumbnailsTest.shownFrames_reported_andAfterScroll`; `framesDeleted_reportsNewIds`; `tourOpen_keepsImages` (màn hướng dẫn mở thì hình vẫn còn) |
+| Nối từ canvas tới dải | Compose UI test | `EditorRouteTest.stroke_changesTheThumbnail`: mở màn, khung 1 có màu hình thứ nhất của kho giả; kéo một nét, chờ, giữa khung 1 có màu hình thứ hai. Sau `recreate()` khung 1 vẫn có hình, không vẽ lại từ kho |
+| Đúng thiết kế | Screenshot test cùng tên với ảnh thiết kế, ảnh so sánh `scripts/design-compare.sh editor`, rà soát độc lập theo mục 7 của mẫu thiết kế | `EditorScreen_timeline-multiselect_light.png`, `EditorScreen_timeline-multiselect_dark.png`: hình giả vẽ "ball" và "ground" theo số liệu của `design/context/`. Ảnh thiết kế của ticket khác (T-018, T-022 đến T-029, T-031 đến T-041, T-060, T-062): `EditorScreen_brush-locked_dark`, `EditorScreen_brush-locked_light`, `EditorScreen_camera_dark`, `EditorScreen_camera_light`, `EditorScreen_color-picker_dark`, `EditorScreen_color-picker_light`, `EditorScreen_drawing-no-ad_dark`, `EditorScreen_drawing-no-ad_light`, `EditorScreen_drawing_dark`, `EditorScreen_drawing_dark_unfolded`, `EditorScreen_drawing_light`, `EditorScreen_drawing_light_unfolded`, `EditorScreen_frame-rate_dark`, `EditorScreen_frame-rate_light`, `EditorScreen_hold-frame_dark`, `EditorScreen_hold-frame_light`, `EditorScreen_layer-locked_dark`, `EditorScreen_layer-locked_light`, `EditorScreen_layers_dark`, `EditorScreen_layers_light`, `EditorScreen_lesson-step_dark`, `EditorScreen_lesson-step_light`, `EditorScreen_more-menu_dark`, `EditorScreen_more-menu_light`, `EditorScreen_onion-settings_dark`, `EditorScreen_onion-settings_light`, `EditorScreen_playing_dark`, `EditorScreen_playing_light`, `EditorScreen_reference_dark`, `EditorScreen_reference_light`, `EditorScreen_ruler_dark`, `EditorScreen_ruler_light`, `EditorScreen_sound-locked_dark`, `EditorScreen_sound-locked_light`, `EditorScreen_sound_dark`, `EditorScreen_sound_light`, `EditorScreen_symmetry_dark`, `EditorScreen_symmetry_light`, `EditorScreen_tool-brush_dark`, `EditorScreen_tool-brush_light`, `EditorScreen_tool-eraser_dark`, `EditorScreen_tool-eraser_light`, `EditorScreen_tool-fill_dark`, `EditorScreen_tool-fill_light`, `EditorScreen_tool-select_dark`, `EditorScreen_tool-select_light`, `EditorScreen_tool-shape_dark`, `EditorScreen_tool-shape_light`, `EditorScreen_tool-text_dark`, `EditorScreen_tool-text_light`, `EditorScreen_tour_dark`, `EditorScreen_tour_light` |
+| Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi`, trạng thái nhiều nội dung nhất | `EditorScreen_timeline-multiselect_small.png` (ghi lại), `EditorScreen_timeline-thumbnails_small.png`: dự án 16:9, nền kem, mỗi khung một hình khác nhau, khung 3 đang mở |
+| Vẽ không chậm đi | Kiểm tra thủ công (máy thật: FPS, khung hình) | Bản staging, máy tầm trung, dự án 1080p có 5 layer và ít nhất 60 khung: vẽ liền nhiều nét nhanh rồi cuộn dải qua lại; nét không khựng hơn bản trước, khung nhỏ của khung đang vẽ đổi sau khi nhấc tay khoảng nửa giây. Phát thử, dừng: dòng log "Play: stopped frames=<n> onTime=<m>" (`endPlayback`) có `m / n` từ 0,95 |
+
+Ghi lại ảnh: `./gradlew :feature:editor:recordRoborazziDebug :feature:editor:testDebugUnitTest --rerun`, rồi `git status --short -- '*/src/test/screenshots/*'` chỉ được có bốn ảnh của mục 3.2; ảnh khác trả lại bằng `git checkout -- <ảnh>`.
+
+**Ngoại lệ viết test trước:** ảnh chuẩn và ảnh so sánh thiết kế (sinh ra sau khi có code); độ mượt trên máy thật (JVM không đo được).
+
+### 4.1. Chạy thử
+
+Chạy thử: đang chạy, kết quả ghi ở lần commit sau.
+
+## 5. Chấm rủi ro
+
+**Điểm chặn bị chạm:** Không có. Không sửa module core nào.
+
+| Tiêu chí | Điểm (0 đến 3) | Lý do |
+| --- | --- | --- |
+| A. Phạm vi thay đổi | 2 | Kho, ViewModel và giao diện của một module; thêm hàm vào `EditorRepository` |
+| B. Độ rõ của yêu cầu | 1 | Spec và thiết kế có khung nhỏ; vài chi tiết AI tự chọn (camera, lúc phát, thời gian chờ), ở mục 8 |
+| C. Khả năng kiểm chứng tự động | 1 | Mọi hành vi có test; chỉ độ mượt cần máy thật |
+| D. Ảnh hưởng chéo | 2 | Sửa `EditorTimeline.kt`, `EditorTimelineSelection.kt` mà T-066 cũng sửa |
+| E. Độ mới của kỹ thuật | 1 | Biến thể của onion skin và phát thử: vẽ khung ngoài luồng chính từ ô chưa lưu |
+| **Tổng** | 7 | **Mức: Trung bình** |
+
+## 6. Ảnh hưởng chéo
+
+- File hoặc thành phần dùng chung bị chạm: `EditorRepository`, `Fakes.kt`, `EditorScreenScreenshotTest.kt` của feature editor. Dùng `FrameComposer`, `PlaybackFrames.sampleSize`, không sửa.
+- Task khác có thể xung đột: T-066 (TalkBack chọn nhiều khung) sửa ngữ nghĩa của khung nhỏ trong cùng khối `items` của `EditorTimeline.kt`. Hai phần độc lập: T-066 đổi `semantics`, T-059 thêm một `drawBehind`.
+- Đề xuất thứ tự chạy: cùng danh sách với T-066 thì chạy lần lượt, thứ tự nào cũng được; task sau giữ cả hai phần.
+
+## 7. Điều kiện dừng riêng
+
+- Một ảnh chuẩn ngoài bốn ảnh của mục 3.2 đổi quá ngưỡng của `verifyRoborazziDebug`: dừng. Tham số `thumbnails` mặc định rỗng nên không ảnh nào khác được đổi.
+- Cần vẽ hay chép ảnh cỡ canvas trên luồng chính để test qua: dừng.
+
+## 8. Câu hỏi cho người duyệt
+
+1. Hình nhỏ có đi qua camera ảo không? Canvas khi vẽ thì không, còn phát thử và ảnh thu nhỏ của dự án thì có.
+   - Đề xuất của AI: không qua camera. Hình nhỏ giống khung người dùng đang vẽ, nên dễ nhận ra khung; camera phóng to có thể làm mất phần tranh, và kéo camera không phải vẽ lại hình nào.
+2. Lúc phát thử, dải chạy theo khung đang phát. Có vẽ hình cho các khung chưa có hình không?
+   - Đề xuất của AI: không. Khung có sẵn hình thì hiện, khung chưa có thì để màu giấy tới khi dừng. Vẽ thêm lúc phát tranh máy với việc vẽ khung phát, và KB-10 đòi 95% khung đúng nhịp.
+3. Ghi lại ba ảnh chuẩn `EditorScreen_timeline-multiselect_*` có quả bóng như thiết kế, và để nguyên các ảnh chuẩn khác của màn vẽ (dải vẫn màu giấy) có được không?
+   - Đề xuất của AI: được. Các ảnh khác kiểm phần khác của màn; ghi lại cả loạt chỉ làm khó việc rà soát.
+4. Hình của khung đang vẽ đổi sau khi tay nghỉ 300 ms, không đổi ngay khi nhấc tay. Vẽ liên tục không nghỉ thì hình chờ tới lúc nghỉ.
+   - Đề xuất của AI: giữ 300 ms, để các nét nhanh chỉ tốn một lần vẽ.
+
+## 9. Quyết định duyệt
+
+<!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
+
+- **Quyết định:**
+- **Người duyệt:**
+- **Ghi chú:**
+
+## 10. Nhật ký thực hiện
+
+<!-- AI ghi khi task đã có kết quả cuối, trên nhánh báo cáo của phiên (auto-run.md, bước 10). -->

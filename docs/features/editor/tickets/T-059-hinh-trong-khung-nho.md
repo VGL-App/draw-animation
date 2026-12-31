@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-1, KB-9]
 owner: Nhật
-status: backlog
+status: planned
 risk: medium
 size: S
 depends_on: [T-020]
 sprint:
-plan:
+plan: features/editor/plans/T-059-hinh-khung-nho.md
 auto_run:
 created: 2026-12-04
 ---
