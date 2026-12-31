@@ -9,7 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -26,8 +29,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Screenshot tests (Roborazzi). The six images named like a design image (docs/features/lessons/design/screens/) use
  * the English texts of the design and the data of its text table ([designState]), under the 28 dp of the design's
- * status bar. The navigation bar belongs to :app (it has its own AppNavigationBar images) and the bottom ad bar to
- * T-051, so the screen reaches the bottom of the image. Every image is taken with the clock stopped, at a fixed
+ * status bar. The navigation bar belongs to :app (it has its own AppNavigationBar images), so the screen reaches the
+ * bottom of the image. The ads are the fixed ones of [FakeLessonsAdSlots]. Every image is taken with the clock stopped, at a fixed
  * time: the loading state must not depend on an effect that runs on. The dialogs are windows of their own, so their images capture the whole screen.
  */
 @RunWith(AndroidJUnit4::class)
@@ -91,6 +94,18 @@ class LessonsScreenScreenshotTest {
         setContent { Frame(libraryState(), darkTheme = false) }
         mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
         onRoot().captureRoboImage("src/test/screenshots/LessonsScreen_list_small.png")
+    }
+
+    /** The same screen scrolled to the first ad cell, beside a lesson card and over the bottom bar. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun listGridAd_small() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { Frame(libraryState(), darkTheme = false) }
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        onNodeWithTag(LessonsTestTags.GRID).performScrollToNode(hasTestTag(LessonsTestTags.gridAd(0)))
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        onRoot().captureRoboImage("src/test/screenshots/LessonsScreen_listGridAd_small.png")
     }
 
     /**
@@ -200,6 +215,7 @@ class LessonsScreenScreenshotTest {
                     onRetry = {},
                     onThumbnailNeeded = {},
                     opening = opening,
+                    adSlots = remember { FakeLessonsAdSlots() },
                 )
             }
         }

@@ -191,6 +191,7 @@ fun LessonsScreen(
     opening: LessonOpeningUi? = null,
     onOpenCancel: () -> Unit = {},
     onOpenRetry: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") adSlots: LessonsAdSlots = DefaultLessonsAdSlots,
 ) {
     if (opening != null) LessonOpenDialog(opening, onCancel = onOpenCancel, onRetry = onOpenRetry)
     val filterScroll = rememberScrollState()
@@ -408,6 +409,8 @@ object LessonsTestTags {
     fun filter(groupId: String): String = "lessons_filter_group_$groupId"
 
     fun card(lessonId: String): String = "lesson_card_$lessonId"
+
+    fun gridAd(slot: Int): String = "lessons_grid_ad_$slot"
 
     fun progress(lessonId: String): String = "lesson_progress_$lessonId"
 }
