@@ -1,7 +1,7 @@
 ---
 ticket: T-051
 title: Quảng cáo ở màn Bài học
-status: approved                # draft | approved | stopped | done
+status: done                    # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
@@ -298,3 +298,23 @@ Không có kịch bản emulator: màn Bài học đang tắt trên staging.
 - **Ghi chú:** Duyệt trong phiên ngày 2026-12-31, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ. Tiếp tục theo đề xuất của AI." Đó là trả lời câu hỏi: "Anh có duyệt plan T-051 và plan T-053, nhận luôn phần duyệt chéo cho cả hai, đồng ý ba đề xuất của T-053 (gồm hai câu thêm vào spec bài học), và cho tôi merge PR #186 và PR #188 vào nhánh chính khi CI xanh không?"
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20261231-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #190, commit merge `8e47fed`, 2026-12-31 03:44 UTC).
+- **Nhánh, PR:** `claude/T-051-quang-cao-bai-hoc`, PR #190.
+- **Đã làm:** phiên chính làm bước 3 tới 5 trong worktree riêng. Test và khung rỗng `4d35ff8`, code `7ad2308` (lấy từ nhánh thử `a8b497e`, cộng phần sửa theo rà soát), ảnh so sánh `bef0884`.
+- **Test viết trước:** 18 test đỏ trên khung rỗng vì chưa có ô quảng cáo, thanh đáy và phần giữ vị trí cuộn; không test cũ nào đỏ. Riêng `listGridAd_small` lúc đó đỏ vì hết giờ chờ, không phải vì thiếu ô (xem Lệch so với plan). Sáu test của `LessonsGridPlaceTest` xanh ngay trên khung rỗng, mỗi test đã đỏ với một đột biến của code thật:
+  - `builtAgain_atTheEnd_barOnly`: không theo dõi lề dưới;
+  - `builtAgain_filteredGroup_keepsPlace`: không lưu nhóm;
+  - `scrolledBeforeTheAds_notPulledBack`: chỉ ghi vị trí lần đầu;
+  - `cardChanges_samePlace`: áp lại thì về đầu danh sách;
+  - `filter_startsAtTheTop`: bỏ cả hai chỗ về đầu khi lọc;
+  - `adsComeDuringADrag_dragGoesOn`: áp cả khi đang kéo và về đầu. Chỉ bỏ điều kiện "đang kéo" thì test này vẫn xanh, vì chỗ được nhớ trùng chỗ đang kéo; `adsComeDuringAFling_flingGoesOn` đỏ ở đột biến đó.
+- **Rà soát độc lập:** rà soát sớm trên nhánh thử: 0 chặn, 1 nên sửa, 6 ghi chú. Đã sửa điểm nên sửa: chiều cao lưới đổi (thanh điều hướng biến mất khi mở bài) bị ghi thành lần cuộn; test `higherWhileLeaving_atTheEnd_samePlaceBack` đỏ trước, xanh sau. Rà soát bản cuối, gồm cả phần sửa: 0 chặn, 0 nên sửa, 6 ghi chú.
+- **Kết quả CI:**
+  - `scripts/check.sh`: "Test JVM: 5047 test, 0 lỗi. Ảnh screenshot: 279", "Cổng chất lượng: QUA".
+  - `pr-check` 52893119886 xanh, một vòng. `main-guard` 52896039349 xanh.
+- **Lệch so với plan:** không có file ngoài mục 3.2. Sau commit test, `listGridAd_small` đổi cách cuộn (lệnh cuộn treo khi đồng hồ test dừng, cả với code thật) và thêm khẳng định ô quảng cáo hiển thị; thêm một test theo điểm nên sửa. `gridAd_mediaFloor` dùng ngưỡng 119,5 dp để chừa sai số làm tròn.
+- **Việc còn lại:** hai ca lệch vị trí rất hiếm: chiều cao đổi giữa lúc kéo rồi trở lại; bề rộng cửa sổ đổi khi ở cuối danh sách.
+- **Cần người xem:** chín ảnh chuẩn ghi lại, ảnh mới `LessonsScreen_listGridAd_small.png`, sáu ảnh so sánh; quảng cáo thật trên máy thật sau T-054.
