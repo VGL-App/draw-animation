@@ -1,16 +1,16 @@
 ---
 ticket: T-051
 title: Quảng cáo ở màn Bài học
-status: draft                # draft | approved | stopped | done
+status: approved                # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 5.9M         # trung vị cỡ S của scripts/token-usage.py estimate (15 task)
 blocking_points: [ads, core] # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật               # người duyệt
+cross_reviewer: Nhật         # bắt buộc khi risk_level là high
+approved_at: 2026-12-31
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -293,8 +293,8 @@ Không có kịch bản emulator: màn Bài học đang tắt trên staging.
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt trong phiên ngày 2026-12-31, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ. Tiếp tục theo đề xuất của AI." Đó là trả lời câu hỏi: "Anh có duyệt plan T-051 và plan T-053, nhận luôn phần duyệt chéo cho cả hai, đồng ý ba đề xuất của T-053 (gồm hai câu thêm vào spec bài học), và cho tôi merge PR #186 và PR #188 vào nhánh chính khi CI xanh không?"
 
 ## 10. Nhật ký thực hiện
