@@ -1,9 +1,9 @@
 | Màn hình | Điểm ảnh khác | Ảnh so sánh (thiết kế, thật, khác biệt) |
 | --- | --- | --- |
-| LessonDoneScreen_default_dark | thiếu ảnh chuẩn screenshot | |
-| LessonDoneScreen_default_light | thiếu ảnh chuẩn screenshot | |
-| LessonDoneScreen_last-lesson_dark | thiếu ảnh chuẩn screenshot | |
-| LessonDoneScreen_last-lesson_light | thiếu ảnh chuẩn screenshot | |
+| LessonDoneScreen_default_dark | 7.8% | `LessonDoneScreen_default_dark_compare.png` |
+| LessonDoneScreen_default_light | 3.2% | `LessonDoneScreen_default_light_compare.png` |
+| LessonDoneScreen_last-lesson_dark | 6.8% | `LessonDoneScreen_last-lesson_dark_compare.png` |
+| LessonDoneScreen_last-lesson_light | 2.2% | `LessonDoneScreen_last-lesson_light_compare.png` |
 | LessonsScreen_error_dark | 5.5% | `LessonsScreen_error_dark_compare.png` |
 | LessonsScreen_error_light | 5.5% | `LessonsScreen_error_light_compare.png` |
 | LessonsScreen_list_dark | 7.4% | `LessonsScreen_list_dark_compare.png` |

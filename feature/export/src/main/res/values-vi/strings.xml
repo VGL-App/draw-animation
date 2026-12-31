@@ -39,6 +39,7 @@
     <string name="export_error_size">Dự án của bạn vẫn an toàn. Máy này không làm được video 1080p. Hãy quay lại, chọn 720p rồi thử lại.</string>
     <string name="export_error_other">Dự án của bạn vẫn an toàn. Có lỗi khi làm file. Hãy thử lại.</string>
     <string name="export_back_to_editor">Về màn vẽ</string>
+    <string name="export_back">Quay lại</string>
     <string name="export_saved">Đã lưu vào Thư viện</string>
     <string name="export_share">Chia sẻ</string>
     <string name="export_open_gallery">Mở trong Thư viện</string>

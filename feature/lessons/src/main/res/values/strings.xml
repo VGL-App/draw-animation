@@ -26,4 +26,25 @@
     <string name="lessons_open_cancel">Cancel</string>
     <!-- Name of the project of a lesson: position in the whole library, then the lesson's title. -->
     <string name="lessons_project_name">Lesson %1$d · %2$s</string>
+    <!-- The "Lesson complete" screen. -->
+    <string name="lessons_done_title">Lesson complete!</string>
+    <!-- Frames (the quantity), then seconds with one decimal: 12 frames · 1.0 s. -->
+    <plurals name="lessons_done_summary">
+        <item quantity="one">%1$d frame · %2$.1f s</item>
+        <item quantity="other">%1$d frames · %2$.1f s</item>
+    </plurals>
+    <!-- The same, then the title of the next lesson. -->
+    <plurals name="lessons_done_summary_next">
+        <item quantity="one">%1$d frame · %2$.1f s · Next: %3$s</item>
+        <item quantity="other">%1$d frames · %2$.1f s · Next: %3$s</item>
+    </plurals>
+    <!-- The same after the last lesson, once every lesson is done. -->
+    <plurals name="lessons_done_summary_finished">
+        <item quantity="one">%1$d frame · %2$.1f s · You finished every lesson</item>
+        <item quantity="other">%1$d frames · %2$.1f s · You finished every lesson</item>
+    </plurals>
+    <string name="lessons_done_next">Next lesson</string>
+    <string name="lessons_done_export">Export my animation</string>
+    <string name="lessons_done_close">Close</string>
+    <string name="lessons_done_not_saved">Your progress wasn\'t saved</string>
 </resources>

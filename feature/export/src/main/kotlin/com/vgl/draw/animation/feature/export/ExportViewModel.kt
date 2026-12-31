@@ -73,6 +73,9 @@ class ExportViewModel @Inject constructor(
     private val state = MutableStateFlow<ExportUiState>(ExportUiState.Loading)
     val uiState: StateFlow<ExportUiState> = state.asStateFlow()
 
+    /** A finished lesson opened the screen, not the drawing screen (spec lessons, KB-7). */
+    val fromLesson: Boolean = savedState.get<Boolean>(KEY_FROM_LESSON) == true
+
     /** True when the last export stopped because the user left the app, until the screen has said so. */
     val stoppedNotice: StateFlow<Boolean> = savedState.getStateFlow(KEY_STOPPED, false)
 
@@ -470,8 +473,9 @@ class ExportViewModel @Inject constructor(
         const val PARAM_WATERMARK = "watermark"
         const val PARAM_REASON = "reason"
 
-        /** The name of the field of `ExportDestination`: navigation fills the saved state under it. */
+        /** The names of the fields of `ExportDestination`: navigation fills the saved state under them. */
         const val KEY_PROJECT_ID = "projectId"
+        const val KEY_FROM_LESSON = "fromLesson"
         const val KEY_FORMAT = "format"
         const val KEY_RESOLUTION = "resolution"
         const val KEY_WATERMARK = "watermark"

@@ -84,6 +84,7 @@ class ExportRouteTest {
     private var adClosed: (() -> Unit)? = null
     private var noLeaveAd = false
     private var realUnlock = false
+    private var destination = ExportDestination(SAMPLE_PROJECT_ID.value)
     private var starts = 0
 
     /** What the route handed to the unlock of its latest composition. */
@@ -108,7 +109,7 @@ class ExportRouteTest {
             snackbarAction = MaterialTheme.colorScheme.inversePrimary.toArgb()
             NavHost(
                 navController = rememberNavController(),
-                startDestination = ExportDestination(SAMPLE_PROJECT_ID.value),
+                startDestination = destination,
             ) {
                 composable<ExportDestination> {
                     val viewModel = viewModel {
@@ -449,6 +450,23 @@ class ExportRouteTest {
         end(EMPTY_DONE)
         endSave()
         assertTrue(exists(ExportTestTags.DONE))
+    }
+
+    /** The view model reads `fromLesson` from the saved state that navigation fills (spec lessons, KB-7). */
+    @Test
+    fun fromLesson_labelsBack() {
+        destination = ExportDestination(SAMPLE_PROJECT_ID.value, fromLesson = true)
+        showDone()
+        assertTrue(hasText("Back"))
+        assertTrue(!hasText("Back to editor"))
+    }
+
+    /** Control of [fromLesson_labelsBack]. */
+    @Test
+    fun fromEditor_labelsBackToEditor() {
+        showDone()
+        assertTrue(hasText("Back to editor"))
+        assertTrue(!hasText("Back"))
     }
 
     @Test
