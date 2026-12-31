@@ -158,6 +158,24 @@ class LessonsGridPlaceTest {
         assertEquals(before, place())
     }
 
+    /**
+     * The app's navigation bar goes while the drawing screen opens over the list: the grid is higher for its last
+     * frames and its end moves. That is no scroll of the user.
+     */
+    @Test
+    fun higherWhileLeaving_atTheEnd_samePlaceBack() {
+        show(FakeLessonsAdSlots(lateFrames = 2, lateBarFrames = 4))
+        scrollBy(END)
+        val before = place()
+        area = DpSize(TWO_COLUMNS.width, TWO_COLUMNS.height + NAVIGATION_BAR)
+        composeRule.waitForIdle()
+        assertNotEquals("the higher grid ends elsewhere", before, place())
+        area = TWO_COLUMNS
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        assertEquals(before, place())
+    }
+
     @Test
     fun builtAgain_filteredGroup_keepsPlace() {
         uiState = readyState("characters")
@@ -294,6 +312,7 @@ class LessonsGridPlaceTest {
     private companion object {
         val TWO_COLUMNS = DpSize(411.dp, 700.dp)
         val THREE_COLUMNS = DpSize(577.dp, 700.dp)
+        val NAVIGATION_BAR = 80.dp
 
         /** 4 headers, 18 cards, 4 ad cells. */
         const val ENTRIES = 26

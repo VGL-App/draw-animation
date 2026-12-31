@@ -4,15 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -101,10 +102,12 @@ class LessonsScreenScreenshotTest {
     @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
     fun listGridAd_small() = runComposeUiTest {
         mainClock.autoAdvance = false
-        setContent { Frame(libraryState(), darkTheme = false) }
+        setContent {
+            // Scrolled from the start: a scroll action waits for ever with the clock stopped.
+            Frame(libraryState(), darkTheme = false, gridState = rememberLazyGridState(FIRST_AD))
+        }
         mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
-        onNodeWithTag(LessonsTestTags.GRID).performScrollToNode(hasTestTag(LessonsTestTags.gridAd(0)))
-        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        onNodeWithTag(LessonsTestTags.gridAd(0)).assertIsDisplayed()
         onRoot().captureRoboImage("src/test/screenshots/LessonsScreen_listGridAd_small.png")
     }
 
@@ -195,6 +198,7 @@ class LessonsScreenScreenshotTest {
         bottom: Dp = 0.dp,
         start: Dp = 0.dp,
         opening: LessonOpeningUi? = null,
+        gridState: LazyGridState = rememberLazyGridState(),
     ) {
         val cards = (uiState as? LessonsUiState.Ready)?.sections.orEmpty().flatMap { it.cards }
         val thumbnails = remember { cards.associate { it.thumbnailKey to fakeThumbnail() } }
@@ -214,6 +218,7 @@ class LessonsScreenScreenshotTest {
                     onLessonClick = {},
                     onRetry = {},
                     onThumbnailNeeded = {},
+                    gridState = gridState,
                     opening = opening,
                     adSlots = remember { FakeLessonsAdSlots() },
                 )
@@ -223,6 +228,9 @@ class LessonsScreenScreenshotTest {
 
     private companion object {
         const val CAPTURE_AT_MILLIS = 500L
+
+        /** Place of the first ad cell in the grid: after a header and four cards. */
+        const val FIRST_AD = 5
         val OPENING = LessonOpeningUi.Opening("bouncing-ball", "Bouncing ball")
         val FAILED = LessonOpeningUi.Failed("bouncing-ball", "Bouncing ball")
         val STATUS_BAR = 28.dp
