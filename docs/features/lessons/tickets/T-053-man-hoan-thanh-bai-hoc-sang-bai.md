@@ -5,7 +5,7 @@ feature: lessons
 spec: features/lessons/spec.md
 scenarios: [KB-5, KB-6, KB-7]
 owner: Nhật
-status: planned
+status: approved
 risk: high
 size: M
 depends_on: [T-042, T-052]

@@ -1,16 +1,16 @@
 ---
 ticket: T-053
 title: Màn Hoàn thành bài học, sang bài tiếp, xuất hoạt hình
-status: draft                # draft | approved | stopped | done
+status: approved                # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # tổng điểm theo risk-scoring.md, để trống nếu chạm điểm chặn
 risk_level: high             # low | medium | high
 token_estimate: 14.3M        # trung vị cỡ M của scripts/token-usage.py estimate (38 task)
 blocking_points: [ads, analytics] # các điểm chặn bị chạm, ví dụ [ads, sdk]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # bắt buộc khi risk_level là high
-approved_at:
+reviewer: Nhật               # người duyệt
+cross_reviewer: Nhật         # bắt buộc khi risk_level là high
+approved_at: 2026-12-31
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -244,7 +244,7 @@ Không cần (E dưới 2). Chưa có code thử của plan này.
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
 | A. Phạm vi thay đổi | 3 | `:feature:lessons`, `:feature:export`, `:app` |
-| B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đủ; ba câu hỏi nhỏ ở mục 8 |
+| B. Độ rõ của yêu cầu | 1 | Spec và thiết kế đủ; ba câu hỏi ở mục 8 đã trả lời |
 | C. Khả năng kiểm chứng tự động | 1 | Hầu hết có test JVM; nội dung thật và quảng cáo thật phải xem trên máy |
 | D. Ảnh hưởng chéo | 2 | Sửa `AppNavHost.kt`, và `LessonsScreen.kt` mà T-051 cũng sửa |
 | E. Độ mới của kỹ thuật | 1 | Theo mẫu T-046 và T-052; phần mới là tách code dùng chung |
@@ -270,15 +270,15 @@ Không cần (E dưới 2). Chưa có code thử của plan này.
 
 1. **Bài cuối luôn ghi "You finished every lesson", hay chỉ khi mọi bài đã xong?** Bài không khóa, nên người dùng có thể làm thẳng bài 18. Thiết kế chỉ vẽ một câu cho bài cuối.
    - Đề xuất của AI: chỉ ghi khi mọi bài đã xong; chưa xong hết thì dòng tóm tắt là "36 frames · 3.0 s". Câu thêm vào spec (KB-6): "Dòng tóm tắt của bài cuối ghi "You finished every lesson" chỉ khi mọi bài trong thư viện đã xong."
-   - Trả lời:
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-31, trong phiên). Câu đã thêm vào KB-6 của spec, câu hỏi 19.
 2. **Không lưu được dấu "đã xong" (ví dụ máy hết chỗ) thì làm gì?** Spec chưa nói.
    - Đề xuất của AI: vẫn hiện màn Hoàn thành, kèm thông báo "Your progress wasn't saved" có nút "Try again". Đóng màn mà chưa lưu được thì bài vẫn dở ở bước cuối, bấm "Finish" lần nữa là xong. Câu thêm vào spec (KB-5): "Khi không lưu được dấu đã xong thì màn vẫn hiện, có thông báo "Your progress wasn't saved" và nút "Try again"."
-   - Trả lời:
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-31, trong phiên). Câu đã thêm vào KB-5 của spec, câu hỏi 20.
 3. **Không đọc được danh sách bài ở màn Hoàn thành thì sao?** Hiếm gặp, vì danh sách đã có trên máy.
    - Đề xuất của AI: màn vẫn hiện sau tối đa 2 giây, không có "Next lesson" và không nhắc bài tiếp. Người dùng đóng màn để về danh sách. Sự kiện `lesson_complete` vẫn ghi, với `group` là `unknown`.
-   - Trả lời:
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-31, trong phiên).
 
-Ba điều plan tự quyết theo mẫu màn Xuất, người duyệt không đồng ý thì ghi lại: ảnh xem trước là ảnh tĩnh của khung đầu; dự án không đọc được thì ẩn nút xuất; xoay ngang thì hai nút nằm cạnh nhau. Hai câu thêm vào spec ở câu hỏi 1 và 2 được ghi vào `spec.md` lúc duyệt plan, không thuộc phần việc của phiên chạy.
+Ba điều plan tự quyết theo mẫu màn Xuất, người duyệt không đồng ý thì ghi lại: ảnh xem trước là ảnh tĩnh của khung đầu; dự án không đọc được thì ẩn nút xuất; xoay ngang thì hai nút nằm cạnh nhau. Hai câu thêm vào spec ở câu hỏi 1 và 2 đã ghi vào `spec.md` lúc duyệt plan, không thuộc phần việc của phiên chạy.
 
 **Rà soát độc lập (2026-12-30, agent mới, chỉ đọc, trên bản đầu của plan):** 0 chặn, 8 nên sửa, 11 ghi chú. Đã sửa cả tám điểm nên sửa (lưu muộn của màn vẽ, thao tác chồng nhau, `onClose`, tiêu đề, `allDone`, thông báo lưu lỗi, hằng của vị trí quảng cáo, test nối dây) và các ghi chú có việc phải làm.
 
@@ -288,8 +288,8 @@ Ba điều plan tự quyết theo mẫu màn Xuất, người duyệt không đ�
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt trong phiên ngày 2026-12-31, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ. Tiếp tục theo đề xuất của AI." Đó là trả lời câu hỏi: "Anh có duyệt plan T-051 và plan T-053, nhận luôn phần duyệt chéo cho cả hai, đồng ý ba đề xuất của T-053 (gồm hai câu thêm vào spec bài học), và cho tôi merge PR #186 và PR #188 vào nhánh chính khi CI xanh không?"
 
 ## 10. Nhật ký thực hiện

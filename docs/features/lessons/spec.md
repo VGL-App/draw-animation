@@ -130,6 +130,7 @@ Trường hợp đặc biệt:
 - [ ] Khi máy gập mở ra thì lưới bài học có 3 cột; màn Hoàn thành bài học giữ nội dung ở giữa, rộng tối đa 411 dp (câu hỏi 16).
 - [ ] Khi máy để màn hình thấp 360 × 640 thì phần nội dung (ảnh xem trước, lời chúc mừng, tóm tắt, quảng cáo nếu có) cuộn được, hai nút "Next lesson" và "Export my animation" luôn thấy đủ ở đáy, không bị che hay cắt.
 - [ ] Khi người dùng xoay máy ở màn Hoàn thành bài học thì màn giữ nguyên, sự kiện hoàn thành không bị ghi thêm.
+- [ ] Khi không lưu được dấu đã xong thì màn vẫn hiện, có thông báo "Your progress wasn't saved" và nút "Try again" (câu hỏi 20).
 - [ ] Khi chạm thẻ một bài đã xong thì bài mở lại từ bước 1 với khung dựng sẵn ban đầu, hoạt hình lần trước không còn, nhãn "Done" giữ nguyên (câu hỏi 8).
 - [ ] Khi làm lại một bài đã xong và hoàn thành lần nữa thì bài vẫn mang nhãn "Done" (câu hỏi 8).
 
@@ -142,6 +143,7 @@ Tiêu chí chấp nhận:
 - [ ] Khi bấm "Next lesson" thì app mở bài tiếp theo trong màn vẽ như KB-3, không qua màn Bài học; bài tiếp theo là bài kế trong cùng nhóm, hết nhóm thì là bài đầu của nhóm sau, kể cả khi bài đó đã xong (câu hỏi 9).
 - [ ] Khi bấm "Next lesson" thì có tối đa một quảng cáo toàn màn hình trước khi bài tiếp mở, theo nhịp chung của app (mục 5, câu hỏi 12).
 - [ ] Khi bài vừa xong là bài cuối cùng của thư viện thì màn Hoàn thành bài học không có nút "Next lesson" và dòng tóm tắt không nhắc bài tiếp theo (câu hỏi 9).
+- [ ] Dòng tóm tắt của bài cuối ghi "You finished every lesson" chỉ khi mọi bài trong thư viện đã xong (câu hỏi 19).
 
 ### KB-7. Xuất hoạt hình của bài
 
@@ -324,6 +326,12 @@ Khóa Remote Config khác (không phải cờ): `lessons_content_version`, thư 
 18. **Xoay ngang thì màn Bài học có thanh quảng cáo đáy không?** Trên điện thoại xoay ngang (640 × 360 dp), thanh đáy chiếm gần hết phần xem bài.
     - Đề xuất của AI: bỏ thanh đáy khi phần màn dành cho Bài học thấp dưới 360 dp; ô quảng cáo trong lưới vẫn có (plan T-051, câu hỏi 1).
     - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-30, trong phiên).
+19. **Bài cuối luôn ghi "You finished every lesson", hay chỉ khi mọi bài đã xong?** Bài không khóa, nên người dùng có thể làm thẳng bài 18.
+    - Đề xuất của AI: chỉ ghi khi mọi bài đã xong; chưa xong hết thì dòng tóm tắt chỉ có số khung và thời lượng (plan T-053, câu hỏi 1).
+    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-31, trong phiên).
+20. **Không lưu được dấu "đã xong" (ví dụ máy hết chỗ) thì làm gì?**
+    - Đề xuất của AI: vẫn hiện màn Hoàn thành, kèm thông báo và nút "Try again" (plan T-053, câu hỏi 2).
+    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-31, trong phiên).
 
 ## 10. Lịch sử
 
@@ -337,3 +345,4 @@ Khóa Remote Config khác (không phải cờ): `lessons_content_version`, thư 
 | 2026-11-22 | AI | Bỏ luật quảng cáo trước nét vẽ đầu tiên: bỏ một tiêu chí ở KB-3 (thay bằng một tiêu chí diễn lại bảng `lesson_start_inter` của mục 5) và một ở KB-9, bỏ điều kiện "đã vẽ nét đầu tiên" ở ba tiêu chí của KB-9, sửa mục 5, mục đích của mốc ở mục 6, thêm câu hỏi 17; chuyển `changed`. Theo lời anh Nhật trong phiên: bỏ luật trước nét vẽ đầu tiên, giữ mốc làm dữ liệu dự phòng; chờ xác nhận lại |
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
 | 2026-12-30 | AI | Thêm tiêu chí KB-9: màn thấp dưới 360 dp thì không có thanh quảng cáo đáy, câu hỏi 18. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời câu hỏi "Anh có đồng ý cả bốn đề xuất của T-051 và cho tôi soạn plan T-053 không?": "Đồng ý triển khai tiếp theo các đề xuất của AI." |
+| 2026-12-31 | AI | Thêm tiêu chí KB-5 (không lưu được dấu đã xong) và KB-6 (câu "You finished every lesson"), câu hỏi 19, 20. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời câu hỏi có phần "đồng ý ba đề xuất của T-053 (gồm hai câu thêm vào spec bài học)": "Duyệt toàn bộ. Tiếp tục theo đề xuất của AI." |
