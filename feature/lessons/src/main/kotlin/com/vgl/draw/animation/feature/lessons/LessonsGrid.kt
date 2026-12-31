@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,40 +74,56 @@ private val SkeletonCorner = 4.dp
 private val GridPadding = PaddingValues(start = Spacing.md, top = GridTop, end = Spacing.md, bottom = Spacing.md)
 
 /**
- * The lessons by group: a header on a whole row, then the cards of the group on [columns] columns. Every item has a
- * key, so [state] is kept when the list is replaced by a newer one.
+ * The lessons by group: a header on a whole row, then the cards of the group on [columns] columns, with the cells of
+ * [ads] between them. Every item has a key, so [state] is kept when the list is replaced by a newer one; [place] keeps
+ * it when the ad cells come or go. [bottomPadding] is the space of the bottom ad bar over the grid.
  */
 @Composable
 internal fun LessonsGrid(
     sections: List<LessonSectionUi>,
+    selectedGroup: String?,
     thumbnails: Map<String, ImageBitmap>,
     columns: Int,
     state: LazyGridState,
+    place: LessonsGridPlace,
+    ads: LessonsGridAds,
     onLessonClick: (String) -> Unit,
     onThumbnailNeeded: (LessonCardUi) -> Unit,
     modifier: Modifier = Modifier,
+    bottomPadding: Dp = 0.dp,
 ) {
+    val adPositions = ads.positions(sections.sumOf { it.cards.size })
+    val entries = remember(sections, adPositions) { lessonsGridEntries(sections, adPositions) }
+    val end = Spacing.md + bottomPadding
+    KeepLessonsGridPlace(state, entries, columns, end, selectedGroup, place)
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         modifier = modifier.fillMaxWidth().testTag(LessonsTestTags.GRID),
         state = state,
-        contentPadding = GridPadding,
+        contentPadding = PaddingValues(
+            start = Spacing.md,
+            top = GridTop,
+            end = Spacing.md,
+            bottom = end,
+        ),
         verticalArrangement = Arrangement.spacedBy(GridGap),
         horizontalArrangement = Arrangement.spacedBy(GridGap),
     ) {
-        sections.forEach { section ->
-            item(
-                key = "header_${section.id}",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "header",
-            ) { SectionHeader(section) }
-            items(section.cards, key = { "lesson_${it.lessonId}" }, contentType = { "card" }) { card ->
-                LessonCard(
-                    card = card,
-                    thumbnail = thumbnails[card.thumbnailKey],
-                    onClick = { onLessonClick(card.lessonId) },
+        items(
+            items = entries,
+            key = { it.key },
+            span = { GridItemSpan(if (it is LessonsGridEntry.Header) maxLineSpan else 1) },
+            contentType = { it::class },
+        ) { entry ->
+            when (entry) {
+                is LessonsGridEntry.Header -> SectionHeader(entry.section)
+                is LessonsGridEntry.Card -> LessonCard(
+                    card = entry.card,
+                    thumbnail = thumbnails[entry.card.thumbnailKey],
+                    onClick = { onLessonClick(entry.card.lessonId) },
                     onThumbnailNeeded = onThumbnailNeeded,
                 )
+                is LessonsGridEntry.Ad -> ads.Cell(Modifier.testTag(LessonsTestTags.gridAd(entry.slot)))
             }
         }
     }

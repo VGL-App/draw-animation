@@ -4,11 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Dp
@@ -26,8 +30,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Screenshot tests (Roborazzi). The six images named like a design image (docs/features/lessons/design/screens/) use
  * the English texts of the design and the data of its text table ([designState]), under the 28 dp of the design's
- * status bar. The navigation bar belongs to :app (it has its own AppNavigationBar images) and the bottom ad bar to
- * T-051, so the screen reaches the bottom of the image. Every image is taken with the clock stopped, at a fixed
+ * status bar. The navigation bar belongs to :app (it has its own AppNavigationBar images), so the screen reaches the
+ * bottom of the image. The ads are the fixed ones of [FakeLessonsAdSlots]. Every image is taken with the clock stopped, at a fixed
  * time: the loading state must not depend on an effect that runs on. The dialogs are windows of their own, so their images capture the whole screen.
  */
 @RunWith(AndroidJUnit4::class)
@@ -91,6 +95,20 @@ class LessonsScreenScreenshotTest {
         setContent { Frame(libraryState(), darkTheme = false) }
         mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
         onRoot().captureRoboImage("src/test/screenshots/LessonsScreen_list_small.png")
+    }
+
+    /** The same screen scrolled to the first ad cell, beside a lesson card and over the bottom bar. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun listGridAd_small() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent {
+            // Scrolled from the start: a scroll action waits for ever with the clock stopped.
+            Frame(libraryState(), darkTheme = false, gridState = rememberLazyGridState(FIRST_AD))
+        }
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        onNodeWithTag(LessonsTestTags.gridAd(0)).assertIsDisplayed()
+        onRoot().captureRoboImage("src/test/screenshots/LessonsScreen_listGridAd_small.png")
     }
 
     /**
@@ -180,6 +198,7 @@ class LessonsScreenScreenshotTest {
         bottom: Dp = 0.dp,
         start: Dp = 0.dp,
         opening: LessonOpeningUi? = null,
+        gridState: LazyGridState = rememberLazyGridState(),
     ) {
         val cards = (uiState as? LessonsUiState.Ready)?.sections.orEmpty().flatMap { it.cards }
         val thumbnails = remember { cards.associate { it.thumbnailKey to fakeThumbnail() } }
@@ -199,7 +218,9 @@ class LessonsScreenScreenshotTest {
                     onLessonClick = {},
                     onRetry = {},
                     onThumbnailNeeded = {},
+                    gridState = gridState,
                     opening = opening,
+                    adSlots = remember { FakeLessonsAdSlots() },
                 )
             }
         }
@@ -207,6 +228,9 @@ class LessonsScreenScreenshotTest {
 
     private companion object {
         const val CAPTURE_AT_MILLIS = 500L
+
+        /** Place of the first ad cell in the grid: after a header and four cards. */
+        const val FIRST_AD = 5
         val OPENING = LessonOpeningUi.Opening("bouncing-ball", "Bouncing ball")
         val FAILED = LessonOpeningUi.Failed("bouncing-ball", "Bouncing ball")
         val STATUS_BAR = 28.dp
