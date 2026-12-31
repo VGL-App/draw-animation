@@ -106,6 +106,7 @@ Không có.
 | Dấu chọn có mô tả "Selected" | "`contentDescription = null`" | Không test nào kiểm mô tả này. `EditorTimelineSelectionTest.selectedFrame_hasCheck_inSecondary` tìm dấu bằng thẻ và đo màu | Giữ |
 | Khung nhỏ luôn là `Role.Tab` | "Đổi vai trò theo chế độ" | Không test nào kiểm vai trò của khung nhỏ. `EditorRouteTest.recreate_keepsFrameAndTool` kiểm `Selected` | Giữ |
 | Nhấn giữ và kéo bằng ngón tay | Không đổi: "`frameRangeGesture` giữ nguyên từng dòng" | `EditorTimelineSelectionTest`: `longPress_callsOnFrameLongPress`, `longPress_nearLeftEdgeOfFrame3_selectsFrame3`, `longPressDrag_selectsTenFrames_withAutoScroll`, `swipe_scrollsStrip_withoutSelecting`, `tap_isFrameClick_notSelection`, `tapInSelection_togglesCheck_notCurrent` | Giữ nguyên mọi câu. `assertEquals(listOf(2), longPresses)` còn chứng minh một lần nhấn giữ không gọi callback hai lần |
+| Nhấn giữ và kéo bằng ngón tay, với ViewModel thật | Không đổi, như dòng trên | `EditorRouteTest`: `back_closesFrameSelectionFirst`, `back_closesHoldSheet_thenSelection_thenLeaves`, `longPressDrag_duplicate_doublesFrames` | Giữ. Với ViewModel thật, vai trò của khung đổi từ `Tab` sang `Checkbox` ngay giữa cử chỉ, khi ngón còn giữ; ba test này chứng minh cử chỉ vẫn chạy hết |
 
 ## 4. Kiểm thử
 
@@ -136,14 +137,14 @@ private fun info(index: Int): AccessibilityNodeInfo {
 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
-| KB-9, tiêu chí 3: hành động nhấn giữ có nhãn | Compose UI test | `EditorTimelineSelectionTest.longClickAction_callsOnFrameLongPress`: chưa chọn, khung 2: `SemanticsActions.OnLongClick` có nhãn "Select frames"; `performSemanticsAction(OnLongClick)` thì `longPresses == [2]`, `clicks` rỗng. Trên code hiện tại nhãn là `null` |
+| KB-9, tiêu chí 3: hành động nhấn giữ có nhãn | Compose UI test | `EditorTimelineSelectionTest.longClickAction_callsOnFrameLongPress`: chưa chọn, khung 2: `SemanticsActions.OnLongClick` có nhãn "Select frames"; `info(2).actionList` và `info(0).actionList` (khung 0 là khung hiện tại) đều có `ACTION_LONG_CLICK` với nhãn "Select frames"; `performSemanticsAction(OnLongClick)` trên khung 2 thì `longPresses == [2]`, `clicks` rỗng. Trên code hiện tại nhãn là `null` |
 | Như trên: đang chọn thì thêm và bỏ được | Compose UI test | `EditorTimelineSelectionTest.screenReader_togglesEveryFrameWhileSelecting`: `state(selected = 2..3)`. Khung 2 (đã chọn) và 5 (chưa chọn) đều có `ACTION_CLICK` trong `info(i).actionList`; `performSemanticsAction(OnClick)` trên cả hai thì `toggles == [2, 5]`, `clicks` rỗng. Trên code hiện tại đỏ ở khung 2. Phải kiểm `actionList`: `performSemanticsAction` bỏ qua bộ lọc của Compose nên một mình nó vẫn qua trên code lỗi |
 | Như trên: trạng thái đọc đúng một lần | Compose UI test | `EditorTimelineSelectionTest.screenReader_readsSelectedOnce`: `state(selected = 2..3)`. Khung 2 `assertIsSelected`, mô tả đúng bằng "Frame 3", `info(2)` có `isCheckable`, `isChecked` là true và `isSelected` là false. Khung 5 `assertIsNotSelected`, mô tả "Frame 6", `isCheckable` true, `isChecked` false. Không so `stateDescription` ở test này (lý do ở mục 4.1). Khung 0 (hiện tại, không chọn) `assertIsNotSelected`. Khung 2 không có `OnLongClick`. Trên code hiện tại đỏ vì mô tả là "Frame 3", "Selected" |
-| Như trên, tiếng Việt | Compose UI test | `EditorTimelineSelectionTest.screenReader_vietnamese`, khung `vi-w411dp-h891dp-xxhdpi`: `state(selected = 2..3)` thì khung 2 có `stateDescription` "Đã chọn", mô tả "Khung 3", khung 5 có "Chưa chọn"; bỏ chế độ chọn thì nhãn `OnLongClick` là "Chọn nhiều khung" |
+| Như trên, tiếng Việt | Compose UI test | `EditorTimelineSelectionTest.screenReader_vietnamese`, khung `vi-w411dp-h891dp-xxhdpi`: `state(selected = 2..3)` thì `info(2).stateDescription` là "Đã chọn", `info(5).stateDescription` là "Chưa chọn", đọc từ `AccessibilityNodeInfo`, không phải `SemanticsProperties.StateDescription` (khung nhỏ không đặt thuộc tính này, Compose tự điền khi tạo node); mô tả khung 2 là "Khung 3"; bỏ chế độ chọn thì nhãn `OnLongClick` là "Chọn nhiều khung" |
 | Như trên, cả luồng qua ViewModel thật | Compose UI test | `EditorRouteTest.screenReader_selectsAndUnselectsFrames`, dự án 10 khung, chỉ dùng `performSemanticsAction`: `OnLongClick` khung 1 thì thanh chọn hiện, khung 1 được chọn, khung 0 không; `OnClick` khung 3 thì khung 3 được chọn; `OnClick` khung 1 thì khung 1 thôi chọn; `OnClick` khung 3 thì thanh chọn mất và khung 0 (hiện tại) lại là khung được chọn |
-| Cử chỉ chạm không đổi | Compose UI test có sẵn | Các test ở dòng cuối của mục 3.5 vẫn qua, không sửa |
+| Cử chỉ chạm không đổi | Compose UI test có sẵn | Các test ở hai dòng cuối của mục 3.5 vẫn qua, không sửa |
 | Hình không đổi | Screenshot test có sẵn | `verifyRoborazziDebug` qua, không ghi lại ảnh nào |
-| Nghe và thao tác bằng TalkBack | Kiểm tra thủ công (máy thật: TalkBack) | Mở dự án có từ 5 khung. Chọn khung 2: menu hành động có "Select frames"; chạy thì thanh chọn hiện. Bấm đúp khung 4 rồi bấm đúp lại: chọn rồi bỏ chọn, trạng thái đọc một lần. Bấm đúp và giữ một khung: vào chế độ chọn đúng một lần. Tắt TalkBack: nhấn giữ rồi kéo vẫn chọn dải |
+| Nghe và thao tác bằng TalkBack | Kiểm tra thủ công (máy thật: TalkBack) | Mở dự án có từ 5 khung. Đưa tiêu điểm vào khung 2: nghe gợi ý kiểu "nhấn đúp và giữ để Select frames" (lời dẫn theo bản TalkBack và ngôn ngữ của máy). Nhấn đúp rồi giữ: thanh chọn hiện, chỉ khung 2 được chọn. Không đòi có mục "Select frames" trong menu hành động, vì menu đó thường chỉ liệt kê hành động tùy chỉnh. Nhấn đúp khung 4 rồi nhấn đúp lại: chọn rồi bỏ chọn, trạng thái đọc một lần. Tắt TalkBack: nhấn giữ rồi kéo vẫn chọn dải |
 
 **Ngoại lệ viết test trước:** Không có.
 
@@ -176,19 +177,19 @@ Ticket ghi sơ bộ là thấp. Điểm cao hơn vì T-059 sửa cùng chỗ.
 ## 6. Ảnh hưởng chéo
 
 - File hoặc thành phần dùng chung bị chạm: không có ngoài `:feature:editor`.
-- Task khác trong sprint có thể xung đột: T-059 (hình trong khung nhỏ, plan đang soạn song song) sửa cùng `Box` của khung nhỏ trong `TimelineFrames`. T-066 sửa `selectable` và `semantics` của `Box`; T-059 thêm hình bên trong và có thể sửa ảnh chuẩn. Hai điều T-059 cần giữ:
-  - Hình thu nhỏ có `contentDescription = null`. Có mô tả riêng thì TalkBack đọc thêm chữ, và `screenReader_readsSelectedOnce` đỏ.
-  - Dấu chọn vẽ trên hình.
+- Task khác trong sprint có thể xung đột: T-059 (hình trong khung nhỏ, plan đang soạn song song) sửa cùng `Box` của khung nhỏ trong `TimelineFrames`. T-066 sửa `selectable` và `semantics` của `Box`; T-059 (theo plan nháp của nó) thêm một `drawBehind` vẽ hình, và cũng sửa `EditorTimelineSelection.kt`. `drawBehind` không tạo node ngữ nghĩa, nên hình không làm TalkBack đọc thêm chữ và không cần mô tả rỗng.
 - Đề xuất thứ tự chạy: T-066 trước T-059, vì nhỏ hơn và không đổi ảnh chuẩn; test của T-066 khi đó giữ luôn phần trợ năng cho T-059. Không chạy song song. Thứ tự ngược lại vẫn được, chỉ phải gộp tay ở `Box` đó.
 
 ## 7. Điều kiện dừng riêng
 
-Phải sửa `frameRangeGesture` hay một câu khẳng định về cử chỉ chạm (dòng cuối của mục 3.5) để test qua thì dừng.
+Phải sửa `frameRangeGesture` hay một câu khẳng định về cử chỉ chạm (hai dòng cuối của mục 3.5) để test qua thì dừng.
 
 ## 8. Câu hỏi cho người duyệt
 
 1. **Khung nhỏ được đọc là gì khi đang chọn nhiều?** Giữ "tab" như hiện nay thì TalkBack không bỏ chọn được khung đã chọn. Đề xuất của AI: đọc là ô đánh dấu (`Role.Checkbox`) khi đang chọn nhiều, vẫn là tab lúc bình thường. Cách khác là không có vai trò; vẫn bấm được nhưng người dùng không nghe ra đây là chỗ bật tắt.
 2. **Nhãn "Select frames" dịch là gì?** Đề xuất của AI: "Chọn nhiều khung", cùng cách nói với lời hướng dẫn "Nhấn giữ một khung để chọn nhiều khung."
+
+**Rà soát độc lập plan (2026-12-31, agent mới, chỉ đọc):** 0 chặn, 3 nên sửa, 2 ghi chú. Nên sửa, đã sửa: bước TalkBack thủ công không đòi mục trong menu hành động; test tiếng Việt ghi rõ đọc `stateDescription` từ `AccessibilityNodeInfo`; mục 3.5 thêm ba test cử chỉ của `EditorRouteTest`. Ghi chú, đã xử lý: test nhấn giữ kiểm thêm `ACTION_LONG_CLICK` có nhãn trong `actionList`; mục 6 bỏ lưu ý về mô tả của hình thu nhỏ, vì T-059 vẽ bằng `drawBehind`.
 
 ## 9. Quyết định duyệt
 
