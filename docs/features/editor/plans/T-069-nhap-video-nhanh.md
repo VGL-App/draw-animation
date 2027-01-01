@@ -42,24 +42,52 @@ Chỉ bộ đọc video trong `:feature:editor` đổi. `ReferenceReader`, `Defa
 
 **1. Cổng `VideoFrames`** (`VideoFrames.kt`): `degrees`, `times(untilMicros)`, `read()` trả `Frame(timeMicros)`, `NotYet` hay `End`, `image(maxSide)` cho khung vừa đọc, `close()`. Bản thật là `AndroidVideoFrames`, trên `MediaExtractor` và `MediaCodec`:
 
-- `times` đọc thời gian của mọi mẫu mà không giải mã, tới 1 giây quá mốc cuối (mẫu nằm theo thứ tự giải mã, khung hiện trước có thể tới sau), xếp lại, rồi `seekTo(0)`.
+- `times` đọc thời gian của mọi mẫu mà không giải mã, tới 1 giây quá mốc cuối (mẫu nằm theo thứ tự giải mã, khung hiện trước có thể tới sau), xếp lại, rồi `seekTo(0)`. Sau đó `sampleTime` khác thời gian của mẫu đầu đã ghi thì ném `IOException` (tệp không tua chính xác được), để cách cũ làm. Hết tệp nhận ra bằng `advance()` hay `sampleTrackIndex`, không bằng thời gian âm, vì mẫu đầu có thể âm. Vòng này cũng kiểm hủy.
 - Bộ giải mã lấy bằng `createDecoderByType`, không dùng `Surface`, màu `COLOR_FormatYUV420Flexible`. Mỗi lần `read()` trả vùng đệm của khung trước, nạp mọi vùng đệm vào đang trống, chờ kết quả tối đa 10 ms. Khung cuối có thể mang luôn cờ hết: trả khung đó trước, lần sau mới `End`.
 - Khung không cần thì trả vùng đệm ngay, không đổi màu, không nén.
-- `isPlain()` nhận video 8 bit, điểm ảnh vuông. Video HDR (`COLOR_TRANSFER_HLG`, `COLOR_TRANSFER_ST2084`), BT.2020 hay điểm ảnh không vuông (`sar-width` khác `sar-height`) thì báo lỗi ngay lúc mở, để cách cũ làm như hiện nay. `image.format` khác `YUV_420_888` (ví dụ 10 bit mà tệp không khai) cũng là lỗi.
+- `isPlain()` nhận video 8 bit, điểm ảnh vuông. Video HDR (`COLOR_TRANSFER_HLG`, `COLOR_TRANSFER_ST2084`), BT.2020 hay điểm ảnh không vuông (`sar-width` khác `sar-height`) thì báo lỗi ngay lúc mở, để cách cũ làm như hiện nay. `image.format` khác `YUV_420_888` (ví dụ 10 bit mà tệp không khai) cũng là lỗi. `image()` gọi lại `isPlain()` trên định dạng đầu ra của chính vùng đệm đó: video 10 bit HLG chỉ khai trong luồng bit mà bộ giải mã tự hạ xuống 8 bit thì qua được phép kiểm lúc mở, và ảnh sẽ bạc màu.
 
-**2. Chọn khung** (`VideoBeats.kt`): `nearestTimes(times, fps, total)` cho mỗi nhịp thời gian của khung gần mốc `nhịp × 1 giây / fps` nhất, trước hay sau mốc đều được; hai khung cách đều thì lấy khung trước. Đây là nghĩa của `OPTION_CLOSEST` theo tài liệu Android. Chỗ có thể khác cách cũ là hai khung cách đều mốc, lệch tối đa một khung của video.
+**2. Chọn khung** (`VideoBeats.kt`): `nearestTimes(times, fps, total)` cho mỗi nhịp thời gian của khung gần mốc `nhịp × 1 giây / fps` nhất, trước hay sau mốc đều được; hai khung cách đều thì lấy khung trước. Tài liệu của `OPTION_CLOSEST` không nói về trường hợp cách đều, nên ở đó ảnh có thể khác cách cũ một khung của video. Video 30 fps trong dự án 12 fps gặp trường hợp này ở mọi nhịp lẻ: tới nửa số ảnh có thể lệch 33 ms so với hiện nay (câu hỏi 5).
 
-`readBeats` đọc một lượt: gặp khung có thời gian từ mốc đang chờ trở lên thì nén JPEG một lần và đưa cho mọi nhịp cần khung đó. Khung chờ mãi không có thì khung ngay sau thay. Đủ ảnh thì dừng, không giải mã phần sau 10 giây.
+`readBeats` đọc một lượt: gặp khung có thời gian từ mốc đang chờ trở lên thì nén JPEG một lần và đưa cho mọi nhịp cần khung đó. Khung chờ mãi không có thì khung ngay sau thay, nhưng chỉ khi nó cách khung cần không quá một nhịp; xa hơn thì dừng cách mới, để một khung sai chỗ không thành mọi ảnh. Đủ ảnh thì dừng, không giải mã phần sau 10 giây.
 
 **3. Đổi màu** (`YuvImage.kt`): đổi YUV sang `Bitmap` bằng số nguyên, theo `rowStride`, `pixelStride` của từng mặt và `cropRect`; hàng cuối của một mặt có thể ngắn hơn `rowStride`. Ma trận theo `KEY_COLOR_STANDARD` (BT.601, BT.709) và `KEY_COLOR_RANGE` của định dạng đầu ra; không khai thì cạnh ngắn từ 720 là BT.709, dưới là BT.601, dải hẹp. Cạnh dài từ hai lần 1280 trở lên thì gộp trung bình từng ô sáng theo bước nguyên (4K: bước 3, ra 1280 × 720). Phần thu nhỏ còn lại, xoay (`KEY_ROTATION`) và nén do hàm `jpeg` có sẵn làm, cùng chất lượng 80.
 
 **4. Nối và quay về cách cũ** (`AndroidReferenceReader.readVideo`): `MediaMetadataRetriever` vẫn mở trước, để số ảnh và cạnh dài tính như hiện nay. Rồi `readInOrder` thử cách mới và trả số ảnh đã đưa. Vòng lặp cũ chạy tiếp từ số đó, nên không ảnh nào bị đưa hai lần hay bỏ số, và ảnh cuối của cách mới vẫn là ảnh thay thế cho khung hỏng kế tiếp. Cách mới dừng sớm khi:
 
-- mở hay cấu hình lỗi, `IOException`, `RuntimeException` (gồm `MediaCodec.CodecException`), `OutOfMemoryError` ở bất kỳ bước nào;
+- mở hay cấu hình lỗi, `IOException`, `RuntimeException` (gồm `MediaCodec.CodecException`), `OutOfMemoryError` ở bất kỳ bước nào, kể cả lúc mở: `DefaultReferenceStore` chỉ bắt `IOException`, nên lỗi lọt ra là app dừng;
 - bộ giải mã báo hết trước ảnh cuối (video bị cắt);
-- 5 giây không ra khung nào (`nanoTime` truyền vào để test).
+- 5 giây chờ bộ giải mã mà không ra khung nào (`nanoTime` truyền vào để test). Đồng hồ đặt lại sau khi đưa xong ảnh, nên thời gian nén và ghi không tính.
 
 Lỗi do `onImage` ném (đầy bộ nhớ khi ghi dự án) không phải lỗi giải mã: ném lại ngay, không thử cách cũ. Hủy được kiểm trước mỗi lần đọc và trước mỗi ảnh; `CancellationException` không bị nuốt. `close()` luôn chạy trong `finally`, lỗi khi đóng bị bỏ qua.
+
+**Điểm nối cho test.** Hàm dựng mà Hilt và test có sẵn dùng giữ hai tham số:
+
+```kotlin
+internal class AndroidReferenceReader(
+    private val context: Context,
+    private val logger: AppLogger,
+    private val openVideo: (Uri) -> VideoFrames,
+    private val nanoTime: () -> Long = System::nanoTime,
+) : ReferenceReader {
+    @Inject
+    constructor(@ApplicationContext context: Context, logger: AppLogger) :
+        this(context, logger, { AndroidVideoFrames.open(context, it) })
+}
+
+/** How many images were given. */
+internal suspend fun readBeats(
+    frames: VideoFrames,
+    fps: Int,
+    total: Int,
+    nanoTime: () -> Long,
+    toJpeg: (VideoFrames) -> ByteArray,
+    onFailure: (Throwable) -> Unit,
+    onImage: suspend (index: Int, jpeg: ByteArray) -> Unit,
+): Int
+```
+
+Khung rỗng của bước 3: `readInOrder` trả 0, `nearestTimes` trả danh sách toàn 0, `isPlain` trả `true`, hàm đổi YUV trả ảnh trắng đúng cỡ gốc; không dùng `TODO()`.
 
 **Log:** "Reference decoder: <n> of <total> images" mức info; lỗi là cảnh báo có tên lớp lỗi. Không ghi địa chỉ hay tên tệp.
 
@@ -90,7 +118,7 @@ Lỗi do `onImage` ném (đầy bộ nhớ khi ghi dự án) không phải lỗi
 
 ### 3.4. Phương án dự phòng
 
-Không có. Cách cũ vẫn nằm trong code và tự chạy khi cách mới lỗi.
+Không có phương án khác cho code: cách cũ vẫn nằm trong code và tự chạy khi cách mới lỗi. Điểm chưa chắc là bộ giải mã thật chưa chạy lần nào (mục 4.1); câu hỏi 1 và mục 7 nói cách xử lý.
 
 ### 3.5. Hành vi đã có bị đổi
 
@@ -114,13 +142,15 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 | Như trên: video thưa khung hơn dự án | Unit test | `ReferenceVideoReaderTest.fewerFramesThanBeats_imageRepeats_encodedOnce`: video 6 fps thì một khung đưa cho nhiều nhịp, `image()` chỉ gọi một lần cho mỗi khung |
 | Như trên: khung chờ không tới | Unit test | `ReferenceVideoReaderTest.wantedFrameNeverComes_nextOneTakesItsPlace`: `times` có khung mà `read` không trả |
 | Như trên: lỗi giữa chừng | Unit test có tham số | `ReferenceVideoReaderTest.failsPartWay_slowWayGoesOn`: `read` ném `IllegalStateException`, `image` ném `IOException`, `image` ném `OutOfMemoryError`: số ảnh vẫn 0 tới 5 không lặp, ảnh trước chỗ lỗi từ bộ giải mã, phần sau từ cách cũ; đã đóng; log một cảnh báo |
-| Như trên: không mở được, hết sớm, đứng | Unit test | `ReferenceVideoReaderTest.openFails_allFromTheSlowWay`, `timesFail_allFromTheSlowWay`, `endsEarly_slowWayGoesOn`, `stuck_slowWayGoesOn` (đồng hồ giả qua 5 giây) |
+| Như trên: không mở được, hết sớm, đứng | Unit test | `ReferenceVideoReaderTest.openFails_allFromTheSlowWay` (ba loại lỗi: `IOException`, `IllegalStateException`, `OutOfMemoryError`), `timesFail_allFromTheSlowWay`, `endsEarly_slowWayGoesOn`, `stuck_slowWayGoesOn` (đồng hồ giả qua 5 giây) |
 | Như trên: cách cũ cũng lỗi sau đó | Unit test | `ReferenceVideoReaderTest.bothFail_lastImageStays`: bộ giải mã dừng sau ảnh 2, cách cũ không có khung: các ảnh sau lặp ảnh 2 |
 | Như trên: đúng chiều, đúng cỡ | Unit test | `ReferenceVideoReaderTest.turned_standsUpright`: khung 64 × 36 có góc trên trái đen, `degrees` 90: ảnh 36 × 64, góc đen ở trên phải; 180 và 270 cũng kiểm góc |
 | Như trên: đúng màu | Unit test | `YuvImageTest.colors_ofBothStandards`: đỏ, xanh lá, xanh dương theo BT.601, BT.709, dải hẹp và dải đủ, lệch tối đa 4 mỗi kênh. `noStandardGiven_bySize`: 720 dòng là BT.709, 480 dòng là BT.601 |
 | Như trên: cách xếp dữ liệu | Unit test | `YuvImageTest.stridesAndCrop`: `pixelStride` 1 và 2, `rowStride` lớn hơn bề rộng, phần hiện bắt đầu ở (2, 2), viền ngoài đen, hàng cuối ngắn: bốn góc ảnh đúng màu. `large_broughtDown`: 3840 × 2160 thành 1280 × 720, ô bàn cờ 1 px thành xám (các điểm ảnh lệch nhau tối đa 30); 1920 × 1080 giữ nguyên |
 | Như trên: HDR, điểm ảnh không vuông | Unit test | `ReferenceVideoReaderTest.onlyPlainVideos`: `isPlain` sai với HLG, ST2084, BT.2020, `sar` 4:3; đúng với video không khai gì và BT.709 |
 | KB-12, trường hợp đặc biệt: ghi lỗi không bị coi là lỗi giải mã | Unit test | `ReferenceVideoReaderTest.writeFails_isRethrown`: `onImage` ném `IOException` ở ảnh 2: lỗi ra ngoài, không có ảnh 3, đã đóng |
+| KB-12, tiêu chí 3: khung sai chỗ | Unit test | `ReferenceVideoReaderTest.firstFrameFarTooLate_slowWay`: `times` từ 0 nhưng `read` trả khung đầu ở giây 11: không ảnh nào từ bộ giải mã, đủ 6 ảnh từ cách cũ |
+| Ghi chậm không bị coi là đứng | Unit test | `ReferenceVideoReaderTest.slowWriting_isNotStuck`: `onImage` làm đồng hồ giả qua 6 giây, rồi một lần `NotYet`: đủ 6 ảnh từ bộ giải mã |
 | Hủy nhập | Unit test | `ReferenceVideoReaderTest.cancelled_closes_slowWayDoesNotStart`: hủy trong ảnh 2: đúng hai ảnh, đã đóng. `cancelled_whileNothingComes`: bộ giải mã chỉ trả `NotYet`, hủy thì dừng |
 | Test qua ngay trên khung rỗng | Đối chứng | Khung rỗng của bước 3 (`readInOrder` trả 0) làm mọi ảnh đến từ cách cũ, nên `openFails_allFromTheSlowWay`, `timesFail_allFromTheSlowWay` đọc một video giả tốt trước và khẳng định ảnh của nó từ bộ giải mã |
 | Cách cũ không đổi | Unit test có sẵn | Mọi test của `AndroidReferenceReaderTest` qua, không sửa: trên Robolectric bộ giải mã thật không mở được nên chúng đi cách cũ |
@@ -132,7 +162,7 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 
 ### 4.1. Chạy thử
 
-- **Đã chạy thử:** 2027-01-01, code đủ theo mục 3.1 và test tạm, trên `ae706bf`, phiên cloud Linux. Code thử không có trên nhánh nào của GitHub.
+- **Đã chạy thử:** 2027-01-01, code đủ theo mục 3.1 và test tạm, trên `ae706bf`, phiên cloud Linux. Code thử không có trên nhánh nào của GitHub. **Các chỗ sửa sau rà soát độc lập** (kiểm sau `seekTo`, giới hạn khung thay, `isPlain` ở đầu ra, đồng hồ đặt lại sau khi ghi, bắt `OutOfMemoryError` lúc mở, hai test mới tương ứng) chưa có trong code thử và chưa chạy.
 - **Lệnh:** `scripts/check.sh`; `./gradlew :feature:editor:testDebugUnitTest --tests '*ReferenceVideoTrialTest' --tests '*ReferenceReaderTest' --continue --max-workers=2 -i`; `./gradlew ktlintFormat :app:compileStagingDebugAndroidTestKotlin --max-workers=2`.
 - **`scripts/check.sh`:** QUA trong một lượt, "Test JVM: 5190 test, 0 lỗi. Ảnh screenshot: 287", gồm lint (không có lệnh gọi nào cần API trên 26). Chạy với 12 test tạm đầu tiên.
 - **Lần sau đó, thêm 8 test tạm:** qua hết, gồm khung thưa, khung không tới, lỗi ở `image` (`IOException`, `OutOfMemoryError`), lỗi ở `times`, hết sớm, cả hai cách cùng lỗi, hủy khi bộ giải mã chưa ra gì, góc ảnh ở 0, 90, 180, 270 độ, ảnh 4K. Chưa chạy lại `check.sh` với 8 test này; code không đổi. Mọi test của `AndroidReferenceReaderTest` qua, không sửa.
@@ -165,12 +195,13 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 ## 7. Điều kiện dừng riêng
 
 - Phải sửa một câu khẳng định của `AndroidReferenceReaderTest` hay `DefaultReferenceStoreTest` để test qua: dừng.
+- Sau merge, `ReferenceVideoTest` đỏ vì câu "Reference decoder: 6 of 6 images" (bộ giải mã của emulator không trả ảnh, app đã quay về cách cũ): phiên vẫn hoàn tác theo quy trình và không nới câu đó. Báo cáo ghi rõ app không sai và dòng cảnh báo "Reference decoder", để người quyết giữ hay đổi test.
 - Sau merge, `ReferenceVideoTest` đỏ vì màu, chiều hay thứ tự ảnh thì là lỗi thật của task: làm theo `auto-run.md`, mục Khi nhánh chính đỏ vì task của phiên. Không nới phép so màu.
 
 ## 8. Câu hỏi cho người duyệt
 
-1. **Có thêm test giải mã thật trên emulator không?** Test này chỉ chạy sau merge, nên nếu đỏ thì task bị hoàn tác.
-   - Đề xuất của AI: có. Đây là bằng chứng tự động duy nhất cho bộ giải mã thật, màu và chiều xoay. Emulator đã chạy được bộ giải mã và bộ mã hóa trong `Mp4ExportTest`.
+1. **Chạy bộ giải mã thật lần đầu ở đâu?** Code thử chưa chạy lần nào với bộ giải mã thật. Test trên emulator chỉ chạy sau merge, nên nếu đỏ thì task bị hoàn tác, kể cả khi app không sai mà chỉ vì emulator. `Mp4ExportTest` đọc hình bằng `MediaMetadataRetriever`, nên chưa chứng minh emulator trả ảnh từ `MediaCodec`.
+   - Đề xuất của AI: có test trên emulator, và trước khi duyệt thì chạy thử `ReferenceVideoTest` một lần trên Redmi hay emulator của máy dev, trong một phiên có người theo dõi (AI dựng lại code thử). Lần đó cũng cho số đo 30 giây trước khi giao phiên tự chạy. Không chạy trước thì vẫn làm được, với rủi ro hoàn tác nói trên.
    - Trả lời:
 2. **Video HDR thì đi cách nào?**
    - Đề xuất của AI: giữ cách cũ. Hệ thống tự đổi màu HDR, còn tự viết phần đó dễ sai màu; video HDR vẫn chậm như hiện nay. Nhiều máy mới quay HDR sẵn, nên nếu muốn nhanh cho cả loại này thì mở ticket riêng sau khi đo.
@@ -181,6 +212,12 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 4. **Ai cung cấp video có khung gốc thưa để đo?**
    - Đề xuất của AI: dùng lại video đã thử ngày 2026-12-25 (ticket ghi "hơn 130 giây chưa xong"); mất tệp thì AI tạo lại trong phiên có người theo dõi.
    - Trả lời:
+
+5. **Ở nhịp nằm đúng giữa hai khung, lấy khung trước có được không?** So với hiện nay, tới nửa số ảnh của video 30 fps có thể lệch một khung (33 ms).
+   - Đề xuất của AI: được. Cả hai khung đều cách mốc như nhau, nên không ảnh nào kém đúng hơn.
+   - Trả lời:
+
+**Rà soát độc lập (2027-01-01, agent mới, chỉ đọc, cả code thử):** 0 chặn, 6 nên sửa, 9 ghi chú. Đã sửa trong plan cả sáu: tệp không tua về đầu được; kiểm HDR ở đầu ra; đồng hồ 5 giây; hết bộ nhớ lúc mở; test emulator đỏ vì emulator; chữ ký các điểm nối. Ghi chú đã xử lý: khung cách đều, thời gian âm, hủy khi đọc thời gian, khung rỗng. Ghi chú còn lại: khung cách nhau hơn 1 giây có thể chọn khác cách cũ; `createDecoderByType` lấy bộ giải mã đầu tiên, không nhận được video thì quay về cách cũ (an toàn nhưng chậm). Phần sửa chưa được rà soát lại.
 
 ## 9. Quyết định duyệt
 
