@@ -63,11 +63,11 @@ interface FrameThumbnails {
 }
 ```
 
-`EditorRepository.openThumbnails(project): FrameThumbnails` đọc nền một lần, như `openPlayback`, và giữ ảnh nền đã thu nhỏ tới khi dự án được mở lại. `DefaultEditorRepository` cài `draw` như sau:
+`EditorRepository.openThumbnails(project): FrameThumbnails` đọc nền một lần, như `openPlayback`, và giữ tới khi dự án được mở lại. Nền là ảnh thì vẽ một lần vào ảnh cỡ ảnh tạm (bước 2) rồi `recycle()` ảnh gốc: ảnh gốc giải mã ra có thể tới 11 MB khi tỉ lệ của nó khác khung. `DefaultEditorRepository` cài `draw` như sau:
 
 1. Trên luồng gọi (luồng chính), lấy danh sách ảnh của `inMemory` theo layer. Phần còn lại chạy trên `Dispatchers.Default`.
 2. Tạo ảnh tạm cỡ `canvas / PlaybackFrames.sampleSize` (1080p: 540 × 960, 2 MB), vẽ nền, rồi từng layer `visible` từ dưới lên bằng `FrameComposer.compose` với `CAMERA_ORIGIN`.
-3. Ô lấy từ `inMemory` nếu có, rồi PNG của `edited`, rồi ô trong kho. PNG giải mã với `inSampleSize` của bước 2, lần lượt từng ô, vẽ xong thì `recycle()`. Trước mỗi ô kiểm `ensureActive()`. Ô hỏng thì bỏ qua kèm log. Ảnh của `inMemory` không bao giờ bị `recycle()`.
+3. Có `inMemory` thì mọi ô lấy từ đó, `null` là ô trống, không đọc tiếp kho (như `shadow` và phát thử). Không có thì lấy PNG của `edited`, rồi ô trong kho. PNG giải mã với `inSampleSize` của bước 2, lần lượt từng ô, vẽ xong thì `recycle()`. Trước mỗi ô kiểm `ensureActive()`. Ô hỏng thì bỏ qua kèm log. Ảnh của `inMemory` không bao giờ bị `recycle()`.
 4. Thu ảnh tạm xuống mỗi lần một nửa tới khi cạnh dài là 256 px. Mỗi ảnh trung gian `recycle()` ngay; lỗi hay hủy giữa chừng cũng `recycle()` (`try`/`catch` như `shadow`).
 
 Hàm `decodeSmall` đang nằm trong `StorePlaybackFrames` được đưa ra thành hàm chung của lớp, thêm tham số `sample`. Phát thử chạy như cũ.
@@ -77,26 +77,27 @@ Hàm `decodeSmall` đang nằm trong `StorePlaybackFrames` được đưa ra th�
 - `images: StateFlow<Map<FrameId, Bitmap>>`: tách khỏi `uiState`, để hình nhỏ vẽ xong không làm cả màn vẽ dựng lại.
 - Mỗi khung có một số phiên bản. `changed(id)` tăng số của khung đó, `changedAll()` tăng một số chung cho mọi khung, cả hai tăng ngay lúc gọi. Lúc bắt đầu vẽ thì ghi lại phiên bản; vẽ xong mới ghi hình cùng phiên bản đó. Hình là cũ khi phiên bản của nó khác phiên bản hiện tại. Lần vẽ bị hủy hay gặp lỗi không ghi gì, nên khung vẫn cũ. Nhờ vậy thay đổi đến giữa lần vẽ, dù lần vẽ dài hơn 300 ms, không bị bỏ sót.
 - `show(ids)`: các khung đang thấy. Khung chưa có hình hay có hình cũ được vẽ theo thứ tự trong dải. Hình đang vẽ của khung đã ra khỏi dải thì bị hủy.
-- Mỗi lúc chỉ một hình được vẽ. Việc mới chờ việc vừa bị hủy dừng hẳn (`join`) rồi mới bắt đầu, vì một lần giải mã đang chạy không dừng ngay được.
-- `changed(id)`: hình được vẽ lại khi đã 300 ms (`SETTLE_MILLIS`) không có thay đổi nào nữa. Hình cũ vẫn hiện cho tới khi có hình mới. Khung không ở trong dải thì vẽ lại lúc nó hiện ra.
-- `changedAll()`: vẽ lại ngay các khung đang thấy; khung khác vẽ lại lúc hiện ra.
+- Mỗi lúc chỉ một hình được vẽ: một `Mutex` giữ suốt lần vẽ, như `onionLock` của `loadOnion`. Việc mới chờ khóa, vì một lần giải mã đang chạy không dừng ngay khi bị hủy. Không dùng `join` việc vừa bị hủy: cuộn hai lần liền thì việc giữa bị hủy ngay lúc đang `join`, và việc thứ ba chạy cùng việc đầu. `clear()` không thay khóa.
+- `draw` trả `null` (state không còn `Ready`) thì ghi như lỗi theo phiên bản, không log, để không chọn lại khung đó liên tục.
+- `changed(id)`: hình được vẽ lại khi đã 300 ms (`SETTLE_MILLIS`) không có thay đổi nào nữa. Hình cũ vẫn hiện cho tới khi có hình mới. Khung không ở trong dải thì vẽ lại lúc nó hiện ra. Khung đã có hình và còn trong hạn 300 ms thì bị bỏ qua khi chọn khung kế, kể cả khi `show` được gọi hay việc khác vừa xong.
+- `changedAll()`: bỏ mọi hạn 300 ms, vẽ lại ngay các khung đang thấy; khung khác vẽ lại lúc hiện ra.
 - `pause(on)`: không bắt đầu hình mới. Hình đang vẽ lúc bấm phát thì vẽ nốt, chỉ một hình. Hết tạm dừng thì vẽ tiếp.
-- `clear()`: khi ViewModel mở lại dự án: hủy việc đang vẽ, bỏ mọi hình, phiên bản và lỗi đã ghi, bỏ hạn 300 ms đang chờ và trạng thái tạm dừng. ViewModel bỏ luôn nguồn hình (`FrameThumbnails`) của lần mở trước.
-- Giữ tối đa 40 hình (`MAX_KEPT`), bỏ hình lâu không thấy nhất. Hình của khung đang thấy không bị bỏ. Hình 9:16 là 144 × 256, 147 KB, nên 40 hình khoảng 6 MB; dự án 1:1 khoảng 10,5 MB. Dự án có ảnh nền thì thêm ảnh nền đã thu nhỏ, giữ suốt lần mở: khoảng 2 MB. Lúc vẽ cần thêm tạm một ảnh ghép và một ô, khoảng 5 MB. Không `recycle()` hình đã bỏ: Compose có thể còn vẽ nó.
+- `clear()`: khi ViewModel mở lại dự án: hủy việc đang vẽ, bỏ mọi hình, phiên bản và lỗi đã ghi, bỏ danh sách khung đang thấy, hạn 300 ms đang chờ và trạng thái tạm dừng. ViewModel bỏ luôn nguồn hình (`FrameThumbnails`) của lần mở trước.
+- Giữ tối đa 40 hình (`MAX_KEPT`), bỏ hình lâu không thấy nhất. Hình của khung đang thấy không bị bỏ. Hình 9:16 là 144 × 256, 147 KB, nên 40 hình khoảng 6 MB; dự án 1:1 khoảng 10,5 MB. Dự án có ảnh nền thì thêm ảnh nền giữ suốt lần mở, cỡ bằng ảnh tạm của bước 2: 2 MB (1080p 9:16, 16:9), 3,7 MB (720p), 4,7 MB (1080p 1:1). Lúc vẽ cần thêm tạm một ảnh ghép và một ô, mỗi cái cùng cỡ đó, nên 4 tới 9,3 MB. Không `recycle()` hình đã bỏ: Compose có thể còn vẽ nó.
 - `IOException`, `OutOfMemoryError`: khung giữ nền giấy hay hình cũ, log cảnh báo "Thumbnails: not drawn <lớp lỗi>", không báo người dùng. Lỗi được ghi theo phiên bản, nên không thử lại liên tục; thử lại khi khung đổi, hay khi nó ra khỏi dải rồi hiện lại.
 - `openThumbnails` chạy trong hàm vẽ, ở lần vẽ đầu, nên lỗi của nó (đọc hay giải mã ảnh nền) được bắt như lỗi vẽ. Chỉ giữ nguồn hình khi mở thành công; lỗi thì lần vẽ sau mở lại.
 
-**ViewModel.** `onFramesShown(ids)` gọi `show`. Hàm vẽ của ViewModel: khung đang mở thì đưa `FrameContent` trong bộ nhớ; khung khác thì chờ `packJobs` của nó xong, rồi đưa `unpackedFrames[id]` và `editedCells[id]`, như `loadOnion`. Các chỗ gọi:
+**ViewModel.** `onFramesShown(ids)` gọi `show`. Hàm vẽ của ViewModel chờ `packJobs` của khung xong trước (lặp tới khi không còn), rồi mới xét, trong cùng một lượt của luồng chính: khung đang mở thì đưa `FrameContent` trong bộ nhớ; khung khác thì đưa `unpackedFrames[id]` và `editedCells[id]`, như `loadOnion`; cùng lúc lấy `layers`. Xét trước khi chờ thì sai: trong lúc chờ, khung có thể được mở lại và bị lấy khỏi `unpackedFrames`, hình thành thiếu nét mà vẫn ghi là mới. Các chỗ gọi:
 
 | Chỗ | Gọi | Vì sao |
 | --- | --- | --- |
 | `pushStep` | `changed` với id của khung đang mở (`current.frame`), vì `EditorStep.frameId` có thể null | Mọi nét, tẩy, tô, hình, chữ, thao tác vùng chọn đều đi qua đây |
 | `applyStep`, khi `applied` | `changed(frame.frameId)` | Hoàn tác, làm lại một bước của khung |
-| `applyLayers` | `changedAll()`, chỉ khi dãy id các layer đang hiện khác trước | Ẩn, hiện, đổi thứ tự, thêm layer, và hoàn tác việc thêm |
+| `applyLayers` | `changedAll()`, chỉ khi dãy id các layer đang hiện khác trước; gọi sau khi đặt state, cạnh `loadOnion()` | Ẩn, hiện, đổi thứ tự, thêm layer, và hoàn tác việc thêm |
 | Hàm mở dự án của ViewModel | `clear()` | Mở lại dự án, kể cả "Try again" |
 | `startPlayback`, `endPlayback` | `pause(true)`, `pause(false)` | Nhường máy cho việc vẽ khung phát (KB-10, 95% đúng nhịp). `pause(false)` đặt ngay sau `playback = null`, trước lệnh `return` sớm khi state không còn `Ready` |
 
-`applyFrames` không gọi gì: thêm, xóa, dán, nhân bản không đổi điểm ảnh của khung cũ, còn khung mới có id mới nên chưa có hình. Bốn chỗ đầu cùng `applyFrames` là mọi chỗ tăng `revision` trong ViewModel hiện nay.
+`applyFrames` không gọi gì: thêm, xóa, dán, nhân bản không đổi điểm ảnh của khung cũ, còn khung mới có id mới nên chưa có hình. Ba chỗ đầu cùng `applyFrames` là mọi chỗ tăng `revision` trong ViewModel hiện nay.
 
 Ví dụ của bài học (`onLessonDemo`) không tạm dừng việc vẽ, có chủ ý: nó chỉ chiếu ảnh có sẵn của bài và không có tiêu chí nhịp như KB-10.
 
@@ -145,7 +146,7 @@ Sửa chú thích của `TimelineFrames` ("T-059 adds the drawing") và của `t
 
 Nơi khác nhắc tới `docs/features/editor/design/review/summary.md` (`.github/workflows/device-session.yml`, `scripts/design-compare/DesignCompare.java`, `scripts/device-session.sh`, `scripts/tests/run.sh`) không bị ảnh hưởng: chúng dùng tên chung `summary.md`, không đọc hai dòng `timeline-multiselect`.
 
-Ngoài `FakeEditorRepository`, không test nào cài `EditorRepository`.
+`FakeEditorRepository` là lớp test duy nhất cài đủ `EditorRepository`. `EditorReferenceTest` và `EditorSoundTest` có `object : EditorRepository by repository`, nhận hàm mới qua ủy quyền nên không phải sửa.
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
@@ -180,22 +181,23 @@ Không có. Các phần kỹ thuật chính đã chạy thử (mục 4.1).
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
 | Chỉ vẽ khung đang thấy | Unit test | `EditorThumbnailsTest.nothingShown_drawsNothing`; `shown_drawsThoseFramesOnly_inOrder`: `onFramesShown` khung 1 tới 8 của 48 thì đúng 8 lần vẽ, `openThumbnails` một lần, khung mở có `inMemory`, bảy khung kia không |
-| Một hình mỗi lúc, kể cả khi hủy | Unit test | `oneAtATime`: giữ lần vẽ đầu thì chỉ có một lần vẽ; nhả thì có lần hai. `cancelled_nextWaitsForItToEnd`: bản giả giữ cả sau khi bị hủy (`NonCancellable`), cuộn đi thì lần vẽ mới chỉ bắt đầu sau khi nhả |
+| Một hình mỗi lúc, kể cả khi hủy | Unit test | `oneAtATime`: giữ lần vẽ đầu thì chỉ có một lần vẽ; nhả thì có lần hai. `cancelled_nextWaitsForItToEnd`: bản giả giữ cả sau khi bị hủy (`NonCancellable`), cuộn đi thì lần vẽ mới chỉ bắt đầu sau khi nhả. `scrolledTwice_stillOneAtATime`: như trên nhưng cuộn hai lần liền khi đang giữ; số lần vẽ đang chạy không bao giờ quá 1 |
 | Khung cuộn ra ngoài thì thôi vẽ | Unit test | `scrolledAway_drawingCancelled`: đang giữ khung 11, báo khung 21 tới 28; nhả ra thì khung 11 không có trong `images`, khung 21 tới 28 có |
 | Số hình giữ có giới hạn | Unit test | `keepsAtMost40`: đi hết 48 khung, mỗi lần 8 khung, `images` có 40, khung 1 không còn, khung cuối còn; quay lại khung 1 thì vẽ lại. `shownNeverDropped`: báo 45 khung cùng lúc thì cả 45 có hình và không vẽ lặp |
 | Đổi theo nét chưa lưu | Unit test | `stroke_redrawsAfterSettle`: hai nét cách nhau 200 ms: 299 ms sau nét hai chưa vẽ, 301 ms thì vẽ đúng một lần, chỉ khung đó, có `inMemory`; `repository.saves` rỗng |
 | Mọi cách đổi nội dung | Unit test có tham số (danh sách tên và thao tác, mỗi thao tác một ViewModel mới) | `everyEdit_redrawsTheOpenFrame`: tẩy, tẩy mọi layer, nét có đối xứng, tô màu, hình, chữ, kéo vùng chọn, lật, chép, xóa vùng chọn. Mỗi thao tác: `revision` tăng (đối chứng: thao tác có đổi thật), quá 300 ms thì khung mở được vẽ thêm đúng một lần; hoàn tác rồi làm lại thì mỗi lần thêm một |
-| Rời khung khi vừa vẽ | Unit test | `leftWithStrokes_waitsForPacking`: giữ `packEdited`, sang khung 4, quá 300 ms chưa vẽ; nhả thì vẽ với `edited` có layer vừa vẽ, `inMemory` không có. `unpackedFrame_drawnFromMemory`: `packFails` thì lần vẽ có `inMemory` |
+| Rời khung khi vừa vẽ | Unit test | `leftWithStrokes_waitsForPacking`: giữ `packEdited`, sang khung 4, quá 300 ms chưa vẽ; nhả thì vẽ với `edited` có layer vừa vẽ, `inMemory` không có. `unpackedFrame_drawnFromMemory`: `packFails` thì lần vẽ có `inMemory`. `reopenedWhilePacking_drawnFromMemory`: khung chưa đóng gói được, mở lại trong lúc đang đóng gói lại và lần đó lỗi: lần vẽ vẫn có `inMemory` |
 | Đổi theo hoàn tác, làm lại | Unit test | `undoRedo_redraw`: mỗi lần một hình, đúng khung của bước; hoàn tác bước của khung khác thì khung đó được vẽ lại |
 | Đổi theo layer | Unit test | `layerHidden_redrawsShown_withoutIt`; `layerOrder_redraws`; `hiddenLayerMoved_drawsNothing`: đổi chỗ layer ẩn mà thứ tự các layer hiện giữ nguyên thì không vẽ. `layerAdded_undone_redone_redrawsShown`: thêm layer, vẽ lên nó, hoàn tác cả hai bước rồi làm lại: mỗi lần dãy layer hiện đổi thì các khung đang thấy vẽ lại với đúng dãy id |
 | Khung thêm, xóa, nhân bản | Unit test | `frameAdded_drawsOnlyTheNew`; `framesPasted_drawnFromEdited` và `framesDuplicated_unsavedStrokes_drawnFromEdited`: nguồn là hai khung có nét chưa lưu trên hai layer; bản sao thứ hai (không phải khung đang mở) được vẽ với `edited` có đủ hai layer, `inMemory` không có; khung cũ không vẽ lại; `deletedThenUndone_keepsItsImage`: không vẽ lại |
 | Đổi trong lúc đang vẽ | Unit test | Đang giữ lần vẽ của khung 1. `changedWhileDrawing_drawnAgain`: thêm nét, nhả ngay: sau 300 ms có lần vẽ hai. `changedWhileDrawing_heldPastSettle_drawnAgain`: thêm nét, giữ thêm 1 giây rồi nhả: vẽ lại ngay. `allChangedWhileDrawing_drawnAgain`: ẩn layer rồi nhả: khung 1 vẽ lại không có layer đó. Mỗi test: `images` cuối cùng là hình mới |
 | Vẽ lại dở dang rồi quay lại | Unit test | `redrawCancelled_shownAgain_isNew`: khung 1 có hình cũ, đang vẽ lại thì cuộn đi, quay lại thì vẽ và có hình mới. `redrawFailed_shownAgain_isNew`: lần vẽ lại lỗi: hình cũ còn, không tự thử lại sau 2 giây; cuộn đi rồi quay lại thì có hình mới |
 | Lỗi đọc, hết bộ nhớ | Unit test | `ioError_logged_othersGoOn`, `outOfMemory_logged_othersGoOn`: mỗi khung thử một lần, log một dòng cảnh báo không có id; khung ra khỏi dải rồi hiện lại thì thử lại và có hình |
+| Không vẽ được vì state không `Ready` | Unit test | `drawReturnsNull_notTriedAgain` gọi thẳng `EditorThumbnails`: `draw` trả `null` thì mỗi khung thử một lần, không log |
 | Nguồn hình mở lỗi | Unit test | `openFails_logged_openedAgainWhenShownAgain`, với `IOException` và `OutOfMemoryError`: `openThumbnails` giả ném lỗi: không hình, có log, app không dừng; hết lỗi, khung ra khỏi dải rồi hiện lại thì mở lần nữa và có hình; các lần vẽ sau không mở thêm |
 | Phát thử không bị chen | Unit test | `playing_startsNoDrawing_thenGoesOn`: đang phát, báo khung khác thì không vẽ; dừng thì vẽ. Đường phát tự hết (tắt "Loop") và phát lỗi (`playbackFails`) cũng vẽ tiếp: mỗi đường một test. `playStarted_whileDrawing_finishesThatOne`: hình đang vẽ được vẽ nốt, không có hình tiếp theo |
 | Mở lại dự án | Unit test | `openAgain_dropsImages`: mở lại thì `images` rỗng, kho mở lại nguồn hình. `clear_dropsPauseAndSettle` gọi thẳng `EditorThumbnails`: đang tạm dừng và đang chờ 300 ms thì `clear()`; sau đó `show` vẽ ngay, hạn cũ không gây thêm lần vẽ |
-| Hình đúng điểm ảnh | Unit test (Robolectric `NATIVE`) | `DefaultEditorRepositoryTest`: `thumbnail_size` (9:16: 144 × 256, 1:1: 256 × 256, 16:9: 256 × 144, cả 720p); `thumbnail_visibleLayersOverBackground` (layer trên đè layer dưới, layer ẩn không được đọc); `thumbnail_prefersMemoryThenEditedThenStore` (ảnh trong bộ nhớ không bị `recycle`); `thumbnail_photoReadOnce`; `thumbnail_ignoresCamera`; `thumbnail_brokenCell_leftOut`; `thumbnail_storeFails_throwsIOException` |
+| Hình đúng điểm ảnh | Unit test (Robolectric `NATIVE`) | `DefaultEditorRepositoryTest`: `thumbnail_size` (9:16: 144 × 256, 1:1: 256 × 256, 16:9: 256 × 144, cả 720p); `thumbnail_visibleLayersOverBackground` (layer trên đè layer dưới, layer ẩn không được đọc); `thumbnail_prefersMemoryThenEditedThenStore` (ảnh trong bộ nhớ không bị `recycle`); `thumbnail_photoReadOnce` (ảnh 4:3 trong dự án 9:16: hình đúng nền, ảnh giữ lại không lớn hơn ảnh tạm); `thumbnail_ignoresCamera`; `thumbnail_brokenCell_leftOut`; `thumbnail_storeFails_throwsIOException` |
 | Nét mảnh không đứt | Unit test (Robolectric `NATIVE`) | `DefaultEditorRepositoryTest.thumbnail_thinLineWhole`: nét 4 px từ (100, 301) tới (980, 310) trên canvas 1080 × 1920, từ ô PNG và từ bộ nhớ: mọi cột 20 tới 125 của hình có điểm tối hơn 250 ở hàng 30 tới 50. Đối chứng trong test: thu thẳng bằng `FrameComposer.compose` thì có cột trắng (số đo ở mục 4.1) |
 | Nét đặt xuống lúc luồng nền đang đọc | Unit test (Robolectric `NATIVE`) | `DefaultEditorRepositoryTest.thumbnail_strokesWhileDrawing_nextDrawIsRight`: 5 layer, 40 lượt: vẽ hình ở luồng nền trong khi luồng của test đặt nét liên tục; có ít nhất một nét chồng lên lần vẽ; không lỗi; vẽ lại sau cùng thì giống hệt (`sameAs`) hình vẽ từ bản chép của các ảnh. Không giữ được giữa hai layer vì đường đọc bộ nhớ không có điểm dừng; không thêm điểm nối vào code chỉ để giữ |
 | Hình hiện trong khung, dưới viền | Compose UI test | `EditorTimelineThumbnailsTest.image_overPaper_underBorder`: đọc điểm ảnh cửa sổ: giữa khung 12 từ màu giấy thành màu của hình, viền vẫn màu `primary`; khung không có hình giữ màu giấy |
@@ -280,7 +282,7 @@ E là 1 nên không bắt buộc chạy `scripts/check.sh`, và lần thử này
 - Khác với đề xuất của rà soát: không dẫn `readFrames` làm tiền lệ, vì nét phải chờ trong lúc nó chạy; test vẽ chồng chạy nhiều lượt thay cho giữ giữa hai layer.
 - Ghi chú: `clear()`, `pause(false)`, `EditorStep.frameId` null, bộ nhớ ảnh nền, `item.key`, trả lại ảnh của `design-compare.sh`.
 
-Phần sửa này chưa được rà soát lại.
+**Rà soát lại (2027-01-01, agent mới, chỉ đọc):** 0 chặn, 3 nên sửa, 5 ghi chú. Đã sửa hết trong plan: khóa `Mutex` thay `join`; chờ đóng gói xong rồi mới xét nguồn của khung; trần bộ nhớ của ảnh nền và số đo; `null` của `draw`; thứ tự gọi trong `applyLayers`; khung trong bộ nhớ không đọc tiếp kho; khung còn trong hạn 300 ms; câu chữ về `revision` và lớp cài `EditorRepository`.
 
 ## 9. Quyết định duyệt
 
