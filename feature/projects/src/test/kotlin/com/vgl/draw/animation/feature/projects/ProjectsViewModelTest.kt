@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.vgl.draw.animation.core.config.FeatureFlag
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.FrameRate
-import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -57,7 +56,7 @@ class ProjectsViewModelTest {
 
     private fun ProjectsViewModel.cards(): List<ProjectCardUi> = (uiState.value as ProjectsUiState.List).cards
 
-    private fun image(): ImageBitmap = mockk(relaxed = true)
+    private fun image(): ImageBitmap = FakeImageBitmap()
 
     @Test
     fun emptyRepository_givesEmpty() = runTest {

@@ -10,7 +10,6 @@ import com.vgl.draw.animation.core.lessons.progress.CompletedLesson
 import com.vgl.draw.animation.core.lessons.progress.LessonProgress
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.feature.lessons.data.LessonOpenResult
-import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -80,7 +79,7 @@ class LessonsViewModelTest {
 
     private fun ready(version: String = TEST_VERSION) = LessonLibraryState.Ready(version, testIndex())
 
-    private fun image(): ImageBitmap = mockk(relaxed = true)
+    private fun image(): ImageBitmap = FakeImageBitmap()
 
     @Test
     fun ready_listsEveryLessonInOrder() = runTest {
