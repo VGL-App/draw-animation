@@ -418,7 +418,7 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử ngày 2027-01-01 tr�
 - **Khung rỗng (chỉ thêm `isLesson` mặc định) và đủ test:** `./gradlew :core:project:testDebugUnitTest --max-workers=2`: 226 test, 10 đỏ, đúng lý do: hai test mới và tám test của mục 3.5. Lỗi của ticket tái hiện được: danh sách có cả dự án bài học hỏng.
 - **Code thử:** cùng lệnh, 226 test, 0 lỗi; `:core:project:ktlintFormat` không báo lỗi.
 - **Phá code ở hai chỗ:** dự án lệch mã luôn tính là bài học thì `projects_excludesUnreadableLessonProjects` đỏ; bỏ neo đầu tệp thì `decode_unreadable_isLessonOnlyWhenTheFileSaysSo` đỏ.
-- **`scripts/check.sh` trên code thử:** đang chạy; kết quả ghi ở lần cập nhật sau.
+- **`scripts/check.sh` trên code thử:** QUA trong một lượt, "Test JVM: 5180 test, 0 lỗi. Ảnh screenshot: 287", trên đúng khối code ở mục 3.1.
 
 ## 5. Chấm rủi ro
 
