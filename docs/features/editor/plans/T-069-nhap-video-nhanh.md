@@ -168,16 +168,17 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 - **Trên khung rỗng** (`readInOrder` trả 0), lần thử trước trên phiên cloud: 13 test đỏ, đúng các test về cách mới. `timesFail` qua ngay, vì vậy mục 4 ghi sẵn đối chứng. Các test thêm sau đó chưa thử trên khung rỗng.
 - **Robolectric:** `AndroidVideoFrames.open` ném `IOException` "no video track", nên test JVM không chạm bộ giải mã thật.
 - **Bộ giải mã thật:** `ReferenceVideoTest` đạt 2/2 trên máy ảo Android 12 (API 31).
-- **Đo trên Redmi** (video tự tạo: 1080p dọc khai xoay, 30 fps, 17 Mbit/s, dài 12 giây; dự án 12 fps, 120 ảnh; app đo bản **debug**, mỗi video hai lần liên tiếp):
+- **Đo trên Redmi** (video tự tạo: 1080p dọc khai xoay, 30 fps, 17 Mbit/s, dài 12 giây; dự án 12 fps, 120 ảnh; mỗi ô hai lần liên tiếp; cách cũ đo một lần trên bản debug):
 
-| Video | Cách mới | Cách cũ |
-| --- | --- | --- |
-| Khung gốc mỗi 30 khung | 33,5 và 28,7 giây, 120/120 ảnh; đo lại 32,1 và 28,6 giây | 65,9 giây |
-| Khung gốc mỗi 250 khung | 29,9 và 28,1 giây, 120/120 ảnh | 5,3 giây cho 12 ảnh đầu |
+| Video | Cách mới, bản không debug | Cách mới, bản debug | Cách cũ |
+| --- | --- | --- | --- |
+| Khung gốc mỗi 30 khung | **15,3 và 14,3 giây**, 120/120 ảnh | 33,5 và 28,7 giây, 120/120 ảnh; đo lại 32,1 và 28,6 giây | 65,9 giây |
+| Khung gốc mỗi 250 khung | **15,0 và 14,3 giây**, 120/120 ảnh | 29,9 và 28,1 giây, 120/120 ảnh | 5,3 giây cho 12 ảnh đầu |
 
 - Ảnh hai cách cùng cỡ 720 × 1280, cùng chiều, lệch trung bình 0,2 đến 0,3 mỗi kênh màu. 20 trên 120 ảnh lệch 3,9 đến 7,3: các nhịp nằm giữa hai khung (câu hỏi 5).
 - **Video HD không khai chuẩn màu:** trên Redmi ảnh đầu của hai cách cùng màu (BT.709). Trên máy ảo Android 12 cách cũ dùng BT.601, nên lệch khoảng 9 mỗi kênh. Theo máy thật.
-- **Chưa biết:** thời gian của bản không debug. Trong lúc đo, luồng đổi màu và nén dùng gần hết một nhân CPU, và Android không biên dịch sẵn bản debug, nên bản staging có thể nhanh hơn. Mốc 30 giây vì vậy chưa kết luận được. Cũng chưa thử: video quay bằng máy, HDR, máy ảo API 34 của CI.
+- **Mốc 30 giây:** đạt với hai video thử, khi đo riêng bộ đọc (chưa gồm ghi ảnh vào dự án). Bản staging không phải debug nên lấy số của bản không debug; đo bản debug sẽ ra chậm gấp đôi.
+- **Chưa thử:** nhập qua giao diện trên bản staging, video quay bằng máy, HDR, máy ảo API 34 của CI.
 
 ## 5. Chấm rủi ro
 
@@ -212,7 +213,7 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 2. **Video HDR thì đi cách nào?**
    - Đề xuất của AI: giữ cách cũ. Hệ thống tự đổi màu HDR, còn tự viết phần đó dễ sai màu; video HDR vẫn chậm như hiện nay. Nhiều máy mới quay HDR sẵn, nên nếu muốn nhanh cho cả loại này thì mở ticket riêng sau khi đo.
    - Trả lời:
-3. **Đo trên máy thật vẫn quá 30 giây thì sao?**
+3. **Đo trên máy thật vẫn quá 30 giây thì sao?** Lần thử ra 14 đến 15 giây (mục 4.1), nên câu này chỉ còn cho video nặng hơn.
    - Đề xuất của AI: vẫn giữ thay đổi nếu nhanh hơn bản trước, và mở ticket đổi màu bằng GPU hoặc nén ảnh song song. Ticket không chặn phát hành.
    - Trả lời:
 4. **Ai cung cấp video có khung gốc thưa để đo?**
