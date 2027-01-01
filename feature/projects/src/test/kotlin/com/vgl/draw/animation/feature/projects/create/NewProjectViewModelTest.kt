@@ -15,11 +15,11 @@ import com.vgl.draw.animation.core.project.repository.NewProject
 import com.vgl.draw.animation.core.project.repository.ProjectFailure
 import com.vgl.draw.animation.core.project.repository.ProjectResult
 import com.vgl.draw.animation.feature.projects.FakeFeatureFlags
+import com.vgl.draw.animation.feature.projects.FakeImageBitmap
 import com.vgl.draw.animation.feature.projects.MainDispatcherRule
 import com.vgl.draw.animation.feature.projects.NoAnalytics
 import com.vgl.draw.animation.feature.projects.data.NewProjectDefaults
 import com.vgl.draw.animation.feature.projects.data.PreparedPhoto
-import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -61,7 +61,7 @@ class NewProjectViewModelTest {
 
     private fun NewProjectViewModel.ready(): NewProjectUiState.Ready = uiState.value as NewProjectUiState.Ready
 
-    private fun image(): ImageBitmap = mockk(relaxed = true)
+    private fun image(): ImageBitmap = FakeImageBitmap()
 
     private fun defaults(aspectRatio: AspectRatio, frameRate: FrameRate) = NewProjectDefaults(
         aspectRatio = aspectRatio,

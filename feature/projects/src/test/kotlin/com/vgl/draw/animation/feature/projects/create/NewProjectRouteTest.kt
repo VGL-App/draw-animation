@@ -40,8 +40,8 @@ import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.repository.ProjectFailure
 import com.vgl.draw.animation.core.project.repository.ProjectResult
 import com.vgl.draw.animation.feature.projects.FakeFeatureFlags
+import com.vgl.draw.animation.feature.projects.FakeImageBitmap
 import com.vgl.draw.animation.feature.projects.NoAnalytics
-import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -209,7 +209,7 @@ class NewProjectRouteTest {
     @Test
     fun photoPicker_holdsBeforeLaunchReleasesFirstInCallback() {
         registry.result = Uri.parse("content://media/2")
-        repository.photo = preparedPhoto(mockk(relaxed = true))
+        repository.photo = preparedPhoto(FakeImageBitmap())
         show()
         tapPhoto()
         assertEquals(
