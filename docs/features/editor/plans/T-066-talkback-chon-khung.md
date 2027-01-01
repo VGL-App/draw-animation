@@ -214,6 +214,6 @@ Phải sửa `frameRangeGesture` hay một câu khẳng định về cử chỉ 
 - **Đã làm:** lấy code từ nhánh thử `b230aed`: hai tệp test (`b372ca9`), rồi bốn tệp code và chữ (`a62cbea`). Kết quả trùng nhánh thử.
 - **Test viết trước:** test JVM mọi module trên code cũ: 5 đỏ, đúng năm test mới của mục 4, đúng lý do (thiếu `OnLongClick`, nhãn `null`, khung 2 không có `ACTION_CLICK`, mô tả có thêm "Selected", `stateDescription` là `null`).
 - **Rà soát độc lập:** 0 chặn, 0 nên sửa, 3 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
-- **Kết quả CI:** `scripts/check.sh` trên `a62cbea`: QUA, 5123 test, 0 lỗi, 286 ảnh, không ảnh nào đổi. `pr-check` 53141523606 xanh, một vòng. `main-guard`: xem báo cáo phiên.
+- **Kết quả CI:** `scripts/check.sh` trên `a62cbea`: QUA, 5123 test, 0 lỗi, 286 ảnh, không ảnh nào đổi. `pr-check` 53141523606 xanh, một vòng. `main-guard` 53144026815 xanh.
 - **Lệch so với plan:** Không có.
 - **Cần người xem:** TalkBack trên máy thật (dòng cuối bảng mục 4).
