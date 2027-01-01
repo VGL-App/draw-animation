@@ -27,7 +27,7 @@ Ticket xử lý kịch bản sau trong `features/lessons/spec.md`:
 | Kịch bản | Tiêu chí chấp nhận | Cách hiểu của AI |
 | --- | --- | --- |
 | KB-3, tiêu chí 3 | Khi bài đã mở trong màn vẽ thì danh sách dự án không có thêm dự án nào và số dự án của người dùng không đổi | Đúng cả khi tệp của dự án bài học hỏng, hay do bản app mới hơn ghi |
-| `features/projects/spec.md`, KB-2 | Khi một dự án không đọc được thì thẻ của nó vẫn hiện | Giữ nguyên với dự án thường. Dự án không nhận ra được loại cũng vẫn hiện |
+| `features/projects/spec.md`, KB-2, trường hợp đặc biệt (câu hỏi 9) | Khi một dự án không đọc được thì thẻ của nó vẫn hiện với tên (nếu đọc được) và ảnh thu nhỏ trống; menu của thẻ chỉ còn "Delete"; app không tự xóa dự án | Áp cho dự án của người dùng, giữ nguyên. Dự án bài học theo KB-3 của spec bài học, nên hai spec không mâu thuẫn. Dự án không nhận ra được loại cũng vẫn hiện |
 
 Thiết kế tham chiếu: Không có thiết kế riêng.
 
@@ -40,11 +40,11 @@ ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0031 (mục
 `ProjectReadResult.Corrupt` và `NewerVersion` có thêm `isLesson`, mặc định `false`, nghĩa là "không phải, hoặc không biết". `ProjectFormat.decode` điền nó theo hai cách:
 
 1. **Tệp còn là JSON** (sai nội dung, thiếu phiên bản, phiên bản lạ hay mới hơn): đọc `project.kind.type`, bằng `"lesson"` thì là bài học. Cùng kiểu với `readName` đang đọc tên.
-2. **Tệp không còn là JSON** (ví dụ bị cắt cụt): so phần đầu tệp với đúng dạng `encode` ghi ra, `formatVersion`, `project`, `id`, `kind`. Mẫu neo ở đầu tệp, và `kind` đứng trước `name`, nên chữ người dùng nhập không bao giờ khớp được.
+2. **Tệp không còn là JSON** (ví dụ bị cắt cụt): so phần đầu tệp với đúng dạng `encode` ghi ra, `formatVersion`, `project`, `id`, `kind`. Chữ người dùng nhập không khớp được, vì dấu nháy trong chuỗi JSON luôn được escape. Mẫu neo ở đầu tệp để tệp có rác ở đầu thì không tính, và không phải quét cả tệp. Mẫu cần `kind` đứng ngay sau `id` trong `Project`; đổi thứ tự thì test có đối chứng sẽ đỏ.
 
 `FileProjectStore.decode` (mã trong tệp khác tên thư mục) lấy loại từ dự án đã đọc được. `DefaultProjectRepository.loadAll` bỏ qua `Corrupt` và `NewerVersion` có `isLesson`.
 
-**Ca không nhận ra được, dự án vẫn hiện trong danh sách:** tệp không mở được (`UNREADABLE_FILE`), tệp rỗng, tệp hỏng ngay trước hay trong phần `kind`, hay bản app sau này chuyển chỗ trường `kind`. Tệp được ghi vào tệp tạm, đồng bộ rồi mới đổi tên, nên ba ca đầu hiếm.
+**Ca không nhận ra được, dự án vẫn hiện trong danh sách:** tệp không đọc được (`UNREADABLE_FILE`, kể cả lỗi đọc nhất thời khi tệp còn nguyên), tệp rỗng hay toàn byte 0, tệp hỏng ngay trước hay trong phần `kind`, tệp còn là JSON nhưng mất `kind`, hay bản app sau này chuyển chỗ trường `kind`. Tệp được ghi vào tệp tạm, đồng bộ rồi mới đổi tên, nên các ca hỏng này hiếm.
 
 **Không làm:**
 
@@ -92,16 +92,17 @@ index a431844..db1686e 100644
          return result
      }
 diff --git a/core/project/src/main/kotlin/com/vgl/draw/animation/core/project/storage/ProjectFormat.kt b/core/project/src/main/kotlin/com/vgl/draw/animation/core/project/storage/ProjectFormat.kt
-index 37093fe..963c476 100644
+index 37093fe..4dbdbe4 100644
 --- a/core/project/src/main/kotlin/com/vgl/draw/animation/core/project/storage/ProjectFormat.kt
 +++ b/core/project/src/main/kotlin/com/vgl/draw/animation/core/project/storage/ProjectFormat.kt
-@@ -32,6 +32,15 @@ internal object ProjectFormat {
+@@ -32,6 +32,16 @@ internal object ProjectFormat {
      private const val MAX_PERCENT = 100
      private const val FORMAT_VERSION_KEY = "formatVersion"
  
 +    /**
-+     * The start of a lesson's file as [encode] writes it, for a file that is no longer JSON (cut short, say). Anchored
-+     * to the start, so no text typed by the user, which comes later, can look like it.
++     * The start of a lesson's file as [encode] writes it, for a file that is no longer JSON (cut short, say). Text typed
++     * by the user cannot look like it: its quotes are escaped. Anchored, so only the start of a file is read.
++     * It needs `kind` to stay right after `id` in [Project].
 +     */
 +    private val LESSON_START = Regex(
 +        """\A\s*\{\s*"formatVersion"\s*:\s*\d+\s*,\s*"project"\s*:\s*\{\s*"id"\s*:\s*"[^"]*"\s*,""" +
@@ -111,7 +112,7 @@ index 37093fe..963c476 100644
      private val json = Json {
          encodeDefaults = true
          explicitNulls = true
-@@ -88,15 +97,21 @@ internal object ProjectFormat {
+@@ -88,15 +98,21 @@ internal object ProjectFormat {
              json.parseToJsonElement(text) as? JsonObject
          } catch (e: SerializationException) {
              null
@@ -137,7 +138,7 @@ index 37093fe..963c476 100644
          } else {
              root
          }
-@@ -105,9 +120,9 @@ internal object ProjectFormat {
+@@ -105,9 +121,9 @@ internal object ProjectFormat {
              json.decodeFromJsonElement(StoredProject.serializer(), current).project
          } catch (e: IllegalArgumentException) {
              // SerializationException is an IllegalArgumentException, as is a failed id check.
@@ -149,7 +150,7 @@ index 37093fe..963c476 100644
          return ProjectReadResult.Ok(project)
      }
  
-@@ -127,6 +142,13 @@ internal object ProjectFormat {
+@@ -127,6 +143,13 @@ internal object ProjectFormat {
          return current
      }
  
@@ -187,10 +188,18 @@ index d67f05e..cc79099 100644
  
  enum class CorruptReason { UNREADABLE_FILE, INVALID_JSON, MISSING_VERSION, UNKNOWN_VERSION, INVALID_CONTENT }
 diff --git a/core/project/src/test/kotlin/com/vgl/draw/animation/core/project/repository/DefaultProjectRepositoryTest.kt b/core/project/src/test/kotlin/com/vgl/draw/animation/core/project/repository/DefaultProjectRepositoryTest.kt
-index 29b90a5..c198f46 100644
+index 29b90a5..f420b43 100644
 --- a/core/project/src/test/kotlin/com/vgl/draw/animation/core/project/repository/DefaultProjectRepositoryTest.kt
 +++ b/core/project/src/test/kotlin/com/vgl/draw/animation/core/project/repository/DefaultProjectRepositoryTest.kt
-@@ -268,6 +268,26 @@ class DefaultProjectRepositoryTest {
+@@ -17,6 +17,7 @@ import com.vgl.draw.animation.core.project.model.Resolution
+ import com.vgl.draw.animation.core.project.storage.CorruptReason
+ import com.vgl.draw.animation.core.project.storage.FileProjectStore
+ import com.vgl.draw.animation.core.project.storage.ProjectFile
++import com.vgl.draw.animation.core.project.storage.ProjectFormat
+ import com.vgl.draw.animation.core.project.storage.ProjectReadResult
+ import com.vgl.draw.animation.core.project.storage.ProjectStore
+ import java.io.File
+@@ -268,6 +269,29 @@ class DefaultProjectRepositoryTest {
          assertEquals(expected, items)
      }
  
@@ -203,15 +212,18 @@ index 29b90a5..c198f46 100644
 +        listOf(text("lesson"), text("lesson", version = 99), text("lesson", end = "")).forEach {
 +            writeRaw(ProjectId.random(), it)
 +        }
-+        val mine = List(3) { ProjectId.random() }
++        val mine = List(4) { ProjectId.random() }
 +        writeRaw(mine[0], text("regular"))
 +        writeRaw(mine[1], text("regular", version = 99))
 +        writeRaw(mine[2], text("regular", end = ""))
++        // Whole files, but each in the folder of another project.
++        writeRaw(mine[3], ProjectFormat.encode(project("Moved")))
++        writeRaw(ProjectId.random(), ProjectFormat.encode(project("Lesson", kind = ProjectKind.Lesson("walk", 0))))
 +
 +        val items = repo(store).projects.first()
 +
 +        assertEquals(mine.map { it.value }.sorted(), items.map { it.id.value })
-+        assertEquals(6, store.ids().size)
++        assertEquals(8, store.ids().size)
 +    }
 +
      @Test
@@ -243,7 +255,7 @@ index 016dde2..c52e881 100644
          assertEquals(2, newerWarnings.size)
          val newerWarning = newerWarnings.last()
 diff --git a/core/project/src/test/kotlin/com/vgl/draw/animation/core/project/storage/ProjectFormatTest.kt b/core/project/src/test/kotlin/com/vgl/draw/animation/core/project/storage/ProjectFormatTest.kt
-index 0cab880..69eb447 100644
+index 0cab880..8ffb95e 100644
 --- a/core/project/src/test/kotlin/com/vgl/draw/animation/core/project/storage/ProjectFormatTest.kt
 +++ b/core/project/src/test/kotlin/com/vgl/draw/animation/core/project/storage/ProjectFormatTest.kt
 @@ -5,6 +5,7 @@ import com.vgl.draw.animation.core.project.model.CameraKey
@@ -284,7 +296,7 @@ index 0cab880..69eb447 100644
              ProjectFormat.decode(text),
          )
      }
-@@ -97,11 +100,35 @@ class ProjectFormatTest {
+@@ -97,11 +100,36 @@ class ProjectFormatTest {
      fun decode_versionNotNumber_keepsName() {
          val text = editSample(version = JsonPrimitive("one")) {}
          assertEquals(
@@ -308,6 +320,7 @@ index 0cab880..69eb447 100644
 +        }
 +        assertTrue("control: a cut lesson", isLesson(ProjectFormat.encode(TestProjects.full()).dropLast(1)))
 +        assertFalse("name typed like a lesson", isLesson(typed.dropLast(1)))
++        assertFalse("not at the start", isLesson("x" + ProjectFormat.encode(TestProjects.full()).dropLast(1)))
 +        assertFalse("cut before the kind", isLesson("""{"formatVersion":1,"project":{"id":"x","ki"""))
 +        val unknownKind = editSample(JsonPrimitive(2)) {
 +            it["kind"] =
@@ -321,7 +334,7 @@ index 0cab880..69eb447 100644
      @Test
      fun decode_unknownKey_returnsCorrupt() {
          val text = editSample { project -> project["extra"] = JsonPrimitive(1) }
-@@ -114,7 +141,7 @@ class ProjectFormatTest {
+@@ -114,7 +142,7 @@ class ProjectFormatTest {
      fun decode_invalidContentWithName_keepsName() {
          val text = editSample { project -> project["frames"] = JsonArray(emptyList()) }
          assertEquals(
@@ -330,6 +343,14 @@ index 0cab880..69eb447 100644
              ProjectFormat.decode(text),
          )
      }
+@@ -195,6 +223,7 @@ class ProjectFormatTest {
+         val result = ProjectFormat.decode(editSample(version = JsonPrimitive(0)) {})
+         assertTrue("$result", result is ProjectReadResult.Corrupt)
+         assertEquals(CorruptReason.UNKNOWN_VERSION, (result as ProjectReadResult.Corrupt).reason)
++        assertTrue("the sample is a lesson", result.isLesson)
+     }
+ 
+     @Test
 ```
 
 ### 3.2. Danh sách file
@@ -359,7 +380,7 @@ Không có. Đã chạy thử (mục 4.1).
 
 ### 3.5. Hành vi đã có bị đổi
 
-`scripts/existing-tests.py` đã chạy: 6 test nhóm "Cần xem trước", 116 test nhóm "Nên xem", khớp vì dùng `ProjectReadResult`, `encode` hay `duplicate`; chỉ xem tên, không đọc từng thân test. Mọi test của `:core:project` đã chạy với code thử (mục 4.1).
+`scripts/existing-tests.py` đã chạy: 6 test nhóm "Cần xem trước", 116 test nhóm "Nên xem", khớp vì dùng `ProjectReadResult`, `encode` hay `duplicate`. Không đọc từng thân test; thay vào đó đã tìm mọi chỗ dựng `Corrupt(...)`, `NewerVersion(...)` trong test của mọi module, và chạy `scripts/check.sh` với code thử (mục 4.1).
 
 Tệp mẫu `project-v1.json` và `TestProjects.full()` là dự án bài học, nên các câu so bằng kết quả hỏng phải có thêm `isLesson = true`. Các câu này so bằng như cũ, không nới. Không sửa tệp mẫu.
 
@@ -371,18 +392,19 @@ Tệp mẫu `project-v1.json` và `TestProjects.full()` là dự án bài học,
 | Như trên | "so phần đầu tệp" | `ProjectFormatTest.decode_invalidJson_returnsCorruptWithoutName` | `Corrupt(null, CorruptReason.INVALID_JSON, isLesson = lesson)`, với `lesson` là `true` cho nửa đầu tệp mẫu, `false` cho hai chuỗi kia |
 | Như trên | "mã trong tệp khác tên thư mục" | `FileProjectStoreTest.read_idMismatch_returnsCorrupt` | `Corrupt("My animation 3", CorruptReason.INVALID_CONTENT, isLesson = true)` |
 | Như trên | Như trên | `FileProjectStoreTest.read_corrupt_logsWarningWithoutNameOrId` | `NewerVersion(2, "Secret name", isLesson = true)`; các câu về log giữ nguyên |
+| Như trên | "Tệp còn là JSON": phiên bản lạ | `ProjectFormatTest.decode_olderVersionWithoutMigration_returnsCorrupt` | Hai câu cũ giữ; thêm câu `assertTrue("the sample is a lesson", result.isLesson)` |
 | Dự án thường hỏng hay mới hơn vẫn hiện | Không đổi | `DefaultProjectRepositoryTest.projects_unreadableKeepsNameAndNewerFlag`, `projects_hundredWithOneCorrupt_allListed` | Giữ |
 | Dự án bài học đọc được không hiện | Không đổi | `DefaultProjectRepositoryTest.projects_excludesLessonProjects` | Giữ |
 
-Bảy câu trên là việc của plan (viết sẵn ở đây), không tính vào giới hạn ba câu của ADR-0031.
+Các câu trên là việc của plan (viết sẵn ở đây), không tính vào giới hạn ba câu của ADR-0031.
 
 ## 4. Kiểm thử
 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
-| KB-3, tiêu chí 3: dự án bài học không đọc được không hiện; dự án thường không đọc được vẫn hiện | Unit test | `DefaultProjectRepositoryTest.projects_excludesUnreadableLessonProjects`: ba dự án bài học (sai nội dung, phiên bản 99, bị cắt cụt) và ba dự án thường cùng ba kiểu hỏng; danh sách chỉ có ba dự án thường; `store.ids()` vẫn đủ sáu, tức không dự án nào bị xóa. Trên code hiện tại danh sách có cả sáu |
-| Chỉ ẩn khi tệp nói rõ là bài học | Unit test | `ProjectFormatTest.decode_unreadable_isLessonOnlyWhenTheFileSaysSo`: đối chứng một bài học bị cắt cụt thì `true`; `false` khi tên dự án thường chép đúng phần đầu của tệp bài học, khi tệp bị cắt trước `kind`, khi `kind` là loại lạ của bản sau, khi `kind` không phải object, khi thiếu `kind` |
-| Mọi lý do hỏng đều mang `isLesson` | Unit test có sẵn, câu mới | Bảy test ở mục 3.5 |
+| KB-3, tiêu chí 3: dự án bài học không đọc được không hiện; dự án thường không đọc được vẫn hiện | Unit test | `DefaultProjectRepositoryTest.projects_excludesUnreadableLessonProjects`: bốn dự án bài học (sai nội dung, phiên bản 99, bị cắt cụt, mã trong tệp khác thư mục) và bốn dự án thường cùng bốn kiểu hỏng; danh sách chỉ có bốn dự án thường; `store.ids()` vẫn đủ tám, tức không dự án nào bị xóa. Trên code hiện tại danh sách có cả tám |
+| Chỉ ẩn khi tệp nói rõ là bài học | Unit test | `ProjectFormatTest.decode_unreadable_isLessonOnlyWhenTheFileSaysSo`: đối chứng một bài học bị cắt cụt thì `true`; `false` khi tên dự án thường chép đúng phần đầu của tệp bài học, khi phần đầu tệp bài học không nằm ở đầu tệp, khi tệp bị cắt trước `kind`, khi `kind` là loại lạ của bản sau, khi `kind` không phải object, khi thiếu `kind` |
+| Mọi lý do hỏng, trừ `UNREADABLE_FILE`, đều mang `isLesson` | Unit test có sẵn, câu mới | Tám test ở mục 3.5 |
 | KB-3, tiêu chí 3: số dự án không đổi | Unit test có sẵn | `DefaultProjectRepositoryTest.createdCount_ignoresDuplicateLessonAndExternalWrites` |
 
 Không có bước kiểm tra thủ công: tệp của app nằm trong bộ nhớ riêng, người thử không làm hỏng được trên bản staging.
@@ -393,10 +415,9 @@ Không có bước kiểm tra thủ công: tệp của app nằm trong bộ nh�
 
 Không bắt buộc (E dưới 2), nhưng đã chạy thử ngày 2027-01-01 trên `ae706bf`, phiên cloud Linux, bằng code và test ở mục 3.1, không commit.
 
-- **Code hiện tại (chỉ thêm `isLesson` mặc định):** `./gradlew :core:project:testDebugUnitTest --max-workers=2`: 225 test, một test đỏ, `projects_excludesUnreadableLessonProjects`: danh sách có sáu mã thay vì ba. Lỗi của ticket tái hiện được.
-- **Code thử, test cũ chưa sửa:** đúng bảy test ở mục 3.5 đỏ, chỉ vì thiếu `isLesson = true`.
-- **Code thử, test đã sửa:** `:core:project:ktlintFormat`, `:core:project:testDebugUnitTest`: qua.
-- **Ở bước 3 của phiên:** chưa chạy riêng lượt có đủ test mới mà chưa có code. Dự kiến đỏ: hai test mới và bảy test của mục 3.5.
+- **Khung rỗng (chỉ thêm `isLesson` mặc định) và đủ test:** `./gradlew :core:project:testDebugUnitTest --max-workers=2`: 226 test, 10 đỏ, đúng lý do: hai test mới và tám test của mục 3.5. Lỗi của ticket tái hiện được: danh sách có cả dự án bài học hỏng.
+- **Code thử:** cùng lệnh, 226 test, 0 lỗi; `:core:project:ktlintFormat` không báo lỗi.
+- **Phá code ở hai chỗ:** dự án lệch mã luôn tính là bài học thì `projects_excludesUnreadableLessonProjects` đỏ; bỏ neo đầu tệp thì `decode_unreadable_isLessonOnlyWhenTheFileSaysSo` đỏ.
 - **`scripts/check.sh` trên code thử:** đang chạy; kết quả ghi ở lần cập nhật sau.
 
 ## 5. Chấm rủi ro
@@ -408,13 +429,13 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử ngày 2027-01-01 tr�
 | A. Phạm vi thay đổi | 2 | Bốn file của một module, thêm trường vào kiểu công khai `ProjectReadResult` |
 | B. Độ rõ của yêu cầu | 1 | Ticket rõ; cách nhận ra và ca không nhận ra do AI đề xuất (mục 8) |
 | C. Khả năng kiểm chứng tự động | 0 | Mọi ca có unit test |
-| D. Ảnh hưởng chéo | 1 | Các feature đọc `ProjectReadResult`, nhưng giá trị mặc định giữ nguyên hành vi |
+| D. Ảnh hưởng chéo | 3 | Đổi nội dung `ProjectRepository.projects` mà `:feature:projects` hiển thị |
 | E. Độ mới của kỹ thuật | 0 | Cùng cách với `readName` |
-| **Tổng** | 4 | **Mức: Cao** (vì chạm điểm chặn 7) |
+| **Tổng** | 6 | **Mức: Cao** (vì chạm điểm chặn 7) |
 
 ## 6. Ảnh hưởng chéo
 
-- File hoặc thành phần dùng chung bị chạm: `ProjectReadResult`, dùng ở `:feature:editor`, `:feature:export`, `:feature:lessons`, `:feature:projects`. Chúng chỉ kiểm loại kết quả hay dựng kết quả trong test bằng tham số sẵn có, nên không phải sửa.
+- File hoặc thành phần dùng chung bị chạm: `ProjectReadResult`, dùng ở `:feature:editor`, `:feature:export`, `:feature:lessons`, `:feature:projects`. Chúng chỉ kiểm loại kết quả hay dựng kết quả trong test bằng tham số sẵn có, nên không phải sửa. `ProjectRepository.projects` còn được đọc ở `DefaultSettingsBackupRepository` (chỉ đếm dự án đọc được) và `DefaultLessonOpener` (không dùng danh sách trả về): không đổi.
 - Task khác trong sprint có thể xung đột: không thấy. T-069 chỉ sửa `:feature:editor`.
 - Đề xuất thứ tự chạy: độc lập, xếp trước hay sau đều được.
 
@@ -426,8 +447,10 @@ Phải đổi định dạng `project.json`, tệp mẫu `project-v1.json`, hay 
 
 1. **Dự án bài học hỏng tới mức không còn nhận ra được thì sao?** (tệp rỗng, không mở được, hay hỏng ngay phần đầu)
    - Đề xuất của AI: vẫn hiện thành thẻ không đọc được, người dùng xóa được. Giấu nhầm một dự án thật tệ hơn, và app ghi tệp theo kiểu an toàn nên ca này hiếm.
-2. **Dự án bài học hỏng bị ẩn thì không xóa được từ danh sách nữa, và nằm lại trên máy.** Chấp nhận không?
-   - Đề xuất của AI: chấp nhận. Việc làm lại từ đầu một bài có dự án hỏng đã nằm ngoài phạm vi ticket (plan T-052, câu hỏi 2); dọn dự án hỏng nên làm cùng ticket đó.
+2. **Ẩn thẻ hỏng thì mất luôn cách tự gỡ một bài bị kẹt. Chấp nhận không?** Hiện nay, bài đang dở có dự án hỏng thì mở bài luôn báo lỗi; người dùng xóa thẻ hỏng ở danh sách dự án thì bài mở lại được từ đầu. Sau plan này thẻ không còn, nên bài đó báo lỗi mãi, trừ khi xóa dữ liệu app.
+   - Đề xuất của AI: chấp nhận, và mở một ticket "làm lại từ đầu bài có dự án hỏng", chạy trước hay ngay sau ticket này. Hiện chưa có ticket nào cho việc đó (plan T-052, câu hỏi 2). Cách khác là chờ ticket ấy xong rồi mới chạy T-073.
+
+**Rà soát độc lập (2027-01-01, agent mới, chỉ đọc, cả code thử):** 0 chặn, 6 nên sửa, 4 ghi chú. Đã sửa: hệ quả ở câu hỏi 2; test cho dự án lệch mã, phiên bản lạ, neo đầu tệp; lý do của mẫu; trích spec projects; mục 3.5 và 4.1; điểm D; danh sách ca không nhận ra được. Phần sửa chưa được rà soát lại.
 
 ## 9. Quyết định duyệt
 
