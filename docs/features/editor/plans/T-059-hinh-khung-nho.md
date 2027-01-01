@@ -111,7 +111,7 @@ Ví dụ của bài học (`onLessonDemo`) không tạm dừng việc vẽ, có 
 
 - Không đặt vào `EditorTimelineActions`: `EditorScreen` thay nó bằng bản rỗng khi có màn hướng dẫn, và hình sẽ biến mất.
 - `TimelineFrames` báo khung đang thấy bằng `snapshotFlow` trên `listState.layoutInfo.visibleItemsInfo`, lấy id từ `item.key` (khóa của ô là `frame.id.value`) nên không lệch khi danh sách khung vừa đổi, bỏ danh sách rỗng, `distinctUntilChanged`.
-- Khung nhỏ vẽ hình trong `drawBehind`, sau `background(paper)` và trước viền. `of(id)` được đọc trong pha vẽ, nên hình mới chỉ vẽ lại ô, không dựng lại dải.
+- Khung nhỏ vẽ hình trong `drawBehind`, sau `background(paper)` và trước viền. `of(id)` được đọc trong pha vẽ, nên hình mới chỉ vẽ lại các khung nhỏ đang thấy, không dựng lại dải.
 - `EditorRoute` thu `images` bằng `collectAsStateWithLifecycle` và đọc giá trị trong lambda `of`.
 
 Sửa chú thích của `TimelineFrames` ("T-059 adds the drawing") và của `timelineMultiselect_light` cho đúng.
@@ -215,7 +215,7 @@ Ghi lại ảnh: `./gradlew :feature:editor:recordRoborazziDebug :feature:editor
 
 ### 4.1. Chạy thử
 
-E là 1 nên không bắt buộc chạy `scripts/check.sh`, và lần thử này không chạy nó. Đã thử bằng code tạm theo mục 3.1 và test tạm, không commit, ngày 2026-12-31, trên be67856, phiên cloud Linux.
+E là 1 nên không bắt buộc chạy `scripts/check.sh`. Lần thử ba (2027-01-01), ở cuối mục này, là code đầy đủ và có chạy nó. Hai lần đầu thử bằng code tạm theo mục 3.1 và test tạm, không commit, ngày 2026-12-31, trên be67856, phiên cloud Linux.
 
 - **Lệnh:** `./gradlew :feature:editor:verifyRoborazziDebug :feature:editor:testDebugUnitTest --continue --max-workers=2`
 - **Kết quả:** QUA, 1324 test, 0 lỗi (gồm 7 test tạm). Không ảnh chuẩn nào lệch: tham số `thumbnails` rỗng thì màn vẽ như cũ.
@@ -235,7 +235,16 @@ E là 1 nên không bắt buộc chạy `scripts/check.sh`, và lần thử này
 - **Hình cũ không sót lại:** ẩn layer giữa lần vẽ; nét mới khi lần vẽ bị giữ quá 1 giây; cuộn đi giữa lần vẽ lại; lần vẽ lại lỗi. Cả bốn ca, khung được vẽ lại đúng một lần khi tới lượt.
 - **Nét chồng lên lần vẽ:** 40 lần vẽ ở luồng nền, 1630 nét đặt trong lúc đó, không lỗi, hình cuối giống hệt hình từ bản chép.
 - **Từ canvas tới dải** (`EditorRouteTest`): sau nét, `mainClock.advanceTimeBy(1_000)` không gây lần vẽ nào; `ShadowLooper.idleMainLooper(301)` thì có, khung 1 đổi màu; sau `recreate()` không vẽ thêm.
-- **Chưa thử:** việc mới chờ việc bị hủy khi bản giả không dừng ngay (`cancelled_nextWaitsForItToEnd`), `openThumbnails` lỗi, `clear()` khi đang tạm dừng, test tham số `everyEdit_redrawsTheOpenFrame`, dán và nhân bản, ghi ba ảnh chuẩn, `scripts/design-compare.sh`, `ktlint` và `lint` trên code thử, máy thật.
+- **Lần thử ba (2027-01-01, máy dev macOS), code đầy đủ:** nhánh `trial/T-059-hinh-khung-nho`, SHA `054ac8710c378387bd4c9e8694021847fcd0bd7b`, trên code thử của T-066. Ba commit: `f12b33e` khung rỗng và test, `0dd3e0a` code, `054ac87` ảnh.
+  - Khung rỗng: bốn lớp test, 167 test, 54 đỏ, đúng bằng số test mới. Có code: 0 lỗi. Các test ảnh chưa chạy trên khung rỗng.
+  - `scripts/check.sh` trên SHA đó: QUA trong một lượt, "Test JVM: 5178 test, 0 lỗi. Ảnh screenshot: 287".
+  - Phá code ở sáu chỗ (`join` thay khóa, bỏ số phiên bản, xét nguồn trước khi chờ `packJobs`, bỏ `pause`, bỏ giới hạn 40, thu nhỏ một bước): lần nào cũng có test đỏ.
+  - Lệnh ghi ảnh làm đổi 26 ảnh ngoài mục 3.2 vì nhiễu vẽ; trả lại thì bước so ảnh vẫn qua. Không tính là điều kiện dừng ở mục 7.
+  - `design-compare`: bản sáng lệch 3,4%, bản tối 9,2%. Phần lệch gần như đều ngoài dải khung.
+  - Rà soát độc lập code thử: 0 chặn, 1 nên sửa (mục 4.1 này), 6 ghi chú; không thấy lỗi trong code. Khi lấy code: sửa chú thích của `TimelineThumbnails` ("chỉ vẽ lại ô" thành "các khung nhỏ đang thấy").
+- **Lấy code ở phiên:** test và khung rỗng trước, thấy đỏ, commit, rồi mới lấy code chính và ảnh. T-066 phải merge trước.
+- **Giới hạn đã biết, chấp nhận:** dự án ngắn không cuộn được dải mà lúc mở bị lỗi đọc hay thiếu bộ nhớ thì khung nhỏ giữ màu giấy tới khi khung được vẽ, layer đổi hay mở lại màn. Ảnh nền không đọc được thì mỗi khung đang thấy thử một lần, mỗi lần một dòng log.
+- **Chưa thử:** máy thật (độ mượt, bộ nhớ, nhịp phát) và ảnh vẽ trên Linux của CI.
 
 ## 5. Chấm rủi ro
 
