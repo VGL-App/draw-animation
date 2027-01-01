@@ -263,12 +263,16 @@ E là 1 nên không bắt buộc chạy `scripts/check.sh`, và lần thử này
 
 1. Hình nhỏ có đi qua camera ảo không? Canvas khi vẽ thì không, còn phát thử và ảnh thu nhỏ của dự án thì có.
    - Đề xuất của AI: không qua camera. Hình nhỏ giống khung người dùng đang vẽ, nên dễ nhận ra khung; camera phóng to có thể làm mất phần tranh, và kéo camera không phải vẽ lại hình nào.
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2027-01-01, trong phiên).
 2. Lúc phát thử, dải chạy theo khung đang phát. Có vẽ hình cho các khung chưa có hình không?
    - Đề xuất của AI: không. Khung có sẵn hình thì hiện, khung chưa có thì để màu giấy tới khi dừng. Vẽ thêm lúc phát tranh máy với việc vẽ khung phát, và KB-10 đòi 95% khung đúng nhịp.
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2027-01-01, trong phiên).
 3. Ghi lại ba ảnh chuẩn `EditorScreen_timeline-multiselect_*` có quả bóng như thiết kế, và để nguyên các ảnh chuẩn khác của màn vẽ (dải vẫn màu giấy) có được không?
    - Đề xuất của AI: được. Các ảnh khác kiểm phần khác của màn; ghi lại cả loạt chỉ làm khó việc rà soát.
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2027-01-01, trong phiên).
 4. Hình của khung đang vẽ đổi sau khi tay nghỉ 300 ms, không đổi ngay khi nhấc tay. Vẽ liên tục không nghỉ thì hình chờ tới lúc nghỉ.
    - Đề xuất của AI: giữ 300 ms, để các nét nhanh chỉ tốn một lần vẽ.
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2027-01-01, trong phiên).
 
 **Rà soát độc lập plan (2026-12-31, agent mới, chỉ đọc):** 0 chặn, 5 nên sửa, 6 ghi chú. Đã sửa hết trong plan:
 
