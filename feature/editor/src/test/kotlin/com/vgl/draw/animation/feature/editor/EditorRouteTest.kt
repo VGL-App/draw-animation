@@ -701,6 +701,29 @@ class EditorRouteTest {
         composeRule.waitForIdle()
     }
 
+    /** A whole selection by semantics actions only, as a screen reader does (plan T-066). */
+    @Test
+    fun screenReader_selectsAndUnselectsFrames() {
+        repository.project = sampleProject(frameCount = 10)
+        show()
+        fun act(index: Int, longClick: Boolean = false) {
+            val action = if (longClick) SemanticsActions.OnLongClick else SemanticsActions.OnClick
+            composeRule.onNodeWithTag(EditorTestTags.frame(index)).performSemanticsAction(action)
+            composeRule.waitForIdle()
+        }
+        act(1, longClick = true)
+        assertTrue("the bar shows", exists(EditorTestTags.FRAME_SELECTION_BAR))
+        composeRule.onNodeWithTag(EditorTestTags.frame(1)).assertIsSelected()
+        composeRule.onNodeWithTag(EditorTestTags.frame(0)).assertIsNotSelected()
+        act(3)
+        composeRule.onNodeWithTag(EditorTestTags.frame(3)).assertIsSelected()
+        act(1)
+        composeRule.onNodeWithTag(EditorTestTags.frame(1)).assertIsNotSelected()
+        act(3)
+        assertFalse("nothing selected, no bar", exists(EditorTestTags.FRAME_SELECTION_BAR))
+        composeRule.onNodeWithTag(EditorTestTags.frame(0)).assertIsSelected()
+    }
+
     /** Back while frames are selected closes the selection first; the next Back leaves (plan T-030). */
     @Test
     fun back_closesFrameSelectionFirst() {

@@ -2,6 +2,9 @@ package com.vgl.draw.animation.feature.editor
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -12,9 +15,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -22,6 +28,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
@@ -366,6 +373,84 @@ class EditorTimelineSelectionTest {
         }
         assertEquals(listOf("copy", "duplicateFrames", "delete", "sheet HOLD", "close"), actions)
         assertEquals("hold frame opens its sheet (plan T-031)", 0, comingSoon)
+    }
+
+    private fun composeView(view: View): View? {
+        if (view.accessibilityNodeProvider != null) return view
+        if (view !is ViewGroup) return null
+        return (0 until view.childCount).firstNotNullOfOrNull { composeView(view.getChildAt(it)) }
+    }
+
+    /** What a screen reader gets for thumbnail [index]. */
+    private fun info(index: Int): AccessibilityNodeInfo {
+        val root = (composeRule as AndroidComposeTestRule<*, *>).activity.window.decorView
+        val id = composeRule.onNodeWithTag(EditorTestTags.frame(index)).fetchSemanticsNode().id
+        return checkNotNull(composeView(root)?.accessibilityNodeProvider?.createAccessibilityNodeInfo(id))
+    }
+
+    private fun action(index: Int, id: Int) = info(index).actionList.firstOrNull { it.id == id }
+
+    private fun frame(index: Int): SemanticsNodeInteraction = composeRule.onNodeWithTag(EditorTestTags.frame(index))
+
+    private fun longClickLabel(index: Int): String? =
+        frame(index).fetchSemanticsNode().config.getOrNull(SemanticsActions.OnLongClick)?.label
+
+    /** A screen reader cannot hold and drag: it selects through an action of the thumbnail (plan T-066). */
+    @Test
+    fun longClickAction_callsOnFrameLongPress() {
+        show()
+        assertEquals("Select frames", longClickLabel(2))
+        listOf(0, 2).forEach {
+            val longClick = action(it, AccessibilityNodeInfo.ACTION_LONG_CLICK)
+            assertEquals("frame $it", "Select frames", longClick?.label?.toString())
+        }
+        frame(2).performSemanticsAction(SemanticsActions.OnLongClick)
+        composeRule.waitForIdle()
+        assertEquals(listOf(2), longPresses)
+        assertTrue(clicks.isEmpty())
+    }
+
+    /** Compose takes the click away from a selected tab, so a screen reader could not uncheck a frame. */
+    @Test
+    fun screenReader_togglesEveryFrameWhileSelecting() {
+        show(state(selected = 2..3))
+        listOf(2, 5).forEach {
+            assertTrue("frame $it has a click", action(it, AccessibilityNodeInfo.ACTION_CLICK) != null)
+            frame(it).performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+        }
+        assertEquals(listOf(2, 5), toggles)
+        assertTrue(clicks.isEmpty())
+    }
+
+    @Test
+    fun screenReader_readsSelectedOnce() {
+        show(state(selected = 2..3))
+        frame(2).assertIsSelected().assertContentDescriptionEquals("Frame 3")
+        info(2).let {
+            assertTrue("checkable", it.isCheckable)
+            assertTrue("checked", it.isChecked)
+            assertFalse("not read as selected too", it.isSelected)
+        }
+        frame(5).assertIsNotSelected().assertContentDescriptionEquals("Frame 6")
+        info(5).let {
+            assertTrue("checkable", it.isCheckable)
+            assertFalse("not checked", it.isChecked)
+        }
+        frame(0).assertIsNotSelected()
+        assertEquals("no long press while selecting", null, longClickLabel(2))
+    }
+
+    @Test
+    @Config(qualifiers = "vi-w411dp-h891dp-xxhdpi")
+    fun screenReader_vietnamese() {
+        show(state(selected = 2..3))
+        assertEquals("Đã chọn", info(2).stateDescription?.toString())
+        assertEquals("Chưa chọn", info(5).stateDescription?.toString())
+        frame(2).assertContentDescriptionEquals("Khung 3")
+        uiState.value = state()
+        composeRule.waitForIdle()
+        assertEquals("Chọn nhiều khung", longClickLabel(2))
     }
 
     @Test
