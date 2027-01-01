@@ -28,6 +28,7 @@ import com.vgl.draw.animation.core.project.model.SoundClip
 import com.vgl.draw.animation.core.project.model.canvasSize
 import com.vgl.draw.animation.core.project.render.BackgroundDecoder
 import com.vgl.draw.animation.core.project.render.BackgroundPalette
+import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
 import com.vgl.draw.animation.core.project.render.FrameBackground
 import com.vgl.draw.animation.core.project.render.FrameComposer
 import com.vgl.draw.animation.core.project.render.ProjectThumbnails
@@ -390,7 +391,7 @@ internal class DefaultEditorRepository(
                             } else {
                                 val bytes = edited[frame.id]?.get(layerId)
                                     ?: store.readFile(project.id, ProjectFile.Cell(frame.id, layerId))
-                                bytes?.let { decodeSmall(it) }
+                                bytes?.let { decodeSmall(it, sample) }
                             }
                         }
                     }.awaitAll()
@@ -401,30 +402,121 @@ internal class DefaultEditorRepository(
                 decoded.forEach { it.recycle() }
             }
         }
+    }
 
-        /** The cell decoded at a [sample] of its size; null, with a warning, when [bytes] are no image. */
-        private fun decodeSmall(bytes: ByteArray): Bitmap? {
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options).also {
-                if (it == null) logger.warn(TAG, "Cell image unreadable")
-            }
+    override suspend fun openThumbnails(project: Project): FrameThumbnails = withContext(Dispatchers.Default) {
+        val canvas = canvasSize(project.aspectRatio, project.resolution)
+        val sample = PlaybackFrames.sampleSize(max(canvas.width, canvas.height))
+        val width = canvas.width / sample
+        val height = canvas.height / sample
+        val background = fitted(background(project, width, height), width, height)
+        StoreFrameThumbnails(project.id, width, height, sample, background)
+    }
+
+    /**
+     * [background] with its photo, if any, already cropped to [width] x [height]: a photo of another shape than the
+     * frame is decoded larger than that (4:3 for 9:16: 11 MB), and the thumbnails keep theirs as long as the project is
+     * open. The photo decoded is recycled.
+     */
+    private fun fitted(background: FrameBackground, width: Int, height: Int): FrameBackground {
+        if (background !is FrameBackground.Photo) return background
+        try {
+            val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            FrameComposer.compose(Canvas(image), width, height, background, emptyList(), CAMERA_ORIGIN)
+            return FrameBackground.Photo(image, background.gapArgb)
+        } finally {
+            background.photo.recycle()
         }
     }
 
-    /** Draws nothing yet. */
-    override suspend fun openThumbnails(project: Project): FrameThumbnails =
-        StoreFrameThumbnails(FrameBackground.Solid(palette.white))
-
-    internal class StoreFrameThumbnails(val background: FrameBackground) : FrameThumbnails {
+    /**
+     * [FrameThumbnails] of [openThumbnails]. A frame is drawn at [width] x [height], where the cells are decoded at a
+     * [sample] of their size, one after the other, then made half as large again and again: in one step a thin line
+     * would have gaps (plan T-059, section 4.1). Nothing but the [background] is kept.
+     */
+    internal inner class StoreFrameThumbnails(
+        private val projectId: ProjectId,
+        private val width: Int,
+        private val height: Int,
+        private val sample: Int,
+        internal val background: FrameBackground,
+    ) : FrameThumbnails {
         override suspend fun draw(
             frameId: FrameId,
             layers: List<Layer>,
             edited: Map<LayerId, ByteArray>,
             inMemory: FrameContent?,
-        ): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        ): Bitmap {
+            val shown = layers.filter { it.visible }.map { it.id }
+            // On the thread of the caller, which also changes the cells of the frame: their images, not the cells, are
+            // what the other thread reads.
+            val kept = inMemory?.cells?.associate { it.layerId to it.bitmap }
+            return withContext(Dispatchers.Default) {
+                val frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = Canvas(frame)
+                    FrameComposer.compose(canvas, width, height, background, emptyList(), CAMERA_ORIGIN)
+                    for (layerId in shown) {
+                        ensureActive()
+                        if (kept != null) {
+                            drawCell(canvas, kept[layerId])
+                            continue
+                        }
+                        val bytes = edited[layerId]
+                            ?: store.readFile(projectId, ProjectFile.Cell(frameId, layerId))
+                            ?: continue
+                        val cell = decodeSmall(bytes, sample) ?: continue
+                        try {
+                            drawCell(canvas, cell)
+                        } finally {
+                            cell.recycle()
+                        }
+                    }
+                } catch (e: Throwable) {
+                    // Cancelled, unreadable or out of memory: the image is nobody's.
+                    frame.recycle()
+                    throw e
+                }
+                shrink(frame)
+            }
+        }
+
+        private fun drawCell(canvas: Canvas, cell: Bitmap?) {
+            FrameComposer.compose(canvas, width, height, background = null, listOf(cell), CAMERA_ORIGIN)
+        }
+    }
+
+    /**
+     * [image] made half as large until its long side is [FrameThumbnails.LONG_SIDE], the last step by less than half.
+     * [image] and every image between are recycled, also when one cannot be made.
+     */
+    private fun shrink(image: Bitmap): Bitmap {
+        val long = max(image.width, image.height)
+        val targetWidth = image.width * FrameThumbnails.LONG_SIDE / long
+        val targetHeight = image.height * FrameThumbnails.LONG_SIDE / long
+        var current = image
+        while (current.width != targetWidth || current.height != targetHeight) {
+            val width = max(targetWidth, current.width / 2)
+            val height = max(targetHeight, current.height / 2)
+            val smaller = try {
+                Bitmap.createScaledBitmap(current, width, height, true)
+            } finally {
+                current.recycle()
+            }
+            current = smaller
+        }
+        return current
+    }
+
+    /** The cell decoded at a [sample] of its size; null, with a warning, when [bytes] are no image. */
+    private fun decodeSmall(bytes: ByteArray, sample: Int): Bitmap? {
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options).also {
+            if (it == null) logger.warn(TAG, "Cell image unreadable")
+        }
     }
 
     override suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome {

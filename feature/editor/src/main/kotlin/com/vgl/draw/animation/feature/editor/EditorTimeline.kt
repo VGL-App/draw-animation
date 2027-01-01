@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +43,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -48,10 +54,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import com.vgl.draw.animation.core.project.model.FrameId
 import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 
 // Numbers of design/context/EditorScreen_drawing-no-ad_*.md that have no Spacing token.
 internal val ControlsHeight = 52.dp
@@ -351,6 +362,15 @@ private fun TimelineFrames(
             val before = current < visible.first().index
             listState.scrollToItem(max(0, if (before) current else current - shown + 1))
         }
+        // By the key of each thumbnail, its frame: its index may already be another frame's once the frames change. A strip
+        // not laid out yet shows nothing, which is no report.
+        val onShown by rememberUpdatedState(thumbnails.onShown)
+        LaunchedEffect(listState) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { FrameId(it.key as String) } }
+                .filter { it.isNotEmpty() }
+                .distinctUntilChanged()
+                .collect { onShown(it) }
+        }
         val selection = state.frameSelection
         val selectFrames = stringResource(R.string.editor_select_frames)
         Row(
@@ -370,7 +390,8 @@ private fun TimelineFrames(
             ) {
                 items(count = project.frames.size, key = { project.frames[it].id.value }) { index ->
                     val isCurrent = index == current
-                    val checked = selection != null && project.frames[index].id in selection.ids
+                    val frameId = project.frames[index].id
+                    val checked = selection != null && frameId in selection.ids
                     val description = stringResource(R.string.editor_frame, index + 1)
                     Box(
                         Modifier
@@ -378,6 +399,7 @@ private fun TimelineFrames(
                             .testTag(EditorTestTags.frame(index))
                             .clip(thumbShape)
                             .background(paper)
+                            .drawBehind { thumbnails.of(frameId)?.let { drawThumbnail(it) } }
                             .then(
                                 when {
                                     checked -> Modifier.border(CurrentFrameBorder, colors.secondary, thumbShape)
@@ -426,6 +448,11 @@ private fun TimelineFrames(
             }
         }
     }
+}
+
+/** The image of a frame over the whole thumbnail: both have the shape of the canvas. */
+private fun DrawScope.drawThumbnail(image: Bitmap) {
+    drawImage(image.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
 }
 
 /** A dashed outline with rounded corners, drawn inside the bounds. */

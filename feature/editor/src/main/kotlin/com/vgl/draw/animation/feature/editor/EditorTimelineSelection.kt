@@ -85,9 +85,10 @@ data class EditorTimelineActions(
 
 /**
  * The drawings in the thumbnails of the timeline (plan T-059): [of] gives the image of a frame, null while there is none
- * (the thumbnail then shows the paper only); it is read while the thumbnail is drawn, so a new image draws that one
- * again and nothing else. [onShown] gets the frames the strip shows, in its order, each time they change. Apart from
- * [EditorTimelineActions], which the tour replaces by one that does nothing: the drawings stay under the tour.
+ * (the thumbnail then shows the paper only); it is read while the thumbnail is drawn, so a new image draws the
+ * thumbnails in view again and composes nothing. [onShown] gets the frames the strip shows, in its order, each time
+ * they change. Apart from [EditorTimelineActions], which the tour replaces by one that does nothing: the drawings stay
+ * under the tour.
  */
 class TimelineThumbnails(val of: (FrameId) -> Bitmap? = { null }, val onShown: (List<FrameId>) -> Unit = {})
 
