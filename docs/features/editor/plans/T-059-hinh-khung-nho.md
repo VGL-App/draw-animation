@@ -1,16 +1,16 @@
 ---
 ticket: T-059
 title: Hình trong khung nhỏ của dòng thời gian
-status: draft
+status: approved
 version: 1
 risk_score: 7
 risk_level: medium
 token_estimate: 6.0M         # trung vị cỡ S của scripts/token-usage.py estimate (16 task)
 blocking_points: []
 run_order:
-reviewer:
-cross_reviewer:
-approved_at:
+reviewer: Nhật
+cross_reviewer: Nhật
+approved_at: 2027-01-01
 lane:
 ---
 
@@ -297,9 +297,9 @@ E là 1 nên không bắt buộc chạy `scripts/check.sh`. Lần thử ba (2027
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
+- **Ghi chú:** Duyệt trong phiên ngày 2027-01-01, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ." Đó là trả lời câu hỏi: "Anh có duyệt plan T-066 và plan T-059, nhận luôn phần duyệt chéo cho cả hai, cho tôi merge PR #196, #193 và #194 vào nhánh chính khi CI xanh, và viết plan cho T-072 không?"
 
 ## 10. Nhật ký thực hiện
 
