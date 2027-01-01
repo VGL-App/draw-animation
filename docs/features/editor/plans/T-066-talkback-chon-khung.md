@@ -187,7 +187,9 @@ Phải sửa `frameRangeGesture` hay một câu khẳng định về cử chỉ 
 ## 8. Câu hỏi cho người duyệt
 
 1. **Khung nhỏ được đọc là gì khi đang chọn nhiều?** Giữ "tab" như hiện nay thì TalkBack không bỏ chọn được khung đã chọn. Đề xuất của AI: đọc là ô đánh dấu (`Role.Checkbox`) khi đang chọn nhiều, vẫn là tab lúc bình thường. Cách khác là không có vai trò; vẫn bấm được nhưng người dùng không nghe ra đây là chỗ bật tắt.
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2027-01-01, trong phiên).
 2. **Nhãn "Select frames" dịch là gì?** Đề xuất của AI: "Chọn nhiều khung", cùng cách nói với lời hướng dẫn "Nhấn giữ một khung để chọn nhiều khung."
+   - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2027-01-01, trong phiên).
 
 **Rà soát độc lập plan (2026-12-31, agent mới, chỉ đọc):** 0 chặn, 3 nên sửa, 2 ghi chú. Nên sửa, đã sửa: bước TalkBack thủ công không đòi mục trong menu hành động; test tiếng Việt ghi rõ đọc `stateDescription` từ `AccessibilityNodeInfo`; mục 3.5 thêm ba test cử chỉ của `EditorRouteTest`. Ghi chú, đã xử lý: test nhấn giữ kiểm thêm `ACTION_LONG_CLICK` có nhãn trong `actionList`; mục 6 bỏ lưu ý về mô tả của hình thu nhỏ, vì T-059 vẽ bằng `drawBehind`.
 
