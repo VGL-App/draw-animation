@@ -139,12 +139,12 @@ private fun info(index: Int): AccessibilityNodeInfo {
 | --- | --- | --- |
 | KB-9, tiêu chí 3: hành động nhấn giữ có nhãn | Compose UI test | `EditorTimelineSelectionTest.longClickAction_callsOnFrameLongPress`: chưa chọn, khung 2: `SemanticsActions.OnLongClick` có nhãn "Select frames"; `info(2).actionList` và `info(0).actionList` (khung 0 là khung hiện tại) đều có `ACTION_LONG_CLICK` với nhãn "Select frames"; `performSemanticsAction(OnLongClick)` trên khung 2 thì `longPresses == [2]`, `clicks` rỗng. Trên code hiện tại nhãn là `null` |
 | Như trên: đang chọn thì thêm và bỏ được | Compose UI test | `EditorTimelineSelectionTest.screenReader_togglesEveryFrameWhileSelecting`: `state(selected = 2..3)`. Khung 2 (đã chọn) và 5 (chưa chọn) đều có `ACTION_CLICK` trong `info(i).actionList`; `performSemanticsAction(OnClick)` trên cả hai thì `toggles == [2, 5]`, `clicks` rỗng. Trên code hiện tại đỏ ở khung 2. Phải kiểm `actionList`: `performSemanticsAction` bỏ qua bộ lọc của Compose nên một mình nó vẫn qua trên code lỗi |
-| Như trên: trạng thái đọc đúng một lần | Compose UI test | `EditorTimelineSelectionTest.screenReader_readsSelectedOnce`: `state(selected = 2..3)`. Khung 2 `assertIsSelected`, mô tả đúng bằng "Frame 3", `info(2)` có `isCheckable`, `isChecked` là true và `isSelected` là false. Khung 5 `assertIsNotSelected`, mô tả "Frame 6", `isCheckable` true, `isChecked` false. Không so `stateDescription` ở test này (lý do ở mục 4.1). Khung 0 (hiện tại, không chọn) `assertIsNotSelected`. Khung 2 không có `OnLongClick`. Trên code hiện tại đỏ vì mô tả là "Frame 3", "Selected" |
-| Như trên, tiếng Việt | Compose UI test | `EditorTimelineSelectionTest.screenReader_vietnamese`, khung `vi-w411dp-h891dp-xxhdpi`: `state(selected = 2..3)` thì `info(2).stateDescription` là "Đã chọn", `info(5).stateDescription` là "Chưa chọn", đọc từ `AccessibilityNodeInfo`, không phải `SemanticsProperties.StateDescription` (khung nhỏ không đặt thuộc tính này, Compose tự điền khi tạo node); mô tả khung 2 là "Khung 3"; bỏ chế độ chọn thì nhãn `OnLongClick` là "Chọn nhiều khung" |
+| Như trên: trạng thái đọc đúng một lần | Compose UI test | `EditorTimelineSelectionTest.screenReader_readsSelectedOnce`: `state(selected = 2..3)`. Khung 2 `assertIsSelected`, `assertContentDescriptionEquals("Frame 3")` trên cây đã gộp (không đọc `info(2).contentDescription`: Compose chuyển mô tả của khung đã chọn sang một node con, nên nó là `null`), `info(2)` có `isCheckable`, `isChecked` là true và `isSelected` là false. Khung 5 `assertIsNotSelected`, mô tả "Frame 6", `isCheckable` true, `isChecked` false. Không so `stateDescription` ở test này (lý do ở mục 4.1). Khung 0 (hiện tại, không chọn) `assertIsNotSelected`. Khung 2 không có `OnLongClick`. Trên code hiện tại đỏ vì mô tả là "Frame 3", "Selected" |
+| Như trên, tiếng Việt | Compose UI test | `EditorTimelineSelectionTest.screenReader_vietnamese`, khung `vi-w411dp-h891dp-xxhdpi`: `state(selected = 2..3)` thì `info(2).stateDescription` là "Đã chọn", `info(5).stateDescription` là "Chưa chọn", đọc từ `AccessibilityNodeInfo`, không phải `SemanticsProperties.StateDescription` (khung nhỏ không đặt thuộc tính này, Compose tự điền khi tạo node); mô tả khung 2 là "Khung 3", kiểm bằng `assertContentDescriptionEquals`; bỏ chế độ chọn thì nhãn `OnLongClick` là "Chọn nhiều khung" |
 | Như trên, cả luồng qua ViewModel thật | Compose UI test | `EditorRouteTest.screenReader_selectsAndUnselectsFrames`, dự án 10 khung, chỉ dùng `performSemanticsAction`: `OnLongClick` khung 1 thì thanh chọn hiện, khung 1 được chọn, khung 0 không; `OnClick` khung 3 thì khung 3 được chọn; `OnClick` khung 1 thì khung 1 thôi chọn; `OnClick` khung 3 thì thanh chọn mất và khung 0 (hiện tại) lại là khung được chọn |
 | Cử chỉ chạm không đổi | Compose UI test có sẵn | Các test ở hai dòng cuối của mục 3.5 vẫn qua, không sửa |
 | Hình không đổi | Screenshot test có sẵn | `verifyRoborazziDebug` qua, không ghi lại ảnh nào |
-| Nghe và thao tác bằng TalkBack | Kiểm tra thủ công (máy thật: TalkBack) | Mở dự án có từ 5 khung. Đưa tiêu điểm vào khung 2: nghe gợi ý kiểu "nhấn đúp và giữ để Select frames" (lời dẫn theo bản TalkBack và ngôn ngữ của máy). Nhấn đúp rồi giữ: thanh chọn hiện, chỉ khung 2 được chọn. Không đòi có mục "Select frames" trong menu hành động, vì menu đó thường chỉ liệt kê hành động tùy chỉnh. Nhấn đúp khung 4 rồi nhấn đúp lại: chọn rồi bỏ chọn, trạng thái đọc một lần. Tắt TalkBack: nhấn giữ rồi kéo vẫn chọn dải |
+| Nghe và thao tác bằng TalkBack | Kiểm tra thủ công (máy thật: TalkBack) | Mở dự án có từ 5 khung. Đưa tiêu điểm vào khung 2: nghe gợi ý kiểu "nhấn đúp và giữ để Select frames" (lời dẫn theo bản TalkBack và ngôn ngữ của máy). Nhấn đúp rồi giữ, giữ yên ngón tay: thanh chọn hiện, chỉ khung 2 được chọn (ra một dải thì thử lại, vì TalkBack có thể chuyển thành chạm thật). Nghe vai trò ô đánh dấu ở cả khung đã chọn và chưa chọn. Không đòi có mục "Select frames" trong menu hành động, vì menu đó thường chỉ liệt kê hành động tùy chỉnh. Nhấn đúp khung 4 rồi nhấn đúp lại: chọn rồi bỏ chọn, trạng thái đọc một lần. Tắt TalkBack: nhấn giữ rồi kéo vẫn chọn dải |
 
 **Ngoại lệ viết test trước:** Không có.
 
@@ -157,7 +157,9 @@ Không cần (E dưới 2), nhưng đã chạy thử ngày 2026-12-31 bằng tes
 - **Code thử (mục 3.1):** `./gradlew :feature:editor:ktlintCheck :feature:editor:verifyRoborazziDebug :feature:editor:testDebugUnitTest --max-workers=2 --continue -i` với `--tests` cho lớp tạm, `EditorTimelineSelectionTest`, `EditorRouteTest` (có thêm `screenReader_selectsAndUnselectsFrames`), `EditorPlaybackScreenTest`, `EditorTourScreenTest`, `EditorScreenTest`, `EditorScreenScreenshotTest`: qua, 211 test, 0 lỗi. Không ảnh chuẩn nào đổi, không câu khẳng định cũ nào phải sửa.
 - **Số đo sau khi sửa:** khung chưa chọn có `ACTION_LONG_CLICK` nhãn "Select frames" ("Chọn nhiều khung" ở bản tiếng Việt), kể cả khung hiện tại. Đang chọn thì mọi khung có `ACTION_CLICK`. Khung đã chọn có mô tả "Khung 3", `stateDescription` "Đã chọn", `isChecked = true`, `isSelected = false`; khung chưa chọn có "Chưa chọn".
 - **Lỗi gặp khi thử:** ở ngôn ngữ `en`, Robolectric lấy chữ giả lập `en-XC` của Compose, nên `stateDescription` là "Selected" kèm ký tự ẩn và so bằng thì đỏ. Test tiếng Anh vì vậy kiểm `isChecked`; chữ của trạng thái kiểm ở test tiếng Việt.
-- **Chưa chạy:** `scripts/check.sh` (E dưới 2), kể cả lint; TalkBack trên máy thật.
+- **Code thử đầy đủ (2027-01-01):** nhánh `trial/T-066-talkback-chon-khung`, SHA `b230aedff90e78b8e860235faa2fa71b1fbaa4e9`, từ nhánh chính `b90eb80`. Commit `5d46a7c` chỉ có test: năm test mới của mục 4 đỏ đúng lý do. Phiên lấy test trước, thấy đỏ, commit, rồi mới lấy code.
+- **`scripts/check.sh` trên SHA đó, máy dev macOS:** phần test của script xanh; phần Gradle đỏ ở `LessonsViewModelTest.thumbnail_loadsOnce` và `thumbnail_failureTriedAgain`, vì mockk không gắn được vào JVM (T-072, không liên quan plan này). Chạy lại phần Gradle với cùng các việc: xanh, "Test JVM: 5123 test, 0 lỗi. Ảnh screenshot: 286", không ảnh nào đổi. Không có lượt `check.sh` nào xanh trọn trong một lần.
+- **Chưa chạy:** TalkBack trên máy thật.
 
 ## 5. Chấm rủi ro
 
@@ -182,7 +184,7 @@ Ticket ghi sơ bộ là thấp. Điểm cao hơn vì T-059 sửa cùng chỗ.
 
 ## 7. Điều kiện dừng riêng
 
-Phải sửa `frameRangeGesture` hay một câu khẳng định về cử chỉ chạm (hai dòng cuối của mục 3.5) để test qua thì dừng.
+Phải sửa `frameRangeGesture` hay một câu khẳng định về cử chỉ chạm (hai dòng cuối của mục 3.5) để test qua, hoặc một ảnh chuẩn đổi, thì dừng.
 
 ## 8. Câu hỏi cho người duyệt
 
@@ -192,6 +194,8 @@ Phải sửa `frameRangeGesture` hay một câu khẳng định về cử chỉ 
    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2027-01-01, trong phiên).
 
 **Rà soát độc lập plan (2026-12-31, agent mới, chỉ đọc):** 0 chặn, 3 nên sửa, 2 ghi chú. Nên sửa, đã sửa: bước TalkBack thủ công không đòi mục trong menu hành động; test tiếng Việt ghi rõ đọc `stateDescription` từ `AccessibilityNodeInfo`; mục 3.5 thêm ba test cử chỉ của `EditorRouteTest`. Ghi chú, đã xử lý: test nhấn giữ kiểm thêm `ACTION_LONG_CLICK` có nhãn trong `actionList`; mục 6 bỏ lưu ý về mô tả của hình thu nhỏ, vì T-059 vẽ bằng `drawBehind`.
+
+**Rà soát lại (2027-01-01, agent mới, chỉ đọc):** 0 chặn, 1 nên sửa, 4 ghi chú. Đã sửa: cách kiểm mô tả của khung đã chọn, bước TalkBack thủ công, điều kiện dừng khi ảnh chuẩn đổi, thứ tự import ở code thử.
 
 ## 9. Quyết định duyệt
 
