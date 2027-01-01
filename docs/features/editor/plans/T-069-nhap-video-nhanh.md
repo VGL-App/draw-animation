@@ -118,7 +118,7 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 | Như trên: cách cũ cũng lỗi sau đó | Unit test | `ReferenceVideoReaderTest.bothFail_lastImageStays`: bộ giải mã dừng sau ảnh 2, cách cũ không có khung: các ảnh sau lặp ảnh 2 |
 | Như trên: đúng chiều, đúng cỡ | Unit test | `ReferenceVideoReaderTest.turned_standsUpright`: khung 64 × 36 có góc trên trái đen, `degrees` 90: ảnh 36 × 64, góc đen ở trên phải; 180 và 270 cũng kiểm góc |
 | Như trên: đúng màu | Unit test | `YuvImageTest.colors_ofBothStandards`: đỏ, xanh lá, xanh dương theo BT.601, BT.709, dải hẹp và dải đủ, lệch tối đa 4 mỗi kênh. `noStandardGiven_bySize`: 720 dòng là BT.709, 480 dòng là BT.601 |
-| Như trên: cách xếp dữ liệu | Unit test | `YuvImageTest.stridesAndCrop`: `pixelStride` 1 và 2, `rowStride` lớn hơn bề rộng, phần hiện bắt đầu ở (2, 2), viền ngoài đen, hàng cuối ngắn: bốn góc ảnh đúng màu. `large_broughtDown`: 3840 × 2160 thành 1280 × 720, ô bàn cờ 1 px thành xám đều; 1920 × 1080 giữ nguyên |
+| Như trên: cách xếp dữ liệu | Unit test | `YuvImageTest.stridesAndCrop`: `pixelStride` 1 và 2, `rowStride` lớn hơn bề rộng, phần hiện bắt đầu ở (2, 2), viền ngoài đen, hàng cuối ngắn: bốn góc ảnh đúng màu. `large_broughtDown`: 3840 × 2160 thành 1280 × 720, ô bàn cờ 1 px thành xám (các điểm ảnh lệch nhau tối đa 30); 1920 × 1080 giữ nguyên |
 | Như trên: HDR, điểm ảnh không vuông | Unit test | `ReferenceVideoReaderTest.onlyPlainVideos`: `isPlain` sai với HLG, ST2084, BT.2020, `sar` 4:3; đúng với video không khai gì và BT.709 |
 | KB-12, trường hợp đặc biệt: ghi lỗi không bị coi là lỗi giải mã | Unit test | `ReferenceVideoReaderTest.writeFails_isRethrown`: `onImage` ném `IOException` ở ảnh 2: lỗi ra ngoài, không có ảnh 3, đã đóng |
 | Hủy nhập | Unit test | `ReferenceVideoReaderTest.cancelled_closes_slowWayDoesNotStart`: hủy trong ảnh 2: đúng hai ảnh, đã đóng. `cancelled_whileNothingComes`: bộ giải mã chỉ trả `NotYet`, hủy thì dừng |
@@ -132,7 +132,15 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 
 ### 4.1. Chạy thử
 
-Chạy thử: chưa chạy xong (`scripts/check.sh` trên code thử đang chạy).
+- **Đã chạy thử:** 2027-01-01, code đủ theo mục 3.1 và test tạm, trên `ae706bf`, phiên cloud Linux. Code thử không có trên nhánh nào của GitHub.
+- **Lệnh:** `scripts/check.sh`; `./gradlew :feature:editor:testDebugUnitTest --tests '*ReferenceVideoTrialTest' --tests '*ReferenceReaderTest' --continue --max-workers=2 -i`; `./gradlew ktlintFormat :app:compileStagingDebugAndroidTestKotlin --max-workers=2`.
+- **`scripts/check.sh`:** QUA trong một lượt, "Test JVM: 5190 test, 0 lỗi. Ảnh screenshot: 287", gồm lint (không có lệnh gọi nào cần API trên 26). Chạy với 12 test tạm đầu tiên.
+- **Lần sau đó, thêm 8 test tạm:** qua hết, gồm khung thưa, khung không tới, lỗi ở `image` (`IOException`, `OutOfMemoryError`), lỗi ở `times`, hết sớm, cả hai cách cùng lỗi, hủy khi bộ giải mã chưa ra gì, góc ảnh ở 0, 90, 180, 270 độ, ảnh 4K. Chưa chạy lại `check.sh` với 8 test này; code không đổi. Mọi test của `AndroidReferenceReaderTest` qua, không sửa.
+- **Trên khung rỗng** (`readInOrder` trả 0): 13 test tạm đỏ, đúng các test về cách mới. `timesFail` qua ngay, vì vậy mục 4 ghi sẵn đối chứng. `isPlain`, `nearestTimes`, `YuvImage` thử thẳng trên code, chưa thử trên khung rỗng của chúng.
+- **Số đo:** video 30 fps, dự án 12 fps lấy khung 0, 2, 5, 8, 10, 12. Đổi màu một ảnh (JVM, trung vị 20 lần): 1920 × 1080 là 19 ms, 3840 × 2160 thành 1280 × 720 là 18,5 ms; 120 ảnh khoảng 2,3 giây trên máy này. Máy thật chậm hơn, chưa đo.
+- **Robolectric:** `AndroidVideoFrames.open` ném `IOException` "No video track", nên bản thật chưa chạy lần nào.
+- **Test emulator:** `ReferenceVideoTest` đã viết thử và biên dịch được; chưa chạy, vì phiên cloud không có emulator.
+- **Chưa chứng minh được:** tốc độ, màu và chiều xoay với bộ giải mã thật; cách `OPTION_CLOSEST` của từng máy chọn khi hai khung cách đều.
 
 ## 5. Chấm rủi ro
 
