@@ -437,7 +437,7 @@ Không bắt buộc (E dưới 2), nhưng đã chạy thử ngày 2027-01-01 tr�
 
 - File hoặc thành phần dùng chung bị chạm: `ProjectReadResult`, dùng ở `:feature:editor`, `:feature:export`, `:feature:lessons`, `:feature:projects`. Chúng chỉ kiểm loại kết quả hay dựng kết quả trong test bằng tham số sẵn có, nên không phải sửa. `ProjectRepository.projects` còn được đọc ở `DefaultSettingsBackupRepository` (chỉ đếm dự án đọc được) và `DefaultLessonOpener` (không dùng danh sách trả về): không đổi.
 - Task khác trong sprint có thể xung đột: không thấy. T-069 chỉ sửa `:feature:editor`.
-- Đề xuất thứ tự chạy: độc lập, xếp trước hay sau đều được.
+- Đề xuất thứ tự chạy: sau T-075 (câu hỏi 2). Cùng một danh sách chạy được; T-075 dừng thì bỏ qua T-073.
 
 ## 7. Điều kiện dừng riêng
 
@@ -449,6 +449,7 @@ Phải đổi định dạng `project.json`, tệp mẫu `project-v1.json`, hay 
    - Đề xuất của AI: vẫn hiện thành thẻ không đọc được, người dùng xóa được. Giấu nhầm một dự án thật tệ hơn, và app ghi tệp theo kiểu an toàn nên ca này hiếm.
 2. **Ẩn thẻ hỏng thì mất luôn cách tự gỡ một bài bị kẹt. Chấp nhận không?** Hiện nay, bài đang dở có dự án hỏng thì mở bài luôn báo lỗi; người dùng xóa thẻ hỏng ở danh sách dự án thì bài mở lại được từ đầu. Sau plan này thẻ không còn, nên bài đó báo lỗi mãi, trừ khi xóa dữ liệu app.
    - Đề xuất của AI: chấp nhận, và mở một ticket "làm lại từ đầu bài có dự án hỏng", chạy trước hay ngay sau ticket này. Hiện chưa có ticket nào cho việc đó (plan T-052, câu hỏi 2). Cách khác là chờ ticket ấy xong rồi mới chạy T-073.
+   - Trả lời: làm ticket "làm lại từ đầu bài có dự án hỏng" trước, rồi mới chạy T-073. Anh Nhật đồng ý trong phiên ngày 2027-01-01 ("Đồng ý cả ba việc, triển khai theo đề xuất"). Ticket đó là T-075. Đây chưa phải lời duyệt plan này.
 
 **Rà soát độc lập (2027-01-01, agent mới, chỉ đọc, cả code thử):** 0 chặn, 6 nên sửa, 4 ghi chú. Đã sửa: hệ quả ở câu hỏi 2; test cho dự án lệch mã, phiên bản lạ, neo đầu tệp; lý do của mẫu; trích spec projects; mục 3.5 và 4.1; điểm D; danh sách ca không nhận ra được. Phần sửa chưa được rà soát lại.
 
