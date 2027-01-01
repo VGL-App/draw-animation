@@ -180,7 +180,10 @@ private fun BarButton(tag: String, icon: Int, description: Int, onClick: () -> U
     }
 }
 
-/** The check in the top right corner of a selected thumbnail: a round in `secondary` with a tick. */
+/**
+ * The check in the top right corner of a selected thumbnail: a round in `secondary` with a tick. Read by nobody: the
+ * thumbnail says it is selected.
+ */
 @Composable
 internal fun FrameCheck(index: Int, modifier: Modifier = Modifier) {
     Box(
@@ -194,7 +197,7 @@ internal fun FrameCheck(index: Int, modifier: Modifier = Modifier) {
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_editor_check),
-            contentDescription = stringResource(R.string.editor_frame_selected),
+            contentDescription = null,
             modifier = Modifier.size(CheckIconSize),
             tint = MaterialTheme.colorScheme.onSecondary,
         )

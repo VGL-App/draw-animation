@@ -92,7 +92,7 @@
     <string name="editor_frames_duplicate">Nhân bản các khung</string>
     <string name="editor_frames_hold">Giữ khung</string>
     <string name="editor_frames_delete">Xóa các khung</string>
-    <string name="editor_frame_selected">Đã chọn</string>
+    <string name="editor_select_frames">Chọn nhiều khung</string>
     <string name="editor_frames_copy_failed">Không chép được các khung.</string>
     <string name="editor_sheet_close">Đóng</string>
 
