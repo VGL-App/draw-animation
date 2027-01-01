@@ -173,7 +173,8 @@ Tiêu chí chấp nhận:
 - [ ] Khi phần màn dành cho Bài học thấp dưới 360 dp (điện thoại xoay ngang) thì không có thanh quảng cáo đáy (câu hỏi 18).
 - [ ] Khi vị trí ô quảng cáo trong lưới bật thì danh sách có một ô quảng cáo sau mỗi 4 thẻ bài, ô quảng cáo tách bạch với thẻ bài (câu hỏi 11).
 - [ ] Khi vị trí quảng cáo ở màn Hoàn thành bài học bật thì quảng cáo nằm dưới dòng tóm tắt, cách nút "Next lesson" ít nhất 24 dp ở mọi cỡ chữ.
-- [ ] Khi một vị trí tắt từ xa thì chỗ của nó không còn, không để khoảng trống; thẻ bài và nút không đổi chỗ khi quảng cáo nạp xong hay nạp lỗi ở màn Hoàn thành bài học (nút ghim đáy).
+- [ ] Khi một vị trí tắt từ xa thì chỗ của nó không còn, không để khoảng trống, trừ màn Hoàn thành bài học đang mở: chỗ quảng cáo đã hiện được giữ để nội dung không xê dịch (câu hỏi 21).
+- [ ] Thẻ bài và nút không đổi chỗ khi quảng cáo nạp xong hay nạp lỗi ở màn Hoàn thành bài học (nút ghim đáy).
 - [ ] Khi đang ở trạng thái đang tải hay lỗi của màn Bài học thì không có thanh quảng cáo đáy và ô quảng cáo trong lưới (thiết kế hai trạng thái này không có, câu hỏi 11).
 
 ### KB-10. Tắt bài học từ xa
@@ -245,7 +246,7 @@ Chép từ bảng 9.1 của bản đề xuất. Mọi vị trí mặc định t�
 | Tên sự kiện | Khi nào ghi | Tham số | Dùng để trả lời câu hỏi gì |
 | --- | --- | --- | --- |
 | `lesson_start` | Khi bài đã mở trong màn vẽ (KB-3, KB-6) | `lesson_id`, `group`, `resumed` (mở lại bài dở hay bắt đầu mới) | Bài nào được mở nhiều, người dùng vào bài từ đâu |
-| `lesson_complete` | Khi màn Hoàn thành bài học hiện (KB-5), một lần mỗi lần làm xong | `lesson_id`, `group`, `duration_ms` (thời gian từ lần mở bài đầu tiên tới khi xong) | Tỷ lệ người mới hoàn thành bài đầu tiên trong ngày đầu; bài nào hay bị bỏ dở |
+| `lesson_complete` | Khi màn Hoàn thành bài học hiện (KB-5), một lần mỗi lần làm xong | `lesson_id`, `group` (`unknown` khi không đọc được danh sách bài hay danh sách không có bài đó), `duration_ms` (thời gian từ lần mở bài đầu tiên tới khi xong) | Tỷ lệ người mới hoàn thành bài đầu tiên trong ngày đầu; bài nào hay bị bỏ dở |
 
 Không ghi nội dung tranh hay chữ người dùng nhập (bản đề xuất 9.2).
 
@@ -332,6 +333,9 @@ Khóa Remote Config khác (không phải cờ): `lessons_content_version`, thư 
 20. **Không lưu được dấu "đã xong" (ví dụ máy hết chỗ) thì làm gì?**
     - Đề xuất của AI: vẫn hiện màn Hoàn thành, kèm thông báo và nút "Try again" (plan T-053, câu hỏi 2).
     - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-31, trong phiên).
+21. **Vị trí quảng cáo ở màn Hoàn thành bị tắt từ xa khi màn đang mở thì chỗ của nó ra sao?**
+    - Đề xuất của AI: giữ chỗ tới khi rời màn, để nội dung không xê dịch. Màn được dựng lại (xoay máy, mở lại) thì không còn chỗ.
+    - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2027-01-01, trong phiên).
 
 ## 10. Lịch sử
 
@@ -346,3 +350,4 @@ Khóa Remote Config khác (không phải cờ): `lessons_content_version`, thư 
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
 | 2026-12-30 | AI | Thêm tiêu chí KB-9: màn thấp dưới 360 dp thì không có thanh quảng cáo đáy, câu hỏi 18. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời câu hỏi "Anh có đồng ý cả bốn đề xuất của T-051 và cho tôi soạn plan T-053 không?": "Đồng ý triển khai tiếp theo các đề xuất của AI." |
 | 2026-12-31 | AI | Thêm tiêu chí KB-5 (không lưu được dấu đã xong) và KB-6 (câu "You finished every lesson"), câu hỏi 19, 20. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời câu hỏi có phần "đồng ý ba đề xuất của T-053 (gồm hai câu thêm vào spec bài học)": "Duyệt toàn bộ. Tiếp tục theo đề xuất của AI." |
+| 2027-01-01 | AI | KB-9: màn Hoàn thành đang mở giữ chỗ quảng cáo khi khóa bị tắt, câu hỏi 21. Mục 6: `group` của `lesson_complete` có giá trị `unknown`. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời câu hỏi "Anh có đồng ý các đề xuất ở mục 1 tới 4 (gồm hai chỗ sửa spec bài học), và cho tôi xóa ba nhánh trên GitHub `claude/T-051-quang-cao-bai-hoc`, `claude/T-053-hoan-thanh-bai-hoc`, `trial/T-051-quang-cao-bai-hoc` cùng worktree và nhánh thử T-051 trên máy này không?": "Duyệt và đồng ý triển khai theo các đề xuất của AI." |
