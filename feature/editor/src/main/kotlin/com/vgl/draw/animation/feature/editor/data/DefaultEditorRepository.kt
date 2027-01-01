@@ -414,6 +414,19 @@ internal class DefaultEditorRepository(
         }
     }
 
+    /** Draws nothing yet. */
+    override suspend fun openThumbnails(project: Project): FrameThumbnails =
+        StoreFrameThumbnails(FrameBackground.Solid(palette.white))
+
+    internal class StoreFrameThumbnails(val background: FrameBackground) : FrameThumbnails {
+        override suspend fun draw(
+            frameId: FrameId,
+            layers: List<Layer>,
+            edited: Map<LayerId, ByteArray>,
+            inMemory: FrameContent?,
+        ): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+    }
+
     override suspend fun saveOnionSkin(id: ProjectId, settings: OnionSkinSettings): SaveOutcome {
         val result = try {
             projectJsonLock(id).withLock {

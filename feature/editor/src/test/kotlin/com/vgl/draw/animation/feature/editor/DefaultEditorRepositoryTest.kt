@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -15,16 +16,20 @@ import com.vgl.draw.animation.core.data.settings.DeviceSettingsRepository
 import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
 import com.vgl.draw.animation.core.logging.LogLevel
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
+import com.vgl.draw.animation.core.project.model.AspectRatio
 import com.vgl.draw.animation.core.project.model.Background
 import com.vgl.draw.animation.core.project.model.CameraKey
 import com.vgl.draw.animation.core.project.model.CameraSettings
 import com.vgl.draw.animation.core.project.model.FrameRate
+import com.vgl.draw.animation.core.project.model.LayerId
 import com.vgl.draw.animation.core.project.model.OnionSkinSettings
 import com.vgl.draw.animation.core.project.model.Project
 import com.vgl.draw.animation.core.project.model.ProjectId
 import com.vgl.draw.animation.core.project.model.ProjectKind
 import com.vgl.draw.animation.core.project.model.Resolution
+import com.vgl.draw.animation.core.project.render.CAMERA_ORIGIN
 import com.vgl.draw.animation.core.project.render.FrameBackground
+import com.vgl.draw.animation.core.project.render.FrameComposer
 import com.vgl.draw.animation.core.project.render.ProjectThumbnails
 import com.vgl.draw.animation.core.project.render.ThumbnailResult
 import com.vgl.draw.animation.core.project.repository.NewProject
@@ -42,6 +47,8 @@ import com.vgl.draw.animation.feature.editor.data.PlaybackFrames
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
 import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.EditorBrushDefaults
+import com.vgl.draw.animation.feature.editor.drawing.FrameContent
+import com.vgl.draw.animation.feature.editor.drawing.LayerCell
 import com.vgl.draw.animation.feature.editor.drawing.OnionFrames
 import com.vgl.draw.animation.feature.editor.drawing.Stroke
 import com.vgl.draw.animation.feature.editor.drawing.StrokePoint
@@ -51,6 +58,7 @@ import java.io.File
 import java.io.IOException
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -1257,6 +1265,232 @@ class DefaultEditorRepositoryTest {
         store.failFileReads = true
         val error = runCatching { frames.frame(0) }.exceptionOrNull()
         assertTrue("was $error", error is IOException)
+    }
+
+    /** The thumbnail of frame [index] of [project], its visible layers from [edited] and [inMemory] first. */
+    private suspend fun thumbnail(
+        project: Project,
+        index: Int = 0,
+        edited: Map<LayerId, ByteArray> = emptyMap(),
+        inMemory: FrameContent? = null,
+    ): Bitmap = repository.openThumbnails(project).draw(project.frames[index].id, project.layers, edited, inMemory)
+
+    private fun filled(color: Int): Bitmap =
+        Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+
+    @Test
+    fun thumbnail_size() = runTest {
+        val sizes = mapOf(
+            AspectRatio.PORTRAIT_9_16 to (144 to 256),
+            AspectRatio.SQUARE_1_1 to (256 to 256),
+            AspectRatio.LANDSCAPE_16_9 to (256 to 144),
+        )
+        assertEquals(AspectRatio.entries.toSet(), sizes.keys)
+        for ((ratio, size) in sizes) {
+            for (resolution in Resolution.entries) {
+                val image = thumbnail(sampleProject(aspectRatio = ratio).copy(resolution = resolution))
+                assertEquals("$ratio $resolution", size, image.width to image.height)
+                assertEquals(ProjectBackgroundColors.WHITE, image.getPixel(image.width - 1, image.height - 1))
+            }
+        }
+    }
+
+    @Test
+    fun thumbnail_visibleLayersOverBackground() = runTest {
+        // Layer A (bottom) red in the upper half, layer B (top) blue in the left half.
+        val project = onionProject(bVisible = true)
+        val (a, b) = project.layers.map { it.id }
+        val frame = project.frames[0].id
+        store.files[ProjectFile.Cell(frame, a)] = partPng(Rect(0, 0, 1080, 960), Color.RED)
+        store.files[ProjectFile.Cell(frame, b)] = partPng(Rect(0, 0, 540, 1920), Color.BLUE)
+
+        val image = thumbnail(project)
+        assertEquals("B over A", Color.BLUE, image.getPixel(36, 64))
+        assertEquals("A", Color.RED, image.getPixel(108, 64))
+        assertEquals("B", Color.BLUE, image.getPixel(36, 192))
+        assertEquals("neither", ProjectBackgroundColors.WHITE, image.getPixel(108, 192))
+
+        // B hidden: not drawn, not even read.
+        store.fileReads.clear()
+        val hidden = thumbnail(onionProject())
+        assertEquals(Color.RED, hidden.getPixel(36, 64))
+        assertEquals(ProjectBackgroundColors.WHITE, hidden.getPixel(36, 192))
+        assertEquals(listOf<ProjectFile>(ProjectFile.Cell(frame, a)), store.fileReads)
+    }
+
+    private fun partPng(part: Rect, color: Int): ByteArray {
+        val image = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+        Canvas(image).drawRect(part, Paint().apply { this.color = color })
+        return ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    @Test
+    fun thumbnail_prefersMemoryThenEditedThenStore() = runTest {
+        val project = sampleProject(frameCount = 1, layerCount = 2)
+        val (a, b) = project.layers.map { it.id }
+        val frame = project.frames[0].id
+        store.files[ProjectFile.Cell(frame, a)] = png(1080, 1920, Color.RED)
+        store.files[ProjectFile.Cell(frame, b)] = partPng(Rect(0, 0, 540, 1920), Color.RED)
+        assertEquals("control: the saved cells", Color.RED, thumbnail(project).getPixel(36, 128))
+
+        store.fileReads.clear()
+        val edited = mapOf(b to partPng(Rect(0, 0, 540, 1920), Color.GREEN))
+        val packed = thumbnail(project, edited = edited)
+        assertEquals("the strokes not saved yet", Color.GREEN, packed.getPixel(36, 128))
+        assertEquals("a layer without any: the saved cell", Color.RED, packed.getPixel(108, 128))
+        assertEquals(listOf<ProjectFile>(ProjectFile.Cell(frame, a)), store.fileReads)
+
+        store.fileReads.clear()
+        val kept = sampleFrameContent(project, frameIndex = 0).apply {
+            layers[1].bitmap = filled(Color.TRANSPARENT).also {
+                Canvas(it).drawRect(Rect(0, 0, 540, 1920), Paint().apply { color = Color.BLUE })
+            }
+        }
+        val open = thumbnail(project, edited = edited, inMemory = kept)
+        assertEquals("the frame in memory", Color.BLUE, open.getPixel(36, 128))
+        assertEquals("its empty cell stays empty", ProjectBackgroundColors.WHITE, open.getPixel(108, 128))
+        assertTrue("was ${store.fileReads}", store.fileReads.isEmpty())
+        assertFalse(checkNotNull(kept.layers[1].bitmap).isRecycled)
+    }
+
+    @Test
+    fun thumbnail_photoReadOnce() = runTest {
+        // 4:3 in a 9:16 frame: its sides, red, are outside the frame.
+        val project = sampleProject(background = Background.Photo("jpg"))
+        val photo = Bitmap.createBitmap(1600, 1200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        Canvas(photo).drawRect(Rect(440, 0, 1160, 1200), Paint().apply { color = Color.GREEN })
+        store.files[ProjectFile.Background("jpg")] =
+            ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+
+        val source = repository.openThumbnails(project)
+        for (index in 0..1) {
+            val image = source.draw(project.frames[index].id, project.layers, emptyMap(), null)
+            listOf(0 to 0, 143 to 0, 0 to 255, 143 to 255, 72 to 128).forEach { (x, y) ->
+                assertEquals("frame $index at $x, $y", Color.GREEN, image.getPixel(x, y))
+            }
+        }
+        assertEquals(1, store.fileReads.count { it is ProjectFile.Background })
+        // What is kept as long as the project is open is no larger than the image the layers are drawn into.
+        val background = (source as DefaultEditorRepository.StoreFrameThumbnails).background
+        assertTrue("was $background", background is FrameBackground.Photo)
+        val kept = (background as FrameBackground.Photo).photo
+        assertEquals(540 to 960, kept.width to kept.height)
+    }
+
+    @Test
+    fun thumbnail_ignoresCamera() = runTest {
+        val plain = sampleProject(frameCount = 1)
+        val key = CameraKey(zoom = 2f, rotationDegrees = 0f, panX = 0f, panY = 0f)
+        val project = plain.copy(
+            frames = plain.frames.map { it.copy(cameraKey = key) },
+            camera = CameraSettings(enabled = true),
+        )
+        // The upper eighth: twice as large, it would be out of sight.
+        store.files[ProjectFile.Cell(project.frames[0].id, project.layers[0].id)] =
+            partPng(Rect(0, 0, 1080, 240), Color.RED)
+        val played = repository.openPlayback(project, emptyMap(), emptyMap()).frame(0)
+        assertEquals("control: playback goes through it", ProjectBackgroundColors.WHITE, played.getPixel(270, 60))
+        assertEquals(Color.RED, thumbnail(project).getPixel(72, 16))
+    }
+
+    @Test
+    fun thumbnail_brokenCell_leftOut() = runTest {
+        val project = onionProject(bVisible = true)
+        val (a, b) = project.layers.map { it.id }
+        store.files[ProjectFile.Cell(project.frames[0].id, a)] = png(1080, 1920, Color.RED)
+        store.files[ProjectFile.Cell(project.frames[0].id, b)] = byteArrayOf(1, 2, 3)
+        assertEquals(Color.RED, thumbnail(project).getPixel(72, 128))
+        assertEquals(listOf("Cell image unreadable"), warnings())
+    }
+
+    @Test
+    fun thumbnail_storeFails_throwsIOException() = runTest {
+        val project = sampleProject()
+        val source = repository.openThumbnails(project)
+        store.failFileReads = true
+        val cell = runCatching { source.draw(project.frames[0].id, project.layers, emptyMap(), null) }
+        assertTrue("was ${cell.exceptionOrNull()}", cell.exceptionOrNull() is IOException)
+        val photo = runCatching { repository.openThumbnails(sampleProject(background = Background.Photo("jpg"))) }
+        assertTrue("was ${photo.exceptionOrNull()}", photo.exceptionOrNull() is IOException)
+    }
+
+    @Test
+    fun thumbnail_cancelled_stopsDecoding() = runTest {
+        val project = sampleProject(layerCount = 3)
+        val source = repository.openThumbnails(project)
+        lateinit var job: kotlinx.coroutines.Job
+        store.onFileRead = { if (store.fileReads.size == 1) job.cancel() }
+        job = launch { source.draw(project.frames[0].id, project.layers, emptyMap(), null) }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals(1, store.fileReads.size)
+    }
+
+    /** How many of the columns 20 to 125 of [image] have no pixel of a line in the rows 30 to 50. */
+    private fun gaps(image: Bitmap): Int =
+        (20..125).count { x -> (30..50).none { y -> Color.red(image.getPixel(x, y)) < 250 } }
+
+    /** A line 4 px wide, nearly level, across a canvas 7.5 times as wide as the thumbnail. */
+    @Test
+    fun thumbnail_thinLineWhole() = runTest {
+        val project = sampleProject(frameCount = 1)
+        val layerId = project.layers[0].id
+        val brush = EditorBrushDefaults.pencil(project.background).copy(sizePx = 4f)
+        val frame = sampleFrameContent(project, frameIndex = 0)
+        assertTrue(
+            frame.commit(layerId, Stroke(brush, listOf(StrokePoint(100f, 301f, 1f), StrokePoint(980f, 310f, 1f)))),
+        )
+
+        // Control: scaled down in one step, as FrameComposer alone would, the line has gaps.
+        val direct = Bitmap.createBitmap(144, 256, Bitmap.Config.ARGB_8888)
+        val cells = listOf(frame.layers[0].bitmap)
+        FrameComposer.compose(Canvas(direct), 144, 256, frame.background, cells, CAMERA_ORIGIN)
+        assertTrue("control: was ${gaps(direct)}", gaps(direct) > 0)
+
+        assertEquals("from memory", 0, gaps(thumbnail(project, inMemory = frame)))
+        store.files[ProjectFile.Cell(project.frames[0].id, layerId)] =
+            repository.packEdited(frame).getValue(layerId)
+        assertEquals("from the saved cell", 0, gaps(thumbnail(project)))
+    }
+
+    /**
+     * The open frame is read off the main thread while the user may be drawing into the same images: nothing fails, and
+     * the drawing made once the strokes are done is the one of the finished frame.
+     */
+    @Test
+    fun thumbnail_strokesWhileDrawing_nextDrawIsRight() = runBlocking {
+        val project = sampleProject(frameCount = 1, layerCount = 5)
+        val frame = sampleFrameContent(project, frameIndex = 0)
+        val brush = EditorBrushDefaults.pencil(project.background)
+        var strokes = 0
+        fun stroke() {
+            val y = 40f + strokes * 37 % 1800
+            val points = listOf(StrokePoint(60f, y, 1f), StrokePoint(1000f, (y + 300) % 1900, 1f))
+            assertTrue(frame.commit(project.layers[strokes % 5].id, Stroke(brush, points)))
+            strokes++
+        }
+        // Every layer has its image before the first drawing lists them.
+        repeat(5) { stroke() }
+        val source = repository.openThumbnails(project)
+        val id = project.frames[0].id
+        var during = 0
+        repeat(40) {
+            val drawing =
+                async(start = CoroutineStart.UNDISPATCHED) { source.draw(id, project.layers, emptyMap(), frame) }
+            while (!drawing.isCompleted) {
+                stroke()
+                during++
+                yield()
+            }
+            drawing.await()
+        }
+        assertTrue("strokes drawn meanwhile: $during", during > 0)
+
+        val copies = frame.layers.map { LayerCell(it.layerId, visible = true, bitmap = copyOf(it.bitmap)) }
+        val still = FrameContent(id, frame.width, frame.height, frame.background, copies)
+        val last = source.draw(id, project.layers, emptyMap(), frame)
+        assertTrue(last.sameAs(source.draw(id, project.layers, emptyMap(), still)))
+        assertFalse("control: something is drawn", last.sameAs(source.draw(id, project.layers, emptyMap(), null)))
     }
 
     /** The mark and "Stylus pressure" in memory; the other settings are not the drawing screen's. */

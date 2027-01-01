@@ -34,6 +34,7 @@ import com.vgl.draw.animation.feature.editor.data.BASIC_EFFECTS_PACK
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.data.EffectSetResult
+import com.vgl.draw.animation.feature.editor.data.FrameThumbnails
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.ReferenceImport
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
@@ -290,6 +291,15 @@ class EditorViewModel @Inject constructor(
     /** Held while the repository draws an onion skin: at most one drawing in memory at a time (plan T-029). */
     private val onionLock = Mutex()
 
+    /** The images of the thumbnails on the timeline, and what draws them ([drawThumbnail]) (plan T-059). */
+    private val thumbnailQueue = EditorThumbnails(viewModelScope, logger) { id -> drawThumbnail(id) }
+
+    /** What the thumbnails of this opening are drawn with; opened by the first drawing. */
+    private var thumbnailSource: FrameThumbnails? = null
+
+    /** The images of the frames on the timeline, by frame; a frame not drawn yet is not in the map (plan T-059). */
+    val thumbnails: StateFlow<Map<FrameId, Bitmap>> = thumbnailQueue.images
+
     /**
      * Packing and writing strokes not saved yet: on the main thread like [viewModelScope], but never cancelled, so
      * strokes being packed or written when the screen goes still reach the project. The time of the pro brushes is
@@ -400,6 +410,14 @@ class EditorViewModel @Inject constructor(
     init {
         open()
     }
+
+    /** The timeline shows the thumbnails of the frames [ids], in its order: only these are drawn (plan T-059). */
+    fun onFramesShown(ids: List<FrameId>) {
+        thumbnailQueue.show(ids)
+    }
+
+    /** Draws nothing yet. */
+    private suspend fun drawThumbnail(id: FrameId): Bitmap? = null
 
     /** Opens the project of the destination: when the screen opens, and again from "Try again". */
     fun open() {

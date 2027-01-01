@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -43,6 +44,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import com.vgl.draw.animation.core.project.model.FrameId
 import com.vgl.draw.animation.feature.editor.drawing.FrameSelectionLabel
 import com.vgl.draw.animation.feature.editor.drawing.selectionLabel
 
@@ -80,6 +82,14 @@ data class EditorTimelineActions(
     val onFramesDuplicate: () -> Unit = {},
     val onFramesDelete: () -> Unit = {},
 )
+
+/**
+ * The drawings in the thumbnails of the timeline (plan T-059): [of] gives the image of a frame, null while there is none
+ * (the thumbnail then shows the paper only); it is read while the thumbnail is drawn, so a new image draws that one
+ * again and nothing else. [onShown] gets the frames the strip shows, in its order, each time they change. Apart from
+ * [EditorTimelineActions], which the tour replaces by one that does nothing: the drawings stay under the tour.
+ */
+class TimelineThumbnails(val of: (FrameId) -> Bitmap? = { null }, val onShown: (List<FrameId>) -> Unit = {})
 
 /** The line under the project name while frames are selected: "Frames 3 to 6 selected", or "4 frames selected". */
 @Composable

@@ -81,7 +81,8 @@ private const val FRAMES_BEFORE_CURRENT = 3
  * are selected ([EditorUiState.Ready.frameSelection]) the bar of the selection takes the place of the row of buttons
  * (plan T-030). Choosing a frame, the onion chip ([onOnionClick]) and [actions] work in this version. While the
  * animation plays ([EditorUiState.Ready.playback]) the "Loop" chip takes the place of the onion chip, play becomes
- * stop, and the counter and the strip follow the frame playing (plan T-035).
+ * stop, and the counter and the strip follow the frame playing (plan T-035). [thumbnails] gives the drawings of the
+ * frames (plan T-059).
  */
 @Composable
 internal fun EditorTimeline(
@@ -91,6 +92,7 @@ internal fun EditorTimeline(
     modifier: Modifier = Modifier,
     onOnionClick: () -> Unit = {},
     actions: EditorTimelineActions = EditorTimelineActions(),
+    thumbnails: TimelineThumbnails = TimelineThumbnails(),
 ) {
     val background = modifier
         .fillMaxWidth()
@@ -105,7 +107,13 @@ internal fun EditorTimeline(
     }
     if (oneRow) {
         Row(background.height(OneRowHeight), verticalAlignment = Alignment.CenterVertically) {
-            TimelineFrames(state, onFrameClick, actions, Modifier.weight(1f).tourTarget(TourTarget.FRAMES))
+            TimelineFrames(
+                state,
+                onFrameClick,
+                actions,
+                thumbnails,
+                Modifier.weight(1f).tourTarget(TourTarget.FRAMES),
+            )
             controls(Modifier.width(OneRowControlsWidth))
         }
     } else {
@@ -114,7 +122,13 @@ internal fun EditorTimeline(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
             controls(Modifier.fillMaxWidth())
-            TimelineFrames(state, onFrameClick, actions, Modifier.fillMaxWidth().tourTarget(TourTarget.FRAMES))
+            TimelineFrames(
+                state,
+                onFrameClick,
+                actions,
+                thumbnails,
+                Modifier.fillMaxWidth().tourTarget(TourTarget.FRAMES),
+            )
         }
     }
 }
@@ -295,8 +309,9 @@ private fun Chip(
 
 /**
  * The strip of thumbnails, exactly a whole number of them wide, then the add button, which therefore always shows.
- * A thumbnail only has the project's background in this version (T-059 adds the drawing). A long press, then a drag,
- * selects frames ([frameRangeGesture]); while frames are selected a tap checks or unchecks one, and the selected ones
+ * A thumbnail shows the drawing of its frame over the paper, under the border and the check, once [thumbnails] has it
+ * (plan T-059); the strip reports the frames it shows, so only those are drawn. A long press, then a drag, selects
+ * frames ([frameRangeGesture]); while frames are selected a tap checks or unchecks one, and the selected ones
  * have the border and the check of the design. A screen reader selects through the long click action of a thumbnail,
  * then checks and unchecks with a click. Once the frames change, the strip scrolls to the current frame when it
  * is not shown.
@@ -306,6 +321,7 @@ private fun TimelineFrames(
     state: EditorUiState.Ready,
     onFrameClick: (Int) -> Unit,
     actions: EditorTimelineActions,
+    thumbnails: TimelineThumbnails,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme

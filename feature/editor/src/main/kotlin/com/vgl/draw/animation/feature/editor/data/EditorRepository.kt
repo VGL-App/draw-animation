@@ -113,6 +113,13 @@ interface EditorRepository :
     ): PlaybackFrames
 
     /**
+     * Draws the thumbnails of the timeline for [project] (spec editor, KB-1; plan T-059), at its canvas size and with
+     * its background; the layers and the cells are given to each drawing. The photo of the background, if any, is read
+     * here once. Throws [java.io.IOException] when it cannot be read, and [OutOfMemoryError] when it cannot be decoded.
+     */
+    suspend fun openThumbnails(project: Project): FrameThumbnails
+
+    /**
      * Writes [settings] into `project.json` of project [id]; nothing else of it changes. Never throws.
      * [SaveOutcome.GONE] when the project is missing or unreadable: nothing is written then.
      */

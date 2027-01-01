@@ -47,6 +47,7 @@ import com.vgl.draw.animation.feature.editor.drawing.BrushKind
 import com.vgl.draw.animation.feature.editor.drawing.ShapeKind
 import com.vgl.draw.animation.feature.editor.drawing.TextFont
 import com.vgl.draw.animation.feature.editor.navigation.EditorDestination
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.Serializable
@@ -58,6 +59,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * [EditorRoute] with a real [EditorViewModel] over a repository in memory, inside a [NavHost] with the real
@@ -417,6 +419,36 @@ class EditorRouteTest {
         dragTo(onScreen(340f, 960f), onScreen(740f, 960f))
         touch { up() }
         assertColor("the stroke", INK, onScreen(540f, 960f))
+    }
+
+    /**
+     * From the canvas to the strip (plan T-059): a stroke, then the time a frame has to rest, and its thumbnail shows
+     * a new image. That time runs on the main looper, not on the clock of Compose. A rotation keeps the images.
+     */
+    @Test
+    fun stroke_changesTheThumbnail() {
+        fun drawsOfFirst() = repository.thumbnailDraws.count { it.frameId == sampleFrameId(1) }
+        fun middle() = composeRule.onNodeWithTag(EditorTestTags.frame(0)).fetchSemanticsNode().boundsInWindow.center
+        show()
+        composeRule.waitUntil(WAIT_MILLIS) { drawsOfFirst() == 1 }
+        composeRule.waitForIdle()
+        val first = repository.thumbnailDraws.indexOfFirst { it.frameId == sampleFrameId(1) }
+        assertColor("the first image", FakeEditorRepository.thumbnailColor(first), middle())
+
+        drawStroke()
+        ShadowLooper.idleMainLooper(301, TimeUnit.MILLISECONDS)
+        composeRule.waitUntil(WAIT_MILLIS) { drawsOfFirst() == 2 }
+        composeRule.waitForIdle()
+        val second = repository.thumbnailDraws.indexOfLast { it.frameId == sampleFrameId(1) }
+        assertColor("the new image", FakeEditorRepository.thumbnailColor(second), middle())
+
+        composeRule.activityRule.scenario.recreate()
+        show()
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        composeRule.waitForIdle()
+        assertColor("after a rotation", FakeEditorRepository.thumbnailColor(second), middle())
+        assertEquals("not drawn again", 2, drawsOfFirst())
+        assertEquals(1, repository.thumbnailOpens)
     }
 
     /** The activity goes to the background (stopped) or comes back (resumed). */
