@@ -1,7 +1,7 @@
 ---
 ticket: T-072
 title: Ảnh giả trong test không dùng mockk
-status: approved
+status: done
 version: 1
 risk_score: 3
 risk_level: low
@@ -128,3 +128,14 @@ Không có.
 - **Ghi chú:** Duyệt trong phiên ngày 2027-01-01 cùng danh sách RUN-20270101-01, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ.", trả lời câu hỏi: "Anh có duyệt plan T-072, phần thêm nhãn ở plan T-059 và danh sách RUN-20270101-01 (T-072, T-066, T-059), cho tôi merge PR #198 vào nhánh chính để phiên tự chạy bắt đầu ngay, và đóng PR #197 vì nội dung đã nằm trong #198 không?"
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20270101-01, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #199, commit merge `6cd50b7`, 2027-01-01 12:35 UTC).
+- **Nhánh, PR:** `claude/T-072-anh-gia-khong-mockk`, PR #199. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** lấy sáu tệp của mục 3.2 từ nhánh thử `b5ff388`, không sửa gì thêm (commit `fc72019`).
+- **Test viết trước:** không có, theo ngoại lệ trong plan. Chạy lặp năm lần: 0 lần đỏ, mỗi lần 535 test, không dòng "self-attach" nào. `grep -rn "io.mockk"` ở hai module không ra dòng nào.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 3 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
+- **Kết quả CI:** `scripts/check.sh` trên `fc72019`: QUA, 5118 test, 0 lỗi, 286 ảnh. `pr-check` 53137403409 xanh, một vòng. `main-guard` 53139243286 xanh.
+- **Lệch so với plan:** Không có.
+- **Cần người xem:** Không có việc riêng. Lỗi mockk chỉ thấy trên macOS nên lần chạy trên Linux này không chứng minh nó hết; bằng chứng là mục 4.1.
