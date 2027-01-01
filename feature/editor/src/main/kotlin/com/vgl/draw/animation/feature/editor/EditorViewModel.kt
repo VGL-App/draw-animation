@@ -34,6 +34,7 @@ import com.vgl.draw.animation.feature.editor.data.BASIC_EFFECTS_PACK
 import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.data.EffectSetResult
+import com.vgl.draw.animation.feature.editor.data.FrameThumbnails
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.ReferenceImport
 import com.vgl.draw.animation.feature.editor.data.SaveOutcome
@@ -290,6 +291,15 @@ class EditorViewModel @Inject constructor(
     /** Held while the repository draws an onion skin: at most one drawing in memory at a time (plan T-029). */
     private val onionLock = Mutex()
 
+    /** The images of the thumbnails on the timeline, and what draws them ([drawThumbnail]) (plan T-059). */
+    private val thumbnailQueue = EditorThumbnails(viewModelScope, logger) { id -> drawThumbnail(id) }
+
+    /** What the thumbnails of this opening are drawn with; opened by the first drawing. */
+    private var thumbnailSource: FrameThumbnails? = null
+
+    /** The images of the frames on the timeline, by frame; a frame not drawn yet is not in the map (plan T-059). */
+    val thumbnails: StateFlow<Map<FrameId, Bitmap>> = thumbnailQueue.images
+
     /**
      * Packing and writing strokes not saved yet: on the main thread like [viewModelScope], but never cancelled, so
      * strokes being packed or written when the screen goes still reach the project. The time of the pro brushes is
@@ -401,11 +411,40 @@ class EditorViewModel @Inject constructor(
         open()
     }
 
+    /** The timeline shows the thumbnails of the frames [ids], in its order: only these are drawn (plan T-059). */
+    fun onFramesShown(ids: List<FrameId>) {
+        thumbnailQueue.show(ids)
+    }
+
+    /**
+     * The image of frame [id] as it is now, strokes not saved yet included (plan T-059); null when no project is open.
+     * Every packing of the frame is waited for first, and only then, with no suspension in between, is it looked up where
+     * its strokes are: meanwhile it may have been opened, left, or taken out of [unpackedFrames].
+     */
+    private suspend fun drawThumbnail(id: FrameId): Bitmap? {
+        val source = thumbnailSource ?: run {
+            val project = (state.value as? EditorUiState.Ready)?.project ?: return null
+            val opened = repository.openThumbnails(project)
+            // The project may have been opened again meanwhile: what was opened is then not for it.
+            currentCoroutineContext().ensureActive()
+            opened.also { thumbnailSource = it }
+        }
+        while (true) {
+            val packing = packJobs[id] ?: break
+            packing.join()
+        }
+        val current = state.value as? EditorUiState.Ready ?: return null
+        val inMemory = current.frame?.takeIf { it.frameId == id } ?: unpackedFrames[id]
+        return source.draw(id, current.project.layers, editedCells[id].orEmpty(), inMemory)
+    }
+
     /** Opens the project of the destination: when the screen opens, and again from "Try again". */
     fun open() {
         openJob?.cancel()
         frameJob?.cancel()
         onionJob?.cancel()
+        thumbnailQueue.clear()
+        thumbnailSource = null
         // No undo, redo or stroke still waiting applies to the history of the new opening.
         historyGeneration++
         historyJob?.cancel()
@@ -915,6 +954,8 @@ class EditorViewModel @Inject constructor(
             canUndo = history.canUndo,
             canRedo = history.canRedo,
         )
+        // Not the frame of the step, which may have none: a step pushed here changed the open frame (plan T-059).
+        current.frame?.let { thumbnailQueue.changed(it.frameId) }
     }
 
     /**
@@ -1024,6 +1065,7 @@ class EditorViewModel @Inject constructor(
             logger.warn(LOG_TAG, "$name: ${step.label} dropped")
             return
         }
+        thumbnailQueue.changed(frame.frameId)
         // For developers only, as strokes: 50 undos at the info level would push the rest out of a crash report.
         logger.debug(LOG_TAG, "$name: ${step.label}")
         // An undo back to a cell that never had an image leaves nothing to write (plan T-061).
@@ -1253,6 +1295,8 @@ class EditorViewModel @Inject constructor(
             onFailed = { if (playback === run) endPlayback(shownPlaybackFrame() ?: start, failed = true) },
         )
         playback = run
+        // Drawing thumbnails would take time from the frames played (KB-10; plan T-059).
+        thumbnailQueue.pause(true)
         playJob = viewModelScope.launch {
             run.run {
                 while (true) {
@@ -1296,6 +1340,7 @@ class EditorViewModel @Inject constructor(
     private fun endPlayback(index: Int, failed: Boolean) {
         val run = playback ?: return
         playback = null
+        thumbnailQueue.pause(false)
         playJob?.cancel()
         playJob = null
         soundPlayer.stopAll()
@@ -1901,7 +1946,11 @@ class EditorViewModel @Inject constructor(
         // The onion skin shows the visible layers of the frames around: drawn again when they are others (plan
         // T-029). Their order does not change it: only where something is drawn shows.
         if (shownLayers(layers) != shownLayers(current.project.layers)) loadOnion()
+        // The thumbnails show their order too (plan T-059).
+        if (shownInOrder(layers) != shownInOrder(current.project.layers)) thumbnailQueue.changedAll()
     }
+
+    private fun shownInOrder(layers: List<Layer>): List<LayerId> = layers.filter { it.visible }.map { it.id }
 
     private fun shownLayers(layers: List<Layer>): Set<LayerId> = layers.filter { it.visible }.mapTo(HashSet()) { it.id }
 

@@ -113,6 +113,11 @@ internal fun EditorRoute(
         { onPicked, onUnavailable -> rememberReferencePicker(onPicked, onUnavailable) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Read only where a thumbnail is drawn (plan T-059): a new image does not build the screen again.
+    val images = viewModel.thumbnails.collectAsStateWithLifecycle()
+    val thumbnails = remember(viewModel, images) {
+        TimelineThumbnails(of = { images.value[it] }, onShown = viewModel::onFramesShown)
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val show: (String) -> Unit = { message ->
@@ -361,6 +366,7 @@ internal fun EditorRoute(
             onFramesDuplicate = viewModel::onFramesDuplicate,
             onFramesDelete = viewModel::onFramesDelete,
         ),
+        thumbnails = thumbnails,
     )
 }
 
@@ -397,6 +403,8 @@ private fun ResizeForKeyboardWhileShown() {
  * [proBrushUnlock] gives the rewarded ad of the pro brushes, called once while a project is open (spec editor, KB-3);
  * [layerUnlock] the one of layers 6 to 10, the same way (KB-7); [soundPackUnlock] the one of the effect packs (KB-14).
  *
+ * [thumbnails] gives the drawings of the frames to the timeline, also while the tour covers it (plan T-059).
+ *
  * The open sheet covers the timeline and the bottom of the work area, never the top bar. Messages show at the bottom
  * of the work area, or above the top of the area under the top bar while a sheet is open, so the sheet does not hide
  * them.
@@ -426,6 +434,7 @@ internal fun EditorScreen(
     timelineActions: EditorTimelineActions = EditorTimelineActions(),
     soundPackUnlock: @Composable (unlocked: Boolean, onGranted: (Boolean) -> Unit) -> SoundPackUnlock =
         { unlocked, onGranted -> rememberSoundPackUnlock(unlocked, onGranted) },
+    thumbnails: TimelineThumbnails = TimelineThumbnails(),
 ) {
     // In the tree as long as the project is open, sheet or not, so a reward that comes after its dialog closed still
     // reaches the view model.
@@ -503,6 +512,7 @@ internal fun EditorScreen(
                                         onFpsClick = { areaActions.onSheetOpen(EditorSheet.FRAME_RATE) },
                                         onHoldClick = { areaActions.onSheetOpen(EditorSheet.HOLD) },
                                     ),
+                                    thumbnails = thumbnails,
                                 )
                             }
                         }

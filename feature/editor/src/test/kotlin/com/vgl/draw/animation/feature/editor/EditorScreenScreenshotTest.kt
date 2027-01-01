@@ -30,6 +30,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.vgl.draw.animation.core.ads.RewardedAdDialogCard
 import com.vgl.draw.animation.core.designsystem.theme.AppTheme
+import com.vgl.draw.animation.core.designsystem.theme.ProjectBackgroundColors
+import com.vgl.draw.animation.core.project.model.AspectRatio
+import com.vgl.draw.animation.core.project.model.Background
+import com.vgl.draw.animation.core.project.model.BackgroundColor
 import com.vgl.draw.animation.core.project.model.CameraKey
 import com.vgl.draw.animation.core.project.model.CameraSettings
 import com.vgl.draw.animation.core.project.model.Project
@@ -152,8 +156,8 @@ class EditorScreenScreenshotTest {
     }
 
     /**
-     * Frames 3 to 6 selected on the timeline of the design (plan T-030): 8 frames, frame 3 open. The thumbnails show
-     * the paper only: the drawing in them is T-059's.
+     * Frames 3 to 6 selected on the timeline of the design (plan T-030): 8 frames, frame 3 open, the ball of the
+     * design in every thumbnail (plan T-059).
      */
     @Test
     fun timelineMultiselect_light() {
@@ -181,13 +185,55 @@ class EditorScreenScreenshotTest {
     @Composable
     private fun MultiselectScreen(darkTheme: Boolean, statusBar: Dp = 0.dp) {
         val project = sampleProject(frameCount = 8)
+        // The design draws the ball in the secondary color of the theme.
+        val ball = MultiselectBall.getValue(darkTheme)
         Screen(
             darkTheme = darkTheme,
             statusBar = statusBar,
             project = project,
             frameIndex = 2,
             frameSelection = FrameSelection((2..5).map { project.frames[it].id }.toSet(), project.frames[2].id),
+            thumbnails = remember { designThumbnail(ball).let { image -> TimelineThumbnails(of = { image }) } },
         )
+    }
+
+    /**
+     * The drawing of a thumbnail of the design, 36 x 64 dp, at 4 px a dp: "ground" 29 x 1 at (4, 50) and "ball" 8 x 8
+     * at (11, 42) on white (design/context/EditorScreen_timeline-multiselect_light.md).
+     */
+    private fun designThumbnail(ball: Int): Bitmap = Bitmap.createBitmap(144, 256, Bitmap.Config.ARGB_8888).also {
+        it.eraseColor(ProjectBackgroundColors.WHITE)
+        Canvas(it).drawRect(16f, 200f, 132f, 204f, Paint().apply { color = DESIGN_INK })
+        Canvas(it).drawCircle(60f, 184f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ball })
+    }
+
+    /**
+     * The low frame with a 16:9 project on dark paper (plan T-059): every thumbnail has a drawing of its own, the ball
+     * further on and higher frame after frame; frame 3 is open. No design image has this state.
+     */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun timelineThumbnails_small() {
+        val project = sampleProject(
+            aspectRatio = AspectRatio.LANDSCAPE_16_9,
+            background = Background.Solid(BackgroundColor.DARK),
+        )
+        val images = project.frames.withIndex().associate { (index, frame) -> frame.id to wideThumbnail(index) }
+        captureRoboImage("src/test/screenshots/EditorScreen_timeline-thumbnails_small.png") {
+            Screen(
+                darkTheme = false,
+                project = project,
+                frameIndex = 2,
+                thumbnails = TimelineThumbnails(of = images::get),
+            )
+        }
+    }
+
+    private fun wideThumbnail(index: Int): Bitmap = Bitmap.createBitmap(256, 144, Bitmap.Config.ARGB_8888).also {
+        it.eraseColor(ProjectBackgroundColors.DARK)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ProjectBackgroundColors.WHITE }
+        Canvas(it).drawRect(16f, 116f, 240f, 120f, paint)
+        Canvas(it).drawCircle(40f + index % 8 * 25f, 92f - index % 8 * 8f, 20f, paint)
     }
 
     /** The low frame with five layers, the most the sheet holds for free. */
@@ -1168,6 +1214,7 @@ class EditorScreenScreenshotTest {
         referenceImport: ReferenceProgress? = null,
         tour: TourStep? = null,
         lesson: LessonUi? = null,
+        thumbnails: TimelineThumbnails = TimelineThumbnails(),
     ) {
         AppTheme(darkTheme = darkTheme) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -1219,6 +1266,7 @@ class EditorScreenScreenshotTest {
                     layerUnlock = { _, _ -> LayerUnlock(adRequired = true, start = {}) },
                     // And the one of the effect packs: the "Sound" sheet shows the packs locked (plan T-034).
                     soundPackUnlock = { _, _ -> SoundPackUnlock(adRequired = true, start = {}) },
+                    thumbnails = thumbnails,
                 )
             }
         }
@@ -1255,6 +1303,9 @@ class EditorScreenScreenshotTest {
 
         /** Height of the status bar on the design images. */
         val DesignStatusBar = 28.dp
+
+        /** The ball in the thumbnails of `timeline-multiselect`, in the dark theme or not. */
+        val MultiselectBall = mapOf(false to 0xFF2F6FE0.toInt(), true to 0xFF6EA8FF.toInt())
 
         /** The layers of design/context/EditorScreen_layers_light.md. */
         val DesignLayers = sampleLayersProject()
