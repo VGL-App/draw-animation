@@ -1,0 +1,127 @@
+---
+ticket: T-072
+title: Ảnh giả trong test không dùng mockk
+status: draft
+version: 1
+risk_score: 1
+risk_level: low
+token_estimate: 6.0M         # trung vị cỡ S của scripts/token-usage.py estimate (16 task)
+blocking_points: []
+run_order:
+reviewer:
+cross_reviewer:
+approved_at:
+lane:
+---
+
+# PLAN T-072: ẢNH GIẢ TRONG TEST KHÔNG DÙNG MOCKK
+
+## 1. Tóm tắt
+
+Bốn lớp test của `:feature:lessons` và `:feature:projects` dùng mockk chỉ để có một `ImageBitmap`. Mockk đôi khi không gắn được vào JVM trên máy dev, làm test đỏ oan. Plan thay bằng một lớp giả viết tay `FakeImageBitmap` ở mỗi module. Chỉ sửa test, không sửa code của app. Đã chạy thử.
+
+## 2. Hiểu yêu cầu
+
+| Kịch bản | Tiêu chí chấp nhận | Cách hiểu của AI |
+| --- | --- | --- |
+| KB-1 (spec bài học) | Ảnh bài nạp và thử lại khi lỗi, như hiện nay | Hành vi của app không đổi. Test đang kiểm nó phải chạy ổn định |
+| Ticket | Các test này không còn cần mockk để có một ảnh giả | Không còn `io.mockk` trong test của hai module. Giữ mọi câu khẳng định |
+
+Thiết kế tham chiếu: Không có thiết kế riêng.
+
+ADR liên quan: ADR-0033 (test đỏ vì môi trường thì sửa phần dựng, không đổi câu khẳng định).
+
+## 3. Giải pháp
+
+### 3.1. Cách làm
+
+Thêm `FakeImageBitmap : ImageBitmap` vào thư mục test của mỗi module: 1 × 1, `ColorSpaces.Srgb`, `Argb8888`, `readPixels` và `prepareToDraw` không làm gì. Lớp không khai `equals`, nên mỗi ảnh chỉ bằng chính nó, đúng điều `assertSame` cần.
+
+- Không dùng `ImageBitmap(1, 1)` thật: ba lớp ViewModel test chạy trên JVM không có Robolectric, nên không tạo được `Bitmap`.
+- Mỗi module một bản: hai feature không phụ thuộc nhau, và một lớp 20 dòng chưa đáng đưa vào module core.
+- Không bỏ thư viện mockk: `:core:ads` và `:core:config` còn dùng, và nó khai trong `build-logic/`.
+
+### 3.2. Danh sách file
+
+| Thao tác | Đường dẫn | Nội dung thay đổi |
+| --- | --- | --- |
+| Tạo | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/FakeImageBitmap.kt` | Ảnh giả |
+| Tạo | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/FakeImageBitmap.kt` | Ảnh giả |
+| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsViewModelTest.kt` | `image()` trả `FakeImageBitmap()` |
+| Sửa | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsViewModelTest.kt` | Như trên |
+| Sửa | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/create/NewProjectViewModelTest.kt` | Như trên |
+| Sửa | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/create/NewProjectRouteTest.kt` | Ảnh của `preparedPhoto` |
+
+### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
+
+- Cờ tính năng: Không có
+- Quảng cáo: Không chạm
+- Sự kiện phân tích: Không chạm
+- File R2: Không chạm
+- **Quyền truy cập:** Không thêm
+- **Thư viện và SDK:** Không thêm
+
+### 3.4. Phương án dự phòng
+
+Không có.
+
+### 3.5. Hành vi đã có bị đổi
+
+Không có. Plan không sửa code ngoài thư mục test, và không câu khẳng định nào đổi.
+
+## 4. Kiểm thử
+
+| Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
+| --- | --- | --- |
+| KB-1: ảnh bài nạp một lần, lỗi thì thử lại | Unit test có sẵn | `LessonsViewModelTest.thumbnail_loadsOnce`, `LessonsViewModelTest.thumbnail_failureTriedAgain` qua, không đổi câu khẳng định |
+| Test của `:feature:projects` như cũ | Unit test có sẵn | `ProjectsViewModelTest`, `NewProjectViewModelTest`, `NewProjectRouteTest` qua, không đổi câu khẳng định |
+| Không còn mockk ở hai module | Lệnh tìm | `grep -rn "io.mockk" feature/lessons/src feature/projects/src` không ra dòng nào |
+| Chạy ổn định | Chạy lặp | Năm lần liền `./gradlew :feature:lessons:testDebugUnitTest --rerun :feature:projects:testDebugUnitTest --rerun`, ghi số lần đỏ vào nhật ký |
+
+**Ngoại lệ viết test trước:** toàn bộ plan. Plan chỉ đổi phần dựng của test có sẵn. Lỗi cần sửa do môi trường và lúc có lúc không, nên không có test nào đỏ chắc chắn trước khi sửa.
+
+### 4.1. Chạy thử
+
+Không bắt buộc (E dưới 2), nhưng đã thử ngày 2027-01-01 trên máy dev macOS, nơi lỗi xảy ra. Nhánh `trial/T-072-anh-gia-khong-mockk`, SHA `b5ff388a621d128dbe9f9f65ab245259164c7902`.
+
+- **Trước khi sửa:** nhánh chính đỏ 2 trên 4 lần (ticket, 2026-12-26). Ngày 2027-01-01 lỗi này làm đỏ một lượt `scripts/check.sh` của code thử T-066.
+- **Sau khi sửa:** `./gradlew :feature:lessons:testDebugUnitTest --rerun :feature:projects:testDebugUnitTest --rerun --continue --max-workers=4`, năm lần liền: 0 lần đỏ, mỗi lần 535 test. ktlint của hai module qua.
+- **Lưu ý về lệnh:** `--rerun` chỉ áp cho task đứng ngay trước nó, nên ghi sau từng task. Ghi một lần ở cuối thì `:feature:lessons` không chạy lại. Kiểm bằng dòng "2 executed" ở cuối log.
+- **Chưa chạy:** `scripts/check.sh`, CI.
+
+## 5. Chấm rủi ro
+
+**Điểm chặn bị chạm:** Không có
+
+| Tiêu chí | Điểm (0 đến 3) | Lý do |
+| --- | --- | --- |
+| A. Phạm vi thay đổi | 1 | Sáu file test ở hai module, không có code của app |
+| B. Độ rõ của yêu cầu | 0 | Ticket nêu đúng cách làm và bốn file |
+| C. Khả năng kiểm chứng tự động | 0 | Chính các test này |
+| D. Ảnh hưởng chéo | 0 | Không task nào đang chờ sửa các file này |
+| E. Độ mới của kỹ thuật | 0 | Lớp giả viết tay như mọi lớp giả khác của dự án |
+| **Tổng** | 1 | **Mức: Thấp** |
+
+## 6. Ảnh hưởng chéo
+
+- File hoặc thành phần dùng chung bị chạm: không có.
+- Task khác có thể xung đột: không có. T-066 và T-059 chỉ sửa `:feature:editor`.
+- Đề xuất thứ tự chạy: đầu danh sách, để các lượt `scripts/check.sh` sau đó không đỏ vì lỗi này.
+
+## 7. Điều kiện dừng riêng
+
+Phải sửa một câu khẳng định hay code của app để test qua thì dừng.
+
+## 8. Câu hỏi cho người duyệt
+
+Không có.
+
+## 9. Quyết định duyệt
+
+<!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
+
+- **Quyết định:**
+- **Người duyệt:**
+- **Ghi chú:**
+
+## 10. Nhật ký thực hiện
