@@ -1,16 +1,16 @@
 ---
 ticket: T-072
 title: Ảnh giả trong test không dùng mockk
-status: draft
+status: approved
 version: 1
 risk_score: 3
 risk_level: low
 token_estimate: 6.0M         # trung vị cỡ S của scripts/token-usage.py estimate (16 task)
 blocking_points: []
 run_order:
-reviewer:
+reviewer: Nhật
 cross_reviewer:
-approved_at:
+approved_at: 2027-01-01
 lane:
 ---
 
@@ -123,8 +123,8 @@ Không có.
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật
+- **Ghi chú:** Duyệt trong phiên ngày 2027-01-01 cùng danh sách RUN-20270101-01, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ.", trả lời câu hỏi: "Anh có duyệt plan T-072, phần thêm nhãn ở plan T-059 và danh sách RUN-20270101-01 (T-072, T-066, T-059), cho tôi merge PR #198 vào nhánh chính để phiên tự chạy bắt đầu ngay, và đóng PR #197 vì nội dung đã nằm trong #198 không?"
 
 ## 10. Nhật ký thực hiện

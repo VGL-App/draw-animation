@@ -300,6 +300,7 @@ E là 1 nên không bắt buộc chạy `scripts/check.sh`. Lần thử ba (2027
 - **Quyết định:** Duyệt
 - **Người duyệt:** Nhật, **duyệt chéo:** Nhật (nhóm chỉ có một dev)
 - **Ghi chú:** Duyệt trong phiên ngày 2027-01-01, AI ghi theo lời đồng ý nguyên văn: "Duyệt toàn bộ." Đó là trả lời câu hỏi: "Anh có duyệt plan T-066 và plan T-059, nhận luôn phần duyệt chéo cho cả hai, cho tôi merge PR #196, #193 và #194 vào nhánh chính khi CI xanh, và viết plan cho T-072 không?"
+- **Thêm sau khi duyệt:** nhãn KB-1, KB-9 ở hai dòng bảng test của mục 4. Anh Nhật duyệt ngày 2027-01-01, nguyên văn: "Duyệt toàn bộ.", trả lời câu hỏi: "Anh có duyệt plan T-072, phần thêm nhãn ở plan T-059 và danh sách RUN-20270101-01 (T-072, T-066, T-059), cho tôi merge PR #198 vào nhánh chính để phiên tự chạy bắt đầu ngay, và đóng PR #197 vì nội dung đã nằm trong #198 không?"
 
 ## 10. Nhật ký thực hiện
 
