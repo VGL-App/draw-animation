@@ -173,7 +173,8 @@ Tiêu chí chấp nhận:
 - [ ] Khi phần màn dành cho Bài học thấp dưới 360 dp (điện thoại xoay ngang) thì không có thanh quảng cáo đáy (câu hỏi 18).
 - [ ] Khi vị trí ô quảng cáo trong lưới bật thì danh sách có một ô quảng cáo sau mỗi 4 thẻ bài, ô quảng cáo tách bạch với thẻ bài (câu hỏi 11).
 - [ ] Khi vị trí quảng cáo ở màn Hoàn thành bài học bật thì quảng cáo nằm dưới dòng tóm tắt, cách nút "Next lesson" ít nhất 24 dp ở mọi cỡ chữ.
-- [ ] Khi một vị trí tắt từ xa thì chỗ của nó không còn, không để khoảng trống, trừ màn Hoàn thành bài học đang mở: chỗ quảng cáo giữ tới khi rời màn để nút không dời chỗ (câu hỏi 21); thẻ bài và nút không đổi chỗ khi quảng cáo nạp xong hay nạp lỗi ở màn Hoàn thành bài học (nút ghim đáy).
+- [ ] Khi một vị trí tắt từ xa thì chỗ của nó không còn, không để khoảng trống, trừ màn Hoàn thành bài học đang mở: chỗ quảng cáo đã hiện được giữ để nội dung không xê dịch (câu hỏi 21).
+- [ ] Thẻ bài và nút không đổi chỗ khi quảng cáo nạp xong hay nạp lỗi ở màn Hoàn thành bài học (nút ghim đáy).
 - [ ] Khi đang ở trạng thái đang tải hay lỗi của màn Bài học thì không có thanh quảng cáo đáy và ô quảng cáo trong lưới (thiết kế hai trạng thái này không có, câu hỏi 11).
 
 ### KB-10. Tắt bài học từ xa
@@ -333,7 +334,7 @@ Khóa Remote Config khác (không phải cờ): `lessons_content_version`, thư 
     - Đề xuất của AI: vẫn hiện màn Hoàn thành, kèm thông báo và nút "Try again" (plan T-053, câu hỏi 2).
     - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2026-12-31, trong phiên).
 21. **Vị trí quảng cáo ở màn Hoàn thành bị tắt từ xa khi màn đang mở thì chỗ của nó ra sao?**
-    - Đề xuất của AI: giữ chỗ tới khi rời màn, để "Next lesson" và các nút khác không dời chỗ dưới ngón tay. Lần mở sau thì không còn chỗ.
+    - Đề xuất của AI: giữ chỗ tới khi rời màn, để nội dung không xê dịch. Màn được dựng lại (xoay máy, mở lại) thì không còn chỗ.
     - Trả lời: Đồng ý đề xuất của AI (anh Nhật, 2027-01-01, trong phiên).
 
 ## 10. Lịch sử
