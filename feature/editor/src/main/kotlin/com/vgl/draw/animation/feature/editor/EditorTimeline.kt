@@ -45,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -296,7 +297,8 @@ private fun Chip(
  * The strip of thumbnails, exactly a whole number of them wide, then the add button, which therefore always shows.
  * A thumbnail only has the project's background in this version (T-059 adds the drawing). A long press, then a drag,
  * selects frames ([frameRangeGesture]); while frames are selected a tap checks or unchecks one, and the selected ones
- * have the border and the check of the design. Once the frames change, the strip scrolls to the current frame when it
+ * have the border and the check of the design. A screen reader selects through the long click action of a thumbnail,
+ * then checks and unchecks with a click. Once the frames change, the strip scrolls to the current frame when it
  * is not shown.
  */
 @Composable
@@ -334,6 +336,7 @@ private fun TimelineFrames(
             listState.scrollToItem(max(0, if (before) current else current - shown + 1))
         }
         val selection = state.frameSelection
+        val selectFrames = stringResource(R.string.editor_select_frames)
         Row(
             modifier = Modifier.fillMaxHeight().padding(horizontal = FramesSidePadding),
             horizontalArrangement = Arrangement.spacedBy(FrameGap),
@@ -368,12 +371,22 @@ private fun TimelineFrames(
                             )
                             .selectable(
                                 selected = if (selection != null) checked else isCurrent,
-                                role = Role.Tab,
+                                // A selected tab takes no click from a screen reader, so it could not be unchecked.
+                                role = if (selection != null) Role.Checkbox else Role.Tab,
                                 onClick = {
                                     if (selection != null) actions.onFrameToggle(index) else onFrameClick(index)
                                 },
                             )
-                            .semantics { contentDescription = description },
+                            .semantics {
+                                contentDescription = description
+                                // For screen readers only: the finger's long press is frameRangeGesture's.
+                                if (selection == null) {
+                                    onLongClick(label = selectFrames) {
+                                        actions.onFrameLongPress(index)
+                                        true
+                                    }
+                                }
+                            },
                     ) {
                         if (checked) FrameCheck(index, Modifier.align(Alignment.TopEnd))
                     }
