@@ -313,7 +313,7 @@ E là 1 nên không bắt buộc chạy `scripts/check.sh`. Lần thử ba (2027
 - **Đã làm:** áp code thử `054ac87` lên nhánh chính đã có T-066, không xung đột: khung rỗng và test `88152e0`, code `769c424`, ảnh `55ecd9e`. Khác nhánh thử: chú thích của `TimelineThumbnails` (mục 4.1) và ảnh ghi lại trên Linux.
 - **Test viết trước:** test JVM mọi module trên khung rỗng: 54 đỏ, đúng bằng số test mới. File test không đổi sau commit test. Có code: 1377 test của `:feature:editor`, 0 lỗi.
 - **Rà soát độc lập:** 0 chặn, 0 nên sửa, 4 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
-- **Kết quả CI:** `scripts/check.sh` trên `55ecd9e`: QUA, 5178 test, 0 lỗi, 287 ảnh. `pr-check` 53146207505 xanh, một vòng. `main-guard`: @@MG@@.
+- **Kết quả CI:** `scripts/check.sh` trên `55ecd9e`: QUA, 5178 test, 0 lỗi, 287 ảnh. `pr-check` 53146207505 xanh, một vòng. `main-guard`: 53148672531 xanh.
 - **Ảnh:** lệnh ghi ảnh chỉ đổi đúng bốn ảnh của mục 3.2. `design-compare`: sáng 3,4%, tối 9,2%; phần lệch gần như đều ngoài dải khung.
 - **Lệch so với plan:** Không có.
 - **Cần người xem:** độ mượt khi vẽ, cuộn dải và nhịp phát trên máy thật (dòng cuối bảng mục 4).
