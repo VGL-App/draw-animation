@@ -5,12 +5,12 @@ feature: lessons
 spec: features/lessons/spec.md
 scenarios: [KB-3]
 owner: Nhật
-status: backlog
+status: planned
 risk: medium
 size: S
-depends_on: [T-052]
+depends_on: [T-052, T-075]
 sprint:
-plan:
+plan: features/lessons/plans/T-073-du-an-bai-hoc-hong.md
 auto_run:
 created: 2026-12-26
 ---
@@ -30,7 +30,7 @@ Sau khi xong: dự án bài học không bao giờ hiện trong danh sách dự 
 
 **Không bao gồm:**
 
-- Cách làm lại từ đầu một bài đang dở mà dự án bị hỏng (plan T-052, câu hỏi 2).
+- Cách làm lại từ đầu một bài đang dở mà dự án bị hỏng (T-075, chạy trước ticket này).
 
 ## Rủi ro sơ bộ
 

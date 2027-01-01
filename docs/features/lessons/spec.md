@@ -112,6 +112,7 @@ Tiêu chí chấp nhận:
 Trường hợp đặc biệt:
 
 - [ ] Khi nội dung bài trên máy chủ đã đổi sang bản mới trong lúc người dùng làm dở thì bài đang làm dở vẫn mở bằng bản cũ đã có trên máy cho tới khi người dùng làm xong hay làm lại (câu hỏi 5).
+- [ ] Khi chạm bài đang làm dở mà tranh của bài bị hỏng, không đọc được, thì app báo rõ và cho làm lại từ bước 1; tranh hỏng chỉ bị xóa khi người dùng chọn làm lại, và sau khi bài mới đã dựng xong và được ghi là bài đang làm (câu hỏi 8).
 
 ### KB-5. Hoàn thành bài học
 
@@ -204,6 +205,7 @@ Tiêu chí chấp nhận:
 | `ExportScreen` (feature export) | `options` | Xuất hoạt hình của bài | KB-7 |
 | `LessonsScreen` | `opening` (tối, sáng) | Hộp thoại "Opening lesson…" có vòng chờ | KB-3 |
 | `LessonsScreen` | `open-failed` (tối, sáng) | Hộp thoại lỗi mở bài, "Cancel" và "Try again" | KB-3 |
+| `LessonsScreen`, `LessonDoneScreen` | Tranh của bài dở bị hỏng (không có frame riêng, dùng bố cục của `open-failed`) | Hộp thoại báo tranh hỏng, "Cancel" và "Start over" | KB-4, KB-6 |
 | `LessonDoneScreen` | `last-lesson` (tối, sáng) | Màn Hoàn thành của bài cuối, không có "Next lesson" | KB-5, KB-6 |
 
 - Thiết kế bổ sung ngày 2026-11-21, anh Nhật duyệt ngày 2026-11-21 (chọn "Duyệt" trong phiên): `LessonsScreen` `opening` và `open-failed` (câu hỏi 6), `LessonDoneScreen` `last-lesson` (câu hỏi 9). Bố cục màn gập mở ra không có frame (câu hỏi 16).
@@ -298,6 +300,7 @@ Khóa Remote Config khác (không phải cờ): `lessons_content_version`, thư 
 8. **Chạm lại bài đang dở hay bài đã xong thì sao?**
    - Đề xuất của AI: bài dở mở lại đúng bước và các nét đã vẽ (KB-4). Bài đã xong mở lại từ bước 1 với khung dựng sẵn ban đầu (làm lại), nhãn "Done" giữ nguyên; hoạt hình lần trước không giữ. Không có nút "làm lại" riêng cho bài dở ở bản đầu.
    - Trả lời: Đồng ý đề xuất của AI.
+   - Bổ sung 2027-01-01 (T-075): trừ khi tranh của bài dở bị hỏng, không đọc được; khi đó hộp thoại có nút làm lại từ đầu. Anh Nhật đồng ý trong phiên.
 9. **"Next lesson" là bài nào, bài cuối thì sao, và số trong "Lesson 1" đếm thế nào?** Thẻ ghi "Basics · 1" (số trong nhóm), màn Hoàn thành ghi "Lesson 1" (có thể là số trong cả thư viện).
    - Đề xuất của AI: bài tiếp là bài kế theo thứ tự thư viện (hết nhóm thì sang bài đầu nhóm sau), kể cả khi bài đó đã xong; bài cuối không có nút "Next lesson", dòng tóm tắt bỏ phần bài tiếp. "Lesson <số>" là số thứ tự trong cả thư viện. Thiết kế cần thêm ảnh màn Hoàn thành của bài cuối.
    - Trả lời: Đồng ý đề xuất của AI.
@@ -351,3 +354,4 @@ Khóa Remote Config khác (không phải cờ): `lessons_content_version`, thư 
 | 2026-12-30 | AI | Thêm tiêu chí KB-9: màn thấp dưới 360 dp thì không có thanh quảng cáo đáy, câu hỏi 18. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời câu hỏi "Anh có đồng ý cả bốn đề xuất của T-051 và cho tôi soạn plan T-053 không?": "Đồng ý triển khai tiếp theo các đề xuất của AI." |
 | 2026-12-31 | AI | Thêm tiêu chí KB-5 (không lưu được dấu đã xong) và KB-6 (câu "You finished every lesson"), câu hỏi 19, 20. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời câu hỏi có phần "đồng ý ba đề xuất của T-053 (gồm hai câu thêm vào spec bài học)": "Duyệt toàn bộ. Tiếp tục theo đề xuất của AI." |
 | 2027-01-01 | AI | KB-9: màn Hoàn thành đang mở giữ chỗ quảng cáo khi khóa bị tắt, câu hỏi 21. Mục 6: `group` của `lesson_complete` có giá trị `unknown`. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên, trả lời câu hỏi "Anh có đồng ý các đề xuất ở mục 1 tới 4 (gồm hai chỗ sửa spec bài học), và cho tôi xóa ba nhánh trên GitHub `claude/T-051-quang-cao-bai-hoc`, `claude/T-053-hoan-thanh-bai-hoc`, `trial/T-051-quang-cao-bai-hoc` cùng worktree và nhánh thử T-051 trên máy này không?": "Duyệt và đồng ý triển khai theo các đề xuất của AI." |
+| 2027-01-01 | AI | Thêm trường hợp đặc biệt của KB-4 (bài dở có tranh hỏng thì cho làm lại), ngoại lệ ở câu hỏi 8, một dòng ở mục 4. Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Đồng ý duyệt toàn bộ", trả lời câu hỏi: "Anh có đồng ý cả 7 đề xuất và duyệt ba plan T-075 (#206), T-073 (#203), T-069 (#204) không?", với đề xuất 1 là thêm ca này vào spec |
