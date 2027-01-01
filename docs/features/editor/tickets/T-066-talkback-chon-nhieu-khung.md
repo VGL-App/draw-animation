@@ -5,12 +5,12 @@ feature: editor
 spec: features/editor/spec.md
 scenarios: [KB-9]
 owner: Nhật
-status: backlog
-risk: low
+status: approved
+risk: medium
 size: S
 depends_on: [T-030]
 sprint:
-plan:
+plan: features/editor/plans/T-066-talkback-chon-khung.md
 auto_run:
 created: 2026-12-20
 ---
