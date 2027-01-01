@@ -118,7 +118,7 @@ Khung rỗng của bước 3: `readInOrder` trả 0, `nearestTimes` trả danh s
 
 ### 3.4. Phương án dự phòng
 
-Không có phương án khác cho code: cách cũ vẫn nằm trong code và tự chạy khi cách mới lỗi. Bộ giải mã thật đã chạy trên máy ảo Android 12 và Redmi (mục 4.1); máy ảo của CI (API 34) chưa thử, mục 7 nói cách xử lý.
+Không có phương án khác cho code: cách cũ vẫn nằm trong code và tự chạy khi cách mới lỗi. Bộ giải mã thật đã chạy trên máy ảo Android 12, Android 17 và Redmi (mục 4.1); máy ảo của CI (API 34) chưa thử, mục 7 nói cách xử lý.
 
 ### 3.5. Hành vi đã có bị đổi
 
@@ -153,7 +153,7 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 | KB-12, tiêu chí 3: khung sai chỗ | Unit test | `ReferenceVideoReaderTest.firstFrameFarTooLate_slowWay`: `times` từ 0 nhưng `read` trả khung đầu ở giây 11: không ảnh nào từ bộ giải mã, đủ 6 ảnh từ cách cũ |
 | Ghi chậm không bị coi là đứng | Unit test | `ReferenceVideoReaderTest.slowWriting_isNotStuck`: `onImage` làm đồng hồ giả qua 6 giây, rồi một lần `NotYet`: đủ 6 ảnh từ bộ giải mã |
 | Hủy nhập | Unit test | `ReferenceVideoReaderTest.cancelled_closes_slowWayDoesNotStart`: hủy trong ảnh 2: đúng hai ảnh, đã đóng. `cancelled_whileNothingComes`: bộ giải mã chỉ trả `NotYet`, hủy thì dừng. Cả hai: không có log "Reference decoder", vì hủy không phải lỗi giải mã |
-| Test qua ngay trên khung rỗng | Đối chứng | Khung rỗng của bước 3 (`readInOrder` trả 0) làm mọi ảnh đến từ cách cũ, nên `openFails_allFromTheSlowWay`, `timesFail_allFromTheSlowWay` đọc một video giả tốt trước và khẳng định ảnh của nó từ bộ giải mã |
+| Test qua ngay trên khung rỗng | Đối chứng | Khung rỗng của bước 3 (`readInOrder` trả 0) làm mọi ảnh đến từ cách cũ, nên `openFails_allFromTheSlowWay`, `timesFail_allFromTheSlowWay`, `firstFrameFarTooLate_slowWay` đọc một video giả tốt trước và khẳng định ảnh của nó từ bộ giải mã |
 | Cách cũ không đổi | Unit test có sẵn | Mọi test của `AndroidReferenceReaderTest` qua, không sửa: trên Robolectric bộ giải mã thật không mở được nên chúng đi cách cũ |
 | KB-12, tiêu chí 3: bộ giải mã thật | Test trên emulator, job `ui-test` của `main-guard` | `ReferenceVideoTest.video_readInOrder_timesAndColors`: video 720p sáu màu do `createMp4Exporter` tạo, góc trên trái đen; sáu ảnh đúng màu, đúng góc, và log "Reference decoder: 6 of 6 images" chứng minh không ảnh nào từ cách cũ. `turnedVideo_standsUpright`: cùng dữ liệu, tệp khai xoay 90 độ |
 | Ticket: 30 giây | Kiểm tra thủ công (máy thật: khác, tốc độ bộ giải mã của máy) | Redmi Note 12, bản staging, dự án 12 fps: nhập video dọc 1080p 30 fps dài hơn 10 giây (như TS-20261225-01), đo từ log "Reference: import" tới "Reference: added": dưới 30 giây, log "Reference decoder: 120 of 120 images". Làm lại với video có khung gốc cách nhau 250 khung, ghi số |
@@ -163,12 +163,12 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 
 ### 4.1. Chạy thử
 
-- **Code thử:** nhánh `trial/T-069-nhap-video-nhanh`, commit `f429470`, trên `ae706bf`, đủ theo mục 3.1, gồm `ReferenceVideoReaderTest`, `YuvImageTest`, `ReferenceVideoTest`. Phiên tự chạy vẫn viết test trước theo `auto-run.md`; nhánh này để đối chiếu.
+- **Code thử:** nhánh `trial/T-069-nhap-video-nhanh`, commit `bfa3ef5`, trên `ae706bf`, đủ theo mục 3.1, gồm `ReferenceVideoReaderTest`, `YuvImageTest`, `ReferenceVideoTest`. Khung rỗng ở nhánh `trial/T-069-khung-rong`, commit `29b8668`. So với `f429470` (bản đo trên Redmi), `bfa3ef5` sửa phép kiểm sau `seekTo`: bản cũ bọc thừa một lớp ngoặc nên phép kiểm không chạy.
 - **Cổng chất lượng** trên đúng commit đó, máy dev macOS, hai phần của `scripts/check.sh` chạy riêng: `scripts/tests/run.sh` qua; phần Gradle qua, "Test JVM: 5202 test, 0 lỗi. Ảnh screenshot: 287". Mọi test của `AndroidReferenceReaderTest` qua, không sửa.
-- **Trên khung rỗng** (`readInOrder` trả 0), lần thử trước trên phiên cloud: 13 test đỏ, đúng các test về cách mới. `timesFail` qua ngay, vì vậy mục 4 ghi sẵn đối chứng. Các test thêm sau đó chưa thử trên khung rỗng.
+- **Trên khung rỗng** (`29b8668`): cả 24 test mới đỏ đúng lý do (19 của `ReferenceVideoReaderTest`, 5 của `YuvImageTest`), 13 test của `AndroidReferenceReaderTest` xanh, `ReferenceVideoTest` biên dịch được.
 - **Robolectric:** `AndroidVideoFrames.open` ném `IOException` "no video track", nên test JVM không chạm bộ giải mã thật.
-- **Bộ giải mã thật:** `ReferenceVideoTest` đạt 2/2 trên máy ảo Android 12 (API 31).
-- **Đo trên Redmi** (video tự tạo: 1080p dọc khai xoay, 30 fps, 17 Mbit/s, dài 12 giây; dự án 12 fps, 120 ảnh; mỗi ô hai lần liên tiếp; cách cũ đo một lần trên bản debug):
+- **Bộ giải mã thật:** `ReferenceVideoTest` đạt 2/2 trên máy ảo Android 12 (API 31) và Android 17 (API 37), với `bfa3ef5`.
+- **Đo trên Redmi**, với `f429470` (video tự tạo: 1080p dọc khai xoay, 30 fps, 17 Mbit/s, dài 12 giây; dự án 12 fps, 120 ảnh; mỗi ô hai lần liên tiếp; cách cũ đo một lần trên bản debug):
 
 | Video | Cách mới, bản không debug | Cách mới, bản debug | Cách cũ |
 | --- | --- | --- | --- |
