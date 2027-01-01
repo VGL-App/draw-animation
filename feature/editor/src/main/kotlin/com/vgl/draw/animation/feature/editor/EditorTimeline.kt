@@ -1,5 +1,6 @@
 package com.vgl.draw.animation.feature.editor
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +43,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -48,10 +54,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import com.vgl.draw.animation.core.designsystem.theme.Spacing
+import com.vgl.draw.animation.core.project.model.FrameId
 import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 
 // Numbers of design/context/EditorScreen_drawing-no-ad_*.md that have no Spacing token.
 internal val ControlsHeight = 52.dp
@@ -81,7 +92,8 @@ private const val FRAMES_BEFORE_CURRENT = 3
  * are selected ([EditorUiState.Ready.frameSelection]) the bar of the selection takes the place of the row of buttons
  * (plan T-030). Choosing a frame, the onion chip ([onOnionClick]) and [actions] work in this version. While the
  * animation plays ([EditorUiState.Ready.playback]) the "Loop" chip takes the place of the onion chip, play becomes
- * stop, and the counter and the strip follow the frame playing (plan T-035).
+ * stop, and the counter and the strip follow the frame playing (plan T-035). [thumbnails] gives the drawings of the
+ * frames (plan T-059).
  */
 @Composable
 internal fun EditorTimeline(
@@ -91,6 +103,7 @@ internal fun EditorTimeline(
     modifier: Modifier = Modifier,
     onOnionClick: () -> Unit = {},
     actions: EditorTimelineActions = EditorTimelineActions(),
+    thumbnails: TimelineThumbnails = TimelineThumbnails(),
 ) {
     val background = modifier
         .fillMaxWidth()
@@ -105,7 +118,13 @@ internal fun EditorTimeline(
     }
     if (oneRow) {
         Row(background.height(OneRowHeight), verticalAlignment = Alignment.CenterVertically) {
-            TimelineFrames(state, onFrameClick, actions, Modifier.weight(1f).tourTarget(TourTarget.FRAMES))
+            TimelineFrames(
+                state,
+                onFrameClick,
+                actions,
+                thumbnails,
+                Modifier.weight(1f).tourTarget(TourTarget.FRAMES),
+            )
             controls(Modifier.width(OneRowControlsWidth))
         }
     } else {
@@ -114,7 +133,13 @@ internal fun EditorTimeline(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
             controls(Modifier.fillMaxWidth())
-            TimelineFrames(state, onFrameClick, actions, Modifier.fillMaxWidth().tourTarget(TourTarget.FRAMES))
+            TimelineFrames(
+                state,
+                onFrameClick,
+                actions,
+                thumbnails,
+                Modifier.fillMaxWidth().tourTarget(TourTarget.FRAMES),
+            )
         }
     }
 }
@@ -295,8 +320,9 @@ private fun Chip(
 
 /**
  * The strip of thumbnails, exactly a whole number of them wide, then the add button, which therefore always shows.
- * A thumbnail only has the project's background in this version (T-059 adds the drawing). A long press, then a drag,
- * selects frames ([frameRangeGesture]); while frames are selected a tap checks or unchecks one, and the selected ones
+ * A thumbnail shows the drawing of its frame over the paper, under the border and the check, once [thumbnails] has it
+ * (plan T-059); the strip reports the frames it shows, so only those are drawn. A long press, then a drag, selects
+ * frames ([frameRangeGesture]); while frames are selected a tap checks or unchecks one, and the selected ones
  * have the border and the check of the design. A screen reader selects through the long click action of a thumbnail,
  * then checks and unchecks with a click. Once the frames change, the strip scrolls to the current frame when it
  * is not shown.
@@ -306,6 +332,7 @@ private fun TimelineFrames(
     state: EditorUiState.Ready,
     onFrameClick: (Int) -> Unit,
     actions: EditorTimelineActions,
+    thumbnails: TimelineThumbnails,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -335,6 +362,15 @@ private fun TimelineFrames(
             val before = current < visible.first().index
             listState.scrollToItem(max(0, if (before) current else current - shown + 1))
         }
+        // By the key of each thumbnail, its frame: its index may already be another frame's once the frames change. A strip
+        // not laid out yet shows nothing, which is no report.
+        val onShown by rememberUpdatedState(thumbnails.onShown)
+        LaunchedEffect(listState) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { FrameId(it.key as String) } }
+                .filter { it.isNotEmpty() }
+                .distinctUntilChanged()
+                .collect { onShown(it) }
+        }
         val selection = state.frameSelection
         val selectFrames = stringResource(R.string.editor_select_frames)
         Row(
@@ -354,7 +390,8 @@ private fun TimelineFrames(
             ) {
                 items(count = project.frames.size, key = { project.frames[it].id.value }) { index ->
                     val isCurrent = index == current
-                    val checked = selection != null && project.frames[index].id in selection.ids
+                    val frameId = project.frames[index].id
+                    val checked = selection != null && frameId in selection.ids
                     val description = stringResource(R.string.editor_frame, index + 1)
                     Box(
                         Modifier
@@ -362,6 +399,7 @@ private fun TimelineFrames(
                             .testTag(EditorTestTags.frame(index))
                             .clip(thumbShape)
                             .background(paper)
+                            .drawBehind { thumbnails.of(frameId)?.let { drawThumbnail(it) } }
                             .then(
                                 when {
                                     checked -> Modifier.border(CurrentFrameBorder, colors.secondary, thumbShape)
@@ -410,6 +448,11 @@ private fun TimelineFrames(
             }
         }
     }
+}
+
+/** The image of a frame over the whole thumbnail: both have the shape of the canvas. */
+private fun DrawScope.drawThumbnail(image: Bitmap) {
+    drawImage(image.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
 }
 
 /** A dashed outline with rounded corners, drawn inside the bounds. */

@@ -44,6 +44,7 @@ import com.vgl.draw.animation.feature.editor.data.EditorRepository
 import com.vgl.draw.animation.feature.editor.data.EffectPack
 import com.vgl.draw.animation.feature.editor.data.EffectSetFailure
 import com.vgl.draw.animation.feature.editor.data.EffectSetResult
+import com.vgl.draw.animation.feature.editor.data.FrameThumbnails
 import com.vgl.draw.animation.feature.editor.data.MusicFile
 import com.vgl.draw.animation.feature.editor.data.PlaybackFrames
 import com.vgl.draw.animation.feature.editor.data.RecordedVoice
@@ -747,6 +748,80 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
     }
 
     /**
+     * One drawing of a thumbnail (plan T-059): the frame, the visible layers in their order, the layers of `edited`, and
+     * whether the frame was given in memory.
+     */
+    data class ThumbnailDraw(
+        val frameId: FrameId,
+        val visible: List<LayerId>,
+        val edited: Set<LayerId>,
+        val inMemory: Boolean,
+    )
+
+    /**
+     * The thumbnails (plan T-059), apart from [calls] and [rendered]. [thumbnailOpens] counts the calls of
+     * [openThumbnails], which throws [thumbnailOpenFails] while it is set. [thumbnailDraws] lists every drawing as soon
+     * as it begins; it answers a small image in [thumbnailColor] of its number (from 0), or throws [thumbnailFails]
+     * while that is set. After [holdThumbnails] each drawing waits for [releaseThumbnail] of its number or for
+     * [releaseThumbnails], even when its caller was cancelled meanwhile, as a cell being decoded; what it throws is
+     * read after that wait. [maxActiveThumbnails] is the most drawings ever running at once.
+     */
+    var thumbnailOpens = 0
+        private set
+    var thumbnailOpenFails: Throwable? = null
+    val thumbnailDraws = mutableListOf<ThumbnailDraw>()
+    var thumbnailFails: Throwable? = null
+    var maxActiveThumbnails = 0
+        private set
+    private var activeThumbnails = 0
+    private var holdingThumbnails = false
+    private val thumbnailGates = mutableMapOf<Int, CompletableDeferred<Unit>>()
+
+    fun holdThumbnails() {
+        holdingThumbnails = true
+    }
+
+    fun releaseThumbnail(call: Int) {
+        thumbnailGates.getOrPut(call) { CompletableDeferred() }.complete(Unit)
+    }
+
+    /** Lets every drawing go on; the ones after it no longer wait. */
+    fun releaseThumbnails() {
+        holdingThumbnails = false
+        thumbnailGates.values.toList().forEach { it.complete(Unit) }
+    }
+
+    override suspend fun openThumbnails(project: Project): FrameThumbnails {
+        thumbnailOpens++
+        thumbnailOpenFails?.let { throw it }
+        return object : FrameThumbnails {
+            override suspend fun draw(
+                frameId: FrameId,
+                layers: List<Layer>,
+                edited: Map<LayerId, ByteArray>,
+                inMemory: FrameContent?,
+            ): Bitmap {
+                val call = thumbnailDraws.size
+                val visible = layers.filter { it.visible }.map { it.id }
+                thumbnailDraws += ThumbnailDraw(frameId, visible, edited.keys, inMemory != null)
+                activeThumbnails++
+                maxActiveThumbnails = maxOf(maxActiveThumbnails, activeThumbnails)
+                try {
+                    if (holdingThumbnails) {
+                        val gate = thumbnailGates.getOrPut(call) { CompletableDeferred() }
+                        withContext(NonCancellable) { gate.await() }
+                    }
+                    thumbnailFails?.let { throw it }
+                } finally {
+                    activeThumbnails--
+                }
+                return Bitmap.createBitmap(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, Bitmap.Config.ARGB_8888)
+                    .also { it.eraseColor(thumbnailColor(call)) }
+            }
+        }
+    }
+
+    /**
      * Every [saveOnionSkin] call, in order; not in [calls]. It ends with [saveOnionOutcome]; one that ends
      * [SaveOutcome.SAVED] keeps the settings in [project], as the next opening reads them.
      */
@@ -1003,6 +1078,11 @@ class FakeEditorRepository(var project: Project? = sampleProject()) : EditorRepo
         private const val PNG_QUALITY = 100
 
         const val DEMO_WIDTH = 9
+        const val THUMBNAIL_WIDTH = 9
+        const val THUMBNAIL_HEIGHT = 16
+
+        /** The color of the image the drawing of a thumbnail number [call] answers: no two alike for 200 drawings. */
+        fun thumbnailColor(call: Int): Int = OPAQUE or 0xC00000 or ((call % 200 + 20) shl 8)
 
         fun demoColor(index: Int): Int = OPAQUE or ((index + 1) shl 8)
 
