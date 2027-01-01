@@ -3,7 +3,7 @@ ticket: T-072
 title: Ảnh giả trong test không dùng mockk
 status: draft
 version: 1
-risk_score: 1
+risk_score: 3
 risk_level: low
 token_estimate: 6.0M         # trung vị cỡ S của scripts/token-usage.py estimate (16 task)
 blocking_points: []
@@ -29,7 +29,7 @@ Bốn lớp test của `:feature:lessons` và `:feature:projects` dùng mockk ch
 
 Thiết kế tham chiếu: Không có thiết kế riêng.
 
-ADR liên quan: ADR-0033 (test đỏ vì môi trường thì sửa phần dựng, không đổi câu khẳng định).
+ADR liên quan: ADR-0033 (gần nghĩa: test đỏ vì máy chạy thì sửa phần dựng, không đổi câu khẳng định).
 
 ## 3. Giải pháp
 
@@ -39,6 +39,7 @@ Thêm `FakeImageBitmap : ImageBitmap` vào thư mục test của mỗi module: 1
 
 - Không dùng `ImageBitmap(1, 1)` thật: ba lớp ViewModel test chạy trên JVM không có Robolectric, nên không tạo được `Bitmap`.
 - Mỗi module một bản: hai feature không phụ thuộc nhau, và một lớp 20 dòng chưa đáng đưa vào module core.
+- `LessonDoneViewModelTest.image()` cũng giả `ImageBitmap`, bằng `Proxy.newProxyInstance`. Để nguyên: nó không dùng mockk và nằm ngoài phạm vi ticket.
 - Không bỏ thư viện mockk: `:core:ads` và `:core:config` còn dùng, và nó khai trong `build-logic/`.
 
 ### 3.2. Danh sách file
@@ -76,7 +77,7 @@ Không có. Plan không sửa code ngoài thư mục test, và không câu khẳ
 | KB-1: ảnh bài nạp một lần, lỗi thì thử lại | Unit test có sẵn | `LessonsViewModelTest.thumbnail_loadsOnce`, `LessonsViewModelTest.thumbnail_failureTriedAgain` qua, không đổi câu khẳng định |
 | Test của `:feature:projects` như cũ | Unit test có sẵn | `ProjectsViewModelTest`, `NewProjectViewModelTest`, `NewProjectRouteTest` qua, không đổi câu khẳng định |
 | Không còn mockk ở hai module | Lệnh tìm | `grep -rn "io.mockk" feature/lessons/src feature/projects/src` không ra dòng nào |
-| Chạy ổn định | Chạy lặp | Năm lần liền `./gradlew :feature:lessons:testDebugUnitTest --rerun :feature:projects:testDebugUnitTest --rerun`, ghi số lần đỏ vào nhật ký |
+| Chạy ổn định | Chạy lặp | Năm lần liền `./gradlew :feature:lessons:testDebugUnitTest --rerun :feature:projects:testDebugUnitTest --rerun --continue`, ghi số lần đỏ vào nhật ký. Chỉ để xác nhận: lỗi mới thấy trên máy dev, chưa thấy trên Linux, nên bằng chứng chính là mục 4.1 và dòng trên |
 
 **Ngoại lệ viết test trước:** toàn bộ plan. Plan chỉ đổi phần dựng của test có sẵn. Lỗi cần sửa do môi trường và lúc có lúc không, nên không có test nào đỏ chắc chắn trước khi sửa.
 
@@ -86,7 +87,7 @@ Không bắt buộc (E dưới 2), nhưng đã thử ngày 2027-01-01 trên máy
 
 - **Trước khi sửa:** nhánh chính đỏ 2 trên 4 lần (ticket, 2026-12-26). Ngày 2027-01-01 lỗi này làm đỏ một lượt `scripts/check.sh` của code thử T-066.
 - **Sau khi sửa:** `./gradlew :feature:lessons:testDebugUnitTest --rerun :feature:projects:testDebugUnitTest --rerun --continue --max-workers=4`, năm lần liền: 0 lần đỏ, mỗi lần 535 test. ktlint của hai module qua.
-- **Lưu ý về lệnh:** `--rerun` chỉ áp cho task đứng ngay trước nó, nên ghi sau từng task. Ghi một lần ở cuối thì `:feature:lessons` không chạy lại. Kiểm bằng dòng "2 executed" ở cuối log.
+- **Lưu ý về lệnh:** `--rerun` chỉ áp cho task đứng ngay trước nó, nên ghi sau từng task. Ghi một lần ở cuối thì `:feature:lessons` không chạy lại. Khi mọi thứ đã biên dịch, cuối log phải có "2 executed".
 - **Chưa chạy:** `scripts/check.sh`, CI.
 
 ## 5. Chấm rủi ro
@@ -95,12 +96,12 @@ Không bắt buộc (E dưới 2), nhưng đã thử ngày 2027-01-01 trên máy
 
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
-| A. Phạm vi thay đổi | 1 | Sáu file test ở hai module, không có code của app |
+| A. Phạm vi thay đổi | 3 | Hai module (thang: nhiều module). Chỉ là sáu file test, không có code của app |
 | B. Độ rõ của yêu cầu | 0 | Ticket nêu đúng cách làm và bốn file |
 | C. Khả năng kiểm chứng tự động | 0 | Chính các test này |
 | D. Ảnh hưởng chéo | 0 | Không task nào đang chờ sửa các file này |
 | E. Độ mới của kỹ thuật | 0 | Lớp giả viết tay như mọi lớp giả khác của dự án |
-| **Tổng** | 1 | **Mức: Thấp** |
+| **Tổng** | 3 | **Mức: Thấp** |
 
 ## 6. Ảnh hưởng chéo
 
@@ -115,6 +116,8 @@ Phải sửa một câu khẳng định hay code của app để test qua thì d
 ## 8. Câu hỏi cho người duyệt
 
 Không có.
+
+**Rà soát độc lập (2027-01-01, agent mới, chỉ đọc, cả code thử):** 0 chặn, 2 nên sửa (điểm A của rủi ro, ảnh giả có sẵn ở `LessonDoneViewModelTest`), 4 ghi chú. Đã sửa hết trong plan.
 
 ## 9. Quyết định duyệt
 
