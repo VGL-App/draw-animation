@@ -1,0 +1,196 @@
+---
+ticket: T-075
+title: Làm lại từ đầu bài học có dự án hỏng
+status: draft
+version: 1
+risk_score: 5
+risk_level: medium
+token_estimate: 5.4M         # trung vị cỡ S của scripts/token-usage.py estimate (19 task)
+blocking_points: []
+run_order:
+reviewer:
+cross_reviewer:
+approved_at:
+lane:
+---
+
+# PLAN T-075: LÀM LẠI TỪ ĐẦU BÀI HỌC CÓ DỰ ÁN HỎNG
+
+## 1. Tóm tắt
+
+Khi bài đang dở có dự án hỏng hẳn, hộp thoại mở bài nói rõ và có nút "Start over" thay cho "Try again". Bấm nút thì app dựng lại bài từ bước 1 như một bài mới, bắt đầu xong mới xóa dự án hỏng. Lỗi đọc nhất thời và dự án của bản app mới hơn vẫn báo lỗi như hiện nay, không cho xóa. Mọi ca kiểm bằng test JVM.
+
+## 2. Hiểu yêu cầu
+
+Ticket xử lý kịch bản sau trong `features/lessons/spec.md`:
+
+| Kịch bản | Tiêu chí chấp nhận | Cách hiểu của AI |
+| --- | --- | --- |
+| KB-4, trường hợp đặc biệt (đề xuất thêm vào spec, câu hỏi 1) | Khi chạm bài đang làm dở mà tranh của bài bị hỏng, không đọc được, thì app báo rõ và cho làm lại từ bước 1; tranh hỏng chỉ bị xóa khi người dùng chọn làm lại và bài mới đã mở được | Spec hiện chưa nói về ca này. Áp cho cả thẻ bài và "Next lesson", vì hai nơi dùng chung `LessonOpening` |
+| KB-4, tiêu chí 2 | Khi chạm lại thẻ của bài đang làm dở thì màn vẽ mở bài ở bước đang làm, với các nét người dùng đã vẽ | Không đổi: dự án còn đọc được thì không bao giờ bị xóa, kể cả khi người dùng đã bấm "Start over" |
+
+Thiết kế tham chiếu: không có thiết kế riêng. Hộp thoại dùng nguyên bố cục, màu và nút của `LessonsScreen_open-failed_*` (`features/lessons/design/screens/`), chỉ đổi chữ (câu hỏi 2).
+
+ADR liên quan: ADR-0001 (phụ thuộc module), ADR-0019 (log), ADR-0031 (mục 3.5).
+
+## 3. Giải pháp
+
+### 3.1. Cách làm
+
+Chỉ sửa `:feature:lessons`.
+
+**1. `LessonOpener`:** `open(version, index, lessonId, startOver: Boolean = false)`, và kết quả mới `LessonOpenResult.Broken`: bài đang dở, dự án của nó hỏng hẳn, chưa đổi gì.
+
+**2. `DefaultLessonOpener.resume`** nhận thêm `startOver`, xét kết quả đọc dự án:
+
+| Kết quả đọc | Mở thường | `startOver` |
+| --- | --- | --- |
+| `Ok` | `Ready(resumed = true)` | `Ready(resumed = true)`: dự án còn đọc được thì mở nó, không xóa |
+| `NotFound` | dựng bài mới | dựng bài mới |
+| `Corrupt`, lý do `UNREADABLE_FILE` (lỗi đọc đĩa, có thể nhất thời) | `Failed` | `Failed` |
+| `Corrupt`, lý do khác (đọc được trọn tệp, nội dung sai) | `Broken` | dựng bài mới |
+| `NewerVersion` | `Failed` | `Failed`: tranh còn nguyên, cập nhật app là mở được |
+
+Lý do khác `UNREADABLE_FILE` không thể là nhất thời: `project.json` được ghi vào tệp tạm, đồng bộ rồi mới đổi tên, nên không có lúc đọc thấy nửa tệp. `when` liệt kê đủ từng `CorruptReason`, không dùng `else`, để lý do thêm sau này buộc người viết phải chọn.
+
+`startOver` truyền qua `startNew` và `build` tới mọi lần gọi `resume`, vì `build` kiểm lại tiến độ ngay trước khi bắt đầu.
+
+**3. Xóa dự án hỏng:** trong khối `NonCancellable` của `build`, sau `progressStore.start`, cùng chỗ với `deletePrevious`. Chỉ khi `startOver`: xóa dự án mà lượt dở (đọc ngay trước `start`) trỏ tới, bằng `ProjectRepository.delete`. Tải gói lỗi, ghi lỗi hay hủy trước `start` thì dự án hỏng và tiến độ còn nguyên. Xóa lỗi thì chỉ ghi log cảnh báo, bài mới vẫn mở.
+
+**4. `LessonOpening`:** `LessonOpeningUi.Broken(lessonId, title)` khi kết quả là `Broken`; `startOver(version, index)` chỉ chạy từ `Broken`, đi qua `start` như `retry`, nên vẫn kiểm cờ màn vẽ và danh sách còn bài đó. `retry` vẫn chỉ chạy từ `Failed`. `cancel` đóng hộp thoại, không đổi gì. Tải lại bị lỗi thì hộp thoại là `Failed`; "Try again" mở thường, nên lại tới `Broken` và người dùng chọn lần nữa.
+
+**5. Giao diện:** `LessonOpenDialog` nhận thêm `onStartOver`, vẽ `Broken` bằng cùng khối với `Failed` (tách phần chung: chữ, nút chính). `LessonsScreen`, `LessonDoneScreen` nhận `onOpenStartOver`; hai ViewModel có `onOpenStartOver()`.
+
+| Chuỗi | Tiếng Anh | Tiếng Việt |
+| --- | --- | --- |
+| Tiêu đề (có sẵn `lessons_open_failed_title`) | Couldn't open the lesson | Chưa mở được bài học |
+| `lessons_open_broken_message` | Your drawing in this lesson is damaged and can't be read. You can do the lesson again from step 1. The damaged drawing will be deleted. | Tranh bạn vẽ trong bài này bị hỏng, không đọc được. Bạn có thể làm lại bài từ bước 1. Tranh hỏng sẽ bị xóa. |
+| `lessons_open_start_over` | Start over | Làm lại từ đầu |
+| Nút phụ (có sẵn `lessons_open_cancel`) | Cancel | Hủy |
+
+**Log** (thẻ `Lessons`): "open: broken" mức cảnh báo; "open: start over" khi bấm nút; "open: broken project not deleted <lý do>". Không ghi tên bài, mã dự án hay đường dẫn. Sự kiện `lesson_start` của bài làm lại có `resumed` là `false`, như bài bắt đầu mới.
+
+**Không làm:** hộp hỏi lại lần hai (lời trong hộp đã nói tranh hỏng bị xóa, và tranh đó không còn đọc được); tự làm lại mà không hỏi.
+
+### 3.2. Danh sách file
+
+| Thao tác | Đường dẫn | Nội dung thay đổi |
+| --- | --- | --- |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/data/LessonOpener.kt` | Tham số `startOver`, kết quả `Broken` |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/data/DefaultLessonOpener.kt` | Phân biệt hỏng hẳn, dựng lại, xóa dự án hỏng |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonOpening.kt` | `startOver`, kết quả `Broken` |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonsUiState.kt` | `LessonOpeningUi.Broken` |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonOpenDialogs.kt` | Hộp thoại `Broken` |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonsViewModel.kt` | `onOpenStartOver` |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonsScreen.kt` | Nối `onOpenStartOver` |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonDoneViewModel.kt` | `onOpenStartOver` |
+| Sửa | `feature/lessons/src/main/kotlin/com/vgl/draw/animation/feature/lessons/LessonDoneScreen.kt` | Nối `onOpenStartOver` |
+| Sửa | `feature/lessons/src/main/res/values/strings.xml` | Hai chuỗi mới |
+| Sửa | `feature/lessons/src/main/res/values-vi/strings.xml` | Hai chuỗi mới |
+| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/Fakes.kt` | `FakeLessonOpener` nhận và ghi lại `startOver` |
+| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/DefaultLessonOpenerTest.kt` | Test mới |
+| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsViewModelTest.kt` | Test mới |
+| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonOpenDialogsTest.kt` | Test mới; hàm `show` truyền `onStartOver` |
+| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsRouteTest.kt` | Test mới |
+| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonDoneRouteTest.kt` | Test mới |
+| Sửa | `feature/lessons/src/test/kotlin/com/vgl/draw/animation/feature/lessons/LessonsScreenScreenshotTest.kt` | Ba ảnh mới |
+| Tạo | `feature/lessons/src/test/screenshots/LessonsScreen_open-broken_light.png` | Ảnh chuẩn |
+| Tạo | `feature/lessons/src/test/screenshots/LessonsScreen_open-broken_dark.png` | Ảnh chuẩn |
+| Tạo | `feature/lessons/src/test/screenshots/LessonsScreen_open-broken_small.png` | Ảnh chuẩn, khung thấp |
+
+### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
+
+- Cờ tính năng: Không có cờ mới
+- Quảng cáo: Không chạm. Bài làm lại mở như bài mới, nên `lesson_start_inter` hay `lesson_next_inter` được gọi đúng một lần như hiện nay
+- Sự kiện phân tích: Không thêm; `lesson_start` đã có trong spec
+- File R2: Không thêm; tải lại gói bài có sẵn nếu chưa có trên máy
+- **Quyền truy cập:** Không thêm
+- **Thư viện và SDK:** Không thêm
+
+### 3.4. Phương án dự phòng
+
+Không có.
+
+### 3.5. Hành vi đã có bị đổi
+
+| Hành vi cũ | Hành vi mới (câu của mục 3.1) | Test có sẵn khẳng định hành vi cũ | Giữ, hay câu khẳng định mới |
+| --- | --- | --- | --- |
+| Dự án của bài dở có lý do hỏng khác `UNREADABLE_FILE`: `Failed` | "`Corrupt`, lý do khác": `Broken` | Không có test nào: `DefaultLessonOpenerTest.inProgress_unreadable_fails` chỉ dùng `UNREADABLE_FILE` và `NewerVersion` | Giữ nguyên test đó; nó thành test chặn cho hai ca không được làm lại |
+| `Failed` có "Cancel" và "Try again" | Không đổi | `LessonOpenDialogsTest.failed_textsAndButtons`, `LessonsViewModelTest.openFails_retry_opens`, `LessonDoneRouteTest.nextFails_noAd_retry` | Giữ |
+| Bài đã xong làm lại thì xóa dự án lần trước sau khi bắt đầu | Không đổi: "cùng chỗ với `deletePrevious`" | `DefaultLessonOpenerTest.done_startsAgain`, `done_oldProjectNotDeleted_stillOpens` | Giữ |
+
+## 4. Kiểm thử
+
+Test của `DefaultLessonOpener` dùng kho giả có sẵn: `store.results[<mã>]` đặt kết quả đọc, `log.calls` ghi thứ tự gọi.
+
+| Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
+| --- | --- | --- |
+| KB-4, tranh hỏng: báo rõ, chưa đổi gì | Unit test | `DefaultLessonOpenerTest.inProgress_broken_toldAndKept`: với mọi `CorruptReason` trừ `UNREADABLE_FILE`, `open` trả `Broken`; tiến độ, kho và số lần tải không đổi. Trên code hiện tại là `Failed` |
+| KB-4, làm lại từ bước 1 | Unit test | `DefaultLessonOpenerTest.startOver_newProject_thenOldDeleted`: `Ready(resumed = false)`, mã dự án mới, bước 0, kho chỉ còn dự án mới, hai lần gọi cuối là "start" rồi "delete" |
+| KB-4, chỉ xóa khi bài mới đã dựng được | Unit test | `DefaultLessonOpenerTest.startOver_fails_oldKept`: gói không tải được, ghi ô lỗi, `start` lỗi, và hủy giữa lúc ghi ô: dự án hỏng vẫn trên máy, tiến độ như cũ, không còn dự án dở dang |
+| KB-4, tiêu chí 2: không xóa tranh còn đọc được | Unit test | `DefaultLessonOpenerTest.startOver_readableAgain_resumes`: dự án đọc được thì `Ready(resumed = true)`, không "start", không "delete". Cùng test, dự án chỉ đọc được ở lần kiểm ngay trước `start` (đặt lại `store.results` trong `content.packFor`) |
+| Như trên: lỗi nhất thời, bản mới hơn | Unit test | `DefaultLessonOpenerTest.startOver_unreadableOrNewer_fails`: `UNREADABLE_FILE` và `NewerVersion` trả `Failed` cả khi `startOver`, không đổi gì. Đối chứng trong cùng test: `INVALID_JSON` thì `Ready` |
+| Không xóa được dự án hỏng thì bài mới vẫn mở | Unit test | `DefaultLessonOpenerTest.startOver_oldNotDeleted_stillOpens`: `projects.deleteFailure`, kết quả `Ready`, có một cảnh báo trong log không chứa mã dự án |
+| Nhãn "Done" của bài đã xong còn nguyên | Unit test | `DefaultLessonOpenerTest.startOver_afterDone_bothOldProjectsDeleted`: bài có cả lượt đã xong và lượt dở hỏng: xóa cả hai dự án cũ, `completed` không đổi |
+| Hộp thoại và nút | Unit test | `LessonsViewModelTest.openBroken_startOver_opens`: `opening` là `Broken`; `onOpenRetry` không làm gì; `onOpenStartOver` gọi opener với `startOver = true` đúng một lần, rồi `ready`. `onOpenStartOver` từ `Failed` hay khi không có hộp thoại thì không làm gì |
+| Như trên: hủy, bài không còn trong danh sách, cờ màn vẽ tắt | Unit test | `LessonsViewModelTest.openBroken_cancel_changesNothing`, `startOver_lessonGoneFromList_dialogStays`, `startOver_editorOff_comingSoon` |
+| Chữ và nút của hộp thoại | Compose UI test | `LessonOpenDialogsTest.broken_textsAndButtons`: đủ chữ tiếng Anh ở mục 3.1, "Start over" và "Cancel" gọi đúng hàm, không có "Try again". `broken_backCancels_outsideDoesNot`. `broken_small_largeFont_buttonsReachable`: khung `w360dp-h640dp`, cỡ chữ 2.0: cuộn tới được cả hai nút, chữ không bị cắt |
+| Nối ở màn Bài học | Compose UI test | `LessonsRouteTest.broken_startOver_adOnce_thenOpen`: quảng cáo không gọi khi `Broken`, gọi một lần sau khi làm lại xong, rồi mở màn vẽ |
+| Nối ở màn Hoàn thành | Compose UI test | `LessonDoneRouteTest.nextBroken_startOver_opens` |
+| Giao diện | Screenshot test | `LessonsScreen_open-broken_light.png`, `LessonsScreen_open-broken_dark.png`, khung `w411dp-h891dp-xxhdpi`, chụp như `openFailed_light` |
+| Màn hình thấp | Screenshot test khung `w360dp-h640dp-xxhdpi` | `LessonsScreen_open-broken_small.png` |
+
+Không có bước kiểm tra thủ công: tệp của app nằm trong bộ nhớ riêng, người thử không làm hỏng được trên bản staging.
+
+Ghi ba ảnh mới bằng `./gradlew :feature:lessons:recordRoborazziDebug :feature:lessons:testDebugUnitTest --rerun`, vì `scripts/check.sh` không tự ghi ảnh của `captureScreenRoboImage`. Chỉ giữ ba ảnh mới, trả mọi ảnh khác.
+
+**Ngoại lệ viết test trước:** ba screenshot test (ảnh chuẩn chỉ có sau khi có code).
+
+### 4.1. Chạy thử
+
+Không cần (E dưới 2). Chưa có code thử.
+
+## 5. Chấm rủi ro
+
+**Điểm chặn bị chạm:** Không có.
+
+| Tiêu chí | Điểm (0 đến 3) | Lý do |
+| --- | --- | --- |
+| A. Phạm vi thay đổi | 2 | Nhiều phần của `:feature:lessons`, đổi interface `LessonOpener` |
+| B. Độ rõ của yêu cầu | 2 | Spec và thiết kế chưa có ca này (câu hỏi 1, 2) |
+| C. Khả năng kiểm chứng tự động | 0 | Mọi ca có test JVM |
+| D. Ảnh hưởng chéo | 1 | Dùng kho dự án nhưng không sửa; T-073 chờ task này |
+| E. Độ mới của kỹ thuật | 0 | Theo mẫu `Failed` và `deletePrevious` đã có |
+| **Tổng** | 5 | **Mức: Trung bình** |
+
+## 6. Ảnh hưởng chéo
+
+- File hoặc thành phần dùng chung bị chạm: không có.
+- T-073 thêm trường `isLesson` có giá trị mặc định vào `ProjectReadResult.Corrupt` và `NewerVersion`, chỉ sửa `:core:project`: không xung đột. Code ở đây xét `reason`, không dựng kết quả bằng vị trí tham số ngoài test.
+- Đề xuất thứ tự chạy: trước T-073, vì T-073 ẩn thẻ hỏng, là cách gỡ duy nhất hiện nay. Cùng một danh sách chạy được; T-075 dừng thì bỏ qua T-073.
+
+## 7. Điều kiện dừng riêng
+
+Phải xóa hay ghi đè một dự án còn đọc được, bị lỗi đọc đĩa, hay của bản app mới hơn để test qua thì dừng.
+
+## 8. Câu hỏi cho người duyệt
+
+1. **Thêm ca này vào spec bài học, KB-4, trường hợp đặc biệt?** Spec đang `confirmed` và chưa nói bài dở có tranh hỏng thì làm gì.
+   - Đề xuất của AI: thêm đúng tiêu chí ở dòng đầu bảng mục 2. Anh đồng ý thì AI ghi vào spec cùng lúc ghi duyệt plan này.
+   - Trả lời:
+2. **Hộp thoại chưa có thiết kế. Dùng lại bố cục của hộp thoại lỗi mở bài, chỉ đổi chữ, được không?**
+   - Đề xuất của AI: được. Chữ ở mục 3.1. Không vẽ thêm trên Figma.
+   - Trả lời:
+3. **Tệp không đọc được vì lỗi đọc đĩa kéo dài thì sao?** App không biết đó là lỗi nhất thời hay vĩnh viễn, nên vẫn chỉ có "Try again".
+   - Đề xuất của AI: chấp nhận. T-073 cũng không nhận ra dự án này là bài học, nên thẻ của nó vẫn hiện trong danh sách dự án và người dùng xóa được; sau đó bài mở lại từ đầu.
+   - Trả lời:
+
+## 9. Quyết định duyệt
+
+- **Quyết định:**
+- **Người duyệt:**
+- **Ghi chú:**
+
+## 10. Nhật ký thực hiện
+
+<!-- AI ghi khi task đã có kết quả cuối, trên nhánh báo cáo của phiên (auto-run.md, bước 10). -->
