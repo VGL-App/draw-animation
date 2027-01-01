@@ -3,7 +3,7 @@ id: T-075
 title: Làm lại từ đầu bài học có dự án hỏng
 feature: lessons
 spec: features/lessons/spec.md
-scenarios: [KB-4]
+scenarios: [KB-4, KB-6]
 owner: Nhật
 status: planned
 risk: medium
