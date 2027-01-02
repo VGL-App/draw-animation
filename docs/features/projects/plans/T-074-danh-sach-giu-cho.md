@@ -1,16 +1,16 @@
 ---
 ticket: T-074
 title: Danh sách dự án giữ đúng chỗ khi màn dựng lại
-status: draft
+status: approved
 version: 1
 risk_score: 7
 risk_level: medium
 token_estimate: 5.9M         # trung vị cỡ S của scripts/token-usage.py estimate (21 task)
 blocking_points: []
 run_order:
-reviewer:
+reviewer: Nhật
 cross_reviewer:
-approved_at:
+approved_at: 2027-01-02
 lane:
 ---
 
@@ -1075,13 +1075,13 @@ Phải đổi chỗ, số ô hay khóa của ô quảng cáo, hoặc phải sử
 
 1. **Thêm câu này vào spec dự án, KB-2, tiêu chí chấp nhận?** "Khi màn dựng lại (xoay máy, quay về từ màn vẽ) thì danh sách ở đúng chỗ người dùng đang xem." Spec đang `confirmed` và chưa nói gì về vị trí cuộn; mới chỉ có câu cho lúc quay về từ Cài đặt (KB-11).
    - Đề xuất của AI: thêm. Anh đồng ý thì AI ghi vào spec cùng lúc ghi duyệt plan này.
-   - Trả lời:
+   - Trả lời: Thêm (anh Nhật, 2027-01-02).
 2. **Vẽ xong một dự án ở giữa danh sách rồi quay về: đứng yên ở chỗ đang xem, hay về đầu danh sách để thấy thẻ vừa vẽ?** KB-2 chỉ nói thẻ đó đứng đầu danh sách, không nói danh sách có cuộn lên không.
    - Đề xuất của AI: đứng yên, như hiện nay. Về đầu thì mất chỗ đang tìm khi có nhiều dự án. Nhược điểm: người dùng không thấy ngay thẻ vừa vẽ, phải cuộn lên. Nếu chọn về đầu danh sách thì plan phải đổi: cuộn về đầu khi quay lại từ màn vẽ, bỏ ba test `backFromDrawing_*`, và câu ở câu hỏi 1 chỉ còn nói về xoay máy.
-   - Trả lời:
+   - Trả lời: Đứng yên (anh Nhật, 2027-01-02).
 3. **Gộp phần giữ chỗ của màn Bài học và danh sách dự án thành một phần chung không?** Phần theo dõi cuộn (khoảng 50 dòng) giống nhau; cách nhớ và áp lại chỗ thì khác, vì thứ tự bài học không đổi còn thứ tự dự án thì có. Nơi hợp lý là `:core:designsystem`, vì feature không được phụ thuộc nhau.
    - Đề xuất của AI: chưa, giữ hai bản. Gộp thì phải sửa lại màn Bài học đang chạy tốt và chạm module dùng chung (rủi ro Cao, cần duyệt chéo). Có màn thứ ba cần thì mở ticket gộp.
-   - Trả lời:
+   - Trả lời: Chưa, giữ hai bản (anh Nhật, 2027-01-02).
 
 **Rà soát độc lập (2027-01-02, agent mới, chỉ đọc, cả code thử):** 2 chặn, 5 nên sửa, 6 ghi chú trên bản đầu.
 
@@ -1094,9 +1094,9 @@ Phải đổi chỗ, số ô hay khóa của ô quảng cáo, hoặc phải sử
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật
+- **Ghi chú:** Duyệt ngày 2027-01-02, trong phiên, AI ghi theo lời anh Nhật: "Đồng ý duyệt toàn bộ.", trả lời câu hỏi: "Anh có duyệt plan T-074 (#212) theo ba đề xuất trên không?"
 
 ## 10. Nhật ký thực hiện
 

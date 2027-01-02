@@ -5,7 +5,7 @@ feature: projects
 spec: features/projects/spec.md
 scenarios: [KB-2]
 owner: Nhật
-status: planned
+status: approved
 risk: low
 size: S
 depends_on: [T-010, T-051]
