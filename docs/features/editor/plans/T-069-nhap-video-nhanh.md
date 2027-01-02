@@ -176,6 +176,7 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 | Khung gốc mỗi 250 khung | **15,0 và 14,3 giây**, 120/120 ảnh | 29,9 và 28,1 giây, 120/120 ảnh | 5,3 giây cho 12 ảnh đầu |
 
 - Ảnh hai cách cùng cỡ 720 × 1280, cùng chiều, lệch trung bình 0,2 đến 0,3 mỗi kênh màu. 20 trên 120 ảnh lệch 3,9 đến 7,3: các nhịp nằm giữa hai khung (câu hỏi 5).
+- **Đo lại trên Redmi với `bfa3ef5`** (2027-01-02, bản không debug, cùng hai video, mỗi video hai lần): khung gốc cách 30 khung 15,5 và 14,5 giây; cách 250 khung 14,6 và 14,3 giây; lần nào cũng "120 of 120 images", không lần nào rơi về cách cũ. Phép kiểm sau `seekTo` đã chạy thật và không làm chậm.
 - **Video HD không khai chuẩn màu:** trên Redmi ảnh đầu của hai cách cùng màu (BT.709). Trên máy ảo Android 12 cách cũ dùng BT.601, nên lệch khoảng 9 mỗi kênh. Theo máy thật.
 - **Mốc 30 giây:** đạt với hai video thử, khi đo riêng bộ đọc (chưa gồm ghi ảnh vào dự án). Bản staging không phải debug nên lấy số của bản không debug; đo bản debug sẽ ra chậm gấp đôi.
 - **Chưa thử:** nhập qua giao diện trên bản staging, video quay bằng máy, HDR, máy ảo API 34 của CI.
