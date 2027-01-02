@@ -17,6 +17,7 @@ import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.core.project.storage.CorruptReason
 import com.vgl.draw.animation.core.project.storage.FileProjectStore
 import com.vgl.draw.animation.core.project.storage.ProjectFile
+import com.vgl.draw.animation.core.project.storage.ProjectFormat
 import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
 import java.io.File
@@ -266,6 +267,29 @@ class DefaultProjectRepositoryTest {
             ProjectListItem.Unreadable(future, name = "Future", newerVersion = true),
         ).sortedBy { it.id.value }
         assertEquals(expected, items)
+    }
+
+    /** A lesson project that cannot be read stays out of the list; a user project that cannot be read stays in it. */
+    @Test
+    fun projects_excludesUnreadableLessonProjects() = runTest {
+        val store = fileStore()
+        fun text(kind: String, version: Int = 1, end: String = "}}") =
+            """{"formatVersion":$version,"project":{"id":"x","kind":{"type":"$kind","lessonId":"walk","step":0},"name":"N"$end"""
+        listOf(text("lesson"), text("lesson", version = 99), text("lesson", end = "")).forEach {
+            writeRaw(ProjectId.random(), it)
+        }
+        val mine = List(4) { ProjectId.random() }
+        writeRaw(mine[0], text("regular"))
+        writeRaw(mine[1], text("regular", version = 99))
+        writeRaw(mine[2], text("regular", end = ""))
+        // Whole files, but each in the folder of another project.
+        writeRaw(mine[3], ProjectFormat.encode(project("Moved")))
+        writeRaw(ProjectId.random(), ProjectFormat.encode(project("Lesson", kind = ProjectKind.Lesson("walk", 0))))
+
+        val items = repo(store).projects.first()
+
+        assertEquals(mine.map { it.value }.sorted(), items.map { it.id.value })
+        assertEquals(8, store.ids().size)
     }
 
     @Test
