@@ -28,13 +28,20 @@ import kotlinx.coroutines.withContext
 
 /**
  * The [ReferenceReader] of the device: a photo through [BitmapFactory], turned upright by its EXIF orientation; a video
- * through [MediaMetadataRetriever], which turns its frames itself. Every image is brought down to the longest side of
- * a reference, on white where it is transparent.
+ * in one pass through [VideoFrames] (plan T-069), and from where that fails through [MediaMetadataRetriever], which
+ * turns its frames itself but may decode again from a key frame for each. Every image is brought down to the longest
+ * side of a reference, on white where it is transparent.
  */
-internal class AndroidReferenceReader @Inject constructor(
-    @ApplicationContext private val context: Context,
+internal class AndroidReferenceReader(
+    private val context: Context,
     private val logger: AppLogger,
+    private val openVideo: (Uri) -> VideoFrames,
+    private val nanoTime: () -> Long = System::nanoTime,
 ) : ReferenceReader {
+    @Inject
+    constructor(@ApplicationContext context: Context, logger: AppLogger) :
+        this(context, logger, { AndroidVideoFrames.open(context, it) })
+
     override suspend fun read(
         uri: String,
         fps: Int,
@@ -86,7 +93,11 @@ internal class AndroidReferenceReader @Inject constructor(
                 (referenceImageCount(millis, fps) to side).takeIf { it.first > 0 }
             } ?: return null
             var last: ByteArray? = null
-            for (index in 0 until total) {
+            val given = readInOrder(source, fps, total) { index, jpeg ->
+                onImage(index, total, jpeg)
+                last = jpeg
+            }
+            for (index in given until total) {
                 currentCoroutineContext().ensureActive()
                 val frame = usable { retriever.frameAt(index * MICROS_PER_SECOND / fps, side) }
                 // Some devices give no frame at the very end, or for one broken frame: the one before stays.
@@ -100,14 +111,47 @@ internal class AndroidReferenceReader @Inject constructor(
             }
             return ReferenceMedia(video = true, imageCount = total)
         } finally {
-            close(retriever)
+            close(retriever::release)
+        }
+    }
+
+    /** Gives the images it can, from the first on, and returns how many; 0 when the video cannot be read this way. */
+    private suspend fun readInOrder(
+        source: Uri,
+        fps: Int,
+        total: Int,
+        onImage: suspend (index: Int, jpeg: ByteArray) -> Unit,
+    ): Int {
+        val frames = try {
+            openVideo(source)
+        } catch (e: IOException) {
+            notInOrder(e)
+        } catch (e: RuntimeException) {
+            notInOrder(e)
+        } catch (e: OutOfMemoryError) {
+            notInOrder(e)
+        } ?: return 0
+        try {
+            val given = readBeats(
+                frames = frames,
+                fps = fps,
+                total = total,
+                nanoTime = nanoTime,
+                toJpeg = { jpeg(it.image(VIDEO_MAX_SIDE), VIDEO_MAX_SIDE, VIDEO_QUALITY, Turn(it.degrees, false)) },
+                onFailure = { notInOrder(it) },
+                onImage = onImage,
+            )
+            logger.info(TAG, "Reference decoder: $given of $total images")
+            return given
+        } finally {
+            close(frames::close)
         }
     }
 
     /** From API 29 `release()` may throw: it changes nothing of what was read, and hides no cancellation. */
-    private fun close(retriever: MediaMetadataRetriever) {
+    private fun close(release: () -> Unit) {
         try {
-            retriever.release()
+            release()
         } catch (e: IOException) {
             logger.warn(TAG, "Reference video not closed (${e.javaClass.simpleName})")
         } catch (e: RuntimeException) {
@@ -175,6 +219,13 @@ internal class AndroidReferenceReader @Inject constructor(
         notUsable(e)
     }
 
+    /** The slow way goes on: only the speed is lost. */
+    private fun notInOrder(e: Throwable): Nothing? {
+        val reason = (e as? VideoNotRead)?.reason ?: e.javaClass.simpleName
+        logger.warn(TAG, "Reference decoder: stopped ($reason)")
+        return null
+    }
+
     private fun notUsable(e: Throwable): Nothing? {
         logger.warn(TAG, "Reference not usable (${e.javaClass.simpleName})")
         return null
@@ -184,9 +235,12 @@ internal class AndroidReferenceReader @Inject constructor(
         const val TAG = "Editor"
         const val PHOTO_QUALITY = 90
         const val VIDEO_QUALITY = 80
-        const val MICROS_PER_SECOND = 1_000_000L
     }
 }
+
+/** The reader with the decoders of the phone, for the tests on a device. */
+fun createReferenceReader(context: Context, logger: AppLogger): ReferenceReader =
+    AndroidReferenceReader(context, logger)
 
 /** How to turn a photo upright: mirrored first (left to right), then turned clockwise. */
 internal data class Turn(val degrees: Int, val mirror: Boolean) {
