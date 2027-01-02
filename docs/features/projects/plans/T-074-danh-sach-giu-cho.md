@@ -2,7 +2,7 @@
 ticket: T-074
 title: Danh sách dự án giữ đúng chỗ khi màn dựng lại
 status: approved
-version: 1
+version: 2
 risk_score: 7
 risk_level: medium
 token_estimate: 5.9M         # trung vị cỡ S của scripts/token-usage.py estimate (21 task)
@@ -20,13 +20,15 @@ lane:
 
 Lỗi có thật: dựng lại màn thì danh sách dự án lệch một tới vài hàng, từ khoảng dự án thứ 12 trở đi khi có ô quảng cáo, và bị kéo lên ở cuối danh sách khi có thanh quảng cáo ở đáy. Sửa theo hướng của màn Bài học: nhớ chỗ người dùng để danh sách, và áp lại mỗi khi ô quảng cáo hay lề đáy đến. Cách nhớ khác bài học một chút, vì dự án vừa vẽ xong nhảy lên đầu danh sách. Code thử đã chạy và nằm trong plan.
 
+**Bản 2 (2027-01-02)** sửa một lỗi còn sót của bản 1: cuộn khi quảng cáo chưa đến, rồi mở nhiều dự án mà không cuộn lại, thì danh sách trôi dần sau mỗi lần mở, hoặc nhảy một lần khi quảng cáo đến. So với bản 1 chỉ đổi `ProjectsGridPlace.kt`, `ProjectsGridPlaceTest.kt` (thêm năm test) và chữ của plan. Phạm vi, danh sách file, câu spec và ba câu trả lời ở mục 8 giữ nguyên.
+
 ## 2. Hiểu yêu cầu
 
 Ticket xử lý kịch bản sau trong `features/projects/spec.md`:
 
 | Kịch bản | Tiêu chí chấp nhận | Cách hiểu của AI |
 | --- | --- | --- |
-| KB-2 (câu đề xuất thêm vào spec, câu hỏi 1) | Khi màn dựng lại (xoay máy, quay về từ màn vẽ) thì danh sách ở đúng chỗ người dùng đang xem | Hàng đầu đang thấy và độ cuộn lệch của nó y nguyên. Dự án vừa vẽ nhảy lên đầu thì mọi thẻ khác đang thấy trọn vẫn ở trên màn. Gập hay mở máy khi đang ở đầu danh sách thì vẫn ở đầu, thấy nút "New animation" |
+| KB-2 (câu đã thêm vào spec theo câu hỏi 1) | Khi màn dựng lại (xoay máy, quay về từ màn vẽ) thì danh sách ở đúng chỗ người dùng đang xem | Hàng đầu đang thấy và độ cuộn lệch của nó y nguyên. Dự án vừa vẽ nhảy lên đầu thì mọi thẻ khác đang thấy trọn vẫn ở trên màn. Gập hay mở máy khi đang ở đầu danh sách thì vẫn ở đầu, thấy nút "New animation" |
 | KB-2, tiêu chí 6 | Khi từ màn vẽ quay về danh sách thì thẻ của dự án đó đứng đầu, ảnh thu nhỏ và số khung đúng với nội dung vừa vẽ | Không đổi. Thẻ đứng đầu danh sách, còn chỗ đang xem không chạy theo nó (câu hỏi 2) |
 
 Thiết kế tham chiếu: Không có thiết kế riêng. Giao diện không đổi.
@@ -44,7 +46,7 @@ Chỉ sửa `:feature:projects`. Không đổi cơ chế của `:core:ads`, vị
 **Cách sửa**, theo `LessonsGridPlace.kt` của T-051:
 
 1. `projectsGridEntries` liệt kê mục của lưới theo đúng thứ tự: hai mục cố định (`new`, `header`; màn rộng thì `header`, `new`), thẻ, ô quảng cáo. Chỗ của ô lấy từ hàm mới `ProjectsGridAds.positions(cardCount)`; bản thật gọi `InListAds.positions`. Lưới vẫn vẽ bằng `itemsWithInListAds` như cũ.
-2. `ProjectsGridPlace`, giữ bằng `rememberSaveable` ở `ProjectsScreen`, ngoài mọi nhánh, nhớ: số thứ tự của mục đầu, độ lệch cuộn, lúc đó lưới có ô quảng cáo không, và khóa của 12 mục từ đó trở đi. Chỉ ghi khi người dùng cuộn, không ghi khi lưới tự xếp lại.
+2. `ProjectsGridPlace`, giữ bằng `rememberSaveable` ở `ProjectsScreen`, ngoài mọi nhánh, nhớ: số thứ tự của mục đầu, độ lệch cuộn, lúc đó lưới có ô quảng cáo không, và khóa của 12 mục từ đó trở đi. Chỉ ghi khi người dùng cuộn, không ghi khi lưới tự xếp lại, trừ hai trường hợp ở phần bản 2 bên dưới.
 3. `KeepProjectsGridPlace` áp lại chỗ đó ngay trong khung hình mà danh sách mục, số cột hay lề đáy đổi. Đang kéo hay danh sách còn trôi thì không áp.
 
 Áp lại theo hai cách:
@@ -56,11 +58,18 @@ Chỉ sửa `:feature:projects`. Không đổi cơ chế của `:core:ads`, vị
 
 Màn Bài học chỉ đi theo khóa, vì thứ tự bài không đổi. Ở đây làm vậy thì danh sách chạy theo thẻ vừa vẽ về đầu, hoặc trôi một hàng sau mỗi lần mở dự án; bản code thử đầu tiên mắc cả hai lỗi này (mục 8, phần rà soát).
 
+**Chỗ ghi lúc chưa có ô quảng cáo (bản 2).**
+
+- Khi ô chưa đến, chỗ được áp theo số thứ tự, và các khóa đã nhớ được lấy lại theo hàng đang thấy. Bản 1 giữ khóa cũ, nên mỗi dự án vừa vẽ nhảy lên đầu làm khóa tụt xa hàng đó, và danh sách nhảy khi ô đến.
+- Khi ô đến, chỗ được áp theo khóa đúng một lần, rồi đổi ngay sang cách đếm có ô; từ đó áp theo số thứ tự. Bản 1 không đổi, nên lần nào cũng đi theo khóa và trôi dần.
+- Chỗ mới lấy từ chỗ định áp, không lấy từ lưới đã xếp: lúc đó lề của thanh đáy có thể chưa đến, lưới ở cuối danh sách bị kéo lên và sẽ ghi sai.
+- Chiều ngược lại (ô mất đi) không đổi chỗ đã nhớ, vì ô thường quay lại.
+
 Khóa của ô quảng cáo trong lưới là kiểu `internal` của `:core:ads`, nên ô được nhận ra bằng vị trí, không bằng khóa. Điều này đúng vì `PROJECTS_GRID` giữ chỗ cho ô trống (`keepSpaceWhenPoolEmpty`): số ô trong lưới luôn bằng số ô mà `positions` trả.
 
-**Không làm:** chuyển `LessonsGridPlace` và bản mới thành một phần chung (câu hỏi 3); sửa hai ca lệch rất hiếm mà T-051 đã chấp nhận (chiều cao đổi giữa lúc kéo, bề rộng đổi khi ở cuối danh sách). Khóa `native_every_projects_grid` đổi từ xa giữa lúc đang xem thì danh sách cũng có thể lệch một, hai hàng. Người dùng cuộn xong trước khi quảng cáo đến, rồi mở đúng thẻ đầu đang thấy, thì cũng có thể lệch một hàng; lần cuộn sau là hết.
+**Không làm:** chuyển `LessonsGridPlace` và bản mới thành một phần chung (câu hỏi 3); sửa hai ca lệch rất hiếm mà T-051 đã chấp nhận (chiều cao đổi giữa lúc kéo, bề rộng đổi khi ở cuối danh sách). Khóa `native_every_projects_grid` đổi từ xa giữa lúc đang xem thì danh sách cũng có thể lệch một, hai hàng. Ô quảng cáo đã hiện rồi bị tắt hẳn (tắt khóa từ xa, hay không còn được phép xin quảng cáo) thì mở nhiều dự án liên tiếp mà không cuộn, danh sách có thể trôi dần; lần cuộn sau là hết.
 
-**Code thử** (trên `fe22fa5`; chép khối dưới ra một tệp tạm rồi `git apply`). Bước 3 lấy mọi tệp, nhưng trong `KeepProjectsGridPlace` thay dòng `place.restore(state, entries)` bằng `Unit` thì có khung rỗng. Bước 4 trả lại dòng đó.
+**Code thử** (bản 2, trên `b44e56d`; chép khối dưới ra một tệp tạm rồi `git apply`). Bước 3 lấy mọi tệp, nhưng trong `KeepProjectsGridPlace` thay dòng `place.restore(state, entries)` bằng `Unit` thì có khung rỗng. Bước 4 trả lại dòng đó.
 
 ```diff
 diff --git a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectCard.kt b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectCard.kt
@@ -129,10 +138,10 @@ index 1621ebb..f16a007 100644
          cards: List<ProjectCardUi>,
 diff --git a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlace.kt b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlace.kt
 new file mode 100644
-index 0000000..b79998c
+index 0000000..d7332ae
 --- /dev/null
 +++ b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlace.kt
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,169 @@
 +package com.vgl.draw.animation.feature.projects
 +
 +import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -184,7 +193,7 @@ index 0000000..b79998c
 +/**
 + * Where the user left the project grid. It changes only when the grid moves without being laid out anew, as in a
 + * scroll: a screen built again has no ad cells and no space for the bottom bar in its first frames, so its cards form
-+ * other rows and its end is higher (plan T-074).
++ * other rows and its end is higher (plan T-074). A place without ad cells is counted anew with them once they come.
 + */
 +internal class ProjectsGridPlace(
 +    /** The first item on screen, in a grid with ad cells or not ([withAds]). */
@@ -197,9 +206,9 @@ index 0000000..b79998c
 +    /** The item at [index] and some after it, for a grid without the ad cells; empty before the first layout. */
 +    var keys: List<String> = emptyList(),
 +) {
-+    fun record(entries: List<ProjectsGridEntry>, position: GridPosition) {
-+        index = position.index
-+        offset = position.offset
++    fun record(entries: List<ProjectsGridEntry>, index: Int, offset: Int) {
++        this.index = index
++        this.offset = offset
 +        withAds = entries.hasAds()
 +        firstCard = entries.firstCard()
 +        keys = entries.subList(index, minOf(index + KEPT_KEYS, entries.size)).map { it.key }
@@ -217,11 +226,19 @@ index 0000000..b79998c
 +        if (index == 0 || entries.hasAds() == withAds) {
 +            // A project that goes to the top changes the cards of the rows, not the rows. With two or three columns a
 +            // project has the same index.
++            // Without ad cells the keys follow the row, for the time the ad cells come.
++            if (!withAds && index in 1 until entries.size) record(entries, index, offset)
 +            state.requestScrollToItem(index, offset)
 +            return
 +        }
 +        val target = keys.firstOrNull { it in here } ?: return
-+        state.requestScrollToItem(entries.indexOfFirst { it.key == target }, if (target == keys.first()) offset else 0)
++        val targetIndex = entries.indexOfFirst { it.key == target }
++        val targetOffset = if (target == keys.first()) offset else 0
++        // Counted with the ad cells from now on, or each project drawn in later would push the grid a row further. Not
++        // as laid out: the space of the bottom bar may not be there yet. Without ad cells the old place stays: they
++        // come back.
++        if (entries.hasAds()) record(entries, targetIndex, targetOffset)
++        state.requestScrollToItem(targetIndex, targetOffset)
 +    }
 +
 +    private fun List<ProjectsGridEntry>.firstCard(): String? = firstOrNull { it is ProjectsGridEntry.Card }?.key
@@ -290,7 +307,7 @@ index 0000000..b79998c
 +            }
 +            // The first position is the layout's own answer to the place asked for, not a scroll.
 +            if (now != start || state.isScrollInProgress) moved = true
-+            if (moved || place.keys.isEmpty()) place.record(entries, now)
++            if (moved || place.keys.isEmpty()) place.record(entries, now.index, now.offset)
 +        }
 +    }
 +}
@@ -470,10 +487,10 @@ index 34939d7..0b42234 100644
      @Composable
 diff --git a/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlaceTest.kt b/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlaceTest.kt
 new file mode 100644
-index 0000000..d8e5f50
+index 0000000..f0c77ed
 --- /dev/null
 +++ b/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlaceTest.kt
-@@ -0,0 +1,492 @@
+@@ -0,0 +1,558 @@
 +package com.vgl.draw.animation.feature.projects
 +
 +import android.content.res.Configuration
@@ -709,13 +726,79 @@ index 0000000..d8e5f50
 +    @Test
 +    fun backFromDrawing_manyInARow_sameRow() = assertManyInARow(FakeProjectsAdSlots(lateFrames = 2, lateBarFrames = 4))
 +
-+    /** As the app is without ads. */
++    /** As the app is without ads in the grid. */
 +    @Test
 +    fun backFromDrawing_manyInARow_noAds_sameRow() = assertManyInARow(FakeProjectsAdSlots().apply { adsOn = false })
 +
-+    private fun assertManyInARow(slots: FakeProjectsAdSlots) {
++    /** At the end of a list without ads, the ads come before the space of the bottom bar: no card moves. */
++    @Test
++    fun adsComeBeforeTheBar_atTheEnd_sameCardsShow() {
++        val slots = FakeProjectsAdSlots()
++        slots.adsOn = false
++        // With 2 ad cells the last rows hold the same cards as without them.
++        cards = cards.take(18)
 +        show(slots)
-+        scrollTo(12)
++        scrollBy(END)
++        val first = wholeCards().first()
++        val top = topOf(first)
++        slots.barOn = false
++        slots.adsOn = true
++        composeRule.waitForIdle()
++        assertNotEquals("control: the grid ends lower without the bar", top, topOf(first))
++        slots.barOn = true
++        composeRule.waitForIdle()
++        assertEquals("control: the ads are there", 2 + 18 + 2, grid.layoutInfo.totalItemsCount)
++        assertEquals(top, topOf(first))
++    }
++
++    /** The user scrolls before the ads are there and not after them: the place is counted with the ads all the same. */
++    @Test
++    fun scrolledBeforeTheAds_manyInARow_sameRow() = assertManyInARowAfterLateAds(index = 12)
++
++    @Test
++    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
++    fun scrolledBeforeTheAds_manyInARow_threeColumns_sameRow() {
++        area = DpSize(577.dp, 700.dp)
++        assertManyInARowAfterLateAds(index = 14)
++    }
++
++    /** Several projects drawn in before the ads are there: the cards on screen then stay when the ads come. */
++    @Test
++    fun manyInARowBeforeTheAds_sameCardOnTheFirstRow() = assertManyInARowBeforeTheAds(index = 12)
++
++    @Test
++    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
++    fun manyInARowBeforeTheAds_threeColumns_sameCardOnTheFirstRow() {
++        area = DpSize(577.dp, 700.dp)
++        assertManyInARowBeforeTheAds(index = 11)
++    }
++
++    private fun assertManyInARowBeforeTheAds(index: Int) {
++        val slots = FakeProjectsAdSlots(lateBarFrames = 4)
++        slots.adsOn = false
++        assertManyInARow(slots, index)
++        val (key, _) = place()
++        slots.adsOn = true
++        composeRule.waitForIdle()
++        assertEquals("control: the ads are there", ENTRIES, grid.layoutInfo.totalItemsCount)
++        assertOnFirstRow(key)
++    }
++
++    private fun assertManyInARowAfterLateAds(index: Int) {
++        val slots = FakeProjectsAdSlots(lateFrames = 2, lateBarFrames = 4)
++        slots.adsOn = false
++        assertManyInARow(slots, index) {
++            assertEquals("control: no ads yet", COUNT + 2, grid.layoutInfo.totalItemsCount)
++            slots.adsOn = true
++            composeRule.waitForIdle()
++            assertEquals("control: the ads are there", ENTRIES, grid.layoutInfo.totalItemsCount)
++        }
++    }
++
++    private fun assertManyInARow(slots: FakeProjectsAdSlots, index: Int = 12, afterScroll: () -> Unit = {}) {
++        show(slots)
++        scrollTo(index)
++        afterScroll()
 +        val before = row()
 +        for (place in listOf(0, 2, 0, 1, 0)) {
 +            val last = shownCards.first()
@@ -977,7 +1060,7 @@ index 0000000..d8e5f50
 | Sửa | `feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectCard.kt` | `ProjectGrid` gọi `KeepProjectsGridPlace` |
 | Sửa | `feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsScreen.kt` | Giữ `ProjectsGridPlace` qua lần dựng lại |
 | Sửa | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/FakeProjectsAdSlots.kt` | Ô và thanh đáy giả đến muộn, tắt bật được |
-| Tạo | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlaceTest.kt` | 22 test |
+| Tạo | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlaceTest.kt` | 27 test |
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
@@ -1019,6 +1102,9 @@ Khung `w411dp-h891dp-xxhdpi`, lưới trong vùng 411 × 700 dp, 20 dự án và
 | Như trên: thanh điều hướng của app biến mất khi mở màn vẽ | Compose UI test | `ProjectsGridPlaceTest.higherWhileLeaving_atTheEnd_samePlaceBack` |
 | KB-2, quay về từ màn vẽ, dự án vừa vẽ lên đầu | Compose UI test | `ProjectsGridPlaceTest.backFromDrawing_twoColumns_sameRow`, `backFromDrawing_threeColumns_sameRow`: ở năm chỗ cuộn, mở lần lượt mọi thẻ thấy trọn; hàng đầu và độ lệch không đổi, mọi thẻ khác thấy trọn lúc trước vẫn thấy trọn |
 | Như trên: mở nhiều dự án liên tiếp, không cuộn | Compose UI test | `ProjectsGridPlaceTest.backFromDrawing_manyInARow_sameRow`, `backFromDrawing_manyInARow_noAds_sameRow`: năm lần, gồm thẻ đầu ba lần; đối chứng: thẻ vừa mở đứng đầu danh sách, thẻ mở trước đó đứng thứ hai. Với bản code thử đầu tiên thì nhảy về đầu |
+| Như trên, người dùng cuộn trước khi quảng cáo đến (bản 2) | Compose UI test | `ProjectsGridPlaceTest.scrolledBeforeTheAds_manyInARow_sameRow`, `scrolledBeforeTheAds_manyInARow_threeColumns_sameRow`: như trên, ô quảng cáo đến sau lần cuộn; đối chứng: số mục của lưới trước và sau khi ô đến. Với code của bản 1: hàng đầu nhảy từ 12 sang 14 (hai cột), từ 14 sang 17 (ba cột) |
+| Mở nhiều dự án khi quảng cáo chưa đến, rồi quảng cáo đến (bản 2) | Compose UI test | `ProjectsGridPlaceTest.manyInARowBeforeTheAds_sameCardOnTheFirstRow`, `manyInARowBeforeTheAds_threeColumns_sameCardOnTheFirstRow`: thẻ ở hàng đầu vẫn ở hàng đầu. Cả hai đỏ với code của bản 1 |
+| Ở cuối danh sách, quảng cáo đến trước lề của thanh đáy (bản 2) | Compose UI test | `ProjectsGridPlaceTest.adsComeBeforeTheBar_atTheEnd_sameCardsShow`: 18 dự án, thẻ trọn đầu tiên không xê dịch |
 | Như trên: ô quảng cáo đứng đầu không quay lại | Compose UI test | `ProjectsGridPlaceTest.backFromDrawing_cardAfterTheAd_adsGone` |
 | Xóa thẻ đầu đang thấy rồi dựng lại | Compose UI test | `ProjectsGridPlaceTest.firstCardDeleted_thenBuiltAgain_nextCardFirst` |
 | Ở cuối danh sách, xóa nhiều dự án rồi dựng lại | Compose UI test | `ProjectsGridPlaceTest.manyDeleted_atTheEnd_endShows` |
@@ -1028,14 +1114,15 @@ Khung `w411dp-h891dp-xxhdpi`, lưới trong vùng 411 × 700 dp, 20 dự án và
 | Dự án mới lên đầu: đang ở đầu thì vẫn ở đầu, đang ở dưới thì thẻ đang thấy không đổi hàng | Compose UI test | `ProjectsGridPlaceTest.newProject_atTheTop_staysAtTheTop` |
 | KB-2, giữ chỗ với quảng cáo thật | Kiểm tra thủ công (máy thật: quảng cáo thật) | Bản staging, ít nhất 15 dự án, bật `is_show_projects_grid` và `is_show_projects_bottom`. Cuộn tới giữa và tới cuối danh sách; mỗi chỗ: xoay máy rồi xoay lại; mở một dự án, vẽ một nét, Back. Các thẻ đang xem vẫn trên màn |
 
-**Ngoại lệ viết test trước:** Bảy test qua ngay trên khung rỗng, vì chúng chặn lỗi mà cách sửa có thể gây ra chứ không kiểm lỗi cũ. Sáu test đã đỏ với một đột biến của code thật:
+**Ngoại lệ viết test trước:** Mười test qua ngay trên khung rỗng, vì chúng chặn lỗi mà cách sửa có thể gây ra chứ không kiểm lỗi cũ. Chín test đã đỏ với một đột biến của code thật:
 
 - `backFromDrawing_manyInARow_sameRow`, `backFromDrawing_manyInARow_noAds_sameRow`: chỉ đi theo khóa;
+- `scrolledBeforeTheAds_manyInARow_sameRow`, `manyInARowBeforeTheAds_sameCardOnTheFirstRow`, `manyInARowBeforeTheAds_threeColumns_sameCardOnTheFirstRow`: code của bản 1;
 - `backFromDrawing_cardAfterTheAd_adsGone`: không bỏ qua dự án vừa lên đầu;
 - `scrolledBeforeTheAds_notPulledBack`, `newProject_atTheTop_staysAtTheTop`: chỉ ghi chỗ lần đầu;
 - `adsComeDuringAFling_flingGoesOn`: áp cả khi danh sách còn trôi.
 
-Test thứ bảy, `adsComeDuringADrag_dragGoesOn`, không đỏ với đột biến nào đã thử (ở T-051 cũng vậy).
+Test thứ mười, `adsComeDuringADrag_dragGoesOn`, không đỏ với đột biến nào đã thử (ở T-051 cũng vậy).
 
 ### 4.1. Chạy thử
 
@@ -1045,8 +1132,16 @@ Không bắt buộc (E dưới 2), nhưng đã chạy ngày 2027-01-02 trên `fe
 - **Trên khung rỗng:** 22 test, 15 đỏ đúng lý do, 7 qua (ngoại lệ ở trên).
 - **Code thử:** mọi test của `:feature:projects` qua, không test cũ nào đỏ hay phải sửa.
 - **Bản code thử đầu tiên** (chỉ đi theo khóa, có luật "dự án lên đầu"): 7 trong 22 test đỏ, đúng các lỗi mà rà soát nêu.
-- **Đột biến:** bảy đột biến, mỗi đột biến làm đỏ ít nhất một test: bốn cái ở trên, khung rỗng, bỏ luật "đang ở đầu" (`fold_atTheTop_staysAtTheTop` đỏ), chỉ dùng số thứ tự (`adCellFirst_goesAndComesBack` đỏ).
+- **Đột biến:** bảy đột biến, mỗi đột biến làm đỏ ít nhất một test: bốn cái của bản 1 ở mục 4, khung rỗng, bỏ luật "đang ở đầu" (`fold_atTheTop_staysAtTheTop` đỏ), chỉ dùng số thứ tự (`adCellFirst_goesAndComesBack` đỏ).
 - **`scripts/check.sh`** trên code thử: chạy thành hai phần cùng lúc trong hai worktree của cùng commit. Phần Gradle: QUA, "Test JVM: 5251 test, 0 lỗi. Ảnh screenshot: 290". Phần test của script: lần đầu đỏ một test chập chờn đã biết, không liên quan (bài học L-038); chạy lại cả phần đó thì qua.
+
+**Bản 2**, chạy ngày 2027-01-02 trên `b44e56d`, máy dev macOS, không commit lên GitHub:
+
+- **Code của bản 1:** 27 test, 4 đỏ: hai test `scrolledBeforeTheAds_manyInARow_*` (hàng đầu từ 12 sang 14 ở hai cột, từ 14 sang 17 ở ba cột, khi mở thẻ thứ ba đang thấy) và hai test `manyInARowBeforeTheAds_*`.
+- **Khung rỗng:** 27 test, 17 đỏ, 10 qua (ngoại lệ ở mục 4).
+- **Code thử bản 2:** 27 test qua.
+- **Đột biến** "ghi chỗ theo lưới đã xếp, thay cho chỗ định áp": `adsComeBeforeTheBar_atTheEnd_sameCardsShow` đỏ, thẻ lệch 366 px. Các đột biến của bản 1 không chạy lại.
+- **`scripts/check.sh`:** chạy thành hai phần cùng lúc trong hai worktree. Phần Gradle: QUA, "Test JVM: 5256 test, 0 lỗi. Ảnh screenshot: 290". Phần test của script: QUA, chạy trên commit ngay trước lần sửa code cuối, lần sửa đó chỉ chạm hai file của `:feature:projects`.
 
 ## 5. Chấm rủi ro
 
@@ -1055,7 +1150,7 @@ Không bắt buộc (E dưới 2), nhưng đã chạy ngày 2027-01-02 trên `fe
 | Tiêu chí | Điểm (0 đến 3) | Lý do |
 | --- | --- | --- |
 | A. Phạm vi thay đổi | 2 | Bốn file code của một module, thêm một hàm vào interface `ProjectsGridAds` |
-| B. Độ rõ của yêu cầu | 2 | Spec chưa có tiêu chí này (câu hỏi 1); chỗ của dự án vừa vẽ do AI đề xuất (câu hỏi 2) |
+| B. Độ rõ của yêu cầu | 2 | Spec đã có tiêu chí (câu hỏi 1), nhưng chưa nói tới lúc quảng cáo đến muộn hay bị tắt; giữ điểm của bản 1 |
 | C. Khả năng kiểm chứng tự động | 1 | Mọi ca có test JVM với ô quảng cáo giả; quảng cáo thật phải xem trên máy |
 | D. Ảnh hưởng chéo | 1 | Dựa vào `InListAds.positions` và `keepSpaceWhenPoolEmpty` của `:core:ads`, không sửa |
 | E. Độ mới của kỹ thuật | 1 | Biến thể của `LessonsGridPlace` |
@@ -1077,7 +1172,7 @@ Phải đổi chỗ, số ô hay khóa của ô quảng cáo, hoặc phải sử
    - Đề xuất của AI: thêm. Anh đồng ý thì AI ghi vào spec cùng lúc ghi duyệt plan này.
    - Trả lời: Thêm (anh Nhật, 2027-01-02).
 2. **Vẽ xong một dự án ở giữa danh sách rồi quay về: đứng yên ở chỗ đang xem, hay về đầu danh sách để thấy thẻ vừa vẽ?** KB-2 chỉ nói thẻ đó đứng đầu danh sách, không nói danh sách có cuộn lên không.
-   - Đề xuất của AI: đứng yên, như hiện nay. Về đầu thì mất chỗ đang tìm khi có nhiều dự án. Nhược điểm: người dùng không thấy ngay thẻ vừa vẽ, phải cuộn lên. Nếu chọn về đầu danh sách thì plan phải đổi: cuộn về đầu khi quay lại từ màn vẽ, bỏ ba test `backFromDrawing_*`, và câu ở câu hỏi 1 chỉ còn nói về xoay máy.
+   - Đề xuất của AI: đứng yên, như hiện nay. Về đầu thì mất chỗ đang tìm khi có nhiều dự án. Nhược điểm: người dùng không thấy ngay thẻ vừa vẽ, phải cuộn lên. Nếu chọn về đầu danh sách thì plan phải đổi: cuộn về đầu khi quay lại từ màn vẽ, bỏ các test mở dự án rồi quay về, và câu ở câu hỏi 1 chỉ còn nói về xoay máy.
    - Trả lời: Đứng yên (anh Nhật, 2027-01-02).
 3. **Gộp phần giữ chỗ của màn Bài học và danh sách dự án thành một phần chung không?** Phần theo dõi cuộn (khoảng 50 dòng) giống nhau; cách nhớ và áp lại chỗ thì khác, vì thứ tự bài học không đổi còn thứ tự dự án thì có. Nơi hợp lý là `:core:designsystem`, vì feature không được phụ thuộc nhau.
    - Đề xuất của AI: chưa, giữ hai bản. Gộp thì phải sửa lại màn Bài học đang chạy tốt và chạm module dùng chung (rủi ro Cao, cần duyệt chéo). Có màn thứ ba cần thì mở ticket gộp.
@@ -1088,15 +1183,29 @@ Phải đổi chỗ, số ô hay khóa của ô quảng cáo, hoặc phải sử
 - Hai điểm chặn: mở hai dự án liên tiếp mà không cuộn thì danh sách nhảy về đầu; gập máy khi đang ở đầu danh sách thì nút "New animation" bị khuất. Đã sửa bằng cách nhớ số thứ tự hàng, mỗi lỗi có test.
 - Năm điểm nên sửa: plan nói sai rằng đổi tên đưa dự án lên đầu; xóa thẻ đầu rồi dựng lại vẫn lệch; nháy về đầu khi ô quảng cáo đứng trước thẻ vừa vẽ; thiếu test ba cột cuộn dở, đổi số cột, kéo tay; test quay về từ màn vẽ còn yếu. Đã sửa cả năm.
 
-**Rà soát lại phần sửa (2027-01-02, cùng agent):** 0 chặn, 1 nên sửa, 5 ghi chú. Điểm nên sửa: test mở nhiều dự án liên tiếp không dồn thay đổi. Đã sửa và thử với bản code đầu tiên: test đỏ. Hai ca lệch hiếm ở các ghi chú đã ghi vào mục 3.1. Lần sửa test cuối này chưa được rà soát lại.
+**Rà soát lại phần sửa (2027-01-02, cùng agent):** 0 chặn, 1 nên sửa, 5 ghi chú. Điểm nên sửa: test mở nhiều dự án liên tiếp không dồn thay đổi. Đã sửa và thử với bản code đầu tiên: test đỏ. Hai ca lệch hiếm ở các ghi chú đã ghi vào mục 3.1.
+
+**Rà soát độc lập trước khi merge bản 1 (2027-01-02, agent mới, chỉ đọc):** 0 chặn, 1 nên sửa, 4 ghi chú. Lần sửa test cuối đạt. Điểm nên sửa là lỗi trôi dần khi cuộn trước lúc quảng cáo đến; bản 2 sửa nó.
+
+**Rà soát độc lập bản 2 (2027-01-02, agent mới, chỉ đọc, cả code thử):** 0 chặn, 2 nên sửa, 7 ghi chú. Mở nhiều dự án trước khi quảng cáo đến thì danh sách vẫn nhảy: đã sửa code, thêm hai test. Ô quảng cáo bị tắt hẳn thì danh sách trôi dần: ghi vào mục 3.1, không sửa vì hiếm. Các ghi chú về chữ và về đối chứng của test đã sửa.
+
+**Rà soát lại bản 2 (2027-01-02, cùng agent):** 0 chặn, 0 nên sửa, 3 ghi chú. Một ghi chú về chữ ở mục 3.1 đã sửa; hai ghi chú kia không cần sửa.
 
 ## 9. Quyết định duyệt
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
+Phiên bản 1:
+
 - **Quyết định:** Duyệt
 - **Người duyệt:** Nhật
 - **Ghi chú:** Duyệt ngày 2027-01-02, trong phiên, AI ghi theo lời anh Nhật: "Đồng ý duyệt toàn bộ.", trả lời câu hỏi: "Anh có duyệt plan T-074 (#212) theo ba đề xuất trên không?"
+
+Phiên bản 2:
+
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật
+- **Ghi chú:** Duyệt ngày 2027-01-02, trong phiên, AI ghi theo lời anh Nhật: "Duyệt toàn bộ theo đề xuất của AI, không cần hỏi thêm.", trả lời câu hỏi: "Anh có duyệt plan T-074 bản 2 (#214), gồm cả giới hạn trên, và cho tôi merge PR này khi CI xanh không?"
 
 ## 10. Nhật ký thực hiện
 
