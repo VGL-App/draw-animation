@@ -1,16 +1,16 @@
 ---
 ticket: T-073
 title: Dự án bài học bị hỏng không hiện trong danh sách dự án
-status: draft
+status: approved
 version: 1
-risk_score:
+risk_score: 6
 risk_level: high
 token_estimate: 5.4M         # trung vị cỡ S của scripts/token-usage.py estimate (19 task)
 blocking_points: [core]
 run_order: 2
-reviewer:
-cross_reviewer:
-approved_at:
+reviewer: Nhật
+cross_reviewer: Nhật
+approved_at: 2027-01-02
 lane:
 ---
 
@@ -458,8 +458,9 @@ Phải đổi định dạng `project.json`, tệp mẫu `project-v1.json`, hay 
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). -->
 
-- **Quyết định:** Chờ duyệt chéo (rủi ro Cao)
+- **Quyết định:** Duyệt
 - **Người duyệt:** Nhật
 - **Ghi chú:** Chủ feature duyệt ngày 2027-01-01, trong phiên, AI ghi theo lời anh Nhật: "Đồng ý duyệt toàn bộ", trả lời câu hỏi: "Anh có đồng ý cả 7 đề xuất và duyệt ba plan T-075 (#206), T-073 (#203), T-069 (#204) không?"
+- **Duyệt chéo:** Nhật, 2027-01-02. Nhóm chỉ có một dev nên anh Nhật vừa duyệt vừa duyệt chéo (`docs/risk-scoring.md`). AI ghi theo lời anh Nhật trong phiên: "Đồng ý duyệt toàn bộ.", trả lời câu hỏi: "Anh có đồng ý duyệt chéo plan T-073, duyệt danh sách chạy RUN-20270101-02, cho tôi merge PR #207 để phiên tự chạy bắt đầu ngay, rồi đóng ba PR plan cũ #203, #204 và #206 không?"
 
 ## 10. Nhật ký thực hiện
