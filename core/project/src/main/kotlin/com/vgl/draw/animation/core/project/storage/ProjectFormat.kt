@@ -32,6 +32,16 @@ internal object ProjectFormat {
     private const val MAX_PERCENT = 100
     private const val FORMAT_VERSION_KEY = "formatVersion"
 
+    /**
+     * The start of a lesson's file as [encode] writes it, for a file that is no longer JSON (cut short, say). Text typed
+     * by the user cannot look like it: its quotes are escaped. Anchored, so only the start of a file is read.
+     * It needs `kind` to stay right after `id` in [Project].
+     */
+    private val LESSON_START = Regex(
+        """\A\s*\{\s*"formatVersion"\s*:\s*\d+\s*,\s*"project"\s*:\s*\{\s*"id"\s*:\s*"[^"]*"\s*,""" +
+            """\s*"kind"\s*:\s*\{\s*"type"\s*:\s*"lesson"""",
+    )
+
     private val json = Json {
         encodeDefaults = true
         explicitNulls = true
@@ -88,15 +98,21 @@ internal object ProjectFormat {
             json.parseToJsonElement(text) as? JsonObject
         } catch (e: SerializationException) {
             null
-        } ?: return ProjectReadResult.Corrupt(name = null, reason = CorruptReason.INVALID_JSON)
+        }
+            ?: return ProjectReadResult.Corrupt(
+                name = null,
+                reason = CorruptReason.INVALID_JSON,
+                isLesson = LESSON_START.containsMatchIn(text),
+            )
 
         val name = readName(root)
+        val isLesson = readIsLesson(root)
         val versionElement = root[FORMAT_VERSION_KEY] as? JsonPrimitive
         val version = versionElement?.takeIf { !it.isString }?.intOrNull
-            ?: return ProjectReadResult.Corrupt(name, CorruptReason.MISSING_VERSION)
-        if (version > CURRENT_FORMAT_VERSION) return ProjectReadResult.NewerVersion(version, name)
+            ?: return ProjectReadResult.Corrupt(name, CorruptReason.MISSING_VERSION, isLesson)
+        if (version > CURRENT_FORMAT_VERSION) return ProjectReadResult.NewerVersion(version, name, isLesson)
         val current = if (version < CURRENT_FORMAT_VERSION) {
-            migrate(version, root) ?: return ProjectReadResult.Corrupt(name, CorruptReason.UNKNOWN_VERSION)
+            migrate(version, root) ?: return ProjectReadResult.Corrupt(name, CorruptReason.UNKNOWN_VERSION, isLesson)
         } else {
             root
         }
@@ -105,9 +121,9 @@ internal object ProjectFormat {
             json.decodeFromJsonElement(StoredProject.serializer(), current).project
         } catch (e: IllegalArgumentException) {
             // SerializationException is an IllegalArgumentException, as is a failed id check.
-            return ProjectReadResult.Corrupt(name, CorruptReason.INVALID_CONTENT)
+            return ProjectReadResult.Corrupt(name, CorruptReason.INVALID_CONTENT, isLesson)
         }
-        if (validate(project) != null) return ProjectReadResult.Corrupt(name, CorruptReason.INVALID_CONTENT)
+        if (validate(project) != null) return ProjectReadResult.Corrupt(name, CorruptReason.INVALID_CONTENT, isLesson)
         return ProjectReadResult.Ok(project)
     }
 
@@ -125,6 +141,13 @@ internal object ProjectFormat {
             current = step(current)
         }
         return current
+    }
+
+    /** Whether `project.kind.type` is "lesson". Every format version must keep it there (plan T-073). */
+    private fun readIsLesson(root: JsonObject): Boolean {
+        val kind = (root["project"] as? JsonObject)?.get("kind") as? JsonObject ?: return false
+        val type = kind["type"] as? JsonPrimitive ?: return false
+        return type.isString && type.content == "lesson"
     }
 
     /** `project.name` when it is a non-empty string. */
