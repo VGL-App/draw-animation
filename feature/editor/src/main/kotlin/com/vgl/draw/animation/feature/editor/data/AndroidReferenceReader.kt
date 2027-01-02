@@ -40,7 +40,7 @@ internal class AndroidReferenceReader(
 ) : ReferenceReader {
     @Inject
     constructor(@ApplicationContext context: Context, logger: AppLogger) :
-        this(context, logger, { throw IOException("skeleton") })
+        this(context, logger, { AndroidVideoFrames.open(context, it) })
 
     override suspend fun read(
         uri: String,
@@ -121,7 +121,32 @@ internal class AndroidReferenceReader(
         fps: Int,
         total: Int,
         onImage: suspend (index: Int, jpeg: ByteArray) -> Unit,
-    ): Int = 0
+    ): Int {
+        val frames = try {
+            openVideo(source)
+        } catch (e: IOException) {
+            notInOrder(e)
+        } catch (e: RuntimeException) {
+            notInOrder(e)
+        } catch (e: OutOfMemoryError) {
+            notInOrder(e)
+        } ?: return 0
+        try {
+            val given = readBeats(
+                frames = frames,
+                fps = fps,
+                total = total,
+                nanoTime = nanoTime,
+                toJpeg = { jpeg(it.image(VIDEO_MAX_SIDE), VIDEO_MAX_SIDE, VIDEO_QUALITY, Turn(it.degrees, false)) },
+                onFailure = { notInOrder(it) },
+                onImage = onImage,
+            )
+            logger.info(TAG, "Reference decoder: $given of $total images")
+            return given
+        } finally {
+            close(frames::close)
+        }
+    }
 
     /** From API 29 `release()` may throw: it changes nothing of what was read, and hides no cancellation. */
     private fun close(release: () -> Unit) {
