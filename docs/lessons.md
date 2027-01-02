@@ -395,3 +395,23 @@ Bài học trước ngày 2026-11-20 nằm trong sổ bài học của repo dự
 - **Đề xuất:** `docs/CLAUDE.md`, mục Khi viết plan: nút chung hàng hay ô hẹp có chữ thì mục 4 có test ở cỡ chữ 1, 1,3 và 2, kiểm mỗi dòng (trừ dòng cuối) kết thúc ở dấu cách (`getLineEnd`).
 - **Áp dụng:**
 - **Kiểm chứng:**
+
+### L-038. Test của script đỏ ngẫu nhiên vì `| grep -q` dưới `pipefail`
+
+- **Trạng thái:** proposed. **Loại:** môi trường. **Phạm vi:** chung.
+- **Nguồn:** RUN-20270101-02, T-073 (PR #209).
+- **Chuyện gì:** `scripts/tests/run.sh` đỏ một test, "main-guard-verified: pr-check.yml has the job and the step it reads", dù task không sửa `scripts/` hay `.github/`; lần chạy lại cả bộ thì qua. Hàm `mgv_gate_names` nối `pr_steps <tệp> | grep -qF ...` trong tệp có `set -o pipefail`. `grep -q` thoát ngay khi tìm thấy, `awk` ở bên trái còn ghi thì chết vì SIGPIPE, nên cả đường ống trả mã khác 0 dù đã tìm thấy.
+- **Bằng chứng:** chạy riêng đường ống đó 1500 lần lúc máy đang build: `grep` lần nào cũng tìm thấy, `pr_steps` trả mã lỗi 186 lần.
+- **Đề xuất:** `scripts/tests/run.sh`: đọc đầu ra vào biến rồi so (`steps="$(pr_steps "$2")"; grep -qF ... <<< "$steps"`), ở mọi chỗ nối một lệnh ghi nhiều dòng vào `grep -q`.
+- **Áp dụng:**
+- **Kiểm chứng:**
+
+### L-039. Chạy hai phần của `check.sh` cùng lúc và làm trước task sau trong lúc chờ CI
+
+- **Trạng thái:** proposed. **Loại:** quy trình. **Phạm vi:** chung.
+- **Nguồn:** RUN-20270101-02, cả ba task.
+- **Chuyện gì:** `check.sh` chạy test của script rồi mới chạy Gradle, hai phần không phụ thuộc nhau. Phiên chạy hai phần cùng lúc, mỗi phần trong một worktree của cùng commit, vẫn chỉ một bản Gradle với 2 worker. Trong lúc chờ CI của task trước, phiên chạy lượt đỏ, cổng chất lượng và rà soát của task sau trên cây file của PR đang chờ, rồi kiểm cây file không đổi sau khi merge mới đẩy nhánh.
+- **Bằng chứng:** cổng của T-075 xong sau 7 phút (01:44 tới 01:51), so với 22 phút của `check.sh` đầu phiên (một phần nhờ bộ nhớ đệm build). T-073 và T-069 đẩy PR ngay khi `main-guard` của task trước xanh. Không lần nào hết bộ nhớ.
+- **Đề xuất:** `docs/auto-run.md`, bước 5 và bước 8: cho phép cách này, với hai điều kiện là một bản Gradle mỗi lúc và so cây file (`git diff --stat`) trước khi đẩy; hoặc `check.sh` tự chạy test của script song song với Gradle. Phần làm trước bỏ đi khi PR trước phải sửa.
+- **Áp dụng:**
+- **Kiểm chứng:**

@@ -1,7 +1,7 @@
 ---
 ticket: T-075
 title: Làm lại từ đầu bài học có dự án hỏng
-status: approved
+status: done
 version: 1
 risk_score: 5
 risk_level: medium
@@ -208,3 +208,14 @@ Phải xóa hay ghi đè một dự án còn đọc được, bị lỗi đọc 
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối, trên nhánh báo cáo của phiên (auto-run.md, bước 10). -->
+
+### RUN-20270101-02, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #208, commit merge `46dcb4b`, 2027-01-02 02:14 UTC).
+- **Nhánh, PR:** `claude/T-075-lam-lai-bai-hong`, PR #208. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** phiên chính làm bước 3 tới 5. Test và khung rỗng `7dd8ae5`, code `c32b85e`, ba ảnh chuẩn và định dạng của ktlint `9b5821c`.
+- **Test viết trước:** test JVM mọi module trên khung rỗng: 5200 test, 22 đỏ, đúng 22 test mới, đúng lý do. Commit code được đẩy trước khi có kết quả của lượt đỏ này (thông điệp commit ghi rõ); lượt đỏ chạy trên đúng cây file của commit test.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 3 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
+- **Kết quả CI:** cổng chất lượng cục bộ trên `9b5821c`: hai phần của `scripts/check.sh` chạy cùng lúc trong hai worktree, đều qua; 5203 test, 0 lỗi, 290 ảnh, chỉ thêm ba ảnh mới. `pr-check` 53232050579 xanh, một vòng. `main-guard` 53234390320 xanh.
+- **Lệch so với plan:** chi tiết test (bước 4): `broken_small_largeFont_buttonsReachable` tách thành hai hàm, tiếng Anh và tiếng Việt; cỡ chữ 2.0 đặt bằng `RuntimeEnvironment.setFontScale` rồi dựng lại activity, không bằng `LocalDensity` như danh sách chạy ghi, vì hộp thoại là cửa sổ riêng và lấy cỡ chữ từ context. Có câu đối chứng `fontScale` bằng 2. Thêm test `startOver_fromFailed_doesNothing` cho câu "từ `Failed` thì không làm gì" của mục 4.
+- **Cần người xem:** ba ảnh chuẩn mới.

@@ -1,7 +1,7 @@
 ---
 ticket: T-069
 title: Nhập video làm lớp vẽ theo nhanh hơn
-status: approved
+status: done
 version: 1
 risk_score: 7
 risk_level: medium
@@ -239,3 +239,14 @@ Test bộ đọc dùng `VideoFrames` giả (danh sách thời gian, lỗi hay đ
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối, trên nhánh báo cáo của phiên (auto-run.md, bước 10). -->
+
+### RUN-20270101-02, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #210, commit merge `26cd82c`, 2027-01-02 03:07 UTC).
+- **Nhánh, PR:** `claude/T-069-nhap-video-nhanh`, PR #210. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** lấy test và khung rỗng từ `29b8668` (`76b9561`), code từ `bfa3ef5` (`eb420c2`). Hai nhánh thử đúng SHA của danh sách chạy; bảy file trùng nguyên với `bfa3ef5`. Lượt đỏ và cổng chất lượng chạy trong lúc chờ CI của task trước, trên cây file trùng với nhánh đã đẩy.
+- **Test viết trước:** test JVM mọi module trên khung rỗng: 5229 test, 24 đỏ (19 của `ReferenceVideoReaderTest`, 5 của `YuvImageTest`), đúng lý do. `:app:compileStagingDebugAndroidTestKotlin` qua trên cả hai commit.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 3 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
+- **Kết quả CI:** hai phần của `scripts/check.sh` chạy cùng lúc trong hai worktree, đều qua; 5229 test, 0 lỗi, 290 ảnh, không ảnh nào đổi. `pr-check` 53237744584 xanh, một vòng. `main-guard` 53239963636 xanh; job `ui-test` chạy 12 test trên máy ảo API 34, 0 lỗi, gồm hai test của `ReferenceVideoTest`.
+- **Lệch so với plan:** Không có.
+- **Cần người xem:** hai dòng kiểm tra thủ công trên Redmi ở cuối bảng mục 4.
