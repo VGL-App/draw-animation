@@ -1,16 +1,16 @@
 ---
 ticket: T-074
 title: Danh sách dự án giữ đúng chỗ khi màn dựng lại
-status: draft
+status: approved
 version: 2
 risk_score: 7
 risk_level: medium
 token_estimate: 5.9M         # trung vị cỡ S của scripts/token-usage.py estimate (21 task)
 blocking_points: []
 run_order:
-reviewer:
+reviewer: Nhật
 cross_reviewer:
-approved_at:
+approved_at: 2027-01-02
 lane:
 ---
 
@@ -1203,9 +1203,9 @@ Phiên bản 1:
 
 Phiên bản 2:
 
-- **Quyết định:**
-- **Người duyệt:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** Nhật
+- **Ghi chú:** Duyệt ngày 2027-01-02, trong phiên, AI ghi theo lời anh Nhật: "Duyệt toàn bộ theo đề xuất của AI, không cần hỏi thêm.", trả lời câu hỏi: "Anh có duyệt plan T-074 bản 2 (#214), gồm cả giới hạn trên, và cho tôi merge PR này khi CI xanh không?"
 
 ## 10. Nhật ký thực hiện
 
