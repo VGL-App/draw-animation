@@ -23,6 +23,9 @@
     <string name="lessons_opening_title">Opening lesson…</string>
     <string name="lessons_open_failed_title">Couldn\'t open the lesson</string>
     <string name="lessons_open_failed_message">Check your connection and try again. Your other lessons are safe.</string>
+    <!-- The same dialog when the drawing of a lesson in progress is broken. -->
+    <string name="lessons_open_broken_message">Your drawing in this lesson is damaged and can\'t be read. You can do the lesson again from step 1. The damaged drawing will be deleted.</string>
+    <string name="lessons_open_start_over">Start over</string>
     <string name="lessons_open_cancel">Cancel</string>
     <!-- Name of the project of a lesson: position in the whole library, then the lesson's title. -->
     <string name="lessons_project_name">Lesson %1$d · %2$s</string>

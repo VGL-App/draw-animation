@@ -84,8 +84,12 @@ internal class LessonOpening(
      * "Start over" on the dialog of a broken drawing, the only state it works from: the lesson starts again at its
      * first step. The dialog stays when a newer list no longer has the lesson, as for [retry].
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun startOver(version: String, index: LessonIndex) = Unit
+    fun startOver(version: String, index: LessonIndex) {
+        val broken = _opening.value as? LessonOpeningUi.Broken ?: return
+        val entry = index.entry(broken.lessonId) ?: return
+        logger.info(TAG, "open: start over")
+        start(version, index, entry, startOver = true)
+    }
 
     /**
      * Back or "Cancel" on the dialog: closes it at once, without waiting for the work to stop (a network read stops
@@ -124,10 +128,10 @@ internal class LessonOpening(
         _opening.value = null
     }
 
-    private fun start(version: String, index: LessonIndex, entry: LessonEntry) {
+    private fun start(version: String, index: LessonIndex, entry: LessonEntry, startOver: Boolean = false) {
         if (!editorEnabled) {
             logger.info(TAG, "open: editor off")
-            // After "Try again": the dialog leaves, so the message shows.
+            // After "Try again" or "Start over": the dialog leaves, so the message shows.
             _opening.value = null
             comingSoonChannel.trySend(Unit)
             return
@@ -135,7 +139,7 @@ internal class LessonOpening(
         logger.info(TAG, "open: started")
         _opening.value = LessonOpeningUi.Opening(entry.id, entry.title)
         openJob = scope.launch {
-            val result = opener.open(version, index, entry.id)
+            val result = opener.open(version, index, entry.id, startOver)
             // Cancelled while the opener could not stop: another lesson may be opening by now.
             ensureActive()
             when (result) {

@@ -75,8 +75,20 @@ internal fun LessonOpenDialog(
         ) {
             when (state) {
                 is LessonOpeningUi.Opening -> Opening(state.title)
-                is LessonOpeningUi.Failed -> Failed(onCancel, onRetry)
-                is LessonOpeningUi.Broken -> Unit
+                is LessonOpeningUi.Failed -> NotOpened(
+                    message = stringResource(R.string.lessons_open_failed_message),
+                    action = stringResource(R.string.lessons_retry),
+                    actionTag = LessonsTestTags.OPEN_RETRY,
+                    onCancel = onCancel,
+                    onAction = onRetry,
+                )
+                is LessonOpeningUi.Broken -> NotOpened(
+                    message = stringResource(R.string.lessons_open_broken_message),
+                    action = stringResource(R.string.lessons_open_start_over),
+                    actionTag = LessonsTestTags.OPEN_START_OVER,
+                    onCancel = onCancel,
+                    onAction = onStartOver,
+                )
             }
         }
     }
@@ -97,10 +109,17 @@ private fun Opening(lessonTitle: String) {
     }
 }
 
+/** "Couldn't open the lesson": why, "Cancel", and the button [action] with the way on. */
 @Composable
-private fun Failed(onCancel: () -> Unit, onRetry: () -> Unit) {
+private fun NotOpened(
+    message: String,
+    action: String,
+    actionTag: String,
+    onCancel: () -> Unit,
+    onAction: () -> Unit,
+) {
     DialogTitle(stringResource(R.string.lessons_open_failed_title))
-    DialogText(stringResource(R.string.lessons_open_failed_message))
+    DialogText(message)
     // Wraps when the font is too large for one row.
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -118,9 +137,9 @@ private fun Failed(onCancel: () -> Unit, onRetry: () -> Unit) {
             Text(stringResource(R.string.lessons_open_cancel), style = MaterialTheme.typography.labelLarge)
         }
         PrimaryButton(
-            text = stringResource(R.string.lessons_retry),
-            onClick = onRetry,
-            modifier = Modifier.testTag(LessonsTestTags.OPEN_RETRY),
+            text = action,
+            onClick = onAction,
+            modifier = Modifier.testTag(actionTag),
         )
     }
 }
