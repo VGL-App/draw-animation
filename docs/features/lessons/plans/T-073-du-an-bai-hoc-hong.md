@@ -472,6 +472,6 @@ Phải đổi định dạng `project.json`, tệp mẫu `project-v1.json`, hay 
 - **Đã làm:** áp khối diff ở mục 3.1, áp sạch, không khác dòng nào: test và `ProjectReadResult.kt` (`eac8ee4`), rồi ba tệp còn lại (`e076d6f`). Lượt đỏ và cổng chất lượng chạy trong lúc chờ CI của T-075, trên cây file trùng với nhánh đã đẩy.
 - **Test viết trước:** test JVM mọi module: 5205 test, 10 đỏ, đúng hai test mới và tám câu của mục 3.5, đúng lý do.
 - **Rà soát độc lập:** 0 chặn, 0 nên sửa, 3 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
-- **Kết quả CI:** hai phần của `scripts/check.sh` chạy cùng lúc trong hai worktree: phần Gradle qua, 5205 test, 0 lỗi, 290 ảnh; `scripts/tests/run.sh` lần đầu đỏ một test chập chờn không liên quan (SIGPIPE, bài học L-038), chạy lại cả bộ thì qua. `pr-check` 53235066884 xanh, một vòng. `main-guard`: @GUARD@.
+- **Kết quả CI:** hai phần của `scripts/check.sh` chạy cùng lúc trong hai worktree: phần Gradle qua, 5205 test, 0 lỗi, 290 ảnh; `scripts/tests/run.sh` lần đầu đỏ một test chập chờn không liên quan (SIGPIPE, bài học L-038), chạy lại cả bộ thì qua. `pr-check` 53235066884 xanh, một vòng. `main-guard` 53237046304 xanh.
 - **Lệch so với plan:** Không có.
 - **Cần người xem:** Không có bước kiểm thủ công.
