@@ -127,7 +127,11 @@ internal class FileProjectStore(
     private fun decode(id: ProjectId, text: String): ProjectReadResult {
         val result = ProjectFormat.decode(text)
         if (result is ProjectReadResult.Ok && result.project.id != id) {
-            return ProjectReadResult.Corrupt(name = result.project.name, reason = CorruptReason.INVALID_CONTENT)
+            return ProjectReadResult.Corrupt(
+                name = result.project.name,
+                reason = CorruptReason.INVALID_CONTENT,
+                isLesson = !result.project.isUserProject,
+            )
         }
         return result
     }

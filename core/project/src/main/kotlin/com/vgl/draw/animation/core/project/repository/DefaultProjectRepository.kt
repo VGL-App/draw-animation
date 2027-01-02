@@ -204,8 +204,10 @@ internal class DefaultProjectRepository(
         for (id in store.ids()) {
             when (val result = store.read(id)) {
                 is ProjectReadResult.Ok -> if (result.project.isUserProject) readable += result.project
-                is ProjectReadResult.Corrupt -> unreadable += ProjectListItem.Unreadable(id, result.name, false)
-                is ProjectReadResult.NewerVersion -> unreadable += ProjectListItem.Unreadable(id, result.name, true)
+                is ProjectReadResult.Corrupt ->
+                    if (!result.isLesson) unreadable += ProjectListItem.Unreadable(id, result.name, false)
+                is ProjectReadResult.NewerVersion ->
+                    if (!result.isLesson) unreadable += ProjectListItem.Unreadable(id, result.name, true)
                 // Deleted between ids() and read().
                 ProjectReadResult.NotFound -> Unit
             }
