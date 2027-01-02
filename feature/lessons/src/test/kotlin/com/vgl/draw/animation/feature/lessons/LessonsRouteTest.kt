@@ -334,6 +334,31 @@ class LessonsRouteTest {
     }
 
     @Test
+    fun broken_startOver_adOnce_thenOpen() {
+        opener.openFor = { LessonOpenResult.Broken }
+        show()
+        tapCard("bouncing-ball")
+        assertTrue(exists(LessonsTestTags.OPEN_START_OVER))
+        assertEquals("no ad for the message", 0, adCalls)
+        assertEquals(emptyList<ProjectId>(), opened)
+
+        opener.openFor = { LessonOpenResult.Ready(testProjectId(1), resumed = false) }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag(LessonsTestTags.OPEN_START_OVER).performClick()
+        composeRule.mainClock.advanceTimeBy(CLOCK_STEP)
+        assertEquals(listOf(false, true), opener.startOvers)
+        assertEquals(1, adCalls)
+        assertEquals(emptyList<ProjectId>(), opened)
+
+        finishAd()
+        assertEquals(listOf(testProjectId(1)), opened)
+        assertEquals(1, adCalls)
+        val event = analytics.events.single()
+        assertEquals("lesson_start", event.name)
+        assertEquals("false", event.params["resumed"])
+    }
+
+    @Test
     fun cancel_noAd() {
         show()
         val gate = tapCardAndOpen("bouncing-ball")

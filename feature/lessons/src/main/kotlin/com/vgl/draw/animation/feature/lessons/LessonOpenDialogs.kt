@@ -41,12 +41,18 @@ private val ButtonMinHeight = 48.dp
 private val ButtonPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 24.dp, bottom = 12.dp)
 
 /**
- * The dialog of a lesson being opened (spec lessons, KB-3): "Opening lesson…" with a spinner, or "Couldn't open the
- * lesson" with "Cancel" and "Try again". One window for both, so the app's "no internet" dialog, opened by a failed
- * download, stays above it. A tap outside does nothing; Back is [onCancel].
+ * The dialog of a lesson being opened (spec lessons, KB-3, KB-4): "Opening lesson…" with a spinner, or "Couldn't open
+ * the lesson" with "Cancel" and "Try again", or "Start over" when its drawing is broken. One window for all, so the
+ * app's "no internet" dialog, opened by a failed download, stays above it. A tap outside does nothing; Back is
+ * [onCancel].
  */
 @Composable
-internal fun LessonOpenDialog(state: LessonOpeningUi, onCancel: () -> Unit, onRetry: () -> Unit) {
+internal fun LessonOpenDialog(
+    state: LessonOpeningUi,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onStartOver: () -> Unit,
+) {
     Dialog(
         onDismissRequest = onCancel,
         properties = DialogProperties(
@@ -69,7 +75,20 @@ internal fun LessonOpenDialog(state: LessonOpeningUi, onCancel: () -> Unit, onRe
         ) {
             when (state) {
                 is LessonOpeningUi.Opening -> Opening(state.title)
-                is LessonOpeningUi.Failed -> Failed(onCancel, onRetry)
+                is LessonOpeningUi.Failed -> NotOpened(
+                    message = stringResource(R.string.lessons_open_failed_message),
+                    action = stringResource(R.string.lessons_retry),
+                    actionTag = LessonsTestTags.OPEN_RETRY,
+                    onCancel = onCancel,
+                    onAction = onRetry,
+                )
+                is LessonOpeningUi.Broken -> NotOpened(
+                    message = stringResource(R.string.lessons_open_broken_message),
+                    action = stringResource(R.string.lessons_open_start_over),
+                    actionTag = LessonsTestTags.OPEN_START_OVER,
+                    onCancel = onCancel,
+                    onAction = onStartOver,
+                )
             }
         }
     }
@@ -90,10 +109,11 @@ private fun Opening(lessonTitle: String) {
     }
 }
 
+/** "Couldn't open the lesson": why, "Cancel", and the button [action] with the way on. */
 @Composable
-private fun Failed(onCancel: () -> Unit, onRetry: () -> Unit) {
+private fun NotOpened(message: String, action: String, actionTag: String, onCancel: () -> Unit, onAction: () -> Unit) {
     DialogTitle(stringResource(R.string.lessons_open_failed_title))
-    DialogText(stringResource(R.string.lessons_open_failed_message))
+    DialogText(message)
     // Wraps when the font is too large for one row.
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -111,9 +131,9 @@ private fun Failed(onCancel: () -> Unit, onRetry: () -> Unit) {
             Text(stringResource(R.string.lessons_open_cancel), style = MaterialTheme.typography.labelLarge)
         }
         PrimaryButton(
-            text = stringResource(R.string.lessons_retry),
-            onClick = onRetry,
-            modifier = Modifier.testTag(LessonsTestTags.OPEN_RETRY),
+            text = action,
+            onClick = onAction,
+            modifier = Modifier.testTag(actionTag),
         )
     }
 }

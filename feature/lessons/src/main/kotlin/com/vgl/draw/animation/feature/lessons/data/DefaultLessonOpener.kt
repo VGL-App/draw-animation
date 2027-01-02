@@ -23,6 +23,7 @@ import com.vgl.draw.animation.core.project.model.Resolution
 import com.vgl.draw.animation.core.project.repository.ProjectNames
 import com.vgl.draw.animation.core.project.repository.ProjectRepository
 import com.vgl.draw.animation.core.project.repository.ProjectResult
+import com.vgl.draw.animation.core.project.storage.CorruptReason
 import com.vgl.draw.animation.core.project.storage.ProjectFile
 import com.vgl.draw.animation.core.project.storage.ProjectReadResult
 import com.vgl.draw.animation.core.project.storage.ProjectStore
@@ -59,8 +60,13 @@ internal class DefaultLessonOpener(
 ) : LessonOpener {
     private val lock = Mutex()
 
-    override suspend fun open(version: String, index: LessonIndex, lessonId: String): LessonOpenResult = try {
-        lock.withLock { resume(lessonId, progressStore.progress.first()) } ?: startNew(version, index, lessonId)
+    override suspend fun open(
+        version: String,
+        index: LessonIndex,
+        lessonId: String,
+        startOver: Boolean,
+    ): LessonOpenResult = try {
+        lock.withLock { resume(lessonId, startOver) } ?: startNew(version, index, lessonId, startOver)
     } catch (e: IOException) {
         failed(e)
     } catch (e: IllegalArgumentException) {
@@ -71,22 +77,58 @@ internal class DefaultLessonOpener(
     /** The class only: the message may hold a path with the project's id. */
     private fun failed(e: Exception) = LessonOpenResult.Failed(e::class.simpleName ?: "error")
 
+    /** What the progress and the project store say of a lesson in progress. */
+    private sealed interface Attempt {
+        /** None, or its project is gone: the lesson starts new. */
+        data object None : Attempt
+
+        /** The project was read in full and its content is wrong, which no later read can change. */
+        data class Broken(val id: ProjectId) : Attempt
+
+        /** The opening ends here, whether or not it was to start over. */
+        data class Settled(val result: LessonOpenResult) : Attempt
+    }
+
+    /** The answer of an opening that finds [this]; null when the lesson is to be built. */
+    private fun Attempt.answer(startOver: Boolean): LessonOpenResult? = when (this) {
+        Attempt.None -> null
+        is Attempt.Broken -> if (startOver) null else LessonOpenResult.Broken
+        is Attempt.Settled -> result
+    }
+
+    private suspend fun resume(lessonId: String, startOver: Boolean): LessonOpenResult? =
+        attemptOf(lessonId, progressStore.progress.first()).answer(startOver)
+
     /**
-     * The attempt in progress; null when there is none or its project is gone. An unreadable project is a failure
-     * that changes nothing: a passing read error looks the same as a broken file, and the drawing may be intact.
+     * Only a file that was read in full is broken. After a read error, which may pass, or under a newer format the
+     * drawing may be intact: both are failures that change nothing, also when starting over. Every [CorruptReason] is
+     * named, so that a new one has to be given its side.
      */
-    private suspend fun resume(lessonId: String, progress: LessonProgress): LessonOpenResult? {
-        val attempt = progress.inProgress[lessonId] ?: return null
-        val id = ProjectId.parseOrNull(attempt.projectId) ?: return null
-        return when (projectStore.read(id)) {
-            is ProjectReadResult.Ok -> LessonOpenResult.Ready(id, resumed = true)
-            ProjectReadResult.NotFound -> null
-            is ProjectReadResult.Corrupt -> LessonOpenResult.Failed("project unreadable")
-            is ProjectReadResult.NewerVersion -> LessonOpenResult.Failed("project of a newer version")
+    private suspend fun attemptOf(lessonId: String, progress: LessonProgress): Attempt {
+        val attempt = progress.inProgress[lessonId] ?: return Attempt.None
+        val id = ProjectId.parseOrNull(attempt.projectId) ?: return Attempt.None
+        return when (val read = projectStore.read(id)) {
+            is ProjectReadResult.Ok -> Attempt.Settled(LessonOpenResult.Ready(id, resumed = true))
+            ProjectReadResult.NotFound -> Attempt.None
+            is ProjectReadResult.Corrupt -> when (read.reason) {
+                CorruptReason.UNREADABLE_FILE -> Attempt.Settled(LessonOpenResult.Failed("project unreadable"))
+                CorruptReason.INVALID_JSON,
+                CorruptReason.MISSING_VERSION,
+                CorruptReason.UNKNOWN_VERSION,
+                CorruptReason.INVALID_CONTENT,
+                -> Attempt.Broken(id)
+            }
+            is ProjectReadResult.NewerVersion ->
+                Attempt.Settled(LessonOpenResult.Failed("project of a newer version"))
         }
     }
 
-    private suspend fun startNew(version: String, index: LessonIndex, lessonId: String): LessonOpenResult {
+    private suspend fun startNew(
+        version: String,
+        index: LessonIndex,
+        lessonId: String,
+        startOver: Boolean,
+    ): LessonOpenResult {
         val entry = index.entry(lessonId)
         val number = index.libraryNumber(lessonId)
         if (entry == null || number == null) return LessonOpenResult.Failed("lesson not listed")
@@ -99,11 +141,11 @@ internal class DefaultLessonOpener(
             // A free lock does not check: an opening cancelled during the download stops here.
             currentCoroutineContext().ensureActive()
             // The same lesson may have been started by another opening during the download.
-            resume(lessonId, progressStore.progress.first()) ?: build(pack, name)
+            resume(lessonId, startOver) ?: build(pack, name, startOver)
         }
     }
 
-    private suspend fun build(pack: LessonPack, name: String): LessonOpenResult {
+    private suspend fun build(pack: LessonPack, name: String, startOver: Boolean): LessonOpenResult {
         // The first read of the list in this process deletes folders without project.json: let it end before writing.
         projects.projects.first()
         val project = projectOf(pack, name) ?: return LessonOpenResult.Failed("pack values unknown")
@@ -113,7 +155,8 @@ internal class DefaultLessonOpener(
             // The progress store reads as empty while its file cannot be read, so the first look may have missed an
             // attempt: it wins, and the project just built goes.
             val progress = progressStore.progress.first()
-            resume(pack.lessonId, progress)?.let { return it }
+            val attempt = attemptOf(pack.lessonId, progress)
+            attempt.answer(startOver)?.let { return it }
             currentCoroutineContext().ensureActive()
             withContext(NonCancellable) {
                 progressStore.start(
@@ -128,6 +171,8 @@ internal class DefaultLessonOpener(
                 )
                 started = true
                 deletePrevious(pack.lessonId, progress)
+                // Still broken at the look just before the start, or this point is not reached.
+                if (attempt is Attempt.Broken) deleteProject(attempt.id, "broken")
             }
             return LessonOpenResult.Ready(project.id, resumed = false)
         } finally {
@@ -149,10 +194,17 @@ internal class DefaultLessonOpener(
     /** The project of the last completion, replaced by the attempt just started (spec lessons, KB-5). */
     private suspend fun deletePrevious(lessonId: String, progress: LessonProgress) {
         val id = progress.completed[lessonId]?.let { ProjectId.parseOrNull(it.projectId) } ?: return
-        // Through the repository, whose lock keeps cells saved late (saveCells) from bringing the project back. Not
-        // its other saves: a screen that reads the project, then calls save, would write the deleted project again.
+        deleteProject(id, "previous")
+    }
+
+    /**
+     * Through the repository, whose lock keeps cells saved late (saveCells) from bringing the project back. Not its
+     * other saves: a screen that reads the project, then calls save, would write the deleted project again. [which] is
+     * for the log.
+     */
+    private suspend fun deleteProject(id: ProjectId, which: String) {
         val result = projects.delete(id)
-        if (result is ProjectResult.Failure) logger.warn(TAG, "open: previous project not deleted ${result.reason}")
+        if (result is ProjectResult.Failure) logger.warn(TAG, "open: $which project not deleted ${result.reason}")
     }
 
     /** Nobody knows this project yet. What cannot be deleted has no way in; the list leaves lesson projects out. */

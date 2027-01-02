@@ -13,6 +13,8 @@
     <string name="lessons_opening_title">Đang mở bài học…</string>
     <string name="lessons_open_failed_title">Chưa mở được bài học</string>
     <string name="lessons_open_failed_message">Kiểm tra kết nối rồi thử lại. Các bài học khác của bạn vẫn còn nguyên.</string>
+    <string name="lessons_open_broken_message">Tranh bạn vẽ trong bài này bị hỏng, không đọc được. Bạn có thể làm lại bài từ bước 1. Tranh hỏng sẽ bị xóa.</string>
+    <string name="lessons_open_start_over">Làm lại từ đầu</string>
     <string name="lessons_open_cancel">Hủy</string>
     <string name="lessons_project_name">Bài %1$d · %2$s</string>
     <string name="lessons_done_title">Đã hoàn thành bài học!</string>

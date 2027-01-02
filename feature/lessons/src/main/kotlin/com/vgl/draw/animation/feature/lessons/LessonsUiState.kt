@@ -64,6 +64,9 @@ sealed interface LessonOpeningUi {
     data class Opening(override val lessonId: String, override val title: String) : LessonOpeningUi
 
     data class Failed(override val lessonId: String, override val title: String) : LessonOpeningUi
+
+    /** The drawing of a lesson in progress is broken for good: the lesson can only start over (KB-4). */
+    data class Broken(override val lessonId: String, override val title: String) : LessonOpeningUi
 }
 
 /** A lesson whose project is on the device, waiting for the ad and the drawing screen. [group] is the group's id. */

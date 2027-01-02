@@ -175,6 +175,31 @@ class LessonsScreenScreenshotTest {
         captureScreenRoboImage("src/test/screenshots/LessonsScreen_open-failed_small.png")
     }
 
+    @Test
+    fun openBroken_light() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { Frame(designState(), darkTheme = false, top = STATUS_BAR, opening = BROKEN) }
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        captureScreenRoboImage("src/test/screenshots/LessonsScreen_open-broken_light.png")
+    }
+
+    @Test
+    fun openBroken_dark() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { Frame(designState(), darkTheme = true, top = STATUS_BAR, opening = BROKEN) }
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        captureScreenRoboImage("src/test/screenshots/LessonsScreen_open-broken_dark.png")
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-xxhdpi")
+    fun openBroken_small() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { Frame(libraryState(), darkTheme = false, opening = BROKEN) }
+        mainClock.advanceTimeBy(CAPTURE_AT_MILLIS)
+        captureScreenRoboImage("src/test/screenshots/LessonsScreen_open-broken_small.png")
+    }
+
     private fun libraryState(): LessonsUiState.Ready = readyState { card ->
         when (card.lessonId) {
             "bouncing-ball" -> card.copy(done = true)
@@ -233,6 +258,7 @@ class LessonsScreenScreenshotTest {
         const val FIRST_AD = 5
         val OPENING = LessonOpeningUi.Opening("bouncing-ball", "Bouncing ball")
         val FAILED = LessonOpeningUi.Failed("bouncing-ball", "Bouncing ball")
+        val BROKEN = LessonOpeningUi.Broken("bouncing-ball", "Bouncing ball")
         val STATUS_BAR = 28.dp
         val RAIL = 96.dp
     }

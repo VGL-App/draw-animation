@@ -114,6 +114,12 @@ class LessonsViewModel @Inject constructor(
         lessonOpening.retry(state.version, state.index)
     }
 
+    /** "Start over" on the dialog of a broken drawing. */
+    fun onOpenStartOver() {
+        val state = library.value as? LessonLibraryState.Ready ?: return
+        lessonOpening.startOver(state.version, state.index)
+    }
+
     /** Back or "Cancel" on the dialog. Does nothing once the lesson is ready. */
     fun onOpenCancel() = lessonOpening.cancel()
 
