@@ -59,7 +59,12 @@ internal class DefaultLessonOpener(
 ) : LessonOpener {
     private val lock = Mutex()
 
-    override suspend fun open(version: String, index: LessonIndex, lessonId: String): LessonOpenResult = try {
+    override suspend fun open(
+        version: String,
+        index: LessonIndex,
+        lessonId: String,
+        startOver: Boolean,
+    ): LessonOpenResult = try {
         lock.withLock { resume(lessonId, progressStore.progress.first()) } ?: startNew(version, index, lessonId)
     } catch (e: IOException) {
         failed(e)

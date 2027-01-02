@@ -552,6 +552,95 @@ class LessonsViewModelTest {
     }
 
     @Test
+    fun openBroken_startOver_opens() = runTest {
+        opener.openFor = { LessonOpenResult.Broken }
+        val viewModel = viewModel()
+        viewModel.onOpenStartOver()
+        assertEquals("nothing to start over", emptyList<String>(), opener.calls)
+
+        viewModel.onLessonClick("jump")
+        assertEquals(LessonOpeningUi.Broken("jump", "Jump"), viewModel.opening.value)
+        assertNull(viewModel.ready.value)
+        viewModel.onOpenRetry()
+        assertEquals("Try again is for the other error", listOf("jump"), opener.calls)
+
+        opener.openFor = { LessonOpenResult.Ready(testProjectId(7), resumed = false) }
+        viewModel.onOpenStartOver()
+        viewModel.onOpenStartOver()
+        assertEquals(listOf("jump", "jump"), opener.calls)
+        assertEquals(listOf(false, true), opener.startOvers)
+        assertEquals(toOpen(7, "jump", "motion"), viewModel.ready.value)
+        assertEquals(listOf("open: start over"), logger.entries.map { it.message }.filter { "start over" in it })
+    }
+
+    @Test
+    fun startOver_fromFailed_doesNothing() = runTest {
+        opener.openFor = { LessonOpenResult.Failed("pack NETWORK") }
+        val viewModel = viewModel()
+        viewModel.onLessonClick("jump")
+        viewModel.onOpenStartOver()
+        assertEquals(LessonOpeningUi.Failed("jump", "Jump"), viewModel.opening.value)
+        assertEquals(listOf("jump"), opener.calls)
+
+        // Control: the same call works once the drawing is known to be broken, and "Try again" then opens as usual.
+        opener.openFor = { LessonOpenResult.Broken }
+        viewModel.onOpenRetry()
+        opener.openFor = { LessonOpenResult.Failed("pack NETWORK") }
+        viewModel.onOpenStartOver()
+        assertEquals(LessonOpeningUi.Failed("jump", "Jump"), viewModel.opening.value)
+        viewModel.onOpenRetry()
+        assertEquals(listOf(false, false, true, false), opener.startOvers)
+    }
+
+    @Test
+    fun openBroken_cancel_changesNothing() = runTest {
+        opener.openFor = { LessonOpenResult.Broken }
+        val viewModel = viewModel()
+        viewModel.onLessonClick("jump")
+        viewModel.onOpenCancel()
+        assertNull(viewModel.opening.value)
+        assertEquals(listOf(false), opener.startOvers)
+
+        // Control: the lesson opens again, and can still start over.
+        viewModel.onLessonClick("jump")
+        assertEquals(LessonOpeningUi.Broken("jump", "Jump"), viewModel.opening.value)
+        opener.openFor = { LessonOpenResult.Ready(testProjectId(7), resumed = false) }
+        viewModel.onOpenStartOver()
+        assertEquals(toOpen(7, "jump", "motion"), viewModel.ready.value)
+    }
+
+    @Test
+    fun startOver_lessonGoneFromList_dialogStays() = runTest {
+        opener.openFor = { LessonOpenResult.Broken }
+        val viewModel = viewModel()
+        viewModel.onLessonClick("jump")
+        repository.state.value =
+            LessonLibraryState.Ready("v2", testIndex(testLessons.filterNot { it.id == "jump" }))
+        viewModel.onOpenStartOver()
+        assertEquals(LessonOpeningUi.Broken("jump", "Jump"), viewModel.opening.value)
+        assertEquals(1, opener.calls.size)
+
+        // Control: the same call starts over while the list has the lesson.
+        repository.state.value = ready("v3")
+        viewModel.onOpenStartOver()
+        assertEquals(listOf(false, true), opener.startOvers)
+        assertEquals(listOf(TEST_VERSION, "v3"), opener.versions)
+    }
+
+    @Test
+    fun startOver_editorOff_comingSoon() = runTest {
+        opener.openFor = { LessonOpenResult.Broken }
+        val viewModel = viewModel()
+        val effects = effectsOf(viewModel)
+        viewModel.onLessonClick("jump")
+        flags.editor.value = false
+        viewModel.onOpenStartOver()
+        assertEquals(listOf<LessonsEffect>(LessonsEffect.ComingSoon), effects)
+        assertNull("the dialog leaves, so the message shows", viewModel.opening.value)
+        assertEquals(listOf("jump"), opener.calls)
+    }
+
+    @Test
     fun cancelAfterReady_ignored() = runTest {
         val viewModel = viewModel()
         viewModel.onLessonClick("jump")

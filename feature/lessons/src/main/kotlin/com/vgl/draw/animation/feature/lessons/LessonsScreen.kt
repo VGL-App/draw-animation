@@ -125,6 +125,7 @@ fun LessonsRoute(
         opening = opening,
         onOpenCancel = viewModel::onOpenCancel,
         onOpenRetry = viewModel::onOpenRetry,
+        onOpenStartOver = viewModel::onOpenStartOver,
     )
 }
 
@@ -150,9 +151,10 @@ fun LessonsScreen(
     opening: LessonOpeningUi? = null,
     onOpenCancel: () -> Unit = {},
     onOpenRetry: () -> Unit = {},
+    onOpenStartOver: () -> Unit = {},
     adSlots: LessonsAdSlots = DefaultLessonsAdSlots,
 ) {
-    if (opening != null) LessonOpenDialog(opening, onCancel = onOpenCancel, onRetry = onOpenRetry)
+    if (opening != null) LessonOpenDialog(opening, onOpenCancel, onOpenRetry, onOpenStartOver)
     val filterScroll = rememberScrollState()
     val gridPlace = rememberSaveable(saver = LessonsGridPlace.Saver) { LessonsGridPlace() }
     val filters = filterButtons(uiState)
@@ -385,6 +387,7 @@ object LessonsTestTags {
     const val OPEN_SPINNER = "lesson_open_spinner"
     const val OPEN_CANCEL = "lesson_open_cancel"
     const val OPEN_RETRY = "lesson_open_retry"
+    const val OPEN_START_OVER = "lesson_open_start_over"
 
     fun filter(groupId: String): String = "lessons_filter_group_$groupId"
 

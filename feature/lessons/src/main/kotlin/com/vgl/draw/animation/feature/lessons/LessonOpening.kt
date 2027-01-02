@@ -81,6 +81,13 @@ internal class LessonOpening(
     }
 
     /**
+     * "Start over" on the dialog of a broken drawing, the only state it works from: the lesson starts again at its
+     * first step. The dialog stays when a newer list no longer has the lesson, as for [retry].
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun startOver(version: String, index: LessonIndex) = Unit
+
+    /**
      * Back or "Cancel" on the dialog: closes it at once, without waiting for the work to stop (a network read stops
      * only when it times out). Does nothing once the lesson is ready.
      */
@@ -135,6 +142,10 @@ internal class LessonOpening(
                 is LessonOpenResult.Ready -> {
                     logger.info(TAG, "open: ready resumed=${result.resumed}")
                     setReady(LessonToOpen(result.projectId, entry.id, entry.groupId, result.resumed))
+                }
+                LessonOpenResult.Broken -> {
+                    logger.warn(TAG, "open: broken")
+                    _opening.value = LessonOpeningUi.Broken(entry.id, entry.title)
                 }
                 is LessonOpenResult.Failed -> {
                     logger.warn(TAG, "open: failed ${result.reason}")

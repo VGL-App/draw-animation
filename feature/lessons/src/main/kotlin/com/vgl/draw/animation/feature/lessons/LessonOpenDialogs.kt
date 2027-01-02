@@ -41,12 +41,18 @@ private val ButtonMinHeight = 48.dp
 private val ButtonPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 24.dp, bottom = 12.dp)
 
 /**
- * The dialog of a lesson being opened (spec lessons, KB-3): "Opening lesson…" with a spinner, or "Couldn't open the
- * lesson" with "Cancel" and "Try again". One window for both, so the app's "no internet" dialog, opened by a failed
- * download, stays above it. A tap outside does nothing; Back is [onCancel].
+ * The dialog of a lesson being opened (spec lessons, KB-3, KB-4): "Opening lesson…" with a spinner, or "Couldn't open
+ * the lesson" with "Cancel" and "Try again", or "Start over" when its drawing is broken. One window for all, so the
+ * app's "no internet" dialog, opened by a failed download, stays above it. A tap outside does nothing; Back is
+ * [onCancel].
  */
 @Composable
-internal fun LessonOpenDialog(state: LessonOpeningUi, onCancel: () -> Unit, onRetry: () -> Unit) {
+internal fun LessonOpenDialog(
+    state: LessonOpeningUi,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onStartOver: () -> Unit,
+) {
     Dialog(
         onDismissRequest = onCancel,
         properties = DialogProperties(
@@ -70,6 +76,7 @@ internal fun LessonOpenDialog(state: LessonOpeningUi, onCancel: () -> Unit, onRe
             when (state) {
                 is LessonOpeningUi.Opening -> Opening(state.title)
                 is LessonOpeningUi.Failed -> Failed(onCancel, onRetry)
+                is LessonOpeningUi.Broken -> Unit
             }
         }
     }
