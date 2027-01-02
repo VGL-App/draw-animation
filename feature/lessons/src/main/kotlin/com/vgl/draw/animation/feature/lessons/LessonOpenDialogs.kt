@@ -111,13 +111,7 @@ private fun Opening(lessonTitle: String) {
 
 /** "Couldn't open the lesson": why, "Cancel", and the button [action] with the way on. */
 @Composable
-private fun NotOpened(
-    message: String,
-    action: String,
-    actionTag: String,
-    onCancel: () -> Unit,
-    onAction: () -> Unit,
-) {
+private fun NotOpened(message: String, action: String, actionTag: String, onCancel: () -> Unit, onAction: () -> Unit) {
     DialogTitle(stringResource(R.string.lessons_open_failed_title))
     DialogText(message)
     // Wraps when the font is too large for one row.
