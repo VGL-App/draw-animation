@@ -1,7 +1,7 @@
 ---
 ticket: T-073
 title: Dự án bài học bị hỏng không hiện trong danh sách dự án
-status: approved
+status: done
 version: 1
 risk_score: 6
 risk_level: high
@@ -464,3 +464,14 @@ Phải đổi định dạng `project.json`, tệp mẫu `project-v1.json`, hay 
 - **Duyệt chéo:** Nhật, 2027-01-02. Nhóm chỉ có một dev nên anh Nhật vừa duyệt vừa duyệt chéo (`docs/risk-scoring.md`). AI ghi theo lời anh Nhật trong phiên: "Đồng ý duyệt toàn bộ.", trả lời câu hỏi: "Anh có đồng ý duyệt chéo plan T-073, duyệt danh sách chạy RUN-20270101-02, cho tôi merge PR #207 để phiên tự chạy bắt đầu ngay, rồi đóng ba PR plan cũ #203, #204 và #206 không?"
 
 ## 10. Nhật ký thực hiện
+
+### RUN-20270101-02, phiên bản plan 1
+
+- **Kết quả:** đã merge (PR #209, commit merge `5293ac7`, 2027-01-02 02:39 UTC).
+- **Nhánh, PR:** `claude/T-073-du-an-bai-hoc-hong`, PR #209. Script merge không xóa được nhánh: người xóa tay.
+- **Đã làm:** áp khối diff ở mục 3.1, áp sạch, không khác dòng nào: test và `ProjectReadResult.kt` (`eac8ee4`), rồi ba tệp còn lại (`e076d6f`). Lượt đỏ và cổng chất lượng chạy trong lúc chờ CI của T-075, trên cây file trùng với nhánh đã đẩy.
+- **Test viết trước:** test JVM mọi module: 5205 test, 10 đỏ, đúng hai test mới và tám câu của mục 3.5, đúng lý do.
+- **Rà soát độc lập:** 0 chặn, 0 nên sửa, 3 ghi chú (báo cáo phiên, mục Cần người kiểm tra).
+- **Kết quả CI:** hai phần của `scripts/check.sh` chạy cùng lúc trong hai worktree: phần Gradle qua, 5205 test, 0 lỗi, 290 ảnh; `scripts/tests/run.sh` lần đầu đỏ một test chập chờn không liên quan (SIGPIPE, bài học L-038), chạy lại cả bộ thì qua. `pr-check` 53235066884 xanh, một vòng. `main-guard`: @GUARD@.
+- **Lệch so với plan:** Không có.
+- **Cần người xem:** Không có bước kiểm thủ công.
