@@ -3,7 +3,7 @@ ticket: T-074
 title: Danh sách dự án giữ đúng chỗ khi màn dựng lại
 status: draft
 version: 1
-risk_score: 5
+risk_score: 7
 risk_level: medium
 token_estimate: 5.9M         # trung vị cỡ S của scripts/token-usage.py estimate (21 task)
 blocking_points: []
@@ -18,7 +18,7 @@ lane:
 
 ## 1. Tóm tắt
 
-Lỗi có thật: dựng lại màn thì danh sách dự án trôi lên một tới vài hàng, từ khoảng dự án thứ 12 trở đi khi có ô quảng cáo, và ở cuối danh sách khi có thanh quảng cáo ở đáy. Sửa theo cách màn Bài học đã làm: nhớ dự án đầu tiên đang thấy thay cho số thứ tự, và áp lại mỗi khi ô quảng cáo hay lề đáy đến. Có thêm một luật riêng cho danh sách dự án, vì dự án vừa vẽ xong nhảy lên đầu. Code thử đã chạy và nằm trong plan.
+Lỗi có thật: dựng lại màn thì danh sách dự án lệch một tới vài hàng, từ khoảng dự án thứ 12 trở đi khi có ô quảng cáo, và bị kéo lên ở cuối danh sách khi có thanh quảng cáo ở đáy. Sửa theo hướng của màn Bài học: nhớ chỗ người dùng để danh sách, và áp lại mỗi khi ô quảng cáo hay lề đáy đến. Cách nhớ khác bài học một chút, vì dự án vừa vẽ xong nhảy lên đầu danh sách. Code thử đã chạy và nằm trong plan.
 
 ## 2. Hiểu yêu cầu
 
@@ -26,7 +26,7 @@ Ticket xử lý kịch bản sau trong `features/projects/spec.md`:
 
 | Kịch bản | Tiêu chí chấp nhận | Cách hiểu của AI |
 | --- | --- | --- |
-| KB-2 (câu đề xuất thêm vào spec, câu hỏi 1) | Khi màn dựng lại (xoay máy, quay về từ màn vẽ) thì danh sách ở đúng chỗ người dùng đang xem | Mục đầu đang thấy và độ cuộn lệch của nó y nguyên. Dự án vừa vẽ nhảy lên đầu thì các thẻ khác đang thấy vẫn ở trên màn |
+| KB-2 (câu đề xuất thêm vào spec, câu hỏi 1) | Khi màn dựng lại (xoay máy, quay về từ màn vẽ) thì danh sách ở đúng chỗ người dùng đang xem | Hàng đầu đang thấy và độ cuộn lệch của nó y nguyên. Dự án vừa vẽ nhảy lên đầu thì mọi thẻ khác đang thấy trọn vẫn ở trên màn. Gập hay mở máy khi đang ở đầu danh sách thì vẫn ở đầu, thấy nút "New animation" |
 | KB-2, tiêu chí 6 | Khi từ màn vẽ quay về danh sách thì thẻ của dự án đó đứng đầu, ảnh thu nhỏ và số khung đúng với nội dung vừa vẽ | Không đổi. Thẻ đứng đầu danh sách, còn chỗ đang xem không chạy theo nó (câu hỏi 2) |
 
 Thiết kế tham chiếu: Không có thiết kế riêng. Giao diện không đổi.
@@ -44,16 +44,23 @@ Chỉ sửa `:feature:projects`. Không đổi cơ chế của `:core:ads`, vị
 **Cách sửa**, theo `LessonsGridPlace.kt` của T-051:
 
 1. `projectsGridEntries` liệt kê mục của lưới theo đúng thứ tự: hai mục cố định (`new`, `header`; màn rộng thì `header`, `new`), thẻ, ô quảng cáo. Chỗ của ô lấy từ hàm mới `ProjectsGridAds.positions(cardCount)`; bản thật gọi `InListAds.positions`. Lưới vẫn vẽ bằng `itemsWithInListAds` như cũ.
-2. `ProjectsGridPlace`, giữ bằng `rememberSaveable` ở `ProjectsScreen`, ngoài mọi nhánh, nhớ khóa của mục đầu, độ lệch cuộn, dự án đầu tiên và dự án kế tiếp. Chỉ ghi khi người dùng cuộn, không ghi khi lưới tự xếp lại.
+2. `ProjectsGridPlace`, giữ bằng `rememberSaveable` ở `ProjectsScreen`, ngoài mọi nhánh, nhớ: số thứ tự của mục đầu, độ lệch cuộn, lúc đó lưới có ô quảng cáo không, và khóa của 12 mục từ đó trở đi. Chỉ ghi khi người dùng cuộn, không ghi khi lưới tự xếp lại.
 3. `KeepProjectsGridPlace` áp lại chỗ đó ngay trong khung hình mà danh sách mục, số cột hay lề đáy đổi. Đang kéo hay danh sách còn trôi thì không áp.
+
+Áp lại theo hai cách:
+
+| Khi | Áp theo | Vì sao |
+| --- | --- | --- |
+| Lưới có (hay không có) ô quảng cáo như lúc ghi, hoặc đang ở đầu danh sách | Số thứ tự | Dự án vừa vẽ nhảy lên đầu, hay một thẻ bị xóa, chỉ đổi thẻ trong các hàng chứ không đổi hàng. Dự án mới chèn lên đầu cũng vậy: hàng đứng yên, các thẻ dồn đi một chỗ. Hai và ba cột dùng chung số thứ tự của dự án (đã có từ T-014) |
+| Ô quảng cáo chưa đến, hay đã mất | Khóa đầu tiên còn trong lưới, bỏ qua dự án vừa lên đầu hay đã xóa | Số thứ tự lúc đó trỏ sai thẻ |
+
+Màn Bài học chỉ đi theo khóa, vì thứ tự bài không đổi. Ở đây làm vậy thì danh sách chạy theo thẻ vừa vẽ về đầu, hoặc trôi một hàng sau mỗi lần mở dự án; bản code thử đầu tiên mắc cả hai lỗi này (mục 8, phần rà soát).
 
 Khóa của ô quảng cáo trong lưới là kiểu `internal` của `:core:ads`, nên ô được nhận ra bằng vị trí, không bằng khóa. Điều này đúng vì `PROJECTS_GRID` giữ chỗ cho ô trống (`keepSpaceWhenPoolEmpty`): số ô trong lưới luôn bằng số ô mà `positions` trả.
 
-**Luật riêng của danh sách dự án.** Dự án được vẽ hay đổi tên thì nhảy lên đầu. Nếu đó chính là thẻ đầu đang thấy, đi theo khóa của nó sẽ kéo danh sách về đầu. Khi đó chỗ đang xem tính theo dự án kế tiếp. Thẻ đang xem vốn đã là dự án đầu thì không áp dụng.
+**Không làm:** chuyển `LessonsGridPlace` và bản mới thành một phần chung (câu hỏi 3); sửa hai ca lệch rất hiếm mà T-051 đã chấp nhận (chiều cao đổi giữa lúc kéo, bề rộng đổi khi ở cuối danh sách). Khóa `native_every_projects_grid` đổi từ xa giữa lúc đang xem thì danh sách cũng có thể lệch một, hai hàng. Người dùng cuộn xong trước khi quảng cáo đến, rồi mở đúng thẻ đầu đang thấy, thì cũng có thể lệch một hàng; lần cuộn sau là hết.
 
-**Không làm:** chuyển `LessonsGridPlace` và bản mới thành một phần chung (câu hỏi 3); sửa hai ca lệch rất hiếm mà T-051 đã chấp nhận (chiều cao đổi giữa lúc kéo, bề rộng đổi khi ở cuối danh sách).
-
-**Code thử** (trên `fe22fa5`; chép khối dưới ra một tệp tạm rồi `git apply`). Bước 3 lấy mọi tệp, trừ thân của `restore` trong `KeepProjectsGridPlace`: thay dòng `place.restore(state, entries)` bằng `Unit` thì có khung rỗng. Bước 4 trả lại dòng đó.
+**Code thử** (trên `fe22fa5`; chép khối dưới ra một tệp tạm rồi `git apply`). Bước 3 lấy mọi tệp, nhưng trong `KeepProjectsGridPlace` thay dòng `place.restore(state, entries)` bằng `Unit` thì có khung rỗng. Bước 4 trả lại dòng đó.
 
 ```diff
 diff --git a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectCard.kt b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectCard.kt
@@ -122,10 +129,10 @@ index 1621ebb..f16a007 100644
          cards: List<ProjectCardUi>,
 diff --git a/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlace.kt b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlace.kt
 new file mode 100644
-index 0000000..f2f8417
+index 0000000..b79998c
 --- /dev/null
 +++ b/feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlace.kt
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,161 @@
 +package com.vgl.draw.animation.feature.projects
 +
 +import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -151,9 +158,13 @@ index 0000000..f2f8417
 +    }
 +
 +    data class Ad(val slot: Int) : ProjectsGridEntry {
-+        override val key get() = "ad_$slot"
++        override val key get() = "$AD_KEY$slot"
 +    }
 +}
++
++private const val AD_KEY = "ad_"
++
++private fun isAdKey(key: String): Boolean = key.startsWith(AD_KEY)
 +
 +/** The items of the grid: [fixed] ones, then the [cards] with an ad cell at each of [adPositions] among them. */
 +internal fun projectsGridEntries(
@@ -171,49 +182,65 @@ index 0000000..f2f8417
 +}
 +
 +/**
-+ * Where the user left the project grid: the key of the first item and how far it is scrolled off. It changes only when
-+ * the grid moves without being laid out anew, as in a scroll: a screen built again has no ad cells and no space for the
-+ * bottom bar in its first frames, so its cards form other rows and its end is higher (plan T-074, as in the lessons).
++ * Where the user left the project grid. It changes only when the grid moves without being laid out anew, as in a
++ * scroll: a screen built again has no ad cells and no space for the bottom bar in its first frames, so its cards form
++ * other rows and its end is higher (plan T-074).
 + */
 +internal class ProjectsGridPlace(
-+    var key: String? = null,
++    /** The first item on screen, in a grid with ad cells or not ([withAds]). */
++    var index: Int = 0,
++    /** How far that item is scrolled off. */
 +    var offset: Int = 0,
-+    /** The first project from [key] on, for a grid without the ad cell of [key]. */
-+    var cardKey: String? = null,
-+    /** The project after [cardKey]. */
-+    var nextCardKey: String? = null,
-+    /** [cardKey] was the first project of the list. */
-+    var atFirstCard: Boolean = false,
++    var withAds: Boolean = false,
++    /** The first project of the list. */
++    var firstCard: String? = null,
++    /** The item at [index] and some after it, for a grid without the ad cells; empty before the first layout. */
++    var keys: List<String> = emptyList(),
 +) {
 +    fun record(entries: List<ProjectsGridEntry>, position: GridPosition) {
-+        key = entries[position.index].key
++        index = position.index
 +        offset = position.offset
-+        val cards = entries.drop(position.index).filterIsInstance<ProjectsGridEntry.Card>()
-+        cardKey = cards.firstOrNull()?.key
-+        nextCardKey = cards.getOrNull(1)?.key
-+        atFirstCard = cardKey == firstCard(entries)
++        withAds = entries.hasAds()
++        firstCard = entries.firstCard()
++        keys = entries.subList(index, minOf(index + KEPT_KEYS, entries.size)).map { it.key }
 +    }
 +
 +    /** Takes [state] back to this place among [entries]. */
 +    fun restore(state: LazyGridState, entries: List<ProjectsGridEntry>) {
 +        // Under the user's finger the grid follows its first item by itself.
-+        if (key == null || state.isScrollInProgress) return
-+        // Drawn in or renamed, a project goes to the top of the list: the user's place is where it was.
-+        val wentToTop = key == cardKey && !atFirstCard && cardKey == firstCard(entries)
-+        val wanted = if (wentToTop) nextCardKey else key
-+        val exact = entries.indexOfFirst { it.key == wanted }
-+        val index = if (exact >= 0) exact else entries.indexOfFirst { it.key == cardKey }
-+        if (index >= 0) state.requestScrollToItem(index, if (exact >= 0) offset else 0)
++        if (keys.isEmpty() || state.isScrollInProgress) return
++        // A project drawn in goes to the top of the list, a deleted one is gone: the place is at the items after it.
++        val first = entries.firstCard()
++        val here = entries.mapTo(mutableSetOf()) { it.key }
++        keys = keys.filter { key -> isAdKey(key) || (key in here && (key != first || first == firstCard)) }
++        firstCard = first
++        if (index == 0 || entries.hasAds() == withAds) {
++            // A project that goes to the top changes the cards of the rows, not the rows. With two or three columns a
++            // project has the same index.
++            state.requestScrollToItem(index, offset)
++            return
++        }
++        val target = keys.firstOrNull { it in here } ?: return
++        state.requestScrollToItem(entries.indexOfFirst { it.key == target }, if (target == keys.first()) offset else 0)
 +    }
 +
-+    private fun firstCard(entries: List<ProjectsGridEntry>): String? =
-+        entries.firstOrNull { it is ProjectsGridEntry.Card }?.key
++    private fun List<ProjectsGridEntry>.firstCard(): String? = firstOrNull { it is ProjectsGridEntry.Card }?.key
++
++    private fun List<ProjectsGridEntry>.hasAds(): Boolean = any { it is ProjectsGridEntry.Ad }
 +
 +    companion object {
++        private const val KEPT_KEYS = 12
++
 +        val Saver: Saver<ProjectsGridPlace, Any> = listSaver(
-+            save = { listOf(it.key, it.offset, it.cardKey, it.nextCardKey, it.atFirstCard) },
++            save = { listOf(it.index, it.offset, it.withAds, it.firstCard) + it.keys },
 +            restore = {
-+                ProjectsGridPlace(it[0] as String?, it[1] as Int, it[2] as String?, it[3] as String?, it[4] as Boolean)
++                ProjectsGridPlace(
++                    index = it[0] as Int,
++                    offset = it[1] as Int,
++                    withAds = it[2] as Boolean,
++                    firstCard = it[3] as String?,
++                    keys = it.drop(4).map { key -> key as String },
++                )
 +            },
 +        )
 +    }
@@ -263,7 +290,7 @@ index 0000000..f2f8417
 +            }
 +            // The first position is the layout's own answer to the place asked for, not a scroll.
 +            if (now != start || state.isScrollInProgress) moved = true
-+            if (moved || place.key == null) place.record(entries, now)
++            if (moved || place.keys.isEmpty()) place.record(entries, now)
 +        }
 +    }
 +}
@@ -288,7 +315,7 @@ index 1844d1d..8ab328f 100644
                                  wide = wide,
                              )
 diff --git a/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/FakeProjectsAdSlots.kt b/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/FakeProjectsAdSlots.kt
-index 34939d7..72f127c 100644
+index 34939d7..0b42234 100644
 --- a/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/FakeProjectsAdSlots.kt
 +++ b/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/FakeProjectsAdSlots.kt
 @@ -6,10 +6,17 @@ import androidx.compose.foundation.layout.PaddingValues
@@ -317,7 +344,7 @@ index 34939d7..72f127c 100644
  import com.vgl.draw.animation.core.ads.itemsWithFixedAds
  
  /** Tag of the fake native ad in the bottom bar's slot. */
-@@ -55,9 +63,18 @@ val fakeBottomBarAssets = NativeAdAssets(
+@@ -55,12 +63,25 @@ val fakeBottomBarAssets = NativeAdAssets(
   * Ad slots with fixed ads (tests have no ads controller): a medium card under the empty state's buttons, the bottom
   * bar with a small card and no collapsible layer (MC-13: the screen has in-content ads), and a card after every 6
   * projects in the grid, [PROJECT_GRID_AD_HEIGHT] high, and a 300 x 250 dp box in the restoring dialog, drawn as the
@@ -338,7 +365,14 @@ index 34939d7..72f127c 100644
      var receivedColumns: Int? = null
          private set
  
-@@ -68,42 +85,67 @@ class FakeProjectsAdSlots : ProjectsAdSlots {
++    /** The cards of the grid built last. */
++    var receivedCards: List<ProjectCardUi> = emptyList()
++        private set
++
+     @Composable
+     override fun EmptyAd(modifier: Modifier) {
+         NativeAdCard(fakeEmptyAdAssets, NativeAdSize.MEDIUM, modifier)
+@@ -68,42 +89,68 @@ class FakeProjectsAdSlots : ProjectsAdSlots {
  
      @Composable
      override fun BottomBar(content: @Composable (PaddingValues) -> Unit) {
@@ -398,6 +432,7 @@ index 34939d7..72f127c 100644
 +            itemContent: @Composable LazyGridItemScope.(ProjectCardUi) -> Unit,
 +        ) {
 +            receivedColumns = columns
++            receivedCards = cards
 +            if (!shown()) {
 +                builtWithoutAds++
 +                scope.items(cards, key = { it.id.value }, itemContent = itemContent)
@@ -435,12 +470,13 @@ index 34939d7..72f127c 100644
      @Composable
 diff --git a/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlaceTest.kt b/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlaceTest.kt
 new file mode 100644
-index 0000000..ad96502
+index 0000000..d8e5f50
 --- /dev/null
 +++ b/feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlaceTest.kt
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,492 @@
 +package com.vgl.draw.animation.feature.projects
 +
++import android.content.res.Configuration
 +import androidx.compose.foundation.layout.Box
 +import androidx.compose.foundation.layout.fillMaxSize
 +import androidx.compose.foundation.layout.size
@@ -448,11 +484,15 @@ index 0000000..ad96502
 +import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 +import androidx.compose.material3.SnackbarHostState
 +import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
 +import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.referentialEqualityPolicy
 +import androidx.compose.runtime.remember
 +import androidx.compose.runtime.setValue
 +import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.platform.LocalConfiguration
 +import androidx.compose.ui.semantics.SemanticsActions
 +import androidx.compose.ui.test.junit4.StateRestorationTester
 +import androidx.compose.ui.test.junit4.createComposeRule
@@ -487,12 +527,28 @@ index 0000000..ad96502
 +
 +    /** The list of the next screen built; the one on screen keeps its own. */
 +    private var nextCards: List<ProjectCardUi>? = null
-+    private var cards by mutableStateOf((1..COUNT).map { readableCard(it) })
++    private var cards by mutableStateOf((1..COUNT).map { readableCard(it) }, referentialEqualityPolicy())
 +    private var area by mutableStateOf(DpSize(411.dp, 700.dp))
++    private var shownCards = cards
 +    private lateinit var grid: LazyGridState
++
++    /** Overrides the width of the window: an unfolded phone or not; null is the window of the test. */
++    private var wide by mutableStateOf<Boolean?>(null)
 +
 +    @Composable
 +    private fun Content(slots: ProjectsAdSlots) {
++        val window = Configuration(LocalConfiguration.current)
++        wide?.let {
++            window.screenWidthDp = if (it) 673 else 411
++            window.screenHeightDp = 841
++        }
++        CompositionLocalProvider(LocalConfiguration provides window) {
++            Screen(slots)
++        }
++    }
++
++    @Composable
++    private fun Screen(slots: ProjectsAdSlots) {
 +        AppTheme(darkTheme = false) {
 +            Box(Modifier.fillMaxSize()) {
 +                Box(Modifier.size(area.width, area.height)) {
@@ -572,6 +628,13 @@ index 0000000..ad96502
 +
 +    @Test
 +    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
++    fun builtAgain_partOfARowOff_threeColumns() {
++        area = DpSize(577.dp, 700.dp)
++        assertEveryPlaceKept(extraDp = 205f)
++    }
++
++    @Test
++    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
 +    fun builtAgain_everyRow_threeColumns() {
 +        area = DpSize(577.dp, 700.dp)
 +        assertEveryPlaceKept(extraDp = 0f)
@@ -591,31 +654,200 @@ index 0000000..ad96502
 +        }
 +    }
 +
-+    /**
-+     * Opened from the list, drawn in, then Back: the list is built again with that project first. Every other card that
-+     * was on screen still is, whichever card was opened.
-+     */
-+    @Test
-+    fun backFromDrawing_sameCardsOnScreen() {
++    /** Drawn in, a project is the first of the list; the screen was built again meanwhile. */
++    private fun backFromDrawing(id: String) {
++        val card = shownCards.first { it.id.value == id }
++        val before = shownCards
++        shownCards = listOf(card.copy(updatedAtMillis = 9_999L)) + (before - card)
++        nextCards = shownCards
++        restoration.emulateSavedInstanceStateRestore()
++        composeRule.waitForIdle()
++    }
++
++    /** The row the grid starts with, and how far it is scrolled off: the cards of a row change, the row does not. */
++    private fun row(): Pair<Int, Int> =
++        composeRule.runOnIdle { grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset }
++
++    private fun assertBackFromDrawing(atLeast: Int) {
 +        val original = cards
 +        show(FakeProjectsAdSlots(lateFrames = 2, lateBarFrames = 4))
-+        for (index in listOf(6, 9, 12, 16)) {
-+            for (opened in 0..3) {
++        var opened = 0
++        for (index in listOf(6, 9, 12, 14, 16)) {
++            var place = 0
++            do {
 +                nextCards = null
 +                cards = original.toList()
++                shownCards = cards
 +                composeRule.waitForIdle()
 +                scrollTo(index)
-+                val seen = cardsOnScreen()
-+                val card = cards.first { it.id.value == seen[opened] }
-+                nextCards = listOf(card.copy(updatedAtMillis = 9_999L)) + (cards - card)
-+                restoration.emulateSavedInstanceStateRestore()
-+                composeRule.waitForIdle()
-+                val rest = seen.take(WHOLE_CARDS) - card.id.value
-+                val now = cardsOnScreen()
-+                assertTrue("item $index, opened $opened: $rest in $now", now.containsAll(rest))
-+            }
++                val before = row()
++                val seen = wholeCards()
++                backFromDrawing(seen[place])
++                opened++
++                val message = "item $index, opened card $place"
++                assertEquals(message, before, row())
++                val now = wholeCards()
++                assertTrue("$message: $seen, now $now", now.containsAll(seen - seen[place]))
++                place++
++            } while (place < seen.size)
++        }
++        assertTrue("cards opened: $opened", opened >= atLeast)
++    }
++
++    /** Whichever card was opened, the grid stays on its row and every other whole card is still on screen. */
++    @Test
++    fun backFromDrawing_twoColumns_sameRow() = assertBackFromDrawing(atLeast = 15)
++
++    @Test
++    @Config(qualifiers = "en-w673dp-h841dp-xxhdpi")
++    fun backFromDrawing_threeColumns_sameRow() {
++        area = DpSize(577.dp, 700.dp)
++        assertBackFromDrawing(atLeast = 20)
++    }
++
++    /** One after the other without a scroll: the first card on screen, then others, then the first one again. */
++    @Test
++    fun backFromDrawing_manyInARow_sameRow() = assertManyInARow(FakeProjectsAdSlots(lateFrames = 2, lateBarFrames = 4))
++
++    /** As the app is without ads. */
++    @Test
++    fun backFromDrawing_manyInARow_noAds_sameRow() = assertManyInARow(FakeProjectsAdSlots().apply { adsOn = false })
++
++    private fun assertManyInARow(slots: FakeProjectsAdSlots) {
++        show(slots)
++        scrollTo(12)
++        val before = row()
++        for (place in listOf(0, 2, 0, 1, 0)) {
++            val last = shownCards.first()
++            val id = wholeCards()[place]
++            backFromDrawing(id)
++            assertEquals("control: the list on screen", listOf(id, last.id.value), firstCards(slots))
++            assertEquals("opened card $place", before, row())
 +        }
 +    }
++
++    /** The first two projects of the list the grid was built with. */
++    private fun firstCards(slots: FakeProjectsAdSlots): List<String> = slots.receivedCards.take(2).map { it.id.value }
++
++    /** The ad cell on the first row does not come back: the grid stays at the cards after it, not at the top. */
++    @Test
++    fun backFromDrawing_cardAfterTheAd_adsGone() {
++        val slots = FakeProjectsAdSlots()
++        show(slots)
++        scrollTo(FIRST_AD)
++        assertFalse("an ad cell is first", place().first is String)
++        slots.adsOn = false
++        val other = wholeCards()[1]
++        backFromDrawing(wholeCards()[0])
++        assertTrue("$other in ${wholeCards()}", other in wholeCards())
++    }
++
++    /** The first card on screen is deleted: the place is at the card after it, also in a screen built again. */
++    @Test
++    fun firstCardDeleted_thenBuiltAgain_nextCardFirst() {
++        show(FakeProjectsAdSlots(lateFrames = 2, lateBarFrames = 4))
++        scrollTo(14)
++        val (gone, next) = wholeCards()
++        cards = cards.filter { it.id.value != gone }
++        shownCards = cards
++        composeRule.waitForIdle()
++        val before = place()
++        restoration.emulateSavedInstanceStateRestore()
++        composeRule.waitForIdle()
++        assertEquals(before, place())
++        assertTrue("$next in ${wholeCards()}", next in wholeCards())
++    }
++
++    /** Fewer projects than the place counts: the grid shows its end, and the next screen too. */
++    @Test
++    fun manyDeleted_atTheEnd_endShows() {
++        show(FakeProjectsAdSlots(lateFrames = 2, lateBarFrames = 4))
++        scrollBy(END)
++        cards = cards.take(10)
++        composeRule.waitForIdle()
++        scrollBy(END)
++        val end = place()
++        restoration.emulateSavedInstanceStateRestore()
++        composeRule.waitForIdle()
++        assertEquals(end, place())
++        assertEquals(testProjectId(10).value, wholeCards().last())
++    }
++
++    /** Folded and unfolded at the top of the list: the top still shows, with the "New animation" button of a phone. */
++    @Test
++    fun fold_atTheTop_staysAtTheTop() {
++        wide = true
++        val slots = FakeProjectsAdSlots(lateFrames = 2, lateBarFrames = 4)
++        show(slots)
++        for (now in listOf(false, true, false)) {
++            wide = now
++            // Ads gone for good the last times: the place is not waiting for them.
++            slots.adsOn = slots.adsOn && !now
++            restoration.emulateSavedInstanceStateRestore()
++            composeRule.waitForIdle()
++            assertEquals("wide $now", 0 to 0, row())
++        }
++    }
++
++    @Test
++    fun fold_inTheMiddle_sameCardOnTheFirstRow() {
++        show(FakeProjectsAdSlots(lateFrames = 2, lateBarFrames = 4))
++        scrollTo(12)
++        val (key, _) = place()
++        wide = true
++        restoration.emulateSavedInstanceStateRestore()
++        composeRule.waitForIdle()
++        assertOnFirstRow(key)
++    }
++
++    /** Unfolded and folded again without a scroll: the same place. */
++    @Test
++    fun foldAndBack_samePlace() {
++        show(FakeProjectsAdSlots(lateFrames = 2, lateBarFrames = 4))
++        for (index in listOf(6, 9, 12, 14, 16)) {
++            scrollTo(index)
++            val before = place()
++            for (now in listOf(true, false)) {
++                wide = now
++                restoration.emulateSavedInstanceStateRestore()
++                composeRule.waitForIdle()
++            }
++            assertEquals("scrolled to item $index", before, place())
++        }
++    }
++
++    private fun assertOnFirstRow(key: Any) {
++        val visible = composeRule.runOnIdle { grid.layoutInfo.visibleItemsInfo }
++        val top = visible.first { it.index == grid.firstVisibleItemIndex }.offset.y
++        assertEquals("$key is on the first row", top, visible.first { it.key == key }.offset.y)
++    }
++
++    /** The ads come under the user's finger: the drag goes on from where it is. */
++    @Test
++    fun adsComeDuringADrag_dragGoesOn() {
++        val slots = FakeProjectsAdSlots()
++        slots.adsOn = false
++        show(slots)
++        scrollTo(6)
++        val gridNode = composeRule.onNodeWithTag(ProjectsTestTags.GRID)
++        gridNode.performTouchInput {
++            down(center)
++            moveBy(Offset(0f, -DRAG_PX))
++            moveBy(Offset(0f, -DRAG_PX))
++        }
++        composeRule.waitForIdle()
++        slots.adsOn = true
++        composeRule.waitForIdle()
++        val card = wholeCards().first()
++        val top = topOf(card)
++        gridNode.performTouchInput { moveBy(Offset(0f, -DRAG_PX)) }
++        composeRule.waitForIdle()
++        assertEquals(top - DRAG_PX, topOf(card).toFloat(), 2f)
++        gridNode.performTouchInput { up() }
++    }
++
++    private fun topOf(key: String): Int =
++        composeRule.runOnIdle { grid.layoutInfo.visibleItemsInfo.first { it.key == key }.offset.y }
 +
 +    @Test
 +    fun barGoesAndComesBack_atTheEnd_samePlace() {
@@ -677,9 +909,7 @@ index 0000000..ad96502
 +        val (key, _) = place()
 +        slots.adsOn = true
 +        composeRule.waitForIdle()
-+        val visible = composeRule.runOnIdle { grid.layoutInfo.visibleItemsInfo }
-+        val top = visible.first { it.index == grid.firstVisibleItemIndex }.offset.y
-+        assertEquals("$key is on the first row", top, visible.first { it.key == key }.offset.y)
++        assertOnFirstRow(key)
 +    }
 +
 +    /** The ads come while the list still rolls after a swipe: it is not stopped. */
@@ -711,12 +941,17 @@ index 0000000..ad96502
 +        val before = place()
 +        cards = listOf(readableCard(COUNT + 2)) + cards
 +        composeRule.waitForIdle()
-+        val visible = composeRule.runOnIdle { grid.layoutInfo.visibleItemsInfo }
-+        assertEquals("on the first row", 0, visible.first { it.key == before.first }.offset.y)
++        assertOnFirstRow(before.first)
 +    }
 +
-+    private fun cardsOnScreen(): List<String> = composeRule.runOnIdle {
-+        grid.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.filter { it != "new" && it != "header" }
++    /** Ids of the cards wholly on screen, above the bottom bar, in the order of the grid. */
++    private fun wholeCards(): List<String> = composeRule.runOnIdle {
++        val info = grid.layoutInfo
++        val end = info.viewportEndOffset - info.afterContentPadding
++        info.visibleItemsInfo
++            .filter { it.offset.y >= 0 && it.offset.y + it.size.height <= end }
++            .mapNotNull { it.key as? String }
++            .filter { it != "new" && it != "header" }
 +    }
 +
 +    private companion object {
@@ -728,9 +963,7 @@ index 0000000..ad96502
 +        /** Place of the first ad cell in the grid: after the two fixed items and six cards. */
 +        const val FIRST_AD = 8
 +        const val END = 10_000f
-+
-+        /** Cards of the first two rows, whole on screen. */
-+        const val WHOLE_CARDS = 3
++        const val DRAG_PX = 90f
 +    }
 +}
 ```
@@ -744,7 +977,7 @@ index 0000000..ad96502
 | Sửa | `feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectCard.kt` | `ProjectGrid` gọi `KeepProjectsGridPlace` |
 | Sửa | `feature/projects/src/main/kotlin/com/vgl/draw/animation/feature/projects/ProjectsScreen.kt` | Giữ `ProjectsGridPlace` qua lần dựng lại |
 | Sửa | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/FakeProjectsAdSlots.kt` | Ô và thanh đáy giả đến muộn, tắt bật được |
-| Tạo | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlaceTest.kt` | 11 test |
+| Tạo | `feature/projects/src/test/kotlin/com/vgl/draw/animation/feature/projects/ProjectsGridPlaceTest.kt` | 22 test |
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
 
@@ -767,7 +1000,7 @@ Không có. Đã chạy thử (mục 4.1).
 | --- | --- | --- | --- |
 | Vị trí cuộn còn sau khi dựng lại, không có quảng cáo | Không đổi | `ProjectsScreenTest.scrollPosition_survivesRestore` | Giữ |
 | Nhân bản xong thì cuộn về đầu | Không đổi: "Đang kéo hay danh sách còn trôi thì không áp" | `ProjectMenuTest.scrollToTop_scrollsGridToFirstCard` | Giữ |
-| Gập và mở máy thì danh sách ở cùng dự án | Không đổi | `ProjectsUnfoldedTest`, `AppNavHostFoldTest` | Giữ |
+| Gập và mở máy thì danh sách ở cùng dự án, ở đầu thì vẫn ở đầu | Không đổi: "đang ở đầu danh sách" | `ProjectsUnfoldedTest`, `AppNavHostFoldTest` | Giữ |
 | Chỗ và số ô quảng cáo trong lưới | Không đổi: "Lưới vẫn vẽ bằng `itemsWithInListAds`" | `ProjectsAdsTest` | Giữ |
 
 Mọi test có sẵn của `:feature:projects` qua với code thử, không sửa câu nào. `FakeProjectsAdSlots` có tham số mặc định nên các test đang dùng nó không đổi.
@@ -779,28 +1012,41 @@ Khung `w411dp-h891dp-xxhdpi`, lưới trong vùng 411 × 700 dp, 20 dự án và
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
 | KB-2, giữ chỗ: mọi hàng, hai cột | Compose UI test | `ProjectsGridPlaceTest.builtAgain_everyRow_twoColumns`: cuộn tới lần lượt 25 mục, mỗi chỗ dựng lại hai lần; mục đầu và độ lệch y nguyên; đối chứng: lưới có dựng lúc chưa có ô. Trên code hiện tại 22 lần lệch |
-| KB-2, giữ chỗ: hàng đầu cuộn dở | Compose UI test | `ProjectsGridPlaceTest.builtAgain_partOfARowOff_twoColumns`: như trên, cuộn thêm 205 dp. Trên code hiện tại 30 lần lệch |
+| KB-2, giữ chỗ: hàng đầu cuộn dở | Compose UI test | `ProjectsGridPlaceTest.builtAgain_partOfARowOff_twoColumns`, `builtAgain_partOfARowOff_threeColumns`: như trên, cuộn thêm 205 dp. Trên code hiện tại 30 và 34 lần lệch |
 | KB-2, giữ chỗ: ba cột | Compose UI test | `ProjectsGridPlaceTest.builtAgain_everyRow_threeColumns`, khung `w673dp-h841dp-xxhdpi`. Trên code hiện tại 22 lần lệch |
+| KB-2, giữ chỗ: gập, mở máy | Compose UI test | `ProjectsGridPlaceTest.fold_atTheTop_staysAtTheTop` (cả khi quảng cáo mất hẳn), `fold_inTheMiddle_sameCardOnTheFirstRow`, `foldAndBack_samePlace` |
 | KB-2, giữ chỗ: cuối danh sách, lề đáy đến muộn hay mất rồi có lại | Compose UI test | `ProjectsGridPlaceTest.builtAgain_atTheEnd_barOnly`, `barGoesAndComesBack_atTheEnd_samePlace` |
 | Như trên: thanh điều hướng của app biến mất khi mở màn vẽ | Compose UI test | `ProjectsGridPlaceTest.higherWhileLeaving_atTheEnd_samePlaceBack` |
-| KB-2, quay về từ màn vẽ, dự án vừa vẽ lên đầu | Compose UI test | `ProjectsGridPlaceTest.backFromDrawing_sameCardsOnScreen`: mở lần lượt bốn thẻ đầu đang thấy ở bốn chỗ cuộn; các thẻ khác của hai hàng đầu vẫn trên màn |
+| KB-2, quay về từ màn vẽ, dự án vừa vẽ lên đầu | Compose UI test | `ProjectsGridPlaceTest.backFromDrawing_twoColumns_sameRow`, `backFromDrawing_threeColumns_sameRow`: ở năm chỗ cuộn, mở lần lượt mọi thẻ thấy trọn; hàng đầu và độ lệch không đổi, mọi thẻ khác thấy trọn lúc trước vẫn thấy trọn |
+| Như trên: mở nhiều dự án liên tiếp, không cuộn | Compose UI test | `ProjectsGridPlaceTest.backFromDrawing_manyInARow_sameRow`, `backFromDrawing_manyInARow_noAds_sameRow`: năm lần, gồm thẻ đầu ba lần; đối chứng: thẻ vừa mở đứng đầu danh sách, thẻ mở trước đó đứng thứ hai. Với bản code thử đầu tiên thì nhảy về đầu |
+| Như trên: ô quảng cáo đứng đầu không quay lại | Compose UI test | `ProjectsGridPlaceTest.backFromDrawing_cardAfterTheAd_adsGone` |
+| Xóa thẻ đầu đang thấy rồi dựng lại | Compose UI test | `ProjectsGridPlaceTest.firstCardDeleted_thenBuiltAgain_nextCardFirst` |
+| Ở cuối danh sách, xóa nhiều dự án rồi dựng lại | Compose UI test | `ProjectsGridPlaceTest.manyDeleted_atTheEnd_endShows` |
 | Ô quảng cáo đang đứng đầu thì tắt, rồi bật lại | Compose UI test | `ProjectsGridPlaceTest.adCellFirst_goesAndComesBack` |
 | Người dùng cuộn trước khi quảng cáo đến | Compose UI test | `ProjectsGridPlaceTest.scrolledBeforeTheAds_notPulledBack` |
-| Quảng cáo đến khi danh sách còn trôi | Compose UI test | `ProjectsGridPlaceTest.adsComeDuringAFling_flingGoesOn` |
+| Quảng cáo đến khi đang kéo hay danh sách còn trôi | Compose UI test | `ProjectsGridPlaceTest.adsComeDuringADrag_dragGoesOn`, `adsComeDuringAFling_flingGoesOn` |
 | Dự án mới lên đầu: đang ở đầu thì vẫn ở đầu, đang ở dưới thì thẻ đang thấy không đổi hàng | Compose UI test | `ProjectsGridPlaceTest.newProject_atTheTop_staysAtTheTop` |
 | KB-2, giữ chỗ với quảng cáo thật | Kiểm tra thủ công (máy thật: quảng cáo thật) | Bản staging, ít nhất 15 dự án, bật `is_show_projects_grid` và `is_show_projects_bottom`. Cuộn tới giữa và tới cuối danh sách; mỗi chỗ: xoay máy rồi xoay lại; mở một dự án, vẽ một nét, Back. Các thẻ đang xem vẫn trên màn |
 
-**Ngoại lệ viết test trước:** Ba test qua ngay trên khung rỗng, vì chúng chặn lỗi mà cách sửa có thể gây ra chứ không kiểm lỗi cũ: `scrolledBeforeTheAds_notPulledBack`, `adsComeDuringAFling_flingGoesOn`, `newProject_atTheTop_staysAtTheTop`. Đột biến: xem mục 4.1.
+**Ngoại lệ viết test trước:** Bảy test qua ngay trên khung rỗng, vì chúng chặn lỗi mà cách sửa có thể gây ra chứ không kiểm lỗi cũ. Sáu test đã đỏ với một đột biến của code thật:
+
+- `backFromDrawing_manyInARow_sameRow`, `backFromDrawing_manyInARow_noAds_sameRow`: chỉ đi theo khóa;
+- `backFromDrawing_cardAfterTheAd_adsGone`: không bỏ qua dự án vừa lên đầu;
+- `scrolledBeforeTheAds_notPulledBack`, `newProject_atTheTop_staysAtTheTop`: chỉ ghi chỗ lần đầu;
+- `adsComeDuringAFling_flingGoesOn`: áp cả khi danh sách còn trôi.
+
+Test thứ bảy, `adsComeDuringADrag_dragGoesOn`, không đỏ với đột biến nào đã thử (ở T-051 cũng vậy).
 
 ### 4.1. Chạy thử
 
 Không bắt buộc (E dưới 2), nhưng đã chạy ngày 2027-01-02 trên `fe22fa5`, phiên cloud Linux, không commit lên GitHub.
 
 - **Trên code hiện tại:** lỗi tái hiện được: bốn test `builtAgain_*` đỏ, số lần lệch ghi ở mục 4. Ví dụ hai cột: đang xem từ dự án 12, dựng lại thì mục đầu là dự án 13, lệch 260 px.
-- **Trên khung rỗng:** 11 test, 8 đỏ đúng lý do, 3 qua (ngoại lệ ở trên).
-- **Code thử:** `./gradlew :feature:projects:testDebugUnitTest`: qua, không test cũ nào đỏ.
-- **Đột biến:** bỏ luật "dự án lên đầu" thì `backFromDrawing_sameCardsOnScreen` đỏ; bỏ điều kiện "đang trôi" thì `adsComeDuringAFling_flingGoesOn` đỏ.
-- **`scripts/check.sh`** trên code thử: chưa chạy xong.
+- **Trên khung rỗng:** 22 test, 15 đỏ đúng lý do, 7 qua (ngoại lệ ở trên).
+- **Code thử:** mọi test của `:feature:projects` qua, không test cũ nào đỏ hay phải sửa.
+- **Bản code thử đầu tiên** (chỉ đi theo khóa, có luật "dự án lên đầu"): 7 trong 22 test đỏ, đúng các lỗi mà rà soát nêu.
+- **Đột biến:** bảy đột biến, mỗi đột biến làm đỏ ít nhất một test: bốn cái ở trên, khung rỗng, bỏ luật "đang ở đầu" (`fold_atTheTop_staysAtTheTop` đỏ), chỉ dùng số thứ tự (`adCellFirst_goesAndComesBack` đỏ).
+- **`scripts/check.sh`** trên code thử: chạy thành hai phần cùng lúc trong hai worktree của cùng commit. Phần Gradle: QUA, "Test JVM: 5251 test, 0 lỗi. Ảnh screenshot: 290". Phần test của script: lần đầu đỏ một test chập chờn đã biết, không liên quan (bài học L-038); chạy lại cả phần đó thì qua.
 
 ## 5. Chấm rủi ro
 
@@ -810,10 +1056,10 @@ Không bắt buộc (E dưới 2), nhưng đã chạy ngày 2027-01-02 trên `fe
 | --- | --- | --- |
 | A. Phạm vi thay đổi | 2 | Bốn file code của một module, thêm một hàm vào interface `ProjectsGridAds` |
 | B. Độ rõ của yêu cầu | 2 | Spec chưa có tiêu chí này (câu hỏi 1); chỗ của dự án vừa vẽ do AI đề xuất (câu hỏi 2) |
-| C. Khả năng kiểm chứng tự động | 0 | Mọi ca có test JVM; bước tay chỉ kiểm lại với quảng cáo thật |
-| D. Ảnh hưởng chéo | 0 | Chỉ `:feature:projects` |
+| C. Khả năng kiểm chứng tự động | 1 | Mọi ca có test JVM với ô quảng cáo giả; quảng cáo thật phải xem trên máy |
+| D. Ảnh hưởng chéo | 1 | Dựa vào `InListAds.positions` và `keepSpaceWhenPoolEmpty` của `:core:ads`, không sửa |
 | E. Độ mới của kỹ thuật | 1 | Biến thể của `LessonsGridPlace` |
-| **Tổng** | 5 | **Mức: Trung bình** |
+| **Tổng** | 7 | **Mức: Trung bình** |
 
 ## 6. Ảnh hưởng chéo
 
@@ -831,13 +1077,18 @@ Phải đổi chỗ, số ô hay khóa của ô quảng cáo, hoặc phải sử
    - Đề xuất của AI: thêm. Anh đồng ý thì AI ghi vào spec cùng lúc ghi duyệt plan này.
    - Trả lời:
 2. **Vẽ xong một dự án ở giữa danh sách rồi quay về: đứng yên ở chỗ đang xem, hay về đầu danh sách để thấy thẻ vừa vẽ?** KB-2 chỉ nói thẻ đó đứng đầu danh sách, không nói danh sách có cuộn lên không.
-   - Đề xuất của AI: đứng yên, như hiện nay. Về đầu thì mất chỗ đang tìm khi có nhiều dự án. Nhược điểm: người dùng không thấy ngay thẻ vừa vẽ, phải cuộn lên.
+   - Đề xuất của AI: đứng yên, như hiện nay. Về đầu thì mất chỗ đang tìm khi có nhiều dự án. Nhược điểm: người dùng không thấy ngay thẻ vừa vẽ, phải cuộn lên. Nếu chọn về đầu danh sách thì plan phải đổi: cuộn về đầu khi quay lại từ màn vẽ, bỏ ba test `backFromDrawing_*`, và câu ở câu hỏi 1 chỉ còn nói về xoay máy.
    - Trả lời:
-3. **Gộp phần giữ chỗ của màn Bài học và danh sách dự án thành một phần chung không?** Hai bản giống nhau khoảng 80 dòng; khác ở bộ lọc nhóm (bài học) và luật dự án lên đầu. Nơi hợp lý là `:core:designsystem`, vì feature không được phụ thuộc nhau.
+3. **Gộp phần giữ chỗ của màn Bài học và danh sách dự án thành một phần chung không?** Phần theo dõi cuộn (khoảng 50 dòng) giống nhau; cách nhớ và áp lại chỗ thì khác, vì thứ tự bài học không đổi còn thứ tự dự án thì có. Nơi hợp lý là `:core:designsystem`, vì feature không được phụ thuộc nhau.
    - Đề xuất của AI: chưa, giữ hai bản. Gộp thì phải sửa lại màn Bài học đang chạy tốt và chạm module dùng chung (rủi ro Cao, cần duyệt chéo). Có màn thứ ba cần thì mở ticket gộp.
    - Trả lời:
 
-**Rà soát độc lập:** chưa rà soát.
+**Rà soát độc lập (2027-01-02, agent mới, chỉ đọc, cả code thử):** 2 chặn, 5 nên sửa, 6 ghi chú trên bản đầu.
+
+- Hai điểm chặn: mở hai dự án liên tiếp mà không cuộn thì danh sách nhảy về đầu; gập máy khi đang ở đầu danh sách thì nút "New animation" bị khuất. Đã sửa bằng cách nhớ số thứ tự hàng, mỗi lỗi có test.
+- Năm điểm nên sửa: plan nói sai rằng đổi tên đưa dự án lên đầu; xóa thẻ đầu rồi dựng lại vẫn lệch; nháy về đầu khi ô quảng cáo đứng trước thẻ vừa vẽ; thiếu test ba cột cuộn dở, đổi số cột, kéo tay; test quay về từ màn vẽ còn yếu. Đã sửa cả năm.
+
+**Rà soát lại phần sửa (2027-01-02, cùng agent):** 0 chặn, 1 nên sửa, 5 ghi chú. Điểm nên sửa: test mở nhiều dự án liên tiếp không dồn thay đổi. Đã sửa và thử với bản code đầu tiên: test đỏ. Hai ca lệch hiếm ở các ghi chú đã ghi vào mục 3.1. Lần sửa test cuối này chưa được rà soát lại.
 
 ## 9. Quyết định duyệt
 
