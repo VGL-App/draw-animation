@@ -147,6 +147,7 @@ fun LessonDoneRoute(
         opening = opening,
         onOpenCancel = viewModel::onOpenCancel,
         onOpenRetry = viewModel::onOpenRetry,
+        onOpenStartOver = viewModel::onOpenStartOver,
         doneNative = doneNative,
     )
 }
@@ -170,9 +171,10 @@ fun LessonDoneScreen(
     opening: LessonOpeningUi? = null,
     onOpenCancel: () -> Unit = {},
     onOpenRetry: () -> Unit = {},
+    onOpenStartOver: () -> Unit = {},
     doneNative: @Composable (Modifier) -> Unit = { NativeAdSlot(LESSON_DONE_AD, it, keepSpaceWhenEmpty = true) },
 ) {
-    if (opening != null) LessonOpenDialog(opening, onCancel = onOpenCancel, onRetry = onOpenRetry)
+    if (opening != null) LessonOpenDialog(opening, onOpenCancel, onOpenRetry, onOpenStartOver)
     InContentAds(LessonDoneInContentAds) {
         Surface(
             modifier = modifier.fillMaxSize().testTag(LessonDoneTestTags.SCREEN),

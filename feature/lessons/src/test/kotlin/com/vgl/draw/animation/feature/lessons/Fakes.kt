@@ -263,15 +263,25 @@ class RecordingAnalytics : Analytics {
 /** A fixed project id; [n] from 1. */
 fun testProjectId(n: Int): ProjectId = ProjectId("00000000-0000-4000-8000-%012d".format(n))
 
-/** [openFor] answers every call; [calls] are the lesson ids asked for, [versions] their content versions. */
+/**
+ * [openFor] answers every call; [calls] are the lesson ids asked for, [versions] their content versions and
+ * [startOvers] whether each was to start over.
+ */
 class FakeLessonOpener : LessonOpener {
     val calls = mutableListOf<String>()
     val versions = mutableListOf<String>()
+    val startOvers = mutableListOf<Boolean>()
     var openFor: suspend (String) -> LessonOpenResult = { LessonOpenResult.Ready(testProjectId(1), resumed = false) }
 
-    override suspend fun open(version: String, index: LessonIndex, lessonId: String): LessonOpenResult {
+    override suspend fun open(
+        version: String,
+        index: LessonIndex,
+        lessonId: String,
+        startOver: Boolean,
+    ): LessonOpenResult {
         calls += lessonId
         versions += version
+        startOvers += startOver
         return openFor(lessonId)
     }
 }

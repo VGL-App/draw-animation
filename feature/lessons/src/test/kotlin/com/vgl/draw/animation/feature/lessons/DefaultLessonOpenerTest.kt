@@ -6,6 +6,7 @@ import com.vgl.draw.animation.core.lessons.content.LessonPackResult
 import com.vgl.draw.animation.core.lessons.progress.CompletedLesson
 import com.vgl.draw.animation.core.lessons.progress.LessonAttempt
 import com.vgl.draw.animation.core.lessons.progress.LessonProgress
+import com.vgl.draw.animation.core.logging.LogLevel
 import com.vgl.draw.animation.core.logging.RecordingAppLogger
 import com.vgl.draw.animation.core.project.model.AspectRatio
 import com.vgl.draw.animation.core.project.model.Background
@@ -56,6 +57,7 @@ class DefaultLessonOpenerTest {
     private val store = FakeProjectStore(log)
     private val projects = FakeProjectRepository(store, log)
     private val progress = FakeLessonProgressStore(log)
+    private val logger = RecordingAppLogger()
     private val content = FakeLessonContent().apply {
         packFor = { version, id -> LessonPackResult.Ready(pack(id, version)) }
     }
@@ -68,7 +70,7 @@ class DefaultLessonOpenerTest {
         progressStore = progress,
         projectStore = store,
         projects = projects,
-        logger = RecordingAppLogger(),
+        logger = logger,
         ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         clock = { NOW },
         projectName = { number, title -> "Lesson $number · $title" },
@@ -76,6 +78,8 @@ class DefaultLessonOpenerTest {
 
     private suspend fun DefaultLessonOpener.open(id: String = WALK, version: String = TEST_VERSION) =
         open(version, testIndex(), id)
+
+    private suspend fun DefaultLessonOpener.startOver() = open(TEST_VERSION, testIndex(), WALK, startOver = true)
 
     private fun LessonOpenResult.ready(): LessonOpenResult.Ready {
         assertTrue("opened: $this", this is LessonOpenResult.Ready)
@@ -107,6 +111,24 @@ class DefaultLessonOpenerTest {
 
     private fun attemptOn(n: Int, step: Int = 2, version: String = TEST_VERSION) =
         attempt(step, version = version).copy(projectId = testProjectId(n).value)
+
+    /** The lesson is in progress in project 3, which reads as broken for [reason]; its cell is still on the device. */
+    private fun brokenAttempt(reason: CorruptReason = CorruptReason.INVALID_JSON): BrokenAttempt {
+        val project = lessonProject(3)
+        store.results[project.id] = ProjectReadResult.Corrupt(null, reason)
+        progress.state.value = LessonProgress(inProgress = mapOf(WALK to attemptOn(3)))
+        return BrokenAttempt(project, progress.state.value)
+    }
+
+    private class BrokenAttempt(val project: Project, val progress: LessonProgress)
+
+    /** Only the project of [attempt] is on the device, with its drawing, and the progress is as it was. */
+    private fun assertKept(message: String, attempt: BrokenAttempt) {
+        assertEquals(message, setOf(attempt.project.id), store.onDisk)
+        val drawn = store.files.getValue(attempt.project.id)[cell(attempt.project, 0, 0)]
+        assertEquals(message, "drawn", drawn?.let { String(it) })
+        assertEquals(message, attempt.progress, progress.state.value)
+    }
 
     @Test
     fun newLesson_projectFromPack() = runTest {
@@ -378,6 +400,179 @@ class DefaultLessonOpenerTest {
         val result = opener().open().ready()
         assertEquals(result.projectId.value, progress.state.value.inProgress.getValue(WALK).projectId)
         assertNull(progress.state.value.inProgress[BALL])
+    }
+
+    @Test
+    fun inProgress_broken_toldAndKept() = runTest {
+        for (reason in CorruptReason.entries - CorruptReason.UNREADABLE_FILE) {
+            val before = brokenAttempt(reason)
+            assertEquals("$reason", LessonOpenResult.Broken, opener().open())
+            assertKept("$reason", before)
+            assertEquals(ProjectReadResult.Corrupt(null, reason), store.results[testProjectId(3)])
+        }
+        assertEquals(emptyList<String>(), log.calls)
+        assertEquals(emptyList<String>(), content.packCalls)
+    }
+
+    @Test
+    fun startOver_newProject_thenOldDeleted() = runTest {
+        brokenAttempt()
+        val result = opener().startOver().ready()
+        assertFalse(result.resumed)
+        assertNotEquals(testProjectId(3), result.projectId)
+        assertEquals(setOf(result.projectId), store.onDisk)
+        assertEquals(
+            mapOf(WALK to LessonAttempt(TEST_VERSION, 0, 4, result.projectId.value, NOW)),
+            progress.state.value.inProgress,
+        )
+        assertEquals(listOf("start", "delete"), log.calls.takeLast(2))
+    }
+
+    /** Each case also shows that the opening got as far as its error: stopping earlier keeps the project as well. */
+    @Test
+    fun startOver_fails_oldKept() = runTest {
+        val before = brokenAttempt()
+        val opener = opener()
+        val goodPack = content.packFor
+
+        content.packFor = { _, _ -> LessonPackResult.Unavailable(LessonLoadFailure.NETWORK) }
+        assertFailed(opener.startOver())
+        assertEquals("the pack was asked for", 1, content.packCalls.size)
+        assertKept("no pack", before)
+        content.packFor = goodPack
+
+        store.onCall = { if (it == "file") throw IOException("disk") }
+        assertFailed(opener.startOver())
+        assertTrue("a cell was written", "file" in log.calls)
+        assertKept("cell not written", before)
+
+        store.onCall = { if (it == "file") awaitCancellation() }
+        val job = launch { opener.startOver() }
+        runCurrent()
+        assertEquals("the new project is being written", 2, store.onDisk.size)
+        job.cancel()
+        job.join()
+        assertKept("cancelled", before)
+        store.onCall = {}
+
+        progress.onStart = { throw IOException("disk") }
+        assertFailed(opener.startOver())
+        assertTrue("the lesson was being started", "start" in log.calls)
+        assertKept("not started", before)
+        progress.onStart = {}
+
+        val result = opener.startOver().ready()
+        assertEquals("without an error", setOf(result.projectId), store.onDisk)
+    }
+
+    @Test
+    fun startOver_readableAgain_resumes() = runTest {
+        val resumed = LessonOpenResult.Ready(testProjectId(3), resumed = true)
+        store.put(brokenAttempt().project)
+        assertEquals("at the first look", resumed, opener().startOver())
+        assertEquals(emptyList<String>(), content.packCalls)
+
+        val before = brokenAttempt()
+        content.packFor = { version, id ->
+            store.put(before.project)
+            LessonPackResult.Ready(pack(id, version))
+        }
+        assertEquals("after the download", resumed, opener().startOver())
+        assertEquals(1, content.packCalls.size)
+        assertKept("resumed", before)
+        assertEquals("nothing started, nothing deleted", emptyList<String>(), log.calls)
+    }
+
+    @Test
+    fun startOver_changesWhileBuilding_oldKept() = runTest {
+        for (readable in listOf(true, false)) {
+            val before = brokenAttempt()
+            val change = if (readable) {
+                ProjectReadResult.Ok(before.project)
+            } else {
+                ProjectReadResult.Corrupt(null, CorruptReason.UNREADABLE_FILE)
+            }
+            log.calls.clear()
+            store.onCall = { if (it == "project") store.results[testProjectId(3)] = change }
+            val result = opener().startOver()
+            if (readable) {
+                assertEquals(LessonOpenResult.Ready(testProjectId(3), resumed = true), result)
+            } else {
+                assertFailed(result)
+            }
+            assertTrue("a project was built", "project" in log.calls)
+            assertFalse("start" in log.calls)
+            assertKept("readable=$readable", before)
+        }
+    }
+
+    @Test
+    fun startOver_cancelDuringStart_newKept() = runTest {
+        brokenAttempt()
+        val gate = CompletableDeferred<Unit>()
+        progress.onStart = { gate.await() }
+        val job = launch { opener().startOver() }
+        runCurrent()
+        assertEquals("start", log.calls.lastOrNull())
+        assertEquals("the broken project waits for the start", 2, store.onDisk.size)
+        job.cancel()
+        gate.complete(Unit)
+        job.join()
+        val started = ProjectId(progress.state.value.inProgress.getValue(WALK).projectId)
+        assertNotEquals(testProjectId(3), started)
+        assertEquals(setOf(started), store.onDisk)
+        assertTrue(store.read(started) is ProjectReadResult.Ok)
+    }
+
+    @Test
+    fun progressReadLate_broken_told() = runTest {
+        val before = brokenAttempt()
+        // As in progressReadLate_attemptKept: only the look before the start sees the attempt.
+        progress.reads += listOf(LessonProgress(), LessonProgress())
+        assertEquals(LessonOpenResult.Broken, opener().open())
+        assertTrue("a project was built", "project" in log.calls)
+        assertFalse("start" in log.calls)
+        assertKept("told", before)
+    }
+
+    @Test
+    fun startOver_unreadableOrNewer_fails() = runTest {
+        val before = brokenAttempt()
+        for (intact in listOf(
+            ProjectReadResult.Corrupt(null, CorruptReason.UNREADABLE_FILE),
+            ProjectReadResult.NewerVersion(99, null),
+        )) {
+            store.results[testProjectId(3)] = intact
+            assertFailed(opener().startOver())
+            assertKept("$intact", before)
+        }
+        assertEquals(emptyList<String>(), log.calls)
+        assertEquals(emptyList<String>(), content.packCalls)
+
+        // Control: the same call starts over once the file is read and broken.
+        brokenAttempt()
+        assertFalse(opener().startOver().ready().resumed)
+    }
+
+    @Test
+    fun startOver_oldNotDeleted_stillOpens() = runTest {
+        brokenAttempt()
+        projects.deleteFailure = ProjectFailure.WRITE_FAILED
+        val result = opener().startOver().ready()
+        assertEquals(result.projectId.value, progress.state.value.inProgress.getValue(WALK).projectId)
+        val warning = logger.entries.single { it.level == LogLevel.WARN }
+        assertEquals("open: broken project not deleted WRITE_FAILED", warning.message)
+    }
+
+    @Test
+    fun startOver_afterDone_bothOldProjectsDeleted() = runTest {
+        val done = mapOf(WALK to CompletedLesson(lessonProject(4).id.value))
+        val before = brokenAttempt().progress
+        progress.state.value = before.copy(completed = done)
+        val result = opener().startOver().ready()
+        assertEquals(setOf(result.projectId), store.onDisk)
+        assertEquals(done, progress.state.value.completed)
+        assertEquals(result.projectId.value, progress.state.value.inProgress.getValue(WALK).projectId)
     }
 
     /** KB-4 from end to end: a new lesson, left at step 3 of 4 with a stroke, shows its bar and opens there again. */

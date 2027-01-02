@@ -289,6 +289,27 @@ class LessonDoneRouteTest {
     }
 
     @Test
+    fun nextBroken_startOver_opens() {
+        opener.openFor = { LessonOpenResult.Broken }
+        show()
+        composeRule.onNodeWithTag(LessonDoneTestTags.NEXT).performClick()
+        composeRule.waitForIdle()
+        assertTrue(exists(LessonsTestTags.OPEN_START_OVER))
+        assertEquals(0, adCalls)
+
+        opener.openFor = { LessonOpenResult.Ready(testProjectId(1), resumed = false) }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag(LessonsTestTags.OPEN_START_OVER).performClick()
+        step()
+        assertEquals(listOf("squash-and-stretch", "squash-and-stretch"), opener.calls)
+        assertEquals(listOf(false, true), opener.startOvers)
+        assertEquals(1, adCalls)
+        finishAd()
+        assertEquals(listOf(testProjectId(1)), opened)
+        assertEquals("one ad", 1, adCalls)
+    }
+
+    @Test
     fun cancel_staysHere() {
         show()
         val gate = tapNext()
