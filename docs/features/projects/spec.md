@@ -79,6 +79,7 @@ Tiêu chí chấp nhận:
 - [ ] Khi chạm một thẻ thì dự án đó mở trong màn vẽ.
 - [ ] Khi cờ của màn vẽ tắt mà người dùng dùng bất kỳ lối nào mở màn vẽ (chạm một thẻ, bấm "Open" trong menu dự án, bấm "Create") thì app hiện thông báo ngắn "Coming soon" và ở lại màn đang đứng, không mở màn vẽ; bấm "Create" lúc đó không tạo dự án (spec editor câu 20).
 - [ ] Khi từ màn vẽ quay về danh sách thì thẻ của dự án đó đứng đầu, ảnh thu nhỏ và số khung đúng với nội dung vừa vẽ.
+- [ ] Khi màn dựng lại (xoay máy, quay về từ màn vẽ) thì danh sách ở đúng chỗ người dùng đang xem.
 - [ ] Khi danh sách dài hơn màn thì cuộn được; thanh trên và thanh điều hướng giữ nguyên chỗ.
 - [ ] Khi tên dự án dài hơn bề rộng thẻ thì tên cắt bằng dấu "…" trên một dòng, không đè lên dòng số khung.
 
@@ -400,3 +401,4 @@ Không có.
 | 2026-11-22 | AI | Thêm tiêu chí vào KB-11 và câu hỏi 23: nút lựa chọn quyền riêng tư quảng cáo trên thanh trên khi cờ Cài đặt tắt, theo câu trả lời của anh Nhật trong phiên. Spec `changed`, chờ xác nhận lại |
 | 2026-11-22 | AI | Bỏ luật quảng cáo trước nét vẽ đầu tiên: sửa dòng `projects_empty_native` và ghi chú ở mục 5, mục đích của mốc ở mục 6, ghi chú dưới câu hỏi 16, thêm câu hỏi 24. Theo lời anh Nhật trong phiên: bỏ luật trước nét vẽ đầu tiên, giữ mốc làm dữ liệu dự phòng; chờ xác nhận lại |
 | 2026-11-22 | AI | Chuyển `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Duyệt đợt 20261122-02: plan T-007, T-048, T-044, T-002, T-003 và danh sách RUN-20261122-02, bắt đầu phiên khi merge; xác nhận sáu spec editor, export, lessons, onboarding, projects, settings. Tôi vừa duyệt vừa duyệt chéo vì nhóm chỉ có một dev." |
+| 2027-01-02 | AI | Thêm tiêu chí vào KB-2: danh sách ở đúng chỗ đang xem khi màn dựng lại (câu hỏi 1 và 2 của plan T-074). Giữ `confirmed` theo lời anh Nhật (người phụ trách sản phẩm) trong phiên: "Đồng ý duyệt toàn bộ." |

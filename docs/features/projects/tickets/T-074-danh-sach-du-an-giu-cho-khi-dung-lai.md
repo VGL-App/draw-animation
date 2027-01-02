@@ -5,12 +5,12 @@ feature: projects
 spec: features/projects/spec.md
 scenarios: [KB-2]
 owner: Nhật
-status: backlog
+status: approved
 risk: low
 size: S
 depends_on: [T-010, T-051]
 sprint:
-plan:
+plan: features/projects/plans/T-074-danh-sach-giu-cho.md
 auto_run:
 created: 2026-12-30
 ---
