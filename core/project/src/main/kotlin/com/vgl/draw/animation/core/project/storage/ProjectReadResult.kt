@@ -9,11 +9,14 @@ sealed interface ProjectReadResult {
     /** The project has no `project.json`. */
     data object NotFound : ProjectReadResult
 
-    /** The project cannot be read. [name] is kept when the `name` field is still readable. */
-    data class Corrupt(val name: String?, val reason: CorruptReason) : ProjectReadResult
+    /**
+     * The project cannot be read. [name] is kept when the `name` field is still readable. [isLesson] only when the file
+     * still says it is a lesson project: false also means "not known".
+     */
+    data class Corrupt(val name: String?, val reason: CorruptReason, val isLesson: Boolean = false) : ProjectReadResult
 
-    /** Saved by a newer version of the app, with format [version]. */
-    data class NewerVersion(val version: Int, val name: String?) : ProjectReadResult
+    /** Saved by a newer version of the app, with format [version]. [isLesson] as in [Corrupt]. */
+    data class NewerVersion(val version: Int, val name: String?, val isLesson: Boolean = false) : ProjectReadResult
 }
 
 enum class CorruptReason { UNREADABLE_FILE, INVALID_JSON, MISSING_VERSION, UNKNOWN_VERSION, INVALID_CONTENT }

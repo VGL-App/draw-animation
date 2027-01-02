@@ -5,6 +5,7 @@ import com.vgl.draw.animation.core.project.model.CameraKey
 import com.vgl.draw.animation.core.project.model.FrameRate
 import com.vgl.draw.animation.core.project.model.Layer
 import com.vgl.draw.animation.core.project.model.LayerId
+import com.vgl.draw.animation.core.project.model.ProjectKind
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -70,15 +71,17 @@ class ProjectFormatTest {
     @Test
     fun decode_newerFormatVersion_returnsNewerVersion() {
         val text = editSample(version = JsonPrimitive(2)) { project -> project["somethingNew"] = JsonPrimitive(1) }
-        assertEquals(ProjectReadResult.NewerVersion(2, "My animation 3"), ProjectFormat.decode(text))
+        assertEquals(ProjectReadResult.NewerVersion(2, "My animation 3", isLesson = true), ProjectFormat.decode(text))
     }
 
     @Test
     fun decode_invalidJson_returnsCorruptWithoutName() {
-        listOf("{not json", "", sample.substring(0, sample.length / 2)).forEach { text ->
+        // The sample is a lesson, and the half kept still says so.
+        val half = sample.substring(0, sample.length / 2)
+        listOf("{not json" to false, "" to false, half to true).forEach { (text, lesson) ->
             assertEquals(
                 "decode(\"${text.take(20)}...\")",
-                ProjectReadResult.Corrupt(null, CorruptReason.INVALID_JSON),
+                ProjectReadResult.Corrupt(null, CorruptReason.INVALID_JSON, isLesson = lesson),
                 ProjectFormat.decode(text),
             )
         }
@@ -88,7 +91,7 @@ class ProjectFormatTest {
     fun decode_missingVersion_keepsName() {
         val text = editSample(version = null) {}
         assertEquals(
-            ProjectReadResult.Corrupt("My animation 3", CorruptReason.MISSING_VERSION),
+            ProjectReadResult.Corrupt("My animation 3", CorruptReason.MISSING_VERSION, isLesson = true),
             ProjectFormat.decode(text),
         )
     }
@@ -97,9 +100,34 @@ class ProjectFormatTest {
     fun decode_versionNotNumber_keepsName() {
         val text = editSample(version = JsonPrimitive("one")) {}
         assertEquals(
-            ProjectReadResult.Corrupt("My animation 3", CorruptReason.MISSING_VERSION),
+            ProjectReadResult.Corrupt("My animation 3", CorruptReason.MISSING_VERSION, isLesson = true),
             ProjectFormat.decode(text),
         )
+    }
+
+    /** Only what the file itself says counts: text the user typed, or a kind it does not know, is no lesson. */
+    @Test
+    fun decode_unreadable_isLessonOnlyWhenTheFileSaysSo() {
+        val lessonText = """{"formatVersion":1,"project":{"id":"x","kind":{"type":"lesson""""
+        val typed = ProjectFormat.encode(
+            TestProjects.full().copy(kind = ProjectKind.Regular, name = lessonText),
+        )
+        fun isLesson(text: String) = when (val result = ProjectFormat.decode(text)) {
+            is ProjectReadResult.Corrupt -> result.isLesson
+            is ProjectReadResult.NewerVersion -> result.isLesson
+            else -> error("readable: $result")
+        }
+        assertTrue("control: a cut lesson", isLesson(ProjectFormat.encode(TestProjects.full()).dropLast(1)))
+        assertFalse("name typed like a lesson", isLesson(typed.dropLast(1)))
+        assertFalse("not at the start", isLesson("x" + ProjectFormat.encode(TestProjects.full()).dropLast(1)))
+        assertFalse("cut before the kind", isLesson("""{"formatVersion":1,"project":{"id":"x","ki"""))
+        val unknownKind = editSample(JsonPrimitive(2)) {
+            it["kind"] =
+                JsonObject(mapOf("type" to JsonPrimitive("class")))
+        }
+        assertFalse("kind of a later version", isLesson(unknownKind))
+        assertFalse("kind is no object", isLesson(editSample { it["kind"] = JsonPrimitive("lesson") }))
+        assertFalse("no kind", isLesson(editSample { it.remove("kind") }))
     }
 
     @Test
@@ -114,7 +142,7 @@ class ProjectFormatTest {
     fun decode_invalidContentWithName_keepsName() {
         val text = editSample { project -> project["frames"] = JsonArray(emptyList()) }
         assertEquals(
-            ProjectReadResult.Corrupt("My animation 3", CorruptReason.INVALID_CONTENT),
+            ProjectReadResult.Corrupt("My animation 3", CorruptReason.INVALID_CONTENT, isLesson = true),
             ProjectFormat.decode(text),
         )
     }
@@ -195,6 +223,7 @@ class ProjectFormatTest {
         val result = ProjectFormat.decode(editSample(version = JsonPrimitive(0)) {})
         assertTrue("$result", result is ProjectReadResult.Corrupt)
         assertEquals(CorruptReason.UNKNOWN_VERSION, (result as ProjectReadResult.Corrupt).reason)
+        assertTrue("the sample is a lesson", result.isLesson)
     }
 
     @Test

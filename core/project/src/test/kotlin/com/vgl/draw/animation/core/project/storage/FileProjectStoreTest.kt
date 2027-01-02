@@ -87,7 +87,10 @@ class FileProjectStoreTest {
         assertTrue(projectDir(b).mkdirs())
         File(projectDir(a.id), "project.json").copyTo(File(projectDir(b), "project.json"))
 
-        assertEquals(ProjectReadResult.Corrupt("My animation 3", CorruptReason.INVALID_CONTENT), store.read(b))
+        assertEquals(
+            ProjectReadResult.Corrupt("My animation 3", CorruptReason.INVALID_CONTENT, isLesson = true),
+            store.read(b),
+        )
     }
 
     @Test
@@ -392,7 +395,7 @@ class FileProjectStoreTest {
 
         val newer = ProjectId.random()
         writeRaw(newer, sampleWith(id = newer, name = "Secret name", version = 2, emptyFrames = false))
-        assertEquals(ProjectReadResult.NewerVersion(2, "Secret name"), store.read(newer))
+        assertEquals(ProjectReadResult.NewerVersion(2, "Secret name", isLesson = true), store.read(newer))
         val newerWarnings = logger.entries.filter { it.level == LogLevel.WARN }
         assertEquals(2, newerWarnings.size)
         val newerWarning = newerWarnings.last()
